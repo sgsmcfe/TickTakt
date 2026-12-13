@@ -30,7 +30,49 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
         const cx = m.l + (iw / bars.length) * (i + 0.5); const x = cx - bw / 2;
         let acc = 0;
         const segs: ReactNode[] = b.segments.filter(s => !s.masked).map((s, j) => {
-          const y0 = y(acc + s.sec); const h = (s.sec / max) * ih; acc += s.sec;
+          const baseAcc = acc;
+          const y0 = y(baseAcc + s.sec); const h = (s.sec / max) * ih; acc += s.sec;
+          if (s.category === 'MACHINE' && s.maskedChildren && s.maskedChildren.length > 0) {
+            const inset = Math.min(6, Math.max(3, Math.round(bw * 0.08)));
+            const innerX = x + inset;
+            const innerW = Math.max(4, bw - inset * 2);
+            let mAcc = baseAcc;
+            const waitSec = s.machineWaitSec ?? 0;
+            const maskedSum = Math.max(0, s.sec - waitSec);
+            return (
+              <g key={j} className="yam-machine-window" data-machine-op={s.operationId}>
+                <rect x={x} y={y0} width={bw} height={Math.max(0, h)} fill="url(#hatch-machine)"
+                  stroke="var(--machine)" strokeWidth={1.6}
+                  className="yam-bar yam-machine-backdrop" data-op={s.operationId}
+                  onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
+                  onClick={() => onClickSeg?.(s.operationId)}>
+                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)} · Temps masqué : ${fmt(maskedSum)}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
+                </rect>
+                {s.maskedChildren.map((mc, k) => {
+                  const my0 = y(mAcc + mc.sec);
+                  const mh = (mc.sec / max) * ih;
+                  mAcc += mc.sec;
+                  return (
+                    <rect key={`${j}-m-${k}`} x={innerX} y={my0} width={innerW} height={Math.max(0, mh)}
+                      fill={ergoColors?.[mc.operationId] ?? CAT_COLOR[mc.category]} fillOpacity={0.9}
+                      stroke={mc.shared ? 'var(--text)' : 'var(--panel)'} strokeWidth={mc.shared ? 1.5 : 0.9} strokeDasharray={mc.shared ? '4 2' : undefined}
+                      className="yam-bar yam-masked-child" data-op={mc.operationId} data-masked-by={s.operationId}
+                      onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: mc.operationId, fromBar: b.key }; } }}
+                      onClick={() => onClickSeg?.(mc.operationId)}>
+                      <title>{`${mc.label ?? opName(mc.operationId)} — ${fmt(mc.sec)} · ⚙ En temps masqué // ${opName(s.operationId)}${mc.shared ? ' · ⇄ Shared Baton Zone' : ''}`}</title>
+                    </rect>
+                  );
+                })}
+                {waitSec > 0.001 ? (
+                  <rect x={innerX} y={y(mAcc + waitSec)} width={innerW} height={Math.max(0, (waitSec / max) * ih)}
+                    fill="url(#hatch-wait)" stroke="var(--text-3)" strokeWidth={1} strokeDasharray="3 2"
+                    className="yam-machine-wait" data-machine-wait={s.operationId}>
+                    <title>{`Attente machine (${opName(s.operationId)}) — ${fmt(waitSec)}`}</title>
+                  </rect>
+                ) : null}
+              </g>
+            );
+          }
           return (
             <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill={ergoColors?.[s.operationId] ?? CAT_COLOR[s.category]}
               stroke={s.shared ? 'var(--text)' : 'var(--panel)'} strokeWidth={s.shared ? 1.6 : 0.8} strokeDasharray={s.shared ? '4 2' : undefined}
@@ -68,7 +110,20 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
           </g>
         );
       })}
-      <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="color-mix(in srgb, var(--muda) 18%, transparent)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--muda)" strokeWidth="2" /></pattern></defs>
+      <defs>
+        <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="6" height="6" fill="color-mix(in srgb, var(--muda) 18%, transparent)" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muda)" strokeWidth="2" />
+        </pattern>
+        <pattern id="hatch-machine" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="7" height="7" fill="color-mix(in srgb, var(--machine) 22%, transparent)" />
+          <line x1="0" y1="0" x2="0" y2="7" stroke="var(--machine)" strokeWidth="2.2" />
+        </pattern>
+        <pattern id="hatch-wait" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+          <rect width="6" height="6" fill="color-mix(in srgb, var(--text-3) 26%, transparent)" />
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-3)" strokeWidth="1.4" />
+        </pattern>
+      </defs>
       {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><text x={W - m.r} y={y(taktSec) - 5} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
       {targetSec && targetSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(targetSec)} y2={y(targetSec)} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" /><text x={m.l + 4} y={y(targetSec) - 4} style={{ fill: 'var(--warn)' }}>Target {fmt(targetSec)}</text></g> : null}
     </svg>

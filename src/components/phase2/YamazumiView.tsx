@@ -43,13 +43,17 @@ export function YamazumiView() {
 
   const k = project.kaizen;
   const future = k.active;
-  const showMachine = machine ?? view === 'station';
+  const hasMaskedOps = useMemo(() => project.operations.some(o => Boolean(resolveOpMasking(project, o, future))), [project, future]);
+  const showMachine = machine ?? (view === 'station' || hasMaskedOps);
+  const showMachineOpt = machine ?? undefined;
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode }, a), [project, view, metric, off, showMachine, variantMode, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode }, a), [project, view, metric, off, showMachine, activeScenario, variantMode, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine: showMachineOpt, variantMode }, a), [project, view, metric, off, showMachineOpt, variantMode, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine: showMachineOpt, future: true, scenario: activeScenario, variantMode }, a), [project, view, metric, off, showMachineOpt, activeScenario, variantMode, a]);
   const shown = future ? fut : cur;
+  const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
+  const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
   const ergoColors = useMemo(() => {
     if (!colorByErgo) return undefined;
     const map: Record<string, string> = {};
@@ -192,7 +196,12 @@ export function YamazumiView() {
         <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
       </div>
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
-        actions={activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : undefined}>
+        actions={(activeScenario || totalMachineWait > 0.01) ? (
+          <div className="row wrap" style={{ gap: 6 }}>
+            {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">⏳ Attente machine : {fmt(totalMachineWait)}</span> : null}
+            {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}
+          </div>
+        ) : undefined}>
         <ChartFrame name={`yamazumi-${view}-${future ? (activeScenario?.id ?? 'future') : 'current'}`}>
           <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey} ergoColors={ergoColors}
             onDropOp={future ? (opId, bar) => (activeScenario ? assignOp(opId, bar) : setK(kz => moveOperation(kz, opId, bar))) : undefined}
@@ -200,7 +209,16 @@ export function YamazumiView() {
         </ChartFrame>
         <Legend items={colorByErgo
           ? [{ label: 'REBA 1–3 Low', color: '#0d7f4d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
-          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }, { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' }, { label: 'Takt', color: 'var(--takt)' }]} />
+          : [
+              { label: 'VA', color: CAT_COLOR.VA! },
+              { label: 'NNVA', color: CAT_COLOR.NNVA! },
+              { label: 'Muda', color: CAT_COLOR.MUDA! },
+              { label: hasParallelMasking ? 'Machine (hachuré // masqué)' : 'Machine', color: CAT_COLOR.MACHINE! },
+              ...(hasParallelMasking ? [{ label: 'Attente machine', color: 'var(--text-3)' }] : []),
+              { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! },
+              { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' },
+              { label: 'Takt', color: 'var(--takt)' },
+            ]} />
       </Card>
       {future ? (
         <>

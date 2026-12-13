@@ -106,9 +106,9 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   for (const p of a.pareto) par.push([p.name, r(p.lostSec), r(p.pct), r(p.cumPct), p.unexplained]);
   XLSX.utils.book_append_sheet(wb, sheet(par), SHEET_NAMES[3]);
 
-  const yam: Row[] = [['View', 'Bar', 'VA (s)', 'NNVA (s)', 'Muda (s)', 'Machine (s)', 'Off-cycle (s)', 'Variation (s)', 'Total (s)', 'Takt (s)', 'Over takt']];
+  const yam: Row[] = [['View', 'Bar', 'VA (s)', 'NNVA (s)', 'Muda (s)', 'Machine (s)', 'Masked Manual (s)', 'Machine Wait (s)', 'Off-cycle (s)', 'Variation (s)', 'Total (s)', 'Takt (s)', 'Over takt']];
   for (const [vn, y] of [['Operator (Measured)', yamOp], ['Operator (Simulation)', yamFut], ['Station (Measured)', yamSt]] as const)
-    for (const b of y.bars) yam.push([vn, b.label, r(b.va), r(b.nnva), r(b.muda), r(b.machine), r(b.offCycle), r(b.variation), r(b.total), r(y.kpis.taktSec), b.total > y.kpis.taktSec]);
+    for (const b of y.bars) yam.push([vn, b.label, r(b.va), r(b.nnva), r(b.muda), r(b.machine), r(b.maskedManual), r(b.machineWait), r(b.offCycle), r(b.variation), r(b.total), r(y.kpis.taktSec), b.total > y.kpis.taktSec]);
   XLSX.utils.book_append_sheet(wb, sheet(yam), SHEET_NAMES[4]);
 
   const sp: Row[] = [['From', 'To', 'Kind', 'Count', 'Meters / trip', 'Path blocked']];

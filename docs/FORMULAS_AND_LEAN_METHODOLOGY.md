@@ -110,8 +110,13 @@ Raw off-cycle duration $D$ uses `frequencyConfig.manualDurationSec` when $> 0$, 
 
 ---
 
-### 5.x Occasional machine masking (`resolveOpMasking`)
-With ratio r = 1/K (or `maskedFrequencyRatio`, or a Kaizen `maskedOverrides` value in simulation): parallel ask = base·r is absorbed by the machine time; sequential load = base·(1−r) + max(0, base·r − machine time). Observations flagged `maskedOnce` are excluded from operator busy time in the Gantt.
+### 5.x Steady-state (2nd piece+) parallel machine masking (`resolveOpMasking`, `computeYamazumi`)
+Applied in both Station and Operator views (Measured & Future; in Operator view, machines with masked ops are shown automatically while other operators are unchanged). All cyclic manual operations masked behind machine $m$ on the same bar — whether sequenced before $m$ (piece $n+1$) or after $m$ (piece $n$) — share the same machine window $M$:
+- For each masked op $i$ with ratio $r_i = 1/K_i$ (or `maskedFrequencyRatio`, or Kaizen `maskedOverrides` in simulation): $\text{parallelAsk}_i = \text{base}_i \cdot r_i$, $\text{seq}_i = \text{base}_i \cdot (1 - r_i)$.
+- Window absorption: $\text{maskedPart}_i = \min(\text{parallelAsk}_i, \max(0, M - \text{used}))$, $\text{overflow}_i = \text{parallelAsk}_i - \text{maskedPart}_i$ (stacked immediately above the machine segment).
+- Operator machine wait: $\text{machineWait} = \max(0, M - \sum \text{parallelAsk}_i)$, rendered as a gray segment inside the machine height and counted in cycle time.
+- Bar cycle time: $\text{Total} = \text{nonMaskedManual} + \sum \text{seq}_i + \max(M, \sum \text{parallelAsk}_i) + \text{offCycle} + \text{variation}$.
+- Bar manual work content: $\text{Manual} = \text{va} + \text{nnva} + \text{muda} + \text{offCycle} + \text{maskedManual}$. Observations flagged `maskedOnce` are excluded from operator busy time in the observed Gantt.
 
 
 ## 6. PERT / CPM Network & Dual Gantt / SWCT (`pert.ts`, `gantt.ts`)

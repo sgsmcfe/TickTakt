@@ -62,7 +62,7 @@ TimeStudy strictly separates shop-floor measurement from analytics and improveme
 - Video panel: **Float** / **Detach** / **Dock**. Side panel toggle `#btn-toggle-side`.
 - Clicking an observation opens the inspector pop-up; clicking an op opens the operation editor pop-up. Hovering any element shows a tooltip; drag column borders to resize.
 - Timeline: Ctrl/Shift-click or lasso to select several bars, then drag them onto another operator/station lane; the batch inspector edits/shifts/deletes them together.
-- Masking: tick **Masked once** on a single observation, or set "masked 1 every K cycles" in the operation editor. In Yamazumi the **⚙ // Mach (Sim)** column overrides masking in simulation only.
+- Masking (steady-state 2nd piece+): tick **Masked once** on a single observation, or link an operation to a machine (100% or 1 every K cycles) in the operation editor. In Yamazumi (both Station & Operator views, Current & Future), operations masked before and after the machine share the same hatched machine bar: masked ops appear superimposed inside the machine height, any remaining machine time displays as **Attente machine** (gray, counted in cycle time & KPIs), and any excess stacks immediately above the machine. The **⚙ // Mach (Sim)** column overrides masking in simulation only.
 - Operations: add / bulk paste buttons at the bottom of the list. Declared Mudas are reusable via ♻ chips.
 - PDCA: select several ops (Yamazumi, Variations & Mudas, PERT) and create one combined action; merge duplicate cards in the PDCA view.
 - Live stopwatch cycles through **all** steps and loops back to step 1.

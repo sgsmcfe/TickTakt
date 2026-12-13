@@ -201,8 +201,13 @@ Cette division est propagée de façon cohérente dans **Yamazumi**, **Shojinka 
 
 ---
 
-### 6.x Masquage machine occasionnel
-Ratio r = 1/K (ou `maskedFrequencyRatio`, ou surcharge Kaizen `maskedOverrides` en simulation uniquement) : part masquée = base·r (absorbée par le temps machine), charge séquentielle = base·(1−r) + dépassement max(0, base·r − temps machine). Une observation `maskedOnce` est masquée ponctuellement et exclue du temps occupé opérateur (Gantt). Hypothèse : le masquage ne modifie jamais `project.observations`.
+### 6.x Masquage machine en régime établi (2e pièce et suivantes)
+Appliqué en vue Station **et** Opérateur (Actuel et Futur ; en vue Opérateur, seule la machine pilotée avec opérations masquées s'affiche automatiquement). Les opérations masquées placées avant la machine (pièce $n+1$) et après la machine (pièce $n$) partagent la même fenêtre machine $M$ :
+- Pour chaque opération masquée $i$ de ratio $r_i = 1/K_i$ (ou surcharge Kaizen `maskedOverrides` en simulation) : $\text{parallelAsk}_i = \text{base}_i \cdot r_i$, part séquentielle $\text{seq}_i = \text{base}_i \cdot (1 - r_i)$.
+- Superposition dans la fenêtre machine hachurée : $\text{maskedPart}_i = \min(\text{parallelAsk}_i, \max(0, M - \text{used}))$ ; tout dépassement $\text{overflow}_i = \text{parallelAsk}_i - \text{maskedPart}_i$ s'empile au-dessus de la machine.
+- **Attente machine** : $\text{machineWait} = \max(0, M - \sum \text{parallelAsk}_i)$, affichée en gris dans la hauteur machine et incluse dans le temps de cycle.
+- Temps de cycle de la barre : $\text{Total} = \text{nonMasqué} + \sum \text{seq}_i + \max(M, \sum \text{parallelAsk}_i) + \text{horsCycle} + \text{variation}$.
+- Une observation `maskedOnce` est masquée ponctuellement (exclue du temps occupé opérateur dans le Gantt observé). Hypothèse : le masquage en simulation ne modifie jamais `project.observations`.
 
 
 ## 7. Stations Partagées (« Baton Zones ») & Shojinka (`1 → N`)
@@ -411,7 +416,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 157 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 158 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).

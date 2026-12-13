@@ -18,10 +18,35 @@ export interface YamOptions {
   /** Mixed-Model mode: 'weighted' (mix %), 'peak' (worst-case variant per op), or a specific ProductVariant.id */
   variantMode?: 'weighted' | 'peak' | string;
 }
-export interface YamSegment { operationId: string; category: Category | 'OFFCYCLE'; sec: number; label?: string; masked?: boolean; shared?: boolean; }
+export interface YamMaskedChild {
+  operationId: string;
+  category: Category | 'OFFCYCLE';
+  sec: number;
+  label?: string;
+  shared?: boolean;
+}
+export interface YamSegment {
+  operationId: string;
+  category: Category | 'OFFCYCLE';
+  sec: number;
+  label?: string;
+  masked?: boolean;
+  /** When masked === true, the MACHINE operationId whose window absorbs this segment. */
+  maskedByMachineOpId?: string;
+  /** When category === 'MACHINE', masked manual sub-segments running in parallel (steady-state, 2nd piece onwards). */
+  maskedChildren?: YamMaskedChild[];
+  /** Operator idle wait time inside this MACHINE window when machine > sum(maskedChildren). */
+  machineWaitSec?: number;
+  shared?: boolean;
+}
 export interface YamBar {
   key: string; label: string; kind: 'normal' | 'support' | 'virtual'; parallel?: number; sharedOperators?: string[];
-  segments: YamSegment[]; va: number; nnva: number; muda: number; machine: number; offCycle: number; variation: number; total: number; manual: number;
+  segments: YamSegment[]; va: number; nnva: number; muda: number; machine: number;
+  /** Operator wait time inside machine windows when machine > masked manual ops */
+  machineWait: number;
+  /** Manual work performed in masked/parallel mode inside machine windows */
+  maskedManual: number;
+  offCycle: number; variation: number; total: number; manual: number;
   /** Present when ProductVariants are defined: min/max load across individual variants */
   variantMinTotal?: number; variantMaxTotal?: number; peakVariantCode?: string;
 }
@@ -41,7 +66,7 @@ export interface OpKaizenPreview {
 }
 
 const emptyBar = (key: string, label: string, kind: YamBar['kind']): YamBar =>
-  ({ key, label, kind, segments: [], va: 0, nnva: 0, muda: 0, machine: 0, offCycle: 0, variation: 0, total: 0, manual: 0 });
+  ({ key, label, kind, segments: [], va: 0, nnva: 0, muda: 0, machine: 0, machineWait: 0, maskedManual: 0, offCycle: 0, variation: 0, total: 0, manual: 0 });
 
 /** Compute Before / NVA / PDCA gain / After times for a single operation under the given Yamazumi metric & Kaizen state. */
 export function computeOpKaizen(project: Project, op: Operation, metric: YamMetric, analysis: Analysis, applyKaizen: boolean): OpKaizenPreview {
@@ -179,21 +204,40 @@ export function resolveOpMasking(project: Project, op: Operation, future: boolea
   return { machineOpId: op.maskedByMachineOpId, ratio, ...(op.maskedEveryK ? { everyK: op.maskedEveryK } : {}) };
 }
 
-function addToBar(bar: YamBar, opId: string, cat: YamSegment['category'], base: number, variation: number, label?: string, masked?: boolean, shared?: boolean) {
-  bar.segments.push({ operationId: opId, category: cat, sec: base, ...(label ? { label } : {}), ...(masked ? { masked: true } : {}), ...(shared ? { shared: true } : {}) });
-  if (masked) return; // Masked during machine time on same station: does not add to station cycle total
+function addToBar(
+  bar: YamBar,
+  opId: string,
+  cat: YamSegment['category'],
+  base: number,
+  variation: number,
+  label?: string,
+  masked?: boolean,
+  shared?: boolean,
+  maskedByMachineOpId?: string,
+): YamSegment {
+  const seg: YamSegment = {
+    operationId: opId,
+    category: cat,
+    sec: base,
+    ...(label ? { label } : {}),
+    ...(masked ? { masked: true } : {}),
+    ...(maskedByMachineOpId ? { maskedByMachineOpId } : {}),
+    ...(shared ? { shared: true } : {}),
+  };
+  bar.segments.push(seg);
+  if (masked) return seg; // Masked during machine time on same bar: counted inside machine window
   if (cat === 'VA') bar.va += base;
   else if (cat === 'NNVA') bar.nnva += base;
   else if (cat === 'MUDA') bar.muda += base;
   else if (cat === 'MACHINE') bar.machine += base;
   else bar.offCycle += base;
   bar.variation += variation;
+  return seg;
 }
 
 export function computeYamazumi(project: Project, opts: YamOptions, analysis: Analysis = analyze(project)): YamResult {
   const sc = opts.scenario;
   const k: KaizenState | undefined = (opts.future || sc) ? project.kaizen : undefined;
-  const showMachine = opts.showMachine ?? opts.view === 'station';
   const bars = new Map<string, YamBar>();
   const order: string[] = [];
   const sharedStationMap = new Map(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => [s.id, s.sharedOperatorIds!]));
@@ -225,6 +269,22 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const splitsMap = sc ? sc.splits : k?.splits;
   const sorted = [...project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
+  const barKeyForOp = (op: Operation): string => {
+    const isOff = op.scope === 'off_cycle';
+    if (sc) return movesMap?.[op.id] || scenarioBarKey(1);
+    let key = opts.view === 'operator' ? primaryOperator(project, op) : primaryStation(project, op);
+    if (isOff && opts.view === 'station') key = OFF_STATION;
+    key = key && key.length ? key : UNASSIGNED;
+    const moved = movesMap?.[op.id];
+    return moved || key;
+  };
+
+  const parallelNForOp = (op: Operation, key: string): number => {
+    const stId = primaryStation(project, op);
+    const parKey = opts.view === 'station' && !sc ? key : stId;
+    return k && parKey ? Math.max(1, Math.floor(k.stationParallel?.[parKey] ?? 1)) : 1;
+  };
+
   const variants = project.variants ?? [];
   const hasVariants = variants.length > 0;
   const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
@@ -249,42 +309,57 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     });
   };
 
-  // Track masked manual time per machine op on the same station (for station view)
-  const machineTimeByOp = new Map<string, { stationKey: string; sec: number }>();
-  if (opts.view === 'station' && !sc) {
-    for (const op of sorted) {
-      if (op.scope === 'cyclic' && op.category === 'MACHINE') {
-        const stKey = (k?.moves[op.id] || primaryStation(project, op) || UNASSIGNED);
-        const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
-        const par = k?.stationParallel?.[stKey] ?? 1;
-        machineTimeByOp.set(op.id, { stationKey: stKey, sec: (prev.afterBase * variantMult(op.id)) / Math.max(1, par) });
-      }
+  // Pass 1: Index all cyclic MACHINE ops by barKey (works in station, operator, and scenario views)
+  // Steady-state 2nd-piece model: ops before machine (next piece) and after machine (current piece) share the same machine window.
+  interface MachineWindow {
+    opId: string;
+    barKey: string;
+    sec: number;
+    used: number;
+    maskedChildren: YamMaskedChild[];
+    overflowSegs: YamSegment[];
+    segRef?: YamSegment;
+  }
+  const machineTimeByOp = new Map<string, MachineWindow>();
+  for (const op of sorted) {
+    if (op.scope === 'cyclic' && op.category === 'MACHINE') {
+      const bKey = barKeyForOp(op);
+      const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
+      const par = parallelNForOp(op, bKey);
+      const sec = (prev.afterBase * variantMult(op.id)) / Math.max(1, par);
+      machineTimeByOp.set(op.id, { opId: op.id, barKey: bKey, sec, used: 0, maskedChildren: [], overflowSegs: [] });
     }
   }
-  const maskedUsedByMachine = new Map<string, number>();
+  // Identify which machines have at least one masked manual op on the same bar
+  const machinesWithMasked = new Set<string>();
+  for (const op of sorted) {
+    if (op.scope !== 'cyclic' || op.category === 'MACHINE') continue;
+    if (k?.eliminateMuda && op.category === 'MUDA') continue;
+    const mCfg = resolveOpMasking(project, op, !!k);
+    if (!mCfg || mCfg.ratio <= EPS) continue;
+    const mInfo = machineTimeByOp.get(mCfg.machineOpId);
+    if (mInfo && mInfo.barKey === barKeyForOp(op)) machinesWithMasked.add(mCfg.machineOpId);
+  }
+  const isMachineShown = (machineOpId: string): boolean => {
+    if (opts.showMachine === true) return true;
+    if (opts.showMachine === false) return false;
+    // Default: station view shows all machines; operator view automatically shows machines that have masked ops
+    return opts.view === 'station' || machinesWithMasked.has(machineOpId);
+  };
 
   for (const op of sorted) {
     const isOff = op.scope === 'off_cycle';
     if (isOff && !opts.includeOffCycle) continue;
-    if (!isOff && op.category === 'MACHINE' && !showMachine) continue;
+    if (!isOff && op.category === 'MACHINE' && !isMachineShown(op.id)) continue;
     if (k?.eliminateMuda && op.category === 'MUDA' && !isOff) continue;
 
-    let key: string | undefined;
-    if (sc) {
-      key = movesMap?.[op.id] || scenarioBarKey(1);
-    } else {
-      key = opts.view === 'operator' ? primaryOperator(project, op) : primaryStation(project, op);
-      if (isOff && opts.view === 'station') key = OFF_STATION;
-      key = key && key.length ? key : UNASSIGNED;
-      const moved = movesMap?.[op.id]; if (moved) key = moved;
-    }
+    const key = barKeyForOp(op);
     const bar = ensure(key, labelFor(key), kindFor(key));
 
     // Parallel station duplication (linked operations -> divides effective per-piece cycle by N)
     const stId = primaryStation(project, op);
     const isShared = !!stId && sharedStationMap.has(stId);
-    const parKey = opts.view === 'station' && !sc ? key : stId;
-    const parallelN = k && parKey ? Math.max(1, Math.floor(k.stationParallel?.[parKey] ?? 1)) : 1;
+    const parallelN = parallelNForOp(op, key);
     if (opts.view === 'station' && !sc && parallelN > 1) {
       bar.parallel = parallelN;
       bar.label = `${labelFor(key)}${isShared ? ' ⇄' : ''} (×${parallelN})`;
@@ -298,10 +373,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const effVar = rawVar * vm;
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
 
-    // Check occasional or full masked-during-machine in Station view
-    const mCfg = opts.view === 'station' && !sc ? resolveOpMasking(project, op, !!k) : undefined;
+    // Steady-state 2nd-piece masking: any cyclic manual op masked behind a shown MACHINE on the same bar
+    const mCfg = resolveOpMasking(project, op, !!k);
     const mInfo = mCfg ? machineTimeByOp.get(mCfg.machineOpId) : undefined;
-    const isMaskedOnStation = !!mCfg && mCfg.ratio > EPS && !!mInfo && mInfo.stationKey === key && showMachine;
+    const isMaskedOnBar = !!mCfg && mCfg.ratio > EPS && !!mInfo && mInfo.barKey === key && isMachineShown(mCfg.machineOpId);
 
     const split = splitsMap?.[op.id];
     if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
@@ -312,29 +387,80 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const bar2 = ensure(split.targetBar, labelFor(split.targetBar), kindFor(split.targetBar));
       addToBar(bar2, op.id, cat, effBase * f2, effVar * f2, split.part2Name || `${op.name} (2/2)`, false, isShared);
       addVariantLoad(split.targetBar, op.id, (rawBase + rawVar) * f2);
-    } else if (isMaskedOnStation && mInfo && mCfg) {
+    } else if (isMaskedOnBar && mInfo && mCfg) {
       const ratio = clamp(mCfg.ratio, 0, 1);
       const parallelAsk = effBase * ratio;
       const seqBase = effBase * (1 - ratio);
-      const used = maskedUsedByMachine.get(mCfg.machineOpId) ?? 0;
-      const free = Math.max(0, mInfo.sec - used);
+      const free = Math.max(0, mInfo.sec - mInfo.used);
       const maskedPart = Math.min(parallelAsk, free);
-      const overflowPart = seqBase + Math.max(0, parallelAsk - maskedPart);
-      maskedUsedByMachine.set(mCfg.machineOpId, used + parallelAsk);
+      const overflowFromMask = Math.max(0, parallelAsk - maskedPart);
+      mInfo.used += parallelAsk;
       const freqTag = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
-      if (maskedPart > EPS) addToBar(bar, op.id, cat, maskedPart, 0, `${op.name} (${freqTag})`, true, isShared);
-      if (overflowPart > EPS || effVar > EPS) {
-        addToBar(bar, op.id, cat, overflowPart, effVar, op.name, false, isShared);
-        addVariantLoad(key, op.id, overflowPart / Math.max(EPS, vm || 1) + rawVar);
+      if (maskedPart > EPS) {
+        const maskedLabel = `${op.name} (${freqTag})`;
+        mInfo.maskedChildren.push({ operationId: op.id, category: cat, sec: maskedPart, label: maskedLabel, ...(isShared ? { shared: true } : {}) });
+        addToBar(bar, op.id, cat, maskedPart, 0, maskedLabel, true, isShared, mCfg.machineOpId);
+        bar.maskedManual += maskedPart;
+      }
+      if (seqBase > EPS) {
+        const varOnSeq = overflowFromMask > EPS ? 0 : effVar;
+        addToBar(bar, op.id, cat, seqBase, varOnSeq, op.name, false, isShared);
+        addVariantLoad(key, op.id, seqBase / Math.max(EPS, vm || 1) + (overflowFromMask > EPS ? 0 : rawVar));
+      }
+      if (overflowFromMask > EPS || (seqBase <= EPS && effVar > EPS)) {
+        const ovLabel = maskedPart > EPS ? `${op.name} (dépassement)` : op.name;
+        const ovSeg: YamSegment = { operationId: op.id, category: cat, sec: overflowFromMask, label: ovLabel, ...(isShared ? { shared: true } : {}) };
+        if (overflowFromMask > EPS) mInfo.overflowSegs.push(ovSeg);
+        if (cat === 'VA') bar.va += overflowFromMask;
+        else if (cat === 'NNVA') bar.nnva += overflowFromMask;
+        else if (cat === 'MUDA') bar.muda += overflowFromMask;
+        else if (cat === 'MACHINE') bar.machine += overflowFromMask;
+        else bar.offCycle += overflowFromMask;
+        bar.variation += effVar;
+        addVariantLoad(key, op.id, overflowFromMask / Math.max(EPS, vm || 1) + rawVar);
       }
     } else {
-      addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
+      const seg = addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
+      if (cat === 'MACHINE') {
+        const mw = machineTimeByOp.get(op.id);
+        if (mw) mw.segRef = seg;
+      }
       addVariantLoad(key, op.id, rawBase + rawVar);
     }
   }
 
+  // Pass 2: Attach steady-state maskedChildren & machineWaitSec to each MACHINE segment,
+  // and order bar segments: non-masked manual -> machine window (with overflow right above it) -> off-cycle.
+  const machinesByBar = new Map<string, MachineWindow[]>();
+  for (const mw of machineTimeByOp.values()) {
+    if (!mw.segRef) continue;
+    if (mw.maskedChildren.length > 0) {
+      mw.segRef.maskedChildren = mw.maskedChildren;
+      const waitSec = Math.max(0, mw.sec - Math.min(mw.sec, mw.used));
+      mw.segRef.machineWaitSec = waitSec;
+      const bar = bars.get(mw.barKey);
+      if (bar) bar.machineWait += waitSec;
+    }
+    const list = machinesByBar.get(mw.barKey) ?? [];
+    list.push(mw);
+    machinesByBar.set(mw.barKey, list);
+  }
+
   for (const b of bars.values()) {
-    b.manual = b.va + b.nnva + b.muda + b.offCycle;
+    const barMachines = machinesByBar.get(b.key);
+    if (barMachines && barMachines.some(m => m.maskedChildren.length > 0 || m.overflowSegs.length > 0)) {
+      const maskedCompat = b.segments.filter(s => s.masked);
+      const nonMaskedManual = b.segments.filter(s => !s.masked && s.category !== 'MACHINE' && s.category !== 'OFFCYCLE');
+      const offSegs = b.segments.filter(s => !s.masked && s.category === 'OFFCYCLE');
+      const ordered: YamSegment[] = [...nonMaskedManual];
+      for (const mw of barMachines) {
+        if (mw.segRef) ordered.push(mw.segRef);
+        for (const ov of mw.overflowSegs) ordered.push(ov);
+      }
+      ordered.push(...offSegs, ...maskedCompat);
+      b.segments = ordered;
+    }
+    b.manual = b.va + b.nnva + b.muda + b.offCycle + b.maskedManual;
     b.total = b.va + b.nnva + b.muda + b.machine + b.offCycle + b.variation;
     if (hasVariants) {
       const vLoads = barVarLoads.get(b.key);

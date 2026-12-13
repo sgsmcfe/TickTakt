@@ -149,7 +149,7 @@ describe('pathological edge cases', () => {
 
     const port = evaluatePdcaPortfolio(dB);
     expect(port.bySource).toHaveLength(8);
-    expect(port.bottleneckBeforeSec).toBeCloseTo(196.7, 1);
+    expect(port.bottleneckBeforeSec).toBeCloseTo(200.7, 1); // includes 4.0s steady-state machine wait (laser o7=44s vs masked BDU o8=40s)
     expect(port.bottleneckAfterSec).toBeCloseTo(180.3, 1);
     expect(port.bottleneckAfterSec).toBeLessThan(192.86);
     expect(port.smedBeforeSec).toBeCloseTo(920, 1);

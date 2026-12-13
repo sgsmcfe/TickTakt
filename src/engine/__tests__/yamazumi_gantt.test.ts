@@ -176,6 +176,73 @@ describe('Yamazumi', () => {
     expect(stFut.bars.find(b => b.key === 's2')!.total).toBeCloseTo(14.5, 6); // 12 + 2.5 seq (2.5 masked)
   });
 
+  it('steady-state 2nd-piece masking: ops 1-3 (before machine 5) and 6 (after machine 5) share machine window with wait & overflow in station and operator views', () => {
+    const mkPair = (id: string, opId: string, who: string, st: string, d: number, k: number) => [
+      obs(`${id}a`, opId, who, k * 100, k * 100 + d, { stationId: st }),
+      obs(`${id}b`, opId, who, k * 100 + 50, k * 100 + 50 + d, { stationId: st }),
+    ];
+    const mkSteady = (machineSec: number) => {
+      const p = proj();
+      p.operators = [{ id: 'o1', name: 'OP1', code: '', color: '#2563eb', role: 'line' }, { id: 'o2', name: 'OP2', code: '', color: '#16a34a', role: 'line' }];
+      p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 0 }, { id: 's2', name: 'S2', code: '', color: '', order: 1 }];
+      p.operations = [
+        op('op1', 1, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1', maskedByMachineOpId: 'op5' }),
+        op('op2', 2, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1', maskedByMachineOpId: 'op5' }),
+        op('op3', 3, { category: 'NNVA', defaultOperatorId: 'o1', defaultStationId: 's1', maskedByMachineOpId: 'op5' }),
+        op('op4', 4, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+        op('op5', 5, { category: 'MACHINE', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+        op('op6', 6, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1', maskedByMachineOpId: 'op5' }),
+        // OP2 has an unmasked machine + manual op -> should stay unchanged in default operator view
+        op('other_m', 7, { category: 'MACHINE', defaultOperatorId: 'o2', defaultStationId: 's2' }),
+        op('other_v', 8, { category: 'VA', defaultOperatorId: 'o2', defaultStationId: 's2' }),
+      ];
+      p.observations = [
+        ...mkPair('op1', 'op1', 'o1', 's1', 10, 0),
+        ...mkPair('op2', 'op2', 'o1', 's1', 8, 1),
+        ...mkPair('op3', 'op3', 'o1', 's1', 6, 2),
+        ...mkPair('op4', 'op4', 'o1', 's1', 15, 3),
+        ...mkPair('op5', 'op5', 'o1', 's1', machineSec, 4),
+        ...mkPair('op6', 'op6', 'o1', 's1', 10, 5),
+        ...mkPair('other_m', 'other_m', 'o2', 's2', 20, 6),
+        ...mkPair('other_v', 'other_v', 'o2', 's2', 12, 7),
+      ];
+      return p;
+    };
+
+    // Case A: Machine 5 (40s) > sum(1+2+3+6 = 34s) => 6s Attente machine, total = 15 + 40 = 55s
+    const pLong = mkSteady(40);
+    for (const view of ['station', 'operator'] as const) {
+      const r = computeYamazumi(pLong, { view, metric: 'lrt', includeOffCycle: false });
+      const b1 = r.bars.find(b => b.key === (view === 'station' ? 's1' : 'o1'))!;
+      expect(b1.total).toBeCloseTo(55, 6);
+      expect(b1.machine).toBeCloseTo(40, 6);
+      expect(b1.maskedManual).toBeCloseTo(34, 6);
+      expect(b1.machineWait).toBeCloseTo(6, 6);
+      expect(b1.manual).toBeCloseTo(49, 6); // 15 unmasked + 34 masked
+      const mSeg = b1.segments.find(s => s.operationId === 'op5' && !s.masked)!;
+      expect(mSeg.maskedChildren?.map(c => c.operationId)).toEqual(['op1', 'op2', 'op3', 'op6']);
+      expect(mSeg.machineWaitSec).toBeCloseTo(6, 6);
+      if (view === 'operator') {
+        const b2 = r.bars.find(b => b.key === 'o2')!;
+        expect(b2.machine).toBe(0);
+        expect(b2.total).toBeCloseTo(12, 6);
+      }
+    }
+
+    // Case B: Machine 5 (28s) < sum(1+2+3+6 = 34s) => 0s wait, 6s of op6 stacked above machine 5, total = 15 + 34 = 49s
+    const pShort = mkSteady(28);
+    const rShort = computeYamazumi(pShort, { view: 'operator', metric: 'lrt', includeOffCycle: false });
+    const bShort = rShort.bars.find(b => b.key === 'o1')!;
+    expect(bShort.total).toBeCloseTo(49, 6);
+    expect(bShort.machine).toBeCloseTo(28, 6);
+    expect(bShort.maskedManual).toBeCloseTo(28, 6);
+    expect(bShort.machineWait).toBeCloseTo(0, 6);
+    const nonMasked = bShort.segments.filter(s => !s.masked);
+    expect(nonMasked.map(s => s.operationId)).toEqual(['op4', 'op5', 'op6']);
+    expect(nonMasked[1]!.maskedChildren?.map(c => [c.operationId, c.sec])).toEqual([['op1', 10], ['op2', 8], ['op3', 6], ['op6', 4]]);
+    expect(nonMasked[2]!.sec).toBeCloseTo(6, 6);
+  });
+
   it('computes Mixed-Model Yamazumi (weighted, peak, min-max bounds, single variant)', () => {
     const p = small();
     p.variants = [
