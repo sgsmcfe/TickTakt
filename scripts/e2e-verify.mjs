@@ -20,6 +20,23 @@ async function waitForServer(url, timeoutMs = 15000) {
   throw new Error(`Preview server did not start within ${timeoutMs}ms`);
 }
 
+async function verifyPngExport(page, frameSelector, expectedMinW, expectedMinH) {
+  const [pngDl] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator(`${frameSelector} button[title="Download PNG"]`).first().click(),
+  ]);
+  const pngPath = await pngDl.path();
+  const buf = fs.readFileSync(pngPath);
+  if (buf.length < 5000) throw new Error(`PNG download for ${frameSelector} unexpectedly small (${buf.length} bytes)`);
+  if (buf.toString('ascii', 1, 4) !== 'PNG') throw new Error(`Download for ${frameSelector} is not a PNG`);
+  const pngW = buf.readUInt32BE(16);
+  const pngH = buf.readUInt32BE(20);
+  if (pngW < expectedMinW || pngH < expectedMinH) {
+    throw new Error(`PNG dimensions too small for ${frameSelector}: ${pngW}x${pngH} (expected >= ${expectedMinW}x${expectedMinH})`);
+  }
+  return { pngW, pngH, bytes: buf.length };
+}
+
 const viteBin = path.resolve('node_modules/.bin/vite');
 const server = spawn(viteBin, ['preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], {
   stdio: 'ignore',
@@ -117,6 +134,8 @@ try {
   await page.waitForSelector('#table-ergo-exposure');
   await page.locator('[data-ergo-preset$=":heavy"]').first().click();
   await page.click('#btn-autobalance-rpw');
+  const yamPng = await verifyPngExport(page, '#view-yamazumi .chart-frame', 1800, 840);
+  if (yamPng.pngW !== 1800 || yamPng.pngH !== 840) throw new Error(`Expected Yamazumi PNG 1800x840, got ${yamPng.pngW}x${yamPng.pngH}`);
   await page.screenshot({ path: path.join(SHOTS, '14-yamazumi-mixed-ergo.png') });
 
   // 5b. Standard Work SOP & SWS (with operation snapshot capture)
@@ -147,6 +166,7 @@ try {
   await page.waitForSelector('#chart-spaghetti');
   await page.getByText('Straight line').click();
   await page.getByText('Aisle routing (A*)').click();
+  await verifyPngExport(page, '#view-spaghetti .chart-frame', 1200, 600);
   await page.screenshot({ path: path.join(SHOTS, '06-spaghetti.png') });
 
   // 7. Mini-VSM & WIP
@@ -226,7 +246,7 @@ try {
   await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
-  // 9c. Built-in Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) -> Master 3. PDCA ROI check
+  // 9c. Built-in Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) -> Master 3. PDCA ROI + Yamazumi PNG check
   await page.click('#btn-load-demo-b');
   await page.waitForSelector('#phase1');
   await page.click('#nav-pdca');
@@ -234,6 +254,10 @@ try {
   const demoBRoi = await page.textContent('#kpi-pdca-roi-annual');
   if (!demoBRoi || !demoBRoi.includes('78,033')) throw new Error(`Expected Demo B ROI 78,033 EUR/yr, got ${demoBRoi}`);
   await page.screenshot({ path: path.join(SHOTS, '16-demo-b-ev-pack.png') });
+  await page.click('#nav-yamazumi');
+  await page.waitForSelector('#chart-yamazumi');
+  const demoBPng = await verifyPngExport(page, '#view-yamazumi .chart-frame', 1800, 840);
+  if (demoBPng.pngW !== 1800 || demoBPng.pngH !== 840) throw new Error(`Expected Demo B Yamazumi PNG 1800x840, got ${demoBPng.pngW}x${demoBPng.pngH}`);
   await page.click('#btn-load-demo');
   await page.waitForSelector('#phase1');
 
@@ -245,6 +269,7 @@ try {
     await page.waitForSelector(`#view-${v}`);
   }
   await page.click('#nav-overview');
+  await verifyPngExport(page, '#view-overview .chart-frame', 1800, 840);
   await page.screenshot({ path: path.join(SHOTS, '09-dark-overview.png') });
 
   if (errors.length) {

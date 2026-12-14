@@ -362,7 +362,7 @@ svg.chart text { fill: var(--text-2); font-size: 12px; font-weight: 500; font-fa
 svg.chart .axis { stroke: var(--border-strong); }
 svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .chart-frame { position: relative; }
-.chart-frame .tools { position: absolute; top: 4px; right: 6px; opacity: .94; }
+.chart-frame .tools { position: absolute; top: 4px; right: 6px; opacity: .94; z-index: 2; }
 
 /* ---- phase 1 ---- */
 .p1 { flex: 1; min-height: 0; display: flex; }

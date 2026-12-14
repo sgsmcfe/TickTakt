@@ -25,15 +25,18 @@ export function Card({ title, actions, children, id, flush }: { title?: ReactNod
 
 /** Wraps an SVG chart with a PNG export button. The SVG must be passed as children. */
 export function ChartFrame({ name, children }: { name: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
-    <div className="chart-frame" ref={ref}>
+    <div className="chart-frame">
       <div className="tools no-print">
-        <button className="btn sm" title="Download PNG" aria-label={`Download ${name} as PNG`} onClick={() => {
-          const svg = ref.current?.querySelector('svg'); if (svg) void downloadSvgAsPng(svg as SVGSVGElement, name);
+        <button type="button" className="btn sm" title="Download PNG" aria-label={`Download ${name} as PNG`} onClick={() => {
+          const svg = contentRef.current?.querySelector('svg.chart') ?? contentRef.current?.querySelector('svg');
+          if (svg) void downloadSvgAsPng(svg as SVGSVGElement, name);
         }}><Icon name="download" size={12} /> PNG</button>
       </div>
-      {children}
+      <div className="chart-frame-body" ref={contentRef}>
+        {children}
+      </div>
     </div>
   );
 }

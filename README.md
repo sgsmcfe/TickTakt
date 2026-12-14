@@ -76,7 +76,7 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 - **Local Folder Autosave** (Chrome/Edge): Pick a local folder once; TimeStudy debounces and writes `<study-name>.timestudy.json` automatically (~800 ms after edits), mirrored in browser IndexedDB.
 - **JSON Backup & Relink Video**: Export/import `.timestudy.json` files with defensive schema sanitization (`SCHEMA_VERSION = 1`) and 1-click local video relinking.
 - **12-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations`, `Operation Stats`, `Muda Pareto`, `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM`, `Capacity & Shifts`, `Kaizen Action Plan`, `PERT & Methodology`, `Standard Work SOP`, `SMED & Ergonomics`.
-- **High-DPI PNG & A3 PDF Print**: 1-click 2× white-background PNG export on every chart + print-optimized A3 landscape layout.
+- **High-DPI PNG & A3 PDF Print**: 1-click 2× theme-aware PNG export on every chart + print-optimized A3 landscape layout.
 - **Kaizen A3 High-Contrast Visual Identity (WCAG AA/AAA)**: Pure white cards (`#ffffff`) over warm stone engineering paper (`#e7e1d5`) with crisp ink-blue accent (`#1746a2`) + Deep Sumi dark mode (`#0e0d0b` / `#1c1a17` / `#7eb6ff`), vivid shop-floor Lean pigments, 100% technical sans-serif typography (`>= 12px` minimum labels), zebra-striped ledger tables, readable dashed disabled states, hairline KPI ledger, and custom 1.5px SVG engineering iconography (`src/components/Icons.tsx`) with zero external font/icon CDN calls.
 
 ---
@@ -112,11 +112,11 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `158` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `160` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 158 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 160 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build

@@ -6,6 +6,7 @@ import { StudyStore } from '../../state/StudyStore';
 import { MemoryKV, ProjectStore } from '../../storage/persistence';
 import { buildDemoProject } from '../../data/demoProject';
 import { handleHotkey } from '../phase1/Phase1Workspace';
+import * as imageExport from '../../export/imageExport';
 
 function mountApp() {
   const store = new StudyStore(new ProjectStore(new MemoryKV()), buildDemoProject());
@@ -615,5 +616,51 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(ids.length).toBeGreaterThanOrEqual(2);
     act(() => { store.mergePdcaActions(ids.slice(-2)); });
     expect((store.state.project.kaizen.pdca ?? []).at(-1)?.operationIds).toEqual(expect.arrayContaining(['fetch', 'load']));
+  });
+
+  it('exports the chart SVG (not the download button icon) when clicking ChartFrame PNG', () => {
+    const spy = vi.spyOn(imageExport, 'downloadSvgAsPng').mockResolvedValue(undefined);
+    const { container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    const btn = container.querySelector('#view-yamazumi .chart-frame button[title="Download PNG"]') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    fireEvent.click(btn);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [passedSvg, passedName] = spy.mock.calls[0]!;
+    expect(passedSvg.id).toBe('chart-yamazumi');
+    expect(passedSvg.classList.contains('chart')).toBe(true);
+    expect(passedName).toContain('yamazumi');
+    const serialized = imageExport.svgToString(passedSvg);
+    expect(serialized.width).toBe(900);
+    expect(serialized.height).toBe(420);
+  });
+
+  it('svgToString normalizes absolute fragment URLs, strips root layout styles, and respects theme/explicit backgrounds', () => {
+    expect(imageExport.normalizeSvgCssUrl('url("https://sgsmcfe.github.io/TimeStudy/#hatch-machine")')).toBe('url(#hatch-machine)');
+    expect(imageExport.normalizeSvgCssUrl("url('#pert-arr-crit')")).toBe('url(#pert-arr-crit)');
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
+    svg.setAttribute('viewBox', '10 20 500 300');
+    svg.style.setProperty('max-height', '68vh');
+    svg.style.setProperty('width', '100%');
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', '10');
+    rect.setAttribute('y', '20');
+    rect.setAttribute('width', '100');
+    rect.setAttribute('height', '80');
+    rect.setAttribute('fill', 'url(#hatch)');
+    svg.appendChild(rect);
+    document.body.appendChild(svg);
+    try {
+      const out = imageExport.svgToString(svg, '#1c1a17');
+      expect(out.width).toBe(500);
+      expect(out.height).toBe(300);
+      expect(out.background).toBe('#1c1a17');
+      expect(out.text).toContain('viewBox="10 20 500 300"');
+      expect(out.text).not.toContain('max-height');
+      expect(out.text).toMatch(/<rect[^>]*x="10"[^>]*y="20"[^>]*width="500"[^>]*height="300"[^>]*fill="#1c1a17"/);
+    } finally {
+      svg.remove();
+    }
   });
 });
