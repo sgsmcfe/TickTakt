@@ -112,11 +112,11 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `166` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `167` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 166 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 167 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build

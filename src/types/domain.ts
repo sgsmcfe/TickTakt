@@ -209,6 +209,17 @@ export interface KaizenMaskedOverride {
   everyK?: number;
 }
 
+export interface SimStep {
+  id: string;
+  name: string;
+  stationId?: string;
+  stationName?: string;
+  operatorId?: string;
+  category: Category;
+  durationSec: number;
+  insertAfterOpId?: string;
+}
+
 export interface KaizenState {
   active: boolean;
   /** operationId -> new bar key (operatorId or stationId depending on view) */
@@ -238,6 +249,12 @@ export interface KaizenState {
   vsmWipOverrides?: Record<string, number>;
   /** simulation-only shopfloor layout blocks override (leaves measured project.layout.blocks intact) */
   layoutBlocks?: LayoutBlock[];
+  /** simulation-only fixed Takt time override in seconds (leaves measured project.takt intact) */
+  simTaktSec?: number;
+  /** simulation-only new cyclic steps / stations (leaves measured project.operations intact) */
+  simSteps?: SimStep[];
+  /** simulation-only new WIP buffers placeable after measured ops or simSteps (leaves measured project.buffers intact) */
+  simBuffers?: WipBuffer[];
 }
 
 export type ReferenceTimeBasis = 'lrt' | 'mean' | 'median' | 'min';

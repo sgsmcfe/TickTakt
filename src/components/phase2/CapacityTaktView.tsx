@@ -17,6 +17,8 @@ export function CapacityTaktView() {
   const sim = project.kaizen.active;
   const up = (patch: Partial<TaktConfig>) => store.commit(p => ({ ...p, takt: { ...p.takt, ...patch } }), `takt:${Object.keys(patch).join()}`);
   const takt = computeTakt(t);
+  const effectiveTaktSec = sim && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : takt.taktSec;
+  const effectiveTargetCycleSec = effectiveTaktSec * (t.targetCyclePct / 100);
   const yamCur = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
   const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
   const baseYam = sim ? yamFut : yamCur;
@@ -68,10 +70,10 @@ export function CapacityTaktView() {
 
   return (
     <div id="view-capacity">
-      {pageTitle('Takt & Capacity', 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes')}
+      {pageTitle(`Takt & Capacity${sim ? ' (Simulation)' : ''}`, 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes')}
       <div className="kpis">
-        <Kpi id="kpi-takt" label="Takt time" value={takt.valid ? fmt(takt.taktSec) : '—'} sub={`target cycle ${fmt(takt.targetCycleSec)} (${t.targetCyclePct}%)`} />
-        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && baseYam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
+        <Kpi id="kpi-takt" label={sim && project.kaizen.simTaktSec ? 'Fixed Sim Takt' : 'Takt time'} value={effectiveTaktSec > 0 ? fmt(effectiveTaktSec) : '—'} sub={sim && project.kaizen.simTaktSec ? `Measured ${fmt(takt.taktSec)} · target ${fmt(effectiveTargetCycleSec)}` : `target cycle ${fmt(takt.targetCycleSec)} (${t.targetCyclePct}%)`} />
+        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={effectiveTaktSec > 0 && baseYam.kpis.bottleneckSec > effectiveTaktSec ? 'bad' : 'good'} />
         <Kpi label="Net shift time" value={`${netShiftMin(t)} min`} />
         <Kpi label="Demand / week" value={fmtInt(demandPerWeek(t))} />
         <Kpi label="Minimum regime" value={cap.minRegime?.label ?? 'none sufficient'} tone={cap.minRegime ? 'good' : 'bad'} />

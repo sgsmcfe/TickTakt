@@ -479,10 +479,36 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       }
     }
   }
+  if (opts.future && (project.kaizen.simSteps?.length ?? 0) > 0) {
+    for (const step of project.kaizen.simSteps!) {
+      const dur = Number.isFinite(step.durationSec) ? Math.max(0, step.durationSec) : 0;
+      if (dur <= EPS) continue;
+      const barKey = opts.view === 'operator'
+        ? (step.operatorId || project.operators[0]?.id || UNASSIGNED)
+        : (step.stationId || (step.stationName ? `simst-${step.id}` : UNASSIGNED));
+      const barLabel = opts.view === 'operator'
+        ? (project.operators.find(o => o.id === barKey)?.name ?? project.kaizen.virtualBars.find(v => v.id === barKey)?.name ?? 'Sim Operator')
+        : (project.stations.find(s => s.id === barKey)?.name ?? step.stationName ?? step.name);
+      const b = ensure(barKey, barLabel, 'virtual');
+      b.segments.push({
+        operationId: step.id,
+        category: step.category,
+        sec: dur,
+        label: `${step.name} (Sim)`,
+      });
+      if (step.category === 'VA') b.va += dur;
+      else if (step.category === 'NNVA') b.nnva += dur;
+      else if (step.category === 'MUDA') b.muda += dur;
+      else if (step.category === 'MACHINE') b.machine += dur;
+      if (step.category !== 'MACHINE') b.manual += dur;
+      b.total += dur;
+    }
+  }
   const list = order.map(x => bars.get(x)!).filter(b => b.key !== UNASSIGNED || b.total > 0);
   if (bars.has(OFF_STATION)) { const i = list.findIndex(b => b.key === OFF_STATION); if (i >= 0) list.push(list.splice(i, 1)[0]!); }
 
-  const taktSec = sc && sc.taktSeconds > 0 ? sc.taktSeconds : computeTakt(project.takt).taktSec;
+  const simTakt = opts.future && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : 0;
+  const taktSec = simTakt > 0 ? simTakt : sc && sc.taktSeconds > 0 ? sc.taktSeconds : computeTakt(project.takt).taktSec;
   const core = list.filter(b => b.kind !== 'support' && b.total > EPS);
   const bottleneck = core.reduce<YamBar | undefined>((m, b) => (!m || b.total > m.total ? b : m), undefined);
   const sumLoad = core.reduce((s, b) => s + b.total, 0);
@@ -889,5 +915,5 @@ export function moveOperation(k: KaizenState, operationId: string, barKey: strin
   return { ...k, active: true, moves: { ...k.moves, [operationId]: barKey } };
 }
 export function resetKaizen(): KaizenState {
-  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, maskedOverrides: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {}, vsmWipOverrides: {}, layoutBlocks: undefined };
+  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, maskedOverrides: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {}, vsmWipOverrides: {}, layoutBlocks: undefined, simTaktSec: undefined, simSteps: undefined, simBuffers: undefined };
 }

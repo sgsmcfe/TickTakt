@@ -3,8 +3,11 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Seg, pageTitle, Empty } from '../common';
 import { computeVsm, type VsmPace } from '../../engine/vsm';
-import { addBuffer, updateBuffer, deleteBuffer, cyclicOps, setSimVsmWip, resetSimVsm } from '../../state/actions';
-import type { WipBuffer } from '../../types/domain';
+import {
+  addBuffer, updateBuffer, deleteBuffer, cyclicOps, setSimVsmWip, resetSimVsm,
+  addSimBuffer, updateSimBuffer, deleteSimBuffer, addSimStep, updateSimStep, deleteSimStep,
+} from '../../state/actions';
+import type { Category, WipBuffer } from '../../types/domain';
 
 export function MiniVsmView() {
   const { project, store } = useStudy();
@@ -86,8 +89,8 @@ export function MiniVsmView() {
                 const boxSaved = baseBox ? baseBox.total - b.total : 0;
                 return (
                   <g key={b.id}>
-                    <rect x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)" stroke={sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'} strokeWidth={sim && boxSaved > 0.05 ? 2 : 1.5} />
-                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>{`${stName(b.stationId).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}</text>
+                    <rect x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)" stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'} strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5} strokeDasharray={b.isSim ? '5 3' : undefined} />
+                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>{`${(b.stationName ?? stName(b.stationId)).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}</text>
                     <text x={x + 8} y={78}>{opName(b.operatorId)}</text>
                     <text x={x + 8} y={98}>CT {fmt(b.total)}{sim && boxSaved > 0.05 ? ` (−${fmt(boxSaved)})` : ''}</text>
                     <text x={x + 8} y={114}>VA {fmt(b.va)}{b.maskedSec && b.maskedSec > 0.05 ? ` · // ${fmt(b.maskedSec)}` : ''}</text>
@@ -112,20 +115,23 @@ export function MiniVsmView() {
       </Card>
       <div style={{ height: 14 }} />
       <Card
-        title={sim ? 'Buffers / WIP (Simulation WIP protects measured baseline)' : 'Buffers / WIP'}
+        title={sim ? 'Buffers / WIP (Simulation WIP & Sim Buffers protect measured baseline)' : 'Buffers / WIP'}
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
-            {sim && hasWipOverrides ? (
+            {sim && (hasWipOverrides || (project.kaizen.simSteps?.length ?? 0) > 0 || (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
               <button type="button" className="btn sm ghost" id="btn-vsm-reset-overrides" onClick={() => store.commit(resetSimVsm)}>
-                Reset Sim WIP
+                Reset Sim VSM
               </button>
             ) : null}
-            <button type="button" className="btn sm primary" id="btn-add-buffer" onClick={() => store.commit(p => addBuffer(p).project)}>＋ Buffer</button>
+            {sim ? (
+              <button type="button" className="btn sm primary" id="btn-add-sim-buffer" onClick={() => store.commit(p => addSimBuffer(p).project)}>＋ Sim Buffer</button>
+            ) : null}
+            <button type="button" className={`btn sm ${sim ? '' : 'primary'}`} id="btn-add-buffer" onClick={() => store.commit(p => addBuffer(p).project)}>＋ Buffer</button>
           </div>
         }
         flush
       >
-        {project.buffers.length ? (
+        {project.buffers.length || (sim && (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
           <div className="tablewrap" style={{ border: 0, maxHeight: 420 }}><table className="t" id="table-buffers"><thead><tr>
             <th>Name</th><th>After operation</th><th className="num">{sim ? 'Min (Meas.)' : 'Min'}</th><th className="num">{sim ? 'Avg (Meas.)' : 'Avg'}</th><th className="num">{sim ? 'Max (Meas.)' : 'Max'}</th>
             <th className="num">Capacity</th><th className="num">Transfer batch</th>
@@ -178,9 +184,104 @@ export function MiniVsmView() {
                 </div></td>
               </tr>;
             })}
+            {sim ? (project.kaizen.simBuffers ?? []).map(b => {
+              const r = v.buffers.find(q => q.buffer.id === b.id);
+              const upSim = (patch: Partial<WipBuffer>) => store.commit(p => updateSimBuffer(p, b.id, patch), `simbuf:${b.id}`);
+              return <tr key={b.id} data-sim-buffer-row={b.id} style={{ background: 'var(--accent-soft)' }}>
+                <td>
+                  <div className="row" style={{ gap: 4 }}>
+                    <span className="badge good">Sim</span>
+                    <input type="text" value={b.name} aria-label="Sim buffer name" onChange={e => upSim({ name: e.target.value })} />
+                  </div>
+                </td>
+                <td>
+                  <select value={b.afterOperationId ?? ''} aria-label="Sim buffer after operation" onChange={e => upSim({ afterOperationId: e.target.value || undefined })}>
+                    <option value="">— not placed —</option>
+                    {cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    {(project.kaizen.simSteps ?? []).map(s => <option key={s.id} value={s.id}>[Sim] {s.name}</option>)}
+                  </select>
+                </td>
+                <td className="num"><span className="small faint">—</span></td>
+                <td className="num"><span className="small faint">—</span></td>
+                <td className="num"><span className="small faint">—</span></td>
+                <td className="num"><input type="number" min={0} style={{ width: 64 }} aria-label="Sim buffer capacity" value={b.maxCapacity} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ maxCapacity: n }); }} /></td>
+                <td className="num"><input type="number" min={1} style={{ width: 64 }} aria-label="Sim buffer transfer batch" value={b.transferBatchSize} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) upSim({ transferBatchSize: n }); }} /></td>
+                <td className="num"><input type="number" min={0} step="0.5" style={{ width: 68 }} data-sim-buf-wip={b.id} aria-label={`Sim buffer WIP ${b.name}`} value={b.wipAvg} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ wipAvg: n, wipMin: Math.min(b.wipMin, n), wipMax: Math.max(b.wipMax, n) }); }} /></td>
+                <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">sim {r.wip} pcs</span>}</td>
+                <td><button type="button" className="btn sm ghost" aria-label="Delete sim buffer" onClick={() => store.commit(p => deleteSimBuffer(p, b.id))}>✕</button></td>
+              </tr>;
+            }) : null}
           </tbody></table></div>
         ) : <Empty>No buffer yet — add one to model WIP between process steps.</Empty>}
       </Card>
+      {sim ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card
+            title="Simulation Steps (new operations / stations — baseline untouched)"
+            id="card-sim-steps"
+            actions={<button type="button" className="btn sm primary" id="btn-add-sim-step" onClick={() => store.commit(p => addSimStep(p).project)}>＋ Sim Step</button>}
+            flush
+          >
+            {(project.kaizen.simSteps?.length ?? 0) > 0 ? (
+              <div className="tablewrap" style={{ border: 0 }}>
+                <table className="t" id="table-sim-steps">
+                  <thead><tr>
+                    <th>Step name</th><th>Station / Box</th><th>Operator</th><th>Category</th><th className="num">Duration (s)</th><th>Insert after</th><th />
+                  </tr></thead>
+                  <tbody>
+                    {(project.kaizen.simSteps ?? []).map(s => (
+                      <tr key={s.id} data-sim-step-row={s.id}>
+                        <td><input type="text" value={s.name} aria-label="Sim step name" onChange={e => store.commit(p => updateSimStep(p, s.id, { name: e.target.value }), `simstep:${s.id}`)} /></td>
+                        <td>
+                          <div className="row" style={{ gap: 4 }}>
+                            <select value={s.stationId ?? ''} aria-label="Sim step station" onChange={e => store.commit(p => updateSimStep(p, s.id, { stationId: e.target.value || undefined, stationName: e.target.value ? undefined : (s.stationName || s.name) }))}>
+                              <option value="">(New box)</option>
+                              {project.stations.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+                            </select>
+                            {!s.stationId ? (
+                              <input type="text" style={{ width: 110 }} value={s.stationName ?? ''} placeholder="Box name" aria-label="Sim box name"
+                                onChange={e => store.commit(p => updateSimStep(p, s.id, { stationName: e.target.value }), `simstep:st:${s.id}`)} />
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <select value={s.operatorId ?? ''} aria-label="Sim step operator" onChange={e => store.commit(p => updateSimStep(p, s.id, { operatorId: e.target.value || undefined }))}>
+                            <option value="">—</option>
+                            {project.operators.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                            {project.kaizen.virtualBars.map(vb => <option key={vb.id} value={vb.id}>{vb.name}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <select value={s.category} aria-label="Sim step category" onChange={e => store.commit(p => updateSimStep(p, s.id, { category: e.target.value as Category }))}>
+                            <option value="VA">VA</option>
+                            <option value="NNVA">NNVA</option>
+                            <option value="MUDA">MUDA</option>
+                            <option value="MACHINE">MACHINE</option>
+                          </select>
+                        </td>
+                        <td className="num">
+                          <input type="number" min={0.1} step="0.5" style={{ width: 70 }} data-sim-step-dur={s.id} aria-label="Sim step duration"
+                            value={s.durationSec}
+                            onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n > 0) store.commit(p => updateSimStep(p, s.id, { durationSec: n }), `simstep:dur:${s.id}`); }} />
+                        </td>
+                        <td>
+                          <select value={s.insertAfterOpId ?? ''} aria-label="Insert after step" onChange={e => store.commit(p => updateSimStep(p, s.id, { insertAfterOpId: e.target.value || undefined }))}>
+                            <option value="">(At end)</option>
+                            {cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                            {(project.kaizen.simSteps ?? []).filter(x => x.id !== s.id).map(x => <option key={x.id} value={x.id}>[Sim] {x.name}</option>)}
+                          </select>
+                        </td>
+                        <td><button type="button" className="btn sm ghost" aria-label="Delete sim step" onClick={() => store.commit(p => deleteSimStep(p, s.id))}>✕</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <Empty>Click <b>＋ Sim Step</b> to add a new virtual operation or station in Simulation mode (appears in VSM &amp; Yamazumi, and can hold new Sim Buffers).</Empty>}
+          </Card>
+        </>
+      ) : null}
       <div style={{ height: 14 }} />
       <Card
         title="What-if"
@@ -194,7 +295,7 @@ export function MiniVsmView() {
               onClick={() => store.commit(p => p.buffers.reduce((acc, b) => setSimVsmWip(acc, b.id, Math.min(b.wipAvg, 1)), p))}>
               Apply One-Piece Flow (Sim)
             </button>
-            {hasWipOverrides ? (
+            {hasWipOverrides || (project.kaizen.simSteps?.length ?? 0) > 0 || (project.kaizen.simBuffers?.length ?? 0) > 0 ? (
               <button type="button" className="btn sm ghost" id="btn-vsm-sim-reset" onClick={() => store.commit(resetSimVsm)}>
                 Reset VSM Sim
               </button>

@@ -791,4 +791,38 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(container.querySelector('#btn-mode-measured')!);
     expect(parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0')).toBeCloseTo(lostMeasured, 1);
   });
+
+  it('supports adding Simulation Steps, Simulation Buffers on new steps, and Fixed Sim Takt without altering measured baselines', () => {
+    const { store, container } = mountApp();
+    const ops0 = store.state.project.operations.length;
+    const bufs0 = store.state.project.buffers.length;
+    const takt0 = store.state.project.takt.taktSeconds;
+
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+
+    // 1. Add a new Simulation Step
+    fireEvent.click(container.querySelector('#btn-add-sim-step')!);
+    expect(store.state.project.kaizen.simSteps).toHaveLength(1);
+    expect(store.state.project.operations).toHaveLength(ops0); // baseline untouched
+
+    // 2. Add a new Simulation Buffer (defaults to after the new Sim Step)
+    fireEvent.click(container.querySelector('#btn-add-sim-buffer')!);
+    expect(store.state.project.kaizen.simBuffers).toHaveLength(1);
+    expect(store.state.project.buffers).toHaveLength(bufs0); // baseline untouched
+    expect(store.state.project.kaizen.simBuffers![0]!.afterOperationId).toBe(store.state.project.kaizen.simSteps![0]!.id);
+
+    // 3. Set Fixed Sim Takt in global Simulation banner
+    const leadBeforeTakt = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
+    const simTaktInput = container.querySelector('#in-sim-takt') as HTMLInputElement;
+    fireEvent.change(simTaktInput, { target: { value: '120' } });
+    expect(store.state.project.kaizen.simTaktSec).toBe(120);
+    expect(store.state.project.takt.taktSeconds).toBe(takt0); // baseline untouched
+    const leadAfterTakt = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
+    expect(leadAfterTakt).not.toBeCloseTo(leadBeforeTakt, 1);
+
+    // Verify Capacity view reflects Fixed Sim Takt
+    fireEvent.click(container.querySelector('#nav-capacity')!);
+    expect(container.querySelector('#kpi-takt .v')!.textContent).toContain('120');
+  });
 });

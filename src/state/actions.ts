@@ -1,4 +1,4 @@
-import type { Observation, Operation, Operator, Project, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig } from '../types/domain';
+import type { Observation, Operation, Operator, Project, SimStep, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig } from '../types/domain';
 import { uid } from '../data/defaults';
 import { safe, clamp } from '../engine/timeFormat';
 
@@ -289,7 +289,108 @@ export function setSimVsmWip(p: Project, bufferId: string, wipAvg: number | unde
 }
 
 export function resetSimVsm(p: Project): Project {
-  return touch({ ...p, kaizen: { ...p.kaizen, vsmWipOverrides: {} } });
+  const { vsmWipOverrides: _w, simSteps: _s, simBuffers: _b, ...rest } = p.kaizen;
+  void _w; void _s; void _b;
+  return touch({ ...p, kaizen: { ...rest, vsmWipOverrides: {} } });
+}
+
+export function setSimTakt(p: Project, taktSec: number | undefined): Project {
+  if (taktSec === undefined || !Number.isFinite(taktSec) || taktSec <= 0) {
+    const { simTaktSec: _removed, ...rest } = p.kaizen;
+    void _removed;
+    return touch({ ...p, kaizen: rest });
+  }
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, simTaktSec: Math.round(taktSec * 100) / 100 } });
+}
+
+export function addSimStep(p: Project, partial: Partial<SimStep> = {}): { project: Project; step: SimStep } {
+  const existing = p.kaizen.simSteps ?? [];
+  const lastCyclic = cyclicOps(p).at(-1);
+  const step: SimStep = {
+    id: uid('simstep'),
+    name: partial.name?.trim() || `New Sim Step ${existing.length + 1}`,
+    stationId: partial.stationId,
+    stationName: partial.stationName ?? (partial.stationId ? undefined : `Sim Station ${existing.length + 1}`),
+    operatorId: partial.operatorId ?? p.operators[0]?.id,
+    category: partial.category ?? 'VA',
+    durationSec: Math.max(0.1, Number.isFinite(partial.durationSec) ? partial.durationSec! : 15),
+    insertAfterOpId: partial.insertAfterOpId ?? existing.at(-1)?.id ?? lastCyclic?.id,
+  };
+  return {
+    project: touch({ ...p, kaizen: { ...p.kaizen, active: true, simSteps: [...existing, step] } }),
+    step,
+  };
+}
+
+export function updateSimStep(p: Project, id: string, patch: Partial<SimStep>): Project {
+  const list = p.kaizen.simSteps ?? [];
+  if (!list.some(s => s.id === id)) return p;
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      active: true,
+      simSteps: list.map(s => (s.id === id ? { ...s, ...patch, durationSec: Math.max(0.1, patch.durationSec ?? s.durationSec) } : s)),
+    },
+  });
+}
+
+export function deleteSimStep(p: Project, id: string): Project {
+  const list = (p.kaizen.simSteps ?? []).filter(s => s.id !== id);
+  const simBuffers = (p.kaizen.simBuffers ?? []).map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b));
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      simSteps: list.length ? list : undefined,
+      simBuffers: simBuffers.length ? simBuffers : undefined,
+    },
+  });
+}
+
+export function addSimBuffer(p: Project, partial: Partial<WipBuffer> = {}): { project: Project; buffer: WipBuffer } {
+  const existing = p.kaizen.simBuffers ?? [];
+  const defaultAfter = partial.afterOperationId ?? p.kaizen.simSteps?.at(-1)?.id ?? cyclicOps(p).at(-1)?.id;
+  const wipAvg = Math.max(0, partial.wipAvg ?? 3);
+  const buffer: WipBuffer = {
+    id: uid('simbuf'),
+    name: partial.name?.trim() || `Sim Buffer ${existing.length + 1}`,
+    afterOperationId: defaultAfter,
+    wipMin: Math.max(0, partial.wipMin ?? Math.max(0, wipAvg - 1)),
+    wipAvg,
+    wipMax: Math.max(wipAvg, partial.wipMax ?? wipAvg + 2),
+    maxCapacity: Math.max(0, partial.maxCapacity ?? Math.max(5, wipAvg + 2)),
+    transferBatchSize: Math.max(1, partial.transferBatchSize ?? 1),
+    note: partial.note ?? '',
+  };
+  return {
+    project: touch({ ...p, kaizen: { ...p.kaizen, active: true, simBuffers: [...existing, buffer] } }),
+    buffer,
+  };
+}
+
+export function updateSimBuffer(p: Project, id: string, patch: Partial<WipBuffer>): Project {
+  const list = p.kaizen.simBuffers ?? [];
+  if (!list.some(b => b.id === id)) return p;
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      active: true,
+      simBuffers: list.map(b => (b.id === id ? { ...b, ...patch } : b)),
+    },
+  });
+}
+
+export function deleteSimBuffer(p: Project, id: string): Project {
+  const list = (p.kaizen.simBuffers ?? []).filter(b => b.id !== id);
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      simBuffers: list.length ? list : undefined,
+    },
+  });
 }
 
 /** Parse "name;frequency;..." style CSV pasted by users into off-cycle operations. */

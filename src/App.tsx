@@ -3,6 +3,7 @@ import { useStudy } from './state/StudyContext';
 import { VIEW_LABELS, viewPillar, type PillarId, type ViewId } from './state/StudyStore';
 import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
+import { setSimTakt } from './state/actions';
 import { LiveStopwatchWorkspace } from './components/phase1/LiveStopwatchWorkspace';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
@@ -109,8 +110,30 @@ export function App() {
         </div>
         {sim && !isMesure ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, SMED, VSM, Spaghetti layout &amp; PDCA do <b>not</b> alter your measured baseline.</span></span>
+            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Takt, steps, buffers, Muda, splits, SMED, VSM &amp; Spaghetti do <b>not</b> alter your measured baseline.</span></span>
             <span className="spacer" />
+            <label className="row small" style={{ gap: 4 }}>
+              <span>Fixed Sim Takt (s)</span>
+              <input
+                id="in-sim-takt"
+                type="number"
+                min={0}
+                step="0.5"
+                style={{ width: 72 }}
+                aria-label="Fixed simulation Takt (seconds)"
+                placeholder="auto"
+                value={project.kaizen.simTaktSec ?? ''}
+                onChange={e => {
+                  const raw = e.target.value.trim();
+                  if (raw === '') { store.commit(p => setSimTakt(p, undefined)); return; }
+                  const n = Number(raw);
+                  if (Number.isFinite(n) && n > 0) store.commit(p => setSimTakt(p, n), 'simTakt');
+                }}
+              />
+              {project.kaizen.simTaktSec ? (
+                <button type="button" className="btn sm ghost" id="btn-clear-sim-takt" title="Reset to measured Takt" onClick={() => store.commit(p => setSimTakt(p, undefined))}>×</button>
+              ) : null}
+            </label>
             <button className="btn sm" onClick={() => store.setSimulationMode(false)}>Return to Measured</button>
           </div>
         ) : null}

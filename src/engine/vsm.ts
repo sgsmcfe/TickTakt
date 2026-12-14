@@ -8,6 +8,7 @@ export type VsmPace = 'takt' | 'bottleneck';
 export interface VsmBox {
   id: string;
   stationId?: string;
+  stationName?: string;
   operatorId?: string;
   opIds: string[];
   va: number;
@@ -18,8 +19,9 @@ export interface VsmBox {
   maskedSec?: number;
   total: number;
   parallel?: number;
+  isSim?: boolean;
 }
-export interface VsmBuffer { buffer: WipBuffer; afterBoxIndex: number; baselineWip: number; wip: number; waitSec: number; overflow: boolean; }
+export interface VsmBuffer { buffer: WipBuffer; afterBoxIndex: number; baselineWip: number; wip: number; waitSec: number; overflow: boolean; isSim?: boolean; }
 export interface VsmResult {
   boxes: VsmBox[]; buffers: VsmBuffer[]; unplaced: WipBuffer[]; paceSec: number;
   totalWip: number; processSec: number; vaSec: number; waitSec: number; leadSec: number; pcePct: number;
@@ -144,13 +146,52 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     }
   }
 
+  // Simulation-only new steps / stations (never alters measured project.operations)
+  if (future && (project.kaizen.simSteps?.length ?? 0) > 0) {
+    for (const step of project.kaizen.simSteps!) {
+      const dur = Math.max(0, safe(step.durationSec, 0));
+      const existingIdx = step.stationId && !step.stationName
+        ? boxes.findIndex(b => b.stationId === step.stationId && (!step.operatorId || b.operatorId === step.operatorId))
+        : -1;
+      if (existingIdx >= 0) {
+        const target = boxes[existingIdx]!;
+        target.opIds.push(step.id);
+        addCatTime(target, step.category, dur);
+        opBox.set(step.id, existingIdx);
+      } else {
+        const afterIdx = step.insertAfterOpId !== undefined ? opBox.get(step.insertAfterOpId) : undefined;
+        const insertIdx = afterIdx !== undefined ? afterIdx + 1 : boxes.length;
+        const nb: VsmBox = {
+          id: `simbox-${step.id}`,
+          stationId: step.stationId,
+          stationName: step.stationName || step.name,
+          operatorId: step.operatorId,
+          opIds: [step.id],
+          va: 0, nnva: 0, muda: 0, machine: 0, total: 0,
+          isSim: true,
+        };
+        addCatTime(nb, step.category, dur);
+        boxes.splice(insertIdx, 0, nb);
+        for (const [oid, bIdx] of opBox.entries()) {
+          if (bIdx >= insertIdx) opBox.set(oid, bIdx + 1);
+        }
+        opBox.set(step.id, insertIdx);
+      }
+    }
+  }
+
   const bottleneck = Math.max(0, ...boxes.map(b => b.total));
+  const simTakt = future && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : 0;
   const paceSec = pace === 'takt'
-    ? (future && activeSc && activeSc.taktSeconds > 0 ? activeSc.taktSeconds : computeTakt(project.takt).taktSec)
+    ? (simTakt > 0 ? simTakt : future && activeSc && activeSc.taktSeconds > 0 ? activeSc.taktSeconds : computeTakt(project.takt).taktSec)
     : bottleneck;
   const enabledVsmPdca = future ? (project.kaizen.pdca ?? []).filter(a => a.enabled && a.vsmEffect) : [];
   const placed: VsmBuffer[] = []; const unplaced: WipBuffer[] = [];
-  for (const b of project.buffers) {
+  const allBuffers: { buf: WipBuffer; isSim: boolean }[] = [
+    ...project.buffers.map(buf => ({ buf, isSim: false })),
+    ...(future ? (project.kaizen.simBuffers ?? []).map(buf => ({ buf, isSim: true })) : []),
+  ];
+  for (const { buf: b, isSim } of allBuffers) {
     let idx = b.afterOperationId ? opBox.get(b.afterOperationId) : undefined;
     if (idx === undefined && b.fromStationId && b.toStationId) {
       for (let i = 0; i < boxes.length - 1; i++) if (boxes[i]!.stationId === b.fromStationId && boxes[i + 1]!.stationId === b.toStationId) { idx = i; break; }
@@ -158,12 +199,12 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     if (idx === undefined || idx >= boxes.length) { unplaced.push(b); continue; }
     const n = norm(b);
     let effWip = n.avg;
-    let simActiveOnBuf = false;
-    const hasOverride = future && project.kaizen.vsmWipOverrides && b.id in project.kaizen.vsmWipOverrides;
+    let simActiveOnBuf = isSim;
+    const hasOverride = future && !isSim && project.kaizen.vsmWipOverrides && b.id in project.kaizen.vsmWipOverrides;
     if (hasOverride) {
       simActiveOnBuf = true;
       effWip = Math.max(0, safe(project.kaizen.vsmWipOverrides![b.id], effWip));
-    } else {
+    } else if (!isSim) {
       for (const act of enabledVsmPdca) {
         if (act.vsmEffect?.bufferId === b.id) {
           simActiveOnBuf = true;
@@ -179,6 +220,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
       wip: effWip,
       waitSec: effWip * paceSec,
       overflow: b.maxCapacity > 0 && overflowCheckVal > b.maxCapacity,
+      ...(isSim ? { isSim: true } : {}),
     });
   }
   placed.sort((a, b) => a.afterBoxIndex - b.afterBoxIndex);

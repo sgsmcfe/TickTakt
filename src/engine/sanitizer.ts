@@ -313,6 +313,33 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     }
   }
   const simLayoutBlocks = Array.isArray(kr.layoutBlocks) ? cleanLayoutBlocks(kr.layoutBlocks, false) : undefined;
+  const simTaktSec = typeof kr.simTaktSec === 'number' && Number.isFinite(kr.simTaktSec) && kr.simTaktSec > 0 ? kr.simTaktSec : undefined;
+  const simSteps = dedupe(arr(kr.simSteps).map((s, idx) => ({
+    id: str(s.id),
+    name: str(s.name, `Sim Step ${idx + 1}`),
+    ...(optStr(s.stationId) && stationIds.has(String(s.stationId)) ? { stationId: String(s.stationId) } : {}),
+    ...(optStr(s.stationName) ? { stationName: str(s.stationName) } : {}),
+    ...(optStr(s.operatorId) ? { operatorId: str(s.operatorId) } : {}),
+    category: oneOf(s.category, ['VA', 'NNVA', 'MUDA', 'MACHINE'] as const, 'VA'),
+    durationSec: Math.max(0.1, num(s.durationSec, 10)),
+    ...(optStr(s.insertAfterOpId) ? { insertAfterOpId: str(s.insertAfterOpId) } : {}),
+  })), 'simstep');
+  const validStepIds = new Set<string>([...operationIds, ...simSteps.map(s => s.id)]);
+  const simBuffers = dedupe(arr(kr.simBuffers).map((b, idx) => {
+    const wipMin = Math.max(0, num(b.wipMin, 0));
+    const wipAvg = Math.max(wipMin, num(b.wipAvg, 1));
+    const wipMax = Math.max(wipAvg, num(b.wipMax, wipAvg));
+    const afterOp = optStr(b.afterOperationId);
+    return {
+      id: str(b.id),
+      name: str(b.name, `Sim Buffer ${idx + 1}`),
+      ...(afterOp && validStepIds.has(afterOp) ? { afterOperationId: afterOp } : {}),
+      wipMin, wipAvg, wipMax,
+      maxCapacity: Math.max(0, num(b.maxCapacity, Math.max(wipMax, 5))),
+      transferBatchSize: Math.max(1, Math.round(num(b.transferBatchSize, 1))),
+      note: str(b.note),
+    };
+  }), 'simbuf');
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -325,6 +352,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(Object.keys(shiftScenarios).length ? { shiftScenarios } : {}),
     ...(Object.keys(vsmWipOverrides).length ? { vsmWipOverrides } : {}),
     ...(simLayoutBlocks !== undefined ? { layoutBlocks: simLayoutBlocks } : {}),
+    ...(simTaktSec !== undefined ? { simTaktSec } : {}),
+    ...(simSteps.length ? { simSteps } : {}),
+    ...(simBuffers.length ? { simBuffers } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
