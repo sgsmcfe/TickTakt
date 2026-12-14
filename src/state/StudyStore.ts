@@ -34,7 +34,7 @@ export interface PipClip { videoId: string; startSec: number; endSec: number; ob
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; liveAutoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number;
@@ -74,7 +74,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: true, autoPause: false, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: false, liveAutoChain: true, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
@@ -243,7 +243,7 @@ export class StudyStore {
     patch: Partial<
       Pick<
         UiState,
-        | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
+        | 'a3' | 'drawerOpen' | 'autoChain' | 'liveAutoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen'
         | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
@@ -498,7 +498,8 @@ export class StudyStore {
     const clearedManualSmed = !!(recordedOp && isSmedOp(recordedOp) && recordedOp.frequencyConfig?.manualDurationSec !== undefined);
     const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
     const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
-    const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : this.ui.autoChain;
+    const effectiveAutoChain = isLive ? this.ui.liveAutoChain : this.ui.autoChain;
+    const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : effectiveAutoChain;
     const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
     const overrideNext = shouldChain && this.ui.nextStepOverrideOpId
       ? captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId)

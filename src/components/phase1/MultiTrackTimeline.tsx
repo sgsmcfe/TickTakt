@@ -87,7 +87,7 @@ export function ContextBar() {
         <InlineQuickAdd id="btn-quick-add-location" placeholder="Location name…" title="Add a new location (rack, tools, QC…)" onAdd={n => store.quickAddLocation(n)} />
       </div>
       <span className="spacer" />
-      <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
+      <Check id="chk-autochain" checked={isLive ? ui.liveAutoChain : ui.autoChain} onChange={b => store.setUiFlag(isLive ? { liveAutoChain: b } : { autoChain: b })} label="Auto-Chain" />
       {!isLive ? <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" /> : null}
       {open ? <span className="row small" id="rec-indicator"><span className="rec-dot" />{open} recording <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
     </div>

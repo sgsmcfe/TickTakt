@@ -334,7 +334,7 @@ Le statut `sampleSufficient` est vrai si $n \ge N_{\text{req}}$. L'indice $t_{\a
 
 ### 13.3 Surcharges par opération, Chronomètre Live autonome & Basic MOST
 - Chaque opération manuelle accepte des surcharges optionnelles `ratingPctOverride` et `pfdPctOverride` primant sur la méthodologie globale (toujours ignorées pour les opérations `MACHINE`).
-- **Mode Chronomètre Gemba Live autonome (`#view-live`)** : espace dédié totalement découplé des fichiers vidéo (`isLiveStopwatch = true`, `durationSec = 0`) permettant de créer des sessions Live sur un projet vierge (0 vidéo), d'ajouter des étapes à chaud et de chronométrer directement au poste pour alimenter Gantt, Yamazumi et Statistiques (et inversement de lancer le chrono Live sur une tâche SMED).
+- **Mode Chronomètre Gemba Live autonome (`#view-live`) & comportement de capture par défaut** : espace dédié totalement découplé des fichiers vidéo (`isLiveStopwatch = true`, `durationSec = 0`) permettant de créer des sessions Live sur un projet vierge (0 vidéo), d'ajouter des étapes à chaud et de chronométrer directement au poste pour alimenter Gantt, Yamazumi et Statistiques (et inversement de lancer le chrono Live sur une tâche SMED). Les réglages par défaut sont indépendants entre les deux modes : en **Étude Vidéo** (`#view-phase1`), `autoChain = false` (pas d'enchaînement automatique involontaire) et `autoPause = true` (*Auto-Pause on Stop* actif par défaut à l'arrêt de chaque mesure) ; en **Chronomètre Live** (`#view-live`), `liveAutoChain = true` reste actif par défaut sans pause automatique.
 - **Temps prédéterminés Basic MOST** : le parseur `parseBasicMost(code)` décode la syntaxe standard (*General/Controlled/Tool Move* — symboles `A, B, G, M, X, I, P, T, W, K, F, S, U` suivis d'un indice, insensible aux espaces/casse, avec multiplicateurs `(…)*k` et `X2*k`), somme les indices pondérés et convertit automatiquement en TMU puis en secondes (fournissant aussi la référence `LRT = Moyenne = Médiane = Min` si $n = 0$) :
   $$\text{TMU} = 10 \times \sum_{k} (\text{indice}_k \cdot \text{mult}_k), \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
 
@@ -417,7 +417,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 163 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 164 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).

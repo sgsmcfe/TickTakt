@@ -39,24 +39,32 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(container.querySelector('#cinema-drawer')).not.toBeNull();
   });
 
-  it('records an observation with auto-chain, edits it in Inspector, and supports undo/redo', () => {
+  it('defaults Video Timing to no Auto-Chain + Auto-Pause on Stop, supports explicit Auto-Chain, edits in Inspector, and undo/redo', () => {
     const { store, container } = mountApp();
     const initialCount = store.state.project.observations.length;
 
-    // Seek to 10s, click first operation lane to start capture
-    act(() => store.media.seek(10));
+    const chkChain = container.querySelector('#chk-autochain') as HTMLInputElement;
+    const chkPause = container.querySelector('#chk-autopause') as HTMLInputElement;
+    expect(chkChain.checked).toBe(false);
+    expect(chkPause.checked).toBe(true);
+    expect(store.state.ui.autoChain).toBe(false);
+    expect(store.state.ui.autoPause).toBe(true);
+    expect(store.state.ui.liveAutoChain).toBe(true);
+
+    // Play video, seek to 10s, click first operation lane to start capture
+    act(() => { store.media.play(); store.media.seek(10); });
+    expect(store.media.state.playing).toBe(true);
     const firstOp = store.state.project.operations[0]!;
     fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
     expect(Object.keys(store.state.ui.openCaptures)).toContain(firstOp.id);
     expect(container.querySelector('#rec-indicator')).not.toBeNull();
 
-    // Advance virtual playhead to 15.5s and stop capture
+    // Advance virtual playhead to 15.5s and stop capture: no Auto-Chain & video auto-pauses
     act(() => store.media.seek(15.5));
     fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
     expect(store.state.project.observations.length).toBe(initialCount + 1);
-    // Auto-chain opened the 2nd cyclic op
-    const secondOp = store.state.project.operations[1]!;
-    expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+    expect(store.media.state.playing).toBe(false);
 
     // Switch to docked Inspector tab to verify the newly created observation
     fireEvent.click(container.querySelector('#tab-inspector')!);
@@ -72,6 +80,17 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.observations.length).toBe(initialCount);
     act(() => store.redo());
     expect(store.state.project.observations.length).toBe(initialCount + 1);
+
+    // Explicitly enable Auto-Chain in Video mode and verify chaining opens 2nd cyclic op
+    fireEvent.click(chkChain);
+    expect(store.state.ui.autoChain).toBe(true);
+    act(() => store.media.seek(16));
+    fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
+    act(() => store.media.seek(20));
+    fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
+    expect(store.state.project.observations.length).toBe(initialCount + 2);
+    const secondOp = store.state.project.operations[1]!;
+    expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
   });
 
   it('handles keyboard shortcuts (Space, Arrows, 1-9, M, Esc, Delete, Ctrl+Z/Y)', () => {
@@ -695,5 +714,46 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(walkSim).toBeLessThan(walkMeasured);
     fireEvent.click(container.querySelector('#btn-mode-measured')!);
     expect(parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0')).toBeCloseTo(walkMeasured, 1);
+  });
+
+  it('keeps Video Timing and Live Stopwatch Auto-Chain defaults independent', () => {
+    const { store, container } = mountApp();
+
+    // Video Timing defaults: Auto-Chain OFF, Auto-Pause on Stop ON
+    expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(false);
+    expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
+
+    // Switch to Live Stopwatch: Auto-Chain ON by default, Auto-Pause hidden
+    fireEvent.click(container.querySelector('#nav-live')!);
+    expect(container.querySelector('#view-live')).not.toBeNull();
+    const liveChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
+    expect(liveChainChk.checked).toBe(true);
+    expect(container.querySelector('#chk-autopause')).toBeNull();
+
+    // Start & stop first live op card: auto-chains to next cyclic op without pausing clock
+    const liveOps = container.querySelectorAll('#live-op-grid [data-live-op]');
+    const firstId = liveOps[0]!.getAttribute('data-live-op')!;
+    const secondOp = store.state.project.operations.filter(o => o.scope === 'cyclic')[1]!;
+    fireEvent.click(liveOps[0]!);
+    act(() => { store.media.tick(3); });
+    fireEvent.click(container.querySelector(`[data-live-op="${firstId}"]`)!);
+    expect(store.media.state.playing).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
+
+    // Toggling Auto-Chain OFF in Live leaves Video Auto-Chain untouched (still false), and vice versa
+    fireEvent.click(container.querySelector('#chk-autochain')!);
+    expect(store.state.ui.liveAutoChain).toBe(false);
+    expect(store.state.ui.autoChain).toBe(false);
+
+    fireEvent.click(container.querySelector('#btn-switch-video')!);
+    expect(container.querySelector('#phase1')).not.toBeNull();
+    const videoChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
+    const videoPauseChk = container.querySelector('#chk-autopause') as HTMLInputElement;
+    expect(videoChainChk.checked).toBe(false);
+    expect(videoPauseChk.checked).toBe(true);
+
+    fireEvent.click(videoChainChk);
+    expect(store.state.ui.autoChain).toBe(true);
+    expect(store.state.ui.liveAutoChain).toBe(false);
   });
 });

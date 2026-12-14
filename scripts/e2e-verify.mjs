@@ -72,15 +72,28 @@ try {
   await page.waitForSelector('#cinema-drawer');
   await page.getByText('Top / Bottom').click();
 
-  // Record a quick observation via virtual clock & lane click
+  // Record a quick observation via virtual clock & lane click and verify Video Timing defaults
+  const videoDefaults = await page.evaluate(() => ({
+    chain: document.querySelector('#chk-autochain')?.checked,
+    pause: document.querySelector('#chk-autopause')?.checked,
+  }));
+  if (videoDefaults.chain !== false || videoDefaults.pause !== true) {
+    throw new Error(`Expected Video defaults autoChain=false & autoPause=true, got ${JSON.stringify(videoDefaults)}`);
+  }
   const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
-  await page.evaluate(() => window.__timestudy.media.seek(12));
+  await page.evaluate(() => { window.__timestudy.media.play(); window.__timestudy.media.seek(12); });
   await page.click('#lane-fetch');
   await page.waitForSelector('#rec-indicator');
   await page.evaluate(() => window.__timestudy.media.seek(17.2));
   await page.click('#lane-fetch');
-  const obsAfter = await page.evaluate(() => window.__timestudy.state.project.observations.length);
-  if (obsAfter !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${obsAfter}`);
+  const afterCap = await page.evaluate(() => ({
+    obs: window.__timestudy.state.project.observations.length,
+    open: Object.keys(window.__timestudy.state.ui.openCaptures),
+    playing: window.__timestudy.media.state.playing,
+  }));
+  if (afterCap.obs !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${afterCap.obs}`);
+  if (afterCap.open.length !== 0) throw new Error(`Expected no Auto-Chain in Video mode by default, got ${JSON.stringify(afterCap.open)}`);
+  if (afterCap.playing !== false) throw new Error('Expected Auto-Pause on Stop in Video mode by default');
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
   // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
