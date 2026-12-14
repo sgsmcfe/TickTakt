@@ -774,4 +774,21 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(container.querySelector('#btn-autosave')!.textContent).toContain('Autosaved · Browser + 5m');
     fireEvent.change(sel, { target: { value: '0' } });
   });
+
+  it('switches Variations & Mudas KPI and Pareto chart between Measured and Simulation modes', () => {
+    const { container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    const lostMeasured = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
+    expect(lostMeasured).toBeGreaterThan(0);
+
+    const mudaInput = container.querySelector('#table-muda-sim input[data-muda-sim]') as HTMLInputElement;
+    expect(mudaInput).not.toBeNull();
+    fireEvent.change(mudaInput, { target: { value: '50' } });
+
+    const lostSim = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
+    expect(lostSim).toBeLessThan(lostMeasured);
+
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    expect(parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0')).toBeCloseTo(lostMeasured, 1);
+  });
 });

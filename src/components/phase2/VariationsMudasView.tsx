@@ -12,6 +12,7 @@ import type { Category } from '../../types/domain';
 export function VariationsMudasView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
+  const sim = project.kaizen.active;
   const [onlyUnexplained, setOnly] = useState(false);
   const [selOps, setSelOps] = useState<string[]>([]);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
@@ -24,6 +25,17 @@ export function VariationsMudasView() {
   const precPct = project.methodology?.targetPrecisionPct ?? 5;
   const simPareto = useMemo(() => computeSimulatedPareto(project, a), [project, a]);
   const totalSimGain = simPareto.reduce((s, r) => s + r.gainSec, 0);
+  const effectiveLostSec = sim ? Math.max(0, a.totalLostSec - totalSimGain) : a.totalLostSec;
+  const paretoChartRows = useMemo(() => {
+    if (!sim || totalSimGain <= 0) return a.pareto;
+    const sorted = [...simPareto].filter(r => r.afterSec > 1e-6).sort((x, y) => y.afterSec - x.afterSec);
+    const total = sorted.reduce((s, r) => s + r.afterSec, 0) || 1;
+    let acc = 0;
+    return sorted.map(r => {
+      acc += r.afterSec;
+      return { key: r.key, name: r.name, lostSec: r.afterSec, pct: (r.afterSec / total) * 100, cumPct: (acc / total) * 100, unexplained: r.unexplained };
+    });
+  }, [sim, totalSimGain, a.pareto, simPareto]);
   const open = (obsId: string) => {
     const o = project.observations.find(x => x.id === obsId); if (!o) return;
     store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId });
@@ -48,16 +60,16 @@ export function VariationsMudasView() {
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
   return (
     <div id="view-variations">
-      {pageTitle('Variations & Mudas', 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & PDCA links')}
+      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & PDCA links')}
       <div className="kpis">
-        <Kpi label="Total lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.totalLostSec > 0 ? 'warn' : 'good'} sub={totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
+        <Kpi id="kpi-total-lost" label={sim ? 'Total lost time vs LRT (Sim)' : 'Total lost time vs LRT'} value={fmt(effectiveLostSec)} tone={effectiveLostSec > 0 ? 'warn' : 'good'} sub={sim && totalSimGain > 0 ? `Measured ${fmt(a.totalLostSec)} (−${fmt(totalSimGain)} saved)` : totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
         <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% IC)`} value={`${suffOps} / ${opsStats.length}`} tone={opsStats.length && suffOps === opsStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
       </div>
       <div className="grid2">
-        <Card title="Muda Pareto (lost time vs LRT)"><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={a.pareto} fmt={fmt} /></ChartFrame>
+        <Card title={sim && totalSimGain > 0 ? 'Muda Pareto (Simulation — after reductions)' : 'Muda Pareto (lost time vs LRT)'}><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={paretoChartRows} fmt={fmt} /></ChartFrame>
           <Legend items={[{ label: 'Tagged Muda', color: 'var(--muda)' }, { label: 'Untagged / unexplained', color: 'var(--text-3)' }, { label: 'Cumulative %', color: 'var(--accent)' }]} /></Card>
         <Card title={`Unexplained spikes (${spikes.length})`}>
           {spikes.length ? (
