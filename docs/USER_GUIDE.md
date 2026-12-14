@@ -11,11 +11,10 @@ On first launch, TimeStudy loads **Demo A · Assembly Line A** (3 operators, 4 s
 - Click **Demo A** in the bottom-left sidebar (`#btn-load-demo`) to reset/load the default assembly line study.
 - Click **Demo B** in the bottom-left sidebar (`#btn-load-demo-b`) to load the industrial EV-Pack 400V automotive study: 3 stations (including a `Fixed` Class-4 laser monument with a masked operator step), 3 operators, 2 logistics areas with a central `Pilier + Armoire TGBT` A* obstacle, 19 operations (PERT & REBA/TWI SOP), 63 observations across 5 cycles plus both Video & Live SMED sessions, `60 kWh / 82 kWh` Mixed-Model variants, overflowing WIP buffer, `2×8` calculated Takt (`192.86 s`), and a complete **11-card PDCA portfolio (`78,033 EUR/yr` ROI)** ready to explore in Measured Baseline mode (`Sim` toggles directly to the balanced `180.3 s` Future State).
 
-### Local Folder Autosave (Recommended in Chrome / Edge)
-1. Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Study Diff**).
-2. Select a local folder (e.g., `Documents/TimeStudies`).
-3. Every change is debounced (~800 ms) and written to `<study-name>.timestudy.json`, mirrored in the browser's IndexedDB.
-4. When reopening TimeStudy later, click **Reconnect** if the browser prompts for folder write permission.
+### Local Autosave (Chrome / Edge / Brave)
+1. **Browser autosave (IndexedDB)** is always active (~250 ms after every edit) and requests persistent storage (`navigator.storage.persist()`).
+2. **Direct folder autosave**: Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Study Diff**) and select a local folder (e.g., `Documents/TimeStudies`). Every change is debounced (~800 ms) and written to `<study-name>.timestudy.json`. When reopening TimeStudy later, click **Reconnect** if the browser prompts for folder write permission.
+3. **On Brave**: Brave disables the File System Access API by default. Either enable `brave://flags/#file-system-access-api` (**Enabled** → **Relaunch**, copyable in 1 click via **Exports & Study Diff → Copy Brave flag URL**) to unlock native folder autosave, or enable **Periodic `.json` auto-backup** (`5 / 10 / 15 min`, triggered only when modified) without changing any browser flag.
 
 ### Relinking Local Videos Across Sessions
 To keep `.timestudy.json` files small and instant, video binaries are **never embedded**. When reopening a saved study, all metrics and charts load immediately; click **Relink Video** on the video player to re-attach the local video file for playback and PiP review.

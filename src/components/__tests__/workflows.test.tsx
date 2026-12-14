@@ -756,4 +756,22 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.ui.autoChain).toBe(true);
     expect(store.state.ui.liveAutoChain).toBe(false);
   });
+
+  it('shows Browser Autosave status, Brave folder flag helper, and periodic JSON auto-backup selector', () => {
+    const { store, container } = mountApp();
+
+    const sideBtn = container.querySelector('#btn-autosave')!;
+    expect(sideBtn.textContent).toContain('Autosaved · Browser');
+    fireEvent.click(sideBtn);
+    expect(container.querySelector('#view-exports')).not.toBeNull();
+    expect(container.querySelector('#card-autosave')).not.toBeNull();
+    expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
+
+    const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;
+    expect(sel.value).toBe('0');
+    fireEvent.change(sel, { target: { value: '5' } });
+    expect(store.state.ui.prefs.autoBackupMin).toBe(5);
+    expect(container.querySelector('#btn-autosave')!.textContent).toContain('Autosaved · Browser + 5m');
+    fireEvent.change(sel, { target: { value: '0' } });
+  });
 });

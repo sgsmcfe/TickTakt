@@ -5,7 +5,7 @@ import { Card, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { downloadStudyWorkbook, SHEET_NAMES } from '../../export/excelExport';
 import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
-import { downloadProjectJson, projectFileName, supportsFolderAutosave } from '../../storage/persistence';
+import { BRAVE_FSA_FLAG_URL, downloadProjectJson, isBraveBrowser, projectFileName, supportsFolderAutosave } from '../../storage/persistence';
 import { printReport } from '../../export/imageExport';
 import { sanitizeProject } from '../../engine/sanitizer';
 import { compareStudies } from '../../engine/studyDiff';
@@ -91,17 +91,46 @@ export function ExportsReportView() {
             <input ref={fileRef} type="file" accept=".json,application/json" hidden data-testid="input-import-json" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await store.importText(await f.text()); }} />
           </div>
         </Card>
-        <Card title="Autosave folder">
+        <Card title="Autosave &amp; Brave support" id="card-autosave">
+          <p className="muted small">
+            <b>Browser autosave (IndexedDB)</b> is always active (~250 ms after each edit)
+            {ui.autosave.lastBrowserSavedAt ? ` · last saved ${new Date(ui.autosave.lastBrowserSavedAt).toLocaleTimeString()}` : ''}.
+          </p>
           {supportsFolderAutosave() ? (
             <>
-              <p className="muted small">The study is written automatically (≈1 s after each change) to <b>{ui.autosave.folder || '— no folder chosen —'}</b> as <span className="mono">{projectFileName(project)}</span>.</p>
+              <p className="muted small">Folder autosave writes <span className="mono">{projectFileName(project)}</span> (≈1 s after each change) to <b>{ui.autosave.folder || '— no folder chosen —'}</b>.</p>
               <div className="row wrap">
                 <button className="btn" id="btn-choose-folder" onClick={() => void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); })}><Icon name="folder" size={14} /> Choose folder…</button>
                 {ui.autosave.status === 'needs_permission' ? <button className="btn primary" onClick={() => void store.autosaver.reconnect()}>Reconnect</button> : null}
                 {ui.autosave.folder ? <button className="btn ghost" onClick={() => void store.autosaver.forget()}>Stop autosave</button> : null}
               </div>
             </>
-          ) : <p className="muted small">Folder autosave needs Chrome or Edge. Your work is still saved in the browser storage; use Export .json for backups.</p>}
+          ) : (
+            <div className="col" style={{ gap: 6 }}>
+              <p className="muted small">
+                {isBraveBrowser()
+                  ? <><b>Brave detected:</b> Brave disables the File System Access API by default. To enable direct folder autosave, open <span className="mono">{BRAVE_FSA_FLAG_URL}</span>, set it to <b>Enabled</b>, and relaunch Brave.</>
+                  : <>Direct folder autosave requires the File System Access API (Chrome / Edge, or <b>Brave</b> with <span className="mono">{BRAVE_FSA_FLAG_URL}</span> enabled).</>}
+              </p>
+              <div className="row wrap">
+                <button type="button" className="btn sm" id="btn-copy-brave-flag" onClick={() => {
+                  void navigator.clipboard?.writeText(BRAVE_FSA_FLAG_URL).catch(() => {});
+                  store.toast(`Copied ${BRAVE_FSA_FLAG_URL} — paste in Brave address bar & enable`);
+                }}>Copy Brave flag URL</button>
+              </div>
+            </div>
+          )}
+          <div className="row wrap" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+            <label className="row small" style={{ gap: 6 }}>
+              <span className="muted">Periodic .json auto-backup</span>
+              <select id="sel-auto-backup" aria-label="Periodic JSON auto-backup" value={ui.prefs.autoBackupMin ?? 0} onChange={e => store.setPrefs({ autoBackupMin: Number(e.target.value) || 0 })}>
+                <option value={0}>Off</option>
+                <option value={5}>Every 5 min (if modified)</option>
+                <option value={10}>Every 10 min (if modified)</option>
+                <option value={15}>Every 15 min (if modified)</option>
+              </select>
+            </label>
+          </div>
         </Card>
         <Card title="A3 report / PDF">
           <p className="muted small">Opens the browser print dialog with an A3 landscape layout. Choose “Save as PDF”. Each chart also has its own PNG export button.</p>

@@ -22,8 +22,14 @@ export function Sidebar() {
     </button>
   );
   const as = ui.autosave;
-  const asLabel = !supportsFolderAutosave() ? 'Browser storage only' : as.status === 'saved' ? `Autosaved · ${as.folder}` : as.status === 'saving' ? 'Saving…' : as.status === 'needs_permission' ? 'Reconnect autosave folder' : as.status === 'error' ? 'Autosave error' : 'Choose autosave folder';
-  const asTone = as.status === 'saved' ? 'var(--ok)' : as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--text-3)';
+  const hasFolderApi = supportsFolderAutosave();
+  const backupMin = ui.prefs.autoBackupMin ?? 0;
+  const asLabel = !hasFolderApi
+    ? (backupMin > 0 ? `Autosaved · Browser + ${backupMin}m` : 'Autosaved · Browser')
+    : as.status === 'saved' ? `Autosaved · ${as.folder}` : as.status === 'saving' ? 'Saving…' : as.status === 'needs_permission' ? 'Reconnect autosave folder' : as.status === 'error' ? 'Autosave error' : 'Choose autosave folder';
+  const asTone = !hasFolderApi
+    ? 'var(--ok)'
+    : as.status === 'saved' ? 'var(--ok)' : as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--text-3)';
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="brand">
@@ -58,7 +64,11 @@ export function Sidebar() {
           <button className="btn sm danger" title="Delete this study from the browser" aria-label="Delete study" onClick={() => { if (confirm(`Delete study "${project.name}" from this browser? (files in the autosave folder are kept)`)) void store.deleteProject(project.id); }}><Icon name="trash" size={13} /></button>
         </div>
         <button className="nav-item" id="btn-autosave" title={asLabel} onClick={() => {
-          if (!supportsFolderAutosave()) { store.toast('Folder autosave requires Chrome or Edge — data is kept in browser storage'); return; }
+          if (!hasFolderApi) {
+            store.setView('exports');
+            store.toast('Autosave is active in browser storage — see Exports for Brave folder flag or periodic .json backup');
+            return;
+          }
           if (as.status === 'needs_permission') void store.autosaver.reconnect(); else void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); });
         }}>
           <span className="nav-ico"><span className="dot" style={{ background: asTone }} /></span><span className="nav-label small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{asLabel}</span>

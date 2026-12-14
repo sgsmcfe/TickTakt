@@ -4,7 +4,7 @@ import { emptyProject, uid } from '../data/defaults';
 import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { MediaController } from '../utils/mediaController';
-import { FolderAutosaver, ProjectStore, defaultPrefs, makeDefaultKV, type Prefs, importProjectText } from '../storage/persistence';
+import { FolderAutosaver, ProjectStore, defaultPrefs, downloadProjectJson, makeDefaultKV, requestPersistentStorage, type Prefs, importProjectText } from '../storage/persistence';
 import {
   type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
@@ -42,7 +42,7 @@ export interface UiState {
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; jumpOpen: boolean;
-  autosave: { status: string; folder: string; lastSavedAt: number };
+  autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number };
 }
 export interface Snapshot { project: Project; ui: UiState; }
 
@@ -61,6 +61,8 @@ export class StudyStore {
   private snap: Snapshot;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  private backupTimer: ReturnType<typeof setInterval> | undefined;
+  private lastBackupUpdatedAt = 0;
 
   constructor(persistence?: ProjectStore, initial?: Project) {
     this.persistence = persistence ?? new ProjectStore(makeDefaultKV());
@@ -79,7 +81,7 @@ export class StudyStore {
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, jumpOpen: false,
-      autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0 },
+      autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0 },
     };
   }
 
@@ -91,7 +93,29 @@ export class StudyStore {
     this.subs.forEach(f => f());
   }
   private setUi(patch: Partial<UiState>) { this.ui = { ...this.ui, ...patch }; this.emit(); }
-  private refreshAutosave() { this.setUi({ autosave: { status: this.autosaver.status, folder: this.autosaver.folderName, lastSavedAt: this.autosaver.lastSavedAt } }); }
+  private refreshAutosave() {
+    this.setUi({
+      autosave: {
+        status: this.autosaver.status,
+        folder: this.autosaver.folderName,
+        lastSavedAt: this.autosaver.lastSavedAt,
+        lastBrowserSavedAt: this.ui.autosave.lastBrowserSavedAt,
+      },
+    });
+  }
+  private syncAutoBackupTimer() {
+    if (this.backupTimer) { clearInterval(this.backupTimer); this.backupTimer = undefined; }
+    const mins = this.ui.prefs.autoBackupMin ?? 0;
+    if (!(mins > 0) || typeof window === 'undefined') return;
+    this.lastBackupUpdatedAt = this.project.updatedAt;
+    this.backupTimer = setInterval(() => {
+      if (this.project.updatedAt > this.lastBackupUpdatedAt) {
+        this.lastBackupUpdatedAt = this.project.updatedAt;
+        downloadProjectJson(this.project);
+        this.toast(`Auto-backup downloaded (${this.project.name})`);
+      }
+    }, mins * 60_000);
+  }
 
   get state() { return this.snap; }
 
@@ -131,10 +155,11 @@ export class StudyStore {
         await this.persistence.setActiveId(p.id);
       }
       await this.autosaver.restore();
+      void requestPersistentStorage();
       const projects = await this.persistence.listProjects();
-      this.ui = { ...this.ui, loaded: true, projects };
+      this.ui = { ...this.ui, loaded: true, projects, autosave: { ...this.ui.autosave, lastBrowserSavedAt: Date.now() } };
     } catch { this.ui = { ...this.ui, loaded: true }; }
-    this.applyProjectToUi(); this.refreshAutosave();
+    this.applyProjectToUi(); this.refreshAutosave(); this.syncAutoBackupTimer();
   }
 
   private persistSoon() {
@@ -148,7 +173,7 @@ export class StudyStore {
       await this.persistence.saveProject(snapshot); await this.persistence.setActiveId(snapshot.id);
       this.autosaver.schedule(snapshot);
       const projects = await this.persistence.listProjects();
-      this.setUi({ projects });
+      this.setUi({ projects, autosave: { ...this.ui.autosave, lastBrowserSavedAt: Date.now() } });
     } catch { this.toast('Could not save to browser storage'); }
   }
 
@@ -237,7 +262,12 @@ export class StudyStore {
     }
     this.setUi({ view, drawerOpen: false });
   }
-  setPrefs(patch: Partial<Prefs>) { const prefs = { ...this.ui.prefs, ...patch }; this.setUi({ prefs }); void this.persistence.setPrefs(prefs).catch(() => {}); }
+  setPrefs(patch: Partial<Prefs>) {
+    const prefs = { ...this.ui.prefs, ...patch };
+    this.setUi({ prefs });
+    if ('autoBackupMin' in patch) this.syncAutoBackupTimer();
+    void this.persistence.setPrefs(prefs).catch(() => {});
+  }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
   setUiFlag(
     patch: Partial<

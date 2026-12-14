@@ -53,8 +53,8 @@ const ACTIVE_KEY = 'activeProjectId';
 const DIR_KEY = 'autosaveDirHandle';
 const PREFS_KEY = 'prefs';
 
-export interface Prefs { theme: 'light' | 'dark'; sidebarCollapsed: boolean; layout: 'split_v' | 'split_h' | 'cinema'; unit: 'sec' | 'cmin' | 'mmss'; }
-export const defaultPrefs = (): Prefs => ({ theme: 'light', sidebarCollapsed: false, layout: 'split_v', unit: 'sec' });
+export interface Prefs { theme: 'light' | 'dark'; sidebarCollapsed: boolean; layout: 'split_v' | 'split_h' | 'cinema'; unit: 'sec' | 'cmin' | 'mmss'; autoBackupMin?: number; }
+export const defaultPrefs = (): Prefs => ({ theme: 'light', sidebarCollapsed: false, layout: 'split_v', unit: 'sec', autoBackupMin: 0 });
 
 export class ProjectStore {
   constructor(public kv: KV) {}
@@ -93,7 +93,16 @@ export function downloadProjectJson(p: Project) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+export const BRAVE_FSA_FLAG_URL = 'brave://flags/#file-system-access-api';
 export const supportsFolderAutosave = () => typeof window !== 'undefined' && typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+export const isBraveBrowser = () => typeof navigator !== 'undefined' && Boolean((navigator as unknown as { brave?: unknown }).brave);
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    const s = typeof navigator !== 'undefined' ? navigator.storage : undefined;
+    if (!s?.persist) return false;
+    return await s.persist();
+  } catch { return false; }
+}
 
 export type AutosaveStatus = 'unsupported' | 'no_folder' | 'needs_permission' | 'saving' | 'saved' | 'error';
 
