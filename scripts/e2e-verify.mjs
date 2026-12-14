@@ -104,6 +104,20 @@ try {
   await page.waitForSelector('#obs-popup');
   await page.click('#obs-popup .floating-popup-close');
 
+  // Verify sidebar collapse & expand (#btn-collapse stays inside 58px collapsed sidebar)
+  await page.click('#btn-collapse');
+  await page.waitForFunction(() => document.querySelector('.app')?.classList.contains('collapsed'));
+  const colGeom = await page.evaluate(() => {
+    const sb = document.querySelector('.sidebar')?.getBoundingClientRect();
+    const btn = document.querySelector('#btn-collapse')?.getBoundingClientRect();
+    return sb && btn ? { sbRight: sb.right, btnLeft: btn.left, btnRight: btn.right, btnW: btn.width } : null;
+  });
+  if (!colGeom || colGeom.btnW < 10 || colGeom.btnRight > colGeom.sbRight + 1) {
+    throw new Error(`Collapsed #btn-collapse clipped outside sidebar: ${JSON.stringify(colGeom)}`);
+  }
+  await page.click('#btn-collapse');
+  await page.waitForFunction(() => !document.querySelector('.app')?.classList.contains('collapsed'));
+
   // 2. Executive Overview
   await page.click('#nav-overview');
   await page.waitForSelector('#view-overview');

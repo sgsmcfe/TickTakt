@@ -39,6 +39,14 @@ h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
+.collapsed .sidebar .brand {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 6px;
+}
+.collapsed .sidebar .brand .spacer { display: none; }
+.collapsed #btn-collapse { width: 100%; justify-content: center; padding: 4px 0; }
 .brand .logo {
   width: 28px;
   height: 28px;
