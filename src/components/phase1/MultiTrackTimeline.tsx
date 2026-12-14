@@ -24,6 +24,8 @@ interface Lane {
   opId?: string;
   obs: (Observation & { row: number })[];
   totalStudyObs: number;
+  videoPieces: number;
+  totalStudyPieces: number;
   rows: number;
 }
 
@@ -156,30 +158,44 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
 
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
-    const mk = (key: string, label: string, color: string, obs: Observation[], totalStudyObs: number, opId?: string): Lane => {
+    const countPcs = (list: Observation[]) => list.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
+    const mk = (key: string, label: string, color: string, obs: Observation[], totalStudyObs: number, opId?: string, allObs?: Observation[]): Lane => {
       const p = packLane(obs);
-      return { key, label, color, opId, obs: p.items, totalStudyObs, rows: p.rows };
+      return {
+        key, label, color, opId, obs: p.items, totalStudyObs,
+        videoPieces: countPcs(obs),
+        totalStudyPieces: countPcs(allObs ?? obs),
+        rows: p.rows,
+      };
     };
     if (ui.groupBy === 'operator') {
-      return project.operators.map(o => mk(o.id, o.name, o.color, vObs.filter(x => x.operatorId === o.id), project.observations.filter(x => x.operatorId === o.id).length));
+      return project.operators.map(o => {
+        const all = project.observations.filter(x => x.operatorId === o.id);
+        return mk(o.id, o.name, o.color, vObs.filter(x => x.operatorId === o.id), all.length, undefined, all);
+      });
     }
     if (ui.groupBy === 'station') {
-      const l = project.stations.map(s => mk(s.id, s.name, s.color, vObs.filter(x => x.stationId === s.id), project.observations.filter(x => x.stationId === s.id).length));
+      const l = project.stations.map(s => {
+        const all = project.observations.filter(x => x.stationId === s.id);
+        return mk(s.id, s.name, s.color, vObs.filter(x => x.stationId === s.id), all.length, undefined, all);
+      });
       const noneV = vObs.filter(x => !x.stationId || !project.stations.some(s => s.id === x.stationId));
       const noneAll = project.observations.filter(x => !x.stationId || !project.stations.some(s => s.id === x.stationId));
-      if (noneV.length || noneAll.length) l.push(mk('__none', 'Off-station / none', 'var(--offcycle)', noneV, noneAll.length));
+      if (noneV.length || noneAll.length) l.push(mk('__none', 'Off-station / none', 'var(--offcycle)', noneV, noneAll.length, undefined, noneAll));
       return l;
     }
-    return visibleOps.map(op =>
-      mk(
+    return visibleOps.map(op => {
+      const all = project.observations.filter(x => x.operationId === op.id);
+      return mk(
         op.id,
         op.name,
         CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] ?? '#888',
         vObs.filter(x => x.operationId === op.id),
-        project.observations.filter(x => x.operationId === op.id).length,
+        all.length,
         op.id,
-      ),
-    );
+        all,
+      );
+    });
   }, [project, ui.activeVideoId, ui.groupBy, visibleOps]);
 
   const orderedObsIds = useMemo(() => lanes.flatMap(l => l.obs.map(o => o.id)), [lanes]);
@@ -418,7 +434,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             const op = l.opId ? opById.get(l.opId) : undefined;
             const isSmed = op ? isSmedOp(op) : false;
             const dropTarget = hoverLaneKey === l.key;
-            const hasMultiVidDiff = l.totalStudyObs > l.obs.length;
+            const showPcs = ui.groupBy === 'operation';
+            const hasMultiVidDiff = showPcs ? l.totalStudyPieces > l.videoPieces : l.totalStudyObs > l.obs.length;
             return (
               <div
                 key={l.key}
@@ -426,14 +443,16 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                 style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : undefined }}
               >
                 <div className={`tl-label ${recording ? 'rec' : ''}`} style={{ width: labelW, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
-                  data-tip={l.opId ? `${l.label} — click to start/stop timing at playhead (${l.obs.length} on this video, ${l.totalStudyObs} total)` : l.label}
+                  data-tip={l.opId ? `${l.label} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: l.color }} />}
                   {l.opId && (sortedIndex.get(l.opId) ?? 99) <= 9 ? <span className="badge mono">{sortedIndex.get(l.opId)}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
                   {isSmed ? <span className="badge nnva" data-tip="SMED changeover step">SMED</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
-                  <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.obs.length} obs in active video · ${l.totalStudyObs} total in study`}>
-                    {hasMultiVidDiff ? `${l.obs.length}/${l.totalStudyObs}` : l.obs.length}
+                  <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={showPcs ? `${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study` : `${l.obs.length} obs in active video · ${l.totalStudyObs} total in study`}>
+                    {showPcs
+                      ? `${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`
+                      : (hasMultiVidDiff ? `${l.obs.length}/${l.totalStudyObs}` : l.obs.length)}
                   </span>
                 </div>
                 <div

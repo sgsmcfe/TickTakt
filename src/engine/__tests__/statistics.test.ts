@@ -199,7 +199,7 @@ describe('analyze: variations ↔ Mudas', () => {
     p.operations = [op('va', 1, { category: 'VA' }), op('mc', 2, { category: 'MACHINE' })];
     p.observations = [
       obs('1', 'va', 'o1', 0, 10), obs('2', 'va', 'o1', 10, 20), obs('3', 'va', 'o1', 20, 36), // LRT=10, Mean=12
-      obs('4', 'mc', 'o1', 40, 50), obs('5', 'mc', 'o1', 50, 60),
+      obs('4', 'mc', 'o1', 40, 50), obs('5', 'mc', 'o1', 50, 60), obs('6', 'mc', 'o1', 60, 70),
     ];
     const a = analyze(p);
     expect(referenceBaseSec(a.ops['va'], p.operations[0]!, meth)).toBeCloseTo(12 * 1.21, 6);
@@ -297,5 +297,64 @@ describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-O
     }
     expect(a.offCycle['m2']!.rawSec).toBeCloseTo(3.6, 6);
     expect(a.offCycle['m2']!.source).toBe('manual');
+  });
+
+  it('uses sum(batchSize) as piece count N and amortizes cyclic operations by automatic per-video produced pieces', () => {
+    const p = proj();
+    p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [
+      op('main', 1, { category: 'VA', defaultOperatorId: 'o1' }),
+      op('rare', 2, { category: 'NNVA', defaultOperatorId: 'o1' }),
+      op('pack', 3, { category: 'VA', defaultOperatorId: 'o1', batchMode: 'batch', defaultBatchSize: 5 }),
+      op('otherVid', 4, { category: 'VA', defaultOperatorId: 'o1' }),
+    ];
+    // Video 1: 10 pieces produced (main: 10 x 1 pc x 10s; rare: 2 x 1 pc x 20s = 40s total; pack: 2 x 5 pcs x 35s = 70s total)
+    const v1Obs = [
+      ...Array.from({ length: 10 }, (_, i) => obs(`m${i}`, 'main', 'o1', i * 10, i * 10 + 10, { videoId: 'v1' })),
+      obs('r1', 'rare', 'o1', 100, 120, { videoId: 'v1' }),
+      obs('r2', 'rare', 'o1', 120, 140, { videoId: 'v1' }),
+      obs('p1', 'pack', 'o1', 140, 175, { videoId: 'v1', batchMode: 'batch', batchSize: 5 }),
+      obs('p2', 'pack', 'o1', 175, 210, { videoId: 'v1', batchMode: 'batch', batchSize: 5 }),
+    ];
+    // Video 2: 6 pieces produced on otherVid (independent refPieces = 6, not 10!)
+    const v2Obs = Array.from({ length: 6 }, (_, i) => obs(`ov${i}`, 'otherVid', 'o1', i * 8, i * 8 + 8, { videoId: 'v2' }));
+    p.observations = [...v1Obs, ...v2Obs];
+
+    const a = analyze(p);
+    expect(a.videoPieces['v1']).toBe(10);
+    expect(a.videoPieces['v2']).toBe(6);
+    expect(a.studyPieces).toBe(16);
+
+    const rare = a.ops['rare']!;
+    expect(rare.obsCount).toBe(2);
+    expect(rare.pieceCount).toBe(2);
+    expect(rare.n).toBe(2);
+    expect(rare.refPieces).toBe(10);
+    expect(rare.occurrenceRatio).toBeCloseTo(0.2, 6);
+    expect(rare.lrt).toBeCloseTo(4.0, 6);
+    expect(rare.mean).toBeCloseTo(4.0, 6);
+    expect(rare.max).toBeCloseTo(4.0, 6);
+
+    const pack = a.ops['pack']!;
+    expect(pack.obsCount).toBe(2);
+    expect(pack.pieceCount).toBe(10);
+    expect(pack.n).toBe(10); // 2 observations x batch of 5 = 10 pieces!
+    expect(pack.refPieces).toBe(10);
+    expect(pack.occurrenceRatio).toBeCloseTo(1.0, 6);
+    expect(pack.lrt).toBeCloseTo(7.0, 6);
+    expect(pack.mean).toBeCloseTo(7.0, 6);
+
+    const ov = a.ops['otherVid']!;
+    expect(ov.refPieces).toBe(6);
+    expect(ov.occurrenceRatio).toBeCloseTo(1.0, 6);
+    expect(ov.lrt).toBeCloseTo(8.0, 6);
+
+    // Toggling amortizeByStudyPieces = false restores 20.0s on rare while preserving piece-weighted n = 10 on pack
+    const rawOnly = analyze({ ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: false } });
+    expect(rawOnly.ops['rare']!.occurrenceRatio).toBe(1);
+    expect(rawOnly.ops['rare']!.lrt).toBeCloseTo(20.0, 6);
+    expect(rawOnly.ops['rare']!.mean).toBeCloseTo(20.0, 6);
+    expect(rawOnly.ops['pack']!.n).toBe(10);
+    expect(rawOnly.ops['pack']!.lrt).toBeCloseTo(7.0, 6);
   });
 });

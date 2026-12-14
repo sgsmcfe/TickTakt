@@ -137,8 +137,13 @@ describe('Yamazumi', () => {
   });
   it('Muda-only % reduction leaves pure VA untouched and only reduces variation/NVA; masked op & parallel station x2 propagate', () => {
     const p = small();
-    // Add variation on VA op (10, 10, 14 => LRT=10, meanExcess=4/3)
-    p.observations.push(obs('v3', 'va', 'o1', 40, 54, { stationId: 's1', mudaTagIds: ['muda-motion'] }));
+    // Add variation on VA op (10, 10, 14 => LRT=10, meanExcess=4/3) and complete 3rd cycle for remaining ops
+    p.observations.push(
+      obs('v3', 'va', 'o1', 40, 54, { stationId: 's1', mudaTagIds: ['muda-motion'] }),
+      obs('m3', 'mud', 'o1', 54, 57, { stationId: 's1' }),
+      obs('mc3', 'mach', 'o2', 57, 69, { stationId: 's2' }),
+      obs('nn3', 'nn', 'o2', 69, 74, { stationId: 's2' }),
+    );
     // Mark 'nn' (5s on s2) as masked during 'mach' (12s on s2)
     p.operations.find(o => o.id === 'nn')!.maskedByMachineOpId = 'mach';
     p.kaizen = {
@@ -372,4 +377,31 @@ describe('Gantt', () => {
   });
   it('standard gantt on empty project', () => { expect(standardGantt(proj(), 'operator')).toMatchObject({ lanes: [], maxSec: 0 }); });
   it('analysis passthrough: demo has 2 unexplained spikes', () => { expect(analyze(buildDemoProject()).unexplainedCount).toBe(2); });
+
+  it('Yamazumi divides cyclic operations seen partially over a video by automatic produced pieces (2x20s / 10 pcs = 4.0s)', () => {
+    const p = proj();
+    p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }];
+    p.operations = [
+      op('main', 1, { category: 'VA', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+      op('rare', 2, { category: 'NNVA', defaultOperatorId: 'o1', defaultStationId: 's1' }),
+    ];
+    p.observations = [
+      ...Array.from({ length: 10 }, (_, i) => obs(`m${i}`, 'main', 'o1', i * 10, i * 10 + 10, { stationId: 's1', videoId: 'v1' })),
+      obs('r1', 'rare', 'o1', 100, 120, { stationId: 's1', videoId: 'v1' }),
+      obs('r2', 'rare', 'o1', 120, 140, { stationId: 's1', videoId: 'v1' }),
+    ];
+
+    for (const metric of ['lrt', 'mean', 'max'] as const) {
+      const y = computeYamazumi(p, { view: 'operator', metric, includeOffCycle: false });
+      const o1 = y.bars.find(b => b.key === 'o1')!;
+      expect(o1.va).toBeCloseTo(10.0, 6);
+      expect(o1.nnva).toBeCloseTo(4.0, 6);
+      expect(o1.total).toBeCloseTo(14.0, 6);
+    }
+
+    const pNoAmort = { ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: false } };
+    const yNoAmort = computeYamazumi(pNoAmort, { view: 'operator', metric: 'lrt', includeOffCycle: false });
+    expect(yNoAmort.bars.find(b => b.key === 'o1')!.nnva).toBeCloseTo(20.0, 6);
+  });
 });

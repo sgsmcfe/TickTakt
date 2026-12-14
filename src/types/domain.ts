@@ -280,6 +280,8 @@ export interface MethodologyConfig {
   confidenceLevelPct?: 90 | 95 | 99;
   /** Target relative precision ±% for ILO/Student sample size check. Default: 5. */
   targetPrecisionPct?: number;
+  /** Amortize cyclic operations by total video/study pieces (sum of batchSize) instead of per-observation occurrences. Default: true. */
+  amortizeByStudyPieces?: boolean;
 }
 
 export interface StudyGovernance {

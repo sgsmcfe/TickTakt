@@ -15,7 +15,7 @@ import { computeTakt } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps, updateOperation } from '../../state/actions';
-import { uid } from '../../data/defaults';
+import { uid, defaultMethodology } from '../../data/defaults';
 import type { ErgoAssessment, KaizenSplit, KaizenState, PdcaAction, PdcaPhase, ProductVariant, StaffingScenario } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
@@ -43,6 +43,7 @@ export function YamazumiView() {
 
   const k = project.kaizen;
   const future = k.active;
+  const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
   const hasMaskedOps = useMemo(() => project.operations.some(o => Boolean(resolveOpMasking(project, o, future))), [project, future]);
   const showMachine = machine ?? (view === 'station' || hasMaskedOps);
   const showMachineOpt = machine ?? undefined;
@@ -63,8 +64,8 @@ export function YamazumiView() {
   const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
   const hasErgoData = useMemo(() => project.operations.some(o => Boolean(o.ergo)), [project.operations]);
   const takt = computeTakt(project.takt);
-  const effectiveTakt = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec;
-  const effectiveTarget = activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds * (project.takt.targetCyclePct / 100) : takt.targetCycleSec;
+  const effectiveTakt = shown.kpis.taktSec > 0 ? shown.kpis.taktSec : (activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec);
+  const effectiveTarget = effectiveTakt * (project.takt.targetCyclePct / 100);
 
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const setK = (fn: (kz: KaizenState) => KaizenState) => store.commit(p => ({ ...p, kaizen: fn(p.kaizen) }));
@@ -174,6 +175,9 @@ export function YamazumiView() {
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
         <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
         <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> REBA Ergonomics</span>} />
+        <Check id="chk-yam-piece-basis" checked={amortizePieces}
+          onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
+          label={`Study pieces (${a.studyPieces} pcs)`} />
         {(project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>
@@ -411,7 +415,7 @@ export function YamazumiView() {
                       onChange={e => setSelOps(e.target.checked ? previews.map(({ op }) => op.id) : [])} />
                   </label>
                 </th>
-                <th>Operation</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
+                <th>Operation</th><th className="num">N (pcs)</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
                 <th className="num" title="Applies strictly to the Muda / NVA portion of the operation">Reduce Muda (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>⚙ // Mach (Sim)</th><th>Split into 2 tasks</th>
               </tr></thead>
               <tbody>
@@ -430,6 +434,9 @@ export function YamazumiView() {
                   const curMachId = mCfg && mCfg.ratio > 0 ? mCfg.machineOpId : '';
                   const curEveryK = mCfg?.everyK ?? (mCfg && mCfg.ratio > 0 ? Math.max(1, Math.round(1 / mCfg.ratio)) : 1);
                   const checked = selOps.includes(op.id);
+                  const st = a.ops[op.id];
+                  const offSt = a.offCycle[op.id];
+                  const hasPartial = op.scope === 'cyclic' && amortizePieces && st && st.refPieces > 0 && st.pieceCount < st.refPieces;
                   return (
                     <tr key={op.id}>
                       <td>
@@ -449,6 +456,23 @@ export function YamazumiView() {
                           onClick={() => store.commit(pr => updateOperation(pr, op.id, { fixedStation: !op.fixedStation }))}>
                           {op.fixedStation ? 'Fixed' : 'Pin'}
                         </button>
+                      </td>
+                      <td className="num" data-yam-op-pcs={op.id}>
+                        {op.scope === 'off_cycle' ? (
+                          <span className="small muted mono" title={`Off-cycle (${offSt?.n ?? 0} obs)`}>
+                            {op.frequencyConfig?.mode === 'per_time_interval'
+                              ? `/${op.frequencyConfig.timeIntervalSec}s`
+                              : `1/${op.frequencyConfig?.piecesInterval ?? 1} pcs`}
+                          </span>
+                        ) : st ? (
+                          hasPartial ? (
+                            <span className="badge warn" title={`${st.pieceCount} of ${st.refPieces} study pcs (${Math.round(st.occurrenceRatio * 100)}% · ${st.obsCount} obs)`}>{st.pieceCount}/{st.refPieces} pcs</span>
+                          ) : (
+                            <span className="small mono" title={`${st.pieceCount} pcs (${st.obsCount} obs)`}>{st.pieceCount} pcs</span>
+                          )
+                        ) : (
+                          <span className="small faint">0 pcs</span>
+                        )}
                       </td>
                       <td className="num">{fmt(p.beforeSec)}</td>
                       <td className="num" style={{ color: p.nvaSec > 0 ? 'var(--warn)' : undefined }}>{fmt(p.nvaSec)}</td>
@@ -574,6 +598,7 @@ export function YamazumiView() {
                 <tr style={{ fontWeight: 700, background: 'var(--panel-2)' }}>
                   <td />
                   <td>Total ({previews.length} ops)</td>
+                  <td className="num">{a.studyPieces} pcs</td>
                   <td className="num">{fmt(totals.before)}</td>
                   <td className="num" style={{ color: 'var(--warn)' }}>{fmt(totals.nva)}</td>
                   <td className="num" style={{ color: 'var(--ok)' }}>{fmt(totals.after)}</td>

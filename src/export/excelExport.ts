@@ -92,13 +92,13 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 
-  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT', 'Required N', 'Margin ±%', 'Sample Sufficient', 'Outliers', 'Rating %', 'PFD %', 'Masked Obs']];
+  const stats: Row[] = [['Operation', 'Scope', 'Category', 'N (pcs)', 'Obs Count', 'Ref Pieces', 'Occurrence Ratio', 'LRT (s)', 'Mean (s)', 'Median (s)', 'Min (s)', 'Max (s)', 'Std dev', 'CV (%)', 'Mean excess (s)', 'Max spread (s)', 'Low repeatability', 'Manual LRT', 'Required N', 'Margin ±%', 'Sample Sufficient', 'Outliers', 'Rating %', 'PFD %', 'Masked Obs']];
   for (const op of [...project.operations].sort((x, y) => x.sequenceOrder - y.sequenceOrder)) {
     const s = a.ops[op.id];
     const rating = op.category === 'MACHINE' ? 100 : (op.ratingPctOverride ?? meth.performanceRatingPct);
     const pfd = op.category === 'MACHINE' ? 0 : (op.pfdPctOverride ?? meth.pfdAllowancePct);
-    if (!s) { stats.push([op.name, op.scope, op.category, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, 0, false, 0, rating, pfd, 0]); continue; }
-    stats.push([op.name, op.scope, op.category, s.n, r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride, s.requiredN, r(s.achievedErrorPct), s.sampleSufficient, s.outlierIds.length, rating, pfd, s.maskedObsCount]);
+    if (!s) { stats.push([op.name, op.scope, op.category, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, false, 0, 0, false, 0, rating, pfd, 0]); continue; }
+    stats.push([op.name, op.scope, op.category, s.n, s.obsCount, s.refPieces, r(s.occurrenceRatio), r(s.lrt), r(s.mean), r(s.median), r(s.min), r(s.max), r(s.std), r(s.cv), r(s.meanExcess), r(s.maxSpread), s.lowRepeatability, s.manualOverride, s.requiredN, r(s.achievedErrorPct), s.sampleSufficient, s.outlierIds.length, rating, pfd, s.maskedObsCount]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(stats), SHEET_NAMES[2]);
 
@@ -192,6 +192,8 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['Capacity near <= (%)', meth.capacityNearPct],
     ['Walking speed (m/s)', meth.walkingSpeedMps],
     ['VSM default pace', meth.vsmDefaultPace],
+    ['Study pieces basis (amortize cyclic)', meth.amortizeByStudyPieces !== false],
+    ['Total study pieces (auto from batchSize)', a.studyPieces],
     [],
     ['Shared Baton Zones'],
     ['Station', 'Eligible Operators', 'Parallel Count'],

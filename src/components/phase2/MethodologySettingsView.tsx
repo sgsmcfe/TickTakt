@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, Kpi, NumField, Seg, pageTitle } from '../common';
+import { Card, Check, Kpi, NumField, Seg, pageTitle } from '../common';
 import { defaultCosting, defaultLrt, defaultMethodology } from '../../data/defaults';
 import { manualStandardFactor, referenceBaseSec } from '../../engine/statistics';
 import { computeCapacity, computeTakt, netShiftMin } from '../../engine/capacity';
@@ -188,15 +188,18 @@ export function MethodologySettingsView() {
                 options={[{ v: '90', l: '90% IC' }, { v: '95', l: '95% IC' }, { v: '99', l: '99% IC' }]} />
               <NumField id="in-prec-pct" label="Target precision (±%)" min={1} max={50} value={m.targetPrecisionPct ?? 5} onChange={v => upM({ targetPrecisionPct: v })} width={125} />
             </div>
+            <Check id="chk-meth-piece-basis" checked={m.amortizeByStudyPieces !== false} onChange={b => upM({ amortizeByStudyPieces: b })}
+              label={`Use study piece count (Σ batchSize = ${a.studyPieces} pcs) as measurement divisor in Time Study & Yamazumi`} />
             <div className="method-def">
               <div><b>Lowest Repeatable Time (LRT):</b> Smallest observed unit time <code>a</code> with at least <code>minRepeats</code> samples within <code>a + max(tolSec, a × tolPct / 100)</code>. Represents the true achievable repeatable work content without waste spikes.</div>
+              <div><b>Study Piece Count &amp; Occurrence Ratio:</b> Automatic pieces produced per video <code>videoPieces(v) = max_op Σ batchSize</code>; each cyclic op uses <code>N = Σ batchSize</code> pieces and scales by <code>occurrenceRatio = pieceCount / refPieces</code> (so an op seen 2×20 s over a 10-piece video contributes <code>4.0 s/pc</code>).</div>
               <div><b>ILO / Student Sample Adequacy:</b> Required cycles <code>N_req = ceil((t × s / (e × Mean))²)</code> for confidence <b>{m.confidenceLevelPct ?? 95}%</b> and relative precision <b>±{m.targetPrecisionPct ?? 5}%</b>.</div>
               <div><b>Unexplained Spike:</b> Any untagged observation where <code>(t − LRT) / LRT &gt; Spike%</code>.</div>
               <div><b>CV % (Coefficient of Variation):</b> <code>(StdDev / Mean) × 100</code>. Operations above <b>{m.cvWarningPct}%</b> are flagged in Variations &amp; Mudas.</div>
             </div>
             {sampleOp && sampleStat ? (
               <div className="method-live">
-                <b>Live on &ldquo;{sampleOp.name}&rdquo; ({sampleStat.n} samples):</b> LRT = <b>{fmt(sampleStat.lrt)}</b> · Mean = <b>{fmt(sampleStat.mean)}</b> · Median = <b>{fmt(sampleStat.median)}</b> · CV = <b>{sampleStat.cv.toFixed(1)}%</b> → Selected raw reference: <b>{fmt(sampleRawRef)}</b>
+                <b>Live on &ldquo;{sampleOp.name}&rdquo; ({sampleStat.n} pcs / {sampleStat.obsCount} obs):</b> LRT = <b>{fmt(sampleStat.lrt)}</b> · Mean = <b>{fmt(sampleStat.mean)}</b> · Median = <b>{fmt(sampleStat.median)}</b> · CV = <b>{sampleStat.cv.toFixed(1)}%</b> → Selected raw reference: <b>{fmt(sampleRawRef)}</b>
               </div>
             ) : null}
           </div>

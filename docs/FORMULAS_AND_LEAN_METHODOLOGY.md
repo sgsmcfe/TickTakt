@@ -12,11 +12,18 @@ This document specifies every mathematical formula and deterministic rule implem
   - Time Measurement Units (MTM/MOST): `1 TMU = 0.036 s` ($\text{TMU} = t / 0.036$, $100\,000\ \text{TMU} = 1\ \text{h}$).
 - **Basic MOST parser (`parseBasicMost`)**: Parses sequences of letter+integer tokens (`A, B, G, M, X, I, P, T, W, K, F, S, U` + index, case- and whitespace-insensitive, supporting repeat multipliers `(…)*k` and `X2*k`; token count $\ge 1$) and converts:
   $$\text{TMU} = 10 \times \sum_{k} (\text{index}_k \cdot \text{mult}_k), \qquad t_{\text{sec}} = \text{TMU} \times 0.036$$
-- **Valid observation & unit time**: For a valid, non-excluded observation with $0 \le t_{\text{start}} \le t_{\text{end}}$ and batch size $B = \max(1, \text{batchSize})$:
+- **Valid observation & unit time**: For a valid, non-excluded observation with $0 \le t_{\text{start}} \le t_{\text{end}}$ and batch size $B = \max(1, \text{round}(\text{batchSize}))$:
   $$\text{rawSec} = \max(0, t_{\text{end}} - t_{\text{start}}), \qquad u = \frac{\text{rawSec}}{B}$$
 - **Non-contiguous / interrupted segments (`collapseSegments`)**: Observations sharing the same `(operationId, segmentGroupId)` are merged into a single logical occurrence before statistical aggregation:
   $$D_{\text{logical}} = \sum_{k \in \text{group}} \text{rawSec}_k, \qquad u_{\text{logical}} = \frac{D_{\text{logical}}}{\max(1, B)}$$
   Explicit Muda durations (`mudaDurations[tagId]`) are summed per tag and capped by each segment's `rawSec`.
+- **Piece-based measurement count & automatic study-piece amortization (`amortizeByStudyPieces`)**:
+  - Every logical cyclic observation $i$ covers $B_i$ produced pieces; the operation's measured sample count in pieces is $N_{\text{pcs}} = \sum_i B_i$ (`op.n = op.pieceCount`, stored alongside raw segment count `obsCount`).
+  - Automatic produced pieces per video/session $v$ equals the maximum pieces recorded by any cyclic operation on $v$:
+    $$P_v = \max_{\text{cyclic } op} \sum_{i \in (op, v)} B_i, \qquad P_{\text{study}} = \sum_v P_v, \qquad P_{\text{ref}}(op) = \sum_{v \in \text{videos}(op)} P_v$$
+  - When `methodology.amortizeByStudyPieces !== false` (default `true`) and no `manualLrtOverrideSec` or Basic MOST ($n = 0$) fallback applies, each operation is scaled by its occurrence ratio across the filmed/captured pieces:
+    $$r_{\text{occ}}(op) = \frac{N_{\text{pcs}}(op)}{P_{\text{ref}}(op)}$$
+    Multiplying `unitSec`, `lrt`, `mean`, `median`, `min`, `max`, `std`, and `meanExcess` by $r_{\text{occ}}$ yields exact study-piece amortization $\text{mean}(op) = \frac{\sum_i \text{rawSec}_i}{P_{\text{ref}}(op)}$ (for example, $2 \times 20\text{ s}$ observed during a $10$-piece video gives $4.0\text{ s/pc}$ in both Time Study and Yamazumi). ILO/Student `requiredN`, Tukey/Grubbs outlier tests, and Muda Pareto losses (`delta` in raw units) continue to evaluate on raw per-execution unit times (`rawUnitSec`).
 
 ---
 

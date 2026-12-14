@@ -1,18 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Kpi, Legend, pageTitle, Empty } from '../common';
+import { Card, ChartFrame, Check, Kpi, Legend, pageTitle, Empty } from '../common';
 import { DispersionChart, ParetoChart } from './charts';
 import { computeSimulatedPareto } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
 import { parseBasicMost } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
+import { defaultMethodology } from '../../data/defaults';
 import type { Category } from '../../types/domain';
 
 export function VariationsMudasView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const sim = project.kaizen.active;
+  const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
   const [onlyUnexplained, setOnly] = useState(false);
   const [selOps, setSelOps] = useState<string[]>([]);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
@@ -126,6 +128,9 @@ export function VariationsMudasView() {
       <div style={{ height: 14 }} />
       <Card title="Operation statistics (editable baseline & ILO sample check)" flush actions={
         <div className="row wrap">
+          <Check id="chk-var-piece-basis" checked={amortizePieces}
+            onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
+            label={`Divide by study pieces (${a.studyPieces} pcs)`} />
           {selOps.length > 0 ? (
             <button type="button" className="btn sm primary" id="btn-var-combined-pdca"
               onClick={() => {
@@ -151,13 +156,14 @@ export function VariationsMudasView() {
                 onChange={e => setSelOps(e.target.checked ? cyclicOpsList.map(o => o.id) : [])} />
             </label>
           </th>
-          <th>Operation</th><th>Category</th><th className="num">N / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
+          <th>Operation</th><th>Category</th><th className="num">N (pcs) / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
           {cyclicOpsList.map(op => {
             const s = a.ops[op.id];
             const most = op.mostCode ? parseBasicMost(op.mostCode) : undefined;
             const reba = op.ergo ? computeReba(op.ergo) : undefined;
             const isMachine = op.category === 'MACHINE';
             const checked = selOps.includes(op.id);
+            const hasPartial = amortizePieces && s && s.refPieces > 0 && s.pieceCount < s.refPieces;
             return <tr key={op.id}>
               <td>
                 <label className="check">
@@ -168,7 +174,8 @@ export function VariationsMudasView() {
               <td>
                 <div className="row wrap" style={{ gap: 4 }}>
                   <span>{op.name}</span>
-                  {!s || (s.n === 0 && !s.manualOverride) ? <span className="badge warn" title="Not yet measured in any video or live session">Untimed (0 obs)</span> : null}
+                  {!s || (s.n === 0 && !s.manualOverride) ? <span className="badge warn" title="Not yet measured in any video or live session">Untimed (0 pcs)</span> : null}
+                  {hasPartial ? <span className="badge" title={`Amortized over study pieces: ${s.pieceCount} of ${s.refPieces} pcs (${Math.round(s.occurrenceRatio * 100)}% · ${s.obsCount} obs)`}>{s.pieceCount}/{s.refPieces} pcs</span> : null}
                   {s && s.maskedObsCount > 0 ? <span className="badge" title="Observations marked Masked behind machine">⚙ {s.maskedObsCount} masked</span> : null}
                   {op.mostCode ? <span className="badge" title={`Basic MOST: ${op.mostCode}`}>{most?.valid ? `MOST ${most.sec.toFixed(1)}s` : 'MOST'}</span> : null}
                   {reba?.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }} title={`REBA score ${reba.finalScore}`}>REBA {reba.finalScore}</span> : null}
@@ -176,9 +183,9 @@ export function VariationsMudasView() {
               </td>
               <td><select aria-label={`Category ${op.name}`} value={op.category} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, category: e.target.value as Category } : x)) }))}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">MUDA</option><option value="MACHINE">MACHINE</option></select></td>
               <td className="num">
-                {s ? <span className={`badge ${s.sampleSufficient ? 'good' : 'warn'}`} title={s.sampleSufficient ? 'Sufficient sample size' : `Collect ${Math.max(0, s.requiredN - s.n)} more cycle(s)`}>{s.n} / {s.requiredN}</span> : '0'}
+                {s ? <span className={`badge ${s.sampleSufficient ? 'good' : 'warn'}`} title={`${s.pieceCount} pcs (${s.obsCount} obs) · ${s.sampleSufficient ? 'Sufficient sample size' : `Collect ${Math.max(0, s.requiredN - s.obsCount)} more obs (${s.requiredN} req)`}`}>{s.n} / {s.requiredN}</span> : '0'}
               </td>
-              <td className="num">{s && s.n >= 2 ? `±${s.achievedErrorPct.toFixed(1)}%` : '—'}</td>
+              <td className="num">{s && s.obsCount >= 2 ? `±${s.achievedErrorPct.toFixed(1)}%` : '—'}</td>
               <td className="num"><b>{fmt(s?.lrt ?? 0)}</b>{s?.manualOverride && s.n === 0 ? <> <span className="badge" title="Manual override or MOST baseline">ref</span></> : null}</td><td className="num">{fmt(s?.mean ?? 0)}</td>
               <td className="num">{(s?.cv ?? 0) > (project.methodology?.cvWarningPct ?? 15) ? <span className="badge warn" title={`Above CV warning threshold (${project.methodology?.cvWarningPct ?? 15}%)`}>{(s?.cv ?? 0).toFixed(1)}%</span> : (s?.cv ?? 0).toFixed(1)}</td><td className="num">{fmt(s?.meanExcess ?? 0)}</td>
               <td><input type="number" min={0} style={{ width: 66 }} aria-label={`Manual LRT for ${op.name}`} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `lrt:${op.id}`)} /></td>

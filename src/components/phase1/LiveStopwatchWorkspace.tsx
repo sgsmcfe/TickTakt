@@ -212,11 +212,11 @@ export function LiveStopwatchWorkspace() {
                               {offSt.source === 'video' ? `Measured n=${offSt.n}` : 'Est.'}
                             </span>
                           ) : st ? (
-                            <span className={`badge ${st.sampleSufficient ? 'good' : 'warn'}`} title="Observed / Student required sample size">
-                              N {st.n}/{st.requiredN}
+                            <span className={`badge ${st.sampleSufficient ? 'good' : 'warn'}`} title={`${st.pieceCount} pcs (${st.obsCount} obs) / Student required ${st.requiredN} · Video ref: ${st.refPieces} pcs`}>
+                              N {st.n}/{st.requiredN} pcs
                             </span>
                           ) : (
-                            <span className="badge">N 0</span>
+                            <span className="badge">0 pcs</span>
                           )}
                         </div>
                         <div style={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
@@ -225,7 +225,7 @@ export function LiveStopwatchWorkspace() {
                         <div className="row small muted" style={{ width: '100%' }}>
                           <span>{op.scope === 'off_cycle' ? 'Raw:' : 'Std:'} <b className="mono">{stdSec > 0 ? fmt(stdSec) : '—'}</b></span>
                           <span className="spacer" />
-                          {st && st.n >= 2 ? <span>Mean {fmt(st.mean)}</span> : null}
+                          {st && st.obsCount >= 2 ? <span>Mean {fmt(st.mean)}</span> : null}
                         </div>
                       </button>
                     );

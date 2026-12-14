@@ -91,9 +91,13 @@ Tout fichier `.timestudy.json` importé ou relu depuis IndexedDB passe par `sani
 
 Implémentation : `src/engine/statistics.ts`.
 
-### 3.1 Temps unitaire
-Pour une observation valide (`!excluded`, $t_{\text{fin}} \ge t_{\text{début}}$) de taille de lot $B = \max(1, \text{batchSize})$ :
-$$u_i = \frac{t_{\text{fin},i} - t_{\text{début},i}}{B}$$
+### 3.1 Temps unitaire, comptage en pièces & amortissement automatique sur les pièces produites
+Pour une observation valide (`!excluded`, $t_{\text{fin}} \ge t_{\text{début}}$) de taille de lot $B_i = \max(1, \text{round}(\text{batchSize}_i))$ :
+$$u_i = \frac{t_{\text{fin},i} - t_{\text{début},i}}{B_i}$$
+- **Comptage des mesures en nombre de pièces ($N_{\text{pcs}}$)** : après fusion des segments interrompus (`collapseSegments`), chaque opération cyclique comptabilise $N_{\text{pcs}} = \sum_i B_i$ pièces mesurées (`n = pieceCount`, conservé avec `obsCount`).
+- **Amortissement cyclique automatique sur les pièces de l'étude (`amortizeByStudyPieces`, activé par défaut)** : pour chaque vidéo/session $v$, le nombre de pièces produites est dérivé automatiquement des lots cycliques mesurés :
+  $$P_v = \max_{\text{op cyclique}} \sum_{i \in (op, v)} B_i, \qquad P_{\text{étude}} = \sum_v P_v, \qquad P_{\text{ref}}(op) = \sum_{v \in \text{videos}(op)} P_v$$
+  Lorsqu'aucune surcharge manuelle (`manualLrtOverrideSec` ou repli Basic MOST avec $n = 0$) n'est active et que `methodology.amortizeByStudyPieces !== false`, le ratio d'occurrence $r_{\text{occ}}(op) = N_{\text{pcs}}(op) / P_{\text{ref}}(op)$ pondère les temps rapportés par pièce (`unitSec`, `lrt`, `mean`, `median`, `min`, `max`, `std`, `meanExcess`), vérifiant $\bar{u}_{\text{amorti}} = \frac{\sum_i \text{rawSec}_i}{P_{\text{ref}}(op)}$ (ex. : $2 \times 20\text{ s}$ filmées sur une vidéo de $10$ pièces donnent $4{,}0\text{ s/pc}$ dans l'étude de temps comme dans Yamazumi). L'adéquation d'échantillon $N_{\text{req}}$ (Student/OIT), les tests d'aberrants et le Pareto des Mudas restent calculés sur les temps unitaires bruts d'exécution (`rawUnitSec`).
 
 ### 3.2 Lowest Repeatable Time (LRT)
 Contrairement à la moyenne qui intègre les aléas et gaspillages, le **LRT** (méthode Toyota / Lean) identifie le **temps de travail répétable minimal atteignable**.
@@ -417,8 +421,8 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 167 tests)** :
-   - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
+1. **Tests unitaires & composants (`vitest` — 14 suites, 170 tests)** :
+   - Statistiques (dont comptage en pièces $N_{\text{pcs}} = \sum B_i$ & amortissement automatique sur pièces produites), LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).
    - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).

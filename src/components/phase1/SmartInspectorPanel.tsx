@@ -334,8 +334,12 @@ export function OperationsTab() {
       <div className="col" style={{ gap: 4, flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 2 }}>
         {ops.map((op, i) => {
           const smed = isSmedOp(op);
-          const totalObs = project.observations.filter(x => x.operationId === op.id).length;
-          const vidObs = project.observations.filter(x => x.operationId === op.id && x.videoId === ui.activeVideoId).length;
+          const allOpObs = project.observations.filter(x => x.operationId === op.id);
+          const totalObs = allOpObs.length;
+          const vidOpObs = allOpObs.filter(x => x.videoId === ui.activeVideoId);
+          const vidObs = vidOpObs.length;
+          const totalPieces = allOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
+          const vidPieces = vidOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
           const isEditingHere = ui.view === 'live' ? inlineEditId === op.id : ui.editingOpId === op.id;
           return (
             <div key={op.id} className="card" style={{ boxShadow: 'none' }}>
@@ -357,8 +361,8 @@ export function OperationsTab() {
                 <input type="text" className="inline-input grow" aria-label={`Operation name ${op.name}`}
                   value={op.name} data-tip={op.name}
                   onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)} />
-                <span className={`badge mono ${totalObs === 0 ? 'warn' : ''}`} data-tip={`${vidObs} on active video · ${totalObs} total in study`}>
-                  {totalObs === 0 ? '0 obs' : totalObs > vidObs ? `${vidObs}/${totalObs}` : `${totalObs}`}
+                <span className={`badge mono ${totalPieces === 0 ? 'warn' : ''}`} data-tip={`${vidPieces} pcs (${vidObs} obs) on active video · ${totalPieces} pcs (${totalObs} obs) total in study`}>
+                  {totalPieces === 0 ? '0 pcs' : totalPieces > vidPieces ? `${vidPieces}/${totalPieces} pcs` : `${totalPieces} pcs`}
                 </span>
                 <button className="btn sm ghost" aria-label="Move up" data-tip="Move operation up" onClick={() => store.commit(p => moveOperationOrder(p, op.id, -1))}>↑</button>
                 <button className="btn sm ghost" aria-label="Move down" data-tip="Move operation down" onClick={() => store.commit(p => moveOperationOrder(p, op.id, 1))}>↓</button>

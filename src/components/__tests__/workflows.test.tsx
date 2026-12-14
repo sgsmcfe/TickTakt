@@ -825,4 +825,28 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(container.querySelector('#nav-capacity')!);
     expect(container.querySelector('#kpi-takt .v')!.textContent).toContain('120');
   });
+
+  it('uses piece count N (sum of batchSize) and study-piece amortization toggle across Variations & Yamazumi', () => {
+    const { store, container } = mountApp();
+
+    // Variations & Mudas: Pack (3 batches x 4 pcs = 12 pcs) displays 12 pieces and #chk-var-piece-basis defaults ON
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    const varChk = container.querySelector('#chk-var-piece-basis') as HTMLInputElement;
+    expect(varChk.checked).toBe(true);
+    const packStat = store.state.project.observations.filter(o => o.operationId === 'pack');
+    expect(packStat.length).toBe(3);
+    expect(container.querySelector('#table-opstats')!.textContent).toContain('12 /');
+
+    // Yamazumi: #chk-yam-piece-basis defaults ON, lists N (pcs) per op in Kaizen Future State (pack = 12/15 pcs), and toggles methodology flag
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(screen.getByText('Kaizen Future State'));
+    const yamChk = container.querySelector('#chk-yam-piece-basis') as HTMLInputElement;
+    expect(yamChk.checked).toBe(true);
+    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12/15 pcs');
+    fireEvent.click(yamChk);
+    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(false);
+    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12 pcs');
+    fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
+    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(true);
+  });
 });

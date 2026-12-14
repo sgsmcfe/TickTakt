@@ -174,9 +174,14 @@ export function detectOutlierIndices(unitTimes: number[]): Set<number> {
 }
 
 export interface DeclaredMudaPreset { key: string; mudaTagId: string; tagName: string; color: string; note: string; durationSec?: number; count: number; }
-export interface ObsStat { id: string; unitSec: number; rawSec: number; delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[]; operatorId: string; startSec: number; videoId: string; maskedOnce?: boolean; }
+export interface ObsStat {
+  id: string; unitSec: number; rawUnitSec: number; rawSec: number; batchSize: number;
+  delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[];
+  operatorId: string; startSec: number; videoId: string; maskedOnce?: boolean;
+}
 export interface OpStats {
-  operationId: string; n: number; lrt: number; anchor: number; clusterSize: number; lowRepeatability: boolean; manualOverride: boolean;
+  operationId: string; n: number; obsCount: number; pieceCount: number; refPieces: number; occurrenceRatio: number;
+  lrt: number; anchor: number; clusterSize: number; lowRepeatability: boolean; manualOverride: boolean;
   mean: number; median: number; min: number; max: number; std: number; cv: number; meanExcess: number; maxSpread: number;
   requiredN: number; achievedErrorPct: number; sampleSufficient: boolean; outlierIds: string[];
   maskedObsCount: number;
@@ -188,6 +193,7 @@ export interface KaizenRow { operationId: string; observationId?: string; note: 
 export interface Analysis {
   taktSec: number; ops: Record<string, OpStats>; offCycle: Record<string, OffCycleStats>;
   pareto: ParetoRow[]; totalLostSec: number; unexplainedLostSec: number; unexplainedCount: number; kaizen: KaizenRow[];
+  studyPieces: number; videoPieces: Record<string, number>;
 }
 
 export const validObservation = (o: Observation) => !o.excluded && Number.isFinite(o.startSec) && Number.isFinite(o.endSec) && o.endSec >= o.startSec;
@@ -196,6 +202,7 @@ export function analyze(project: Project): Analysis {
   const taktSec = computeTakt(project.takt).taktSec;
   const confPct: 90 | 95 | 99 = project.methodology?.confidenceLevelPct ?? 95;
   const precPct = project.methodology?.targetPrecisionPct ?? 5;
+  const amortize = project.methodology?.amortizeByStudyPieces !== false;
   const ops: Record<string, OpStats> = {}; const offCycle: Record<string, OffCycleStats> = {};
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;
   const kaizen: KaizenRow[] = [];
@@ -243,8 +250,29 @@ export function analyze(project: Project): Analysis {
     return out.sort((a, b) => a.startSec - b.startSec);
   };
 
+  // Pre-collapse valid observations per operation and derive produced pieces per video automatically from batchSize
+  const collapsedByOp = new Map<string, Observation[]>();
+  const opPiecesByVid = new Map<string, Map<string, number>>();
   for (const op of project.operations) {
     const obs = collapseSegments(project.observations.filter(o => o.operationId === op.id && validObservation(o)));
+    collapsedByOp.set(op.id, obs);
+    if (op.scope !== 'cyclic') continue;
+    for (const o of obs) {
+      const vidKey = o.videoId || '__default';
+      let opMap = opPiecesByVid.get(vidKey);
+      if (!opMap) { opMap = new Map(); opPiecesByVid.set(vidKey, opMap); }
+      const pcs = Math.max(1, Math.round(safe(o.batchSize, 1)));
+      opMap.set(op.id, (opMap.get(op.id) ?? 0) + pcs);
+    }
+  }
+  const videoPieces: Record<string, number> = {};
+  for (const [vidKey, opMap] of opPiecesByVid.entries()) {
+    videoPieces[vidKey] = Math.max(0, ...opMap.values());
+  }
+  const studyPieces = Object.values(videoPieces).reduce((s, x) => s + x, 0);
+
+  for (const op of project.operations) {
+    const obs = collapsedByOp.get(op.id) ?? [];
     if (op.scope === 'off_cycle') {
       const manual = op.frequencyConfig?.manualDurationSec;
       let raw = 0; let source: OffCycleStats['source'] = 'none';
@@ -259,21 +287,35 @@ export function analyze(project: Project): Analysis {
       if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: 0 });
       continue;
     }
-    const unitTimes = obs.map(o => unitTime(rawDuration(o), o.batchSize));
-    const l = computeLrt(unitTimes, project.lrt);
+    const obsCount = obs.length;
+    const obsBatches = obs.map(o => Math.max(1, Math.round(safe(o.batchSize, 1))));
+    const pieceCount = obsBatches.reduce((s, b) => s + b, 0);
+    const opVideoIds = new Set(obs.map(o => o.videoId || '__default'));
+    const refPieces = [...opVideoIds].reduce((s, vidKey) => s + (videoPieces[vidKey] ?? 0), 0);
+
+    const rawUnitTimes = obs.map((o, i) => unitTime(rawDuration(o), obsBatches[i]!));
+    const rawTotalSec = obs.reduce((s, o) => s + rawDuration(o), 0);
+    const l = computeLrt(rawUnitTimes, project.lrt);
     const override = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
-    const mostFallback = !override && unitTimes.length === 0 && op.mostCode ? parseBasicMost(op.mostCode) : undefined;
+    const mostFallback = !override && rawUnitTimes.length === 0 && op.mostCode ? parseBasicMost(op.mostCode) : undefined;
     const hasMostFallback = !!(mostFallback?.valid && mostFallback.sec > 0);
-    const lrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : l.lrt;
+    const rawLrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : l.lrt;
     const effectiveOverride = override || hasMostFallback;
-    const thr = lrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
-    const outlierIdx = detectOutlierIndices(unitTimes);
+    const occurrenceRatio = amortize && !effectiveOverride && pieceCount > 0 && refPieces > 0
+      ? pieceCount / refPieces
+      : 1;
+
+    const thr = rawLrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
+    const outlierIdx = detectOutlierIndices(rawUnitTimes);
     const outlierIds: string[] = [];
+    let weightedExcessSum = 0;
     const stats: ObsStat[] = obs.map((o, i) => {
-      const u = unitTimes[i]!; const delta = Math.max(0, u - lrt);
+      const u = rawUnitTimes[i]!;
+      const rawDelta = Math.max(0, u - rawLrt);
       const isOutlier = outlierIdx.has(i);
       if (isOutlier) outlierIds.push(o.id);
-      const batch = Math.max(1, safe(o.batchSize, 1));
+      const batch = obsBatches[i]!;
+      weightedExcessSum += batch * rawDelta;
       const raw = rawDuration(o);
       const explicitTags: { id: string; sec: number }[] = [];
       const autoTags: string[] = [];
@@ -284,7 +326,7 @@ export function analyze(project: Project): Analysis {
       }
       const sumExplicit = explicitTags.reduce((s, x) => s + x.sec, 0);
       for (const x of explicitTags) if (x.sec > 0) lossByTag.set(x.id, (lossByTag.get(x.id) ?? 0) + x.sec);
-      const remainingDelta = Math.max(0, delta - sumExplicit);
+      const remainingDelta = Math.max(0, rawDelta - sumExplicit);
       if (remainingDelta > 0) {
         if (autoTags.length > 0) {
           for (const id of autoTags) lossByTag.set(id, (lossByTag.get(id) ?? 0) + remainingDelta / autoTags.length);
@@ -294,25 +336,60 @@ export function analyze(project: Project): Analysis {
       }
       const attributed = sumExplicit + (autoTags.length > 0 ? remainingDelta : 0);
       totalLost += attributed + (autoTags.length === 0 ? remainingDelta : 0);
-      const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && delta > EPS;
+      const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && rawDelta > EPS;
       if (unexplained) unexplainedCount++;
-      const obsLost = Math.max(delta, sumExplicit);
+      const obsLost = Math.max(rawDelta, sumExplicit);
       if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
-      return { id: o.id, unitSec: u, rawSec: raw, delta, unexplained, outlier: isOutlier, mudaTagIds: o.mudaTagIds, operatorId: o.operatorId, startSec: o.startSec, videoId: o.videoId, ...(o.maskedOnce || o.maskedByMachineOpId ? { maskedOnce: true } : {}) };
+      return {
+        id: o.id,
+        unitSec: u * occurrenceRatio,
+        rawUnitSec: u,
+        rawSec: raw,
+        batchSize: batch,
+        delta: rawDelta * occurrenceRatio,
+        unexplained,
+        outlier: isOutlier,
+        mudaTagIds: o.mudaTagIds,
+        operatorId: o.operatorId,
+        startSec: o.startSec,
+        videoId: o.videoId,
+        ...(o.maskedOnce || o.maskedByMachineOpId ? { maskedOnce: true } : {}),
+      };
     });
-    const m = unitTimes.length ? mean(unitTimes) : lrt;
-    const med = unitTimes.length ? median(unitTimes) : lrt;
-    const minVal = unitTimes.length ? Math.min(...unitTimes) : lrt;
-    const maxVal = unitTimes.length ? Math.max(...unitTimes) : lrt;
-    const adeq = computeSampleAdequacy(unitTimes, confPct, precPct);
+
+    const rawMean = pieceCount > 0 ? rawTotalSec / pieceCount : rawLrt;
+    const rawMeanExcess = pieceCount > 0 ? weightedExcessSum / pieceCount : 0;
+    const lrt = effectiveOverride ? rawLrt : rawLrt * occurrenceRatio;
+    const m = rawUnitTimes.length ? rawMean * occurrenceRatio : lrt;
+    const med = rawUnitTimes.length ? median(rawUnitTimes) * occurrenceRatio : lrt;
+    const minVal = rawUnitTimes.length ? Math.min(...rawUnitTimes) * occurrenceRatio : lrt;
+    const maxVal = rawUnitTimes.length ? Math.max(...rawUnitTimes) * occurrenceRatio : lrt;
+    const std = stdDev(rawUnitTimes) * occurrenceRatio;
+    const adeq = computeSampleAdequacy(rawUnitTimes, confPct, precPct);
     ops[op.id] = {
-      operationId: op.id, n: unitTimes.length, lrt, anchor: l.anchor, clusterSize: l.clusterSize,
-      lowRepeatability: l.lowRepeatability && !effectiveOverride, manualOverride: effectiveOverride,
-      mean: m, median: med, min: minVal, max: maxVal,
-      std: stdDev(unitTimes), cv: unitTimes.length && m > 0 ? (stdDev(unitTimes) / m) * 100 : 0,
-      meanExcess: unitTimes.length ? mean(stats.map(s => s.delta)) : 0,
-      maxSpread: unitTimes.length ? Math.max(0, Math.max(...unitTimes) - lrt) : 0,
-      requiredN: adeq.requiredN, achievedErrorPct: adeq.achievedErrorPct, sampleSufficient: adeq.sampleSufficient, outlierIds,
+      operationId: op.id,
+      n: pieceCount,
+      obsCount,
+      pieceCount,
+      refPieces,
+      occurrenceRatio,
+      lrt,
+      anchor: l.anchor * occurrenceRatio,
+      clusterSize: l.clusterSize,
+      lowRepeatability: l.lowRepeatability && !effectiveOverride,
+      manualOverride: effectiveOverride,
+      mean: m,
+      median: med,
+      min: minVal,
+      max: maxVal,
+      std,
+      cv: rawUnitTimes.length && m > 0 ? (std / m) * 100 : 0,
+      meanExcess: rawUnitTimes.length ? rawMeanExcess * occurrenceRatio : 0,
+      maxSpread: rawUnitTimes.length ? Math.max(0, maxVal - lrt) : 0,
+      requiredN: adeq.requiredN,
+      achievedErrorPct: adeq.achievedErrorPct,
+      sampleSufficient: adeq.sampleSufficient,
+      outlierIds,
       maskedObsCount: stats.filter(s => s.maskedOnce).length,
       obs: stats,
     };
@@ -325,7 +402,7 @@ export function analyze(project: Project): Analysis {
   const sum = rows.reduce((s, r) => s + r.lostSec, 0); let cum = 0;
   const pareto: ParetoRow[] = rows.map(r => { cum += r.lostSec; return { ...r, pct: sum > 0 ? (r.lostSec / sum) * 100 : 0, cumPct: sum > 0 ? (cum / sum) * 100 : 0 }; });
   kaizen.sort((a, b) => b.lostSec - a.lostSec);
-  return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen };
+  return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, studyPieces, videoPieces };
 }
 
 /** Build intra-study list of previously declared Mudas (tag + cause/note + optional duration) for 1-click reuse. */
