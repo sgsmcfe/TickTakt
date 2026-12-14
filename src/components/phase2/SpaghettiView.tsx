@@ -5,23 +5,60 @@ import { Card, Check, Kpi, Legend, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { CELL_PX, LayoutCanvas } from '../shared/LayoutCanvas';
 import { computeSpaghetti, type RouteMode } from '../../engine/spaghetti';
+import { deleteSimBlock, resetSimLayout, upsertSimBlock } from '../../state/actions';
+import type { AccessSide } from '../../types/domain';
 
 export function SpaghettiView() {
   const { project, store } = useStudy();
   const a = useAnalysis();
   const L = project.layout;
+  const sim = project.kaizen.active;
   const [route, setRoute] = useState<RouteMode>('astar');
   const [flowMode, setFlowMode] = useState<'classic' | 'aggregated'>('aggregated');
   const [off, setOff] = useState(true);
   const [ops, setOps] = useState<string[]>([]);
-  const activeOps = useMemo(() => ops.filter(id => project.operators.some(o => o.id === id)), [ops, project.operators]);
-  const res = useMemo(() => computeSpaghetti(project, { route, includeOffCycle: off, operatorIds: activeOps.length ? activeOps : undefined }, a), [project, route, off, activeOps, a]);
+  const [selBlockId, setSelBlockId] = useState<string | null>(null);
+
+  const opMeta = (id: string) => {
+    const opr = project.operators.find(o => o.id === id);
+    if (opr) return { name: opr.name, color: opr.color };
+    const vb = project.kaizen.virtualBars.find(v => v.id === id);
+    if (vb) return { name: vb.name, color: '#1746a2' };
+    if (id.startsWith('sc-op-')) return { name: `Operator ${id.slice(6)}`, color: '#1746a2' };
+    return { name: id, color: '#64748b' };
+  };
+
+  const validOps = useMemo(() => {
+    const allowed = new Set([...project.operators.map(o => o.id), ...(sim ? project.kaizen.virtualBars.map(v => v.id) : [])]);
+    return ops.filter(id => allowed.has(id) || (sim && id.startsWith('sc-op-')));
+  }, [ops, project.operators, project.kaizen.virtualBars, sim]);
+
+  const curRes = useMemo(
+    () => computeSpaghetti(project, { route, includeOffCycle: off, operatorIds: validOps.length ? validOps : undefined, future: false }, a),
+    [project, route, off, validOps, a],
+  );
+  const res = useMemo(
+    () => (sim ? computeSpaghetti(project, { route, includeOffCycle: off, operatorIds: validOps.length ? validOps : undefined, future: true }, a) : curRes),
+    [project, route, off, validOps, a, sim, curRes],
+  );
 
   const unit = L.unitSystem === 'metric_25cm' ? 'm' : 'ft';
   const conv = (m: number) => (L.unitSystem === 'metric_25cm' ? m : m / 0.3048);
-  const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
+  const opColor = (id: string) => opMeta(id).color;
   const pts = (p: { x: number; y: number }[], j = 0) => p.map(q => `${(q.x + 0.5) * CELL_PX + j},${(q.y + 0.5) * CELL_PX + j}`).join(' ');
   const maxCount = Math.max(1, ...res.flows.map(f => f.count));
+
+  const deltaPerPiece = curRes.totalPerPiece - res.totalPerPiece;
+  const hasSimDelta = sim && Math.abs(deltaPerPiece) > 0.05;
+  const hasLayoutSim = project.kaizen.layoutBlocks !== undefined;
+  const activeBlocks = sim && hasLayoutSim ? project.kaizen.layoutBlocks! : L.blocks;
+  const selBlock = sim && selBlockId ? activeBlocks.find(b => b.id === selBlockId) : undefined;
+  const opChipIds = useMemo(() => {
+    const base = project.operators.map(o => o.id);
+    if (!sim) return base;
+    const extras = Object.keys(res.byOperator).filter(id => !base.includes(id) && (project.kaizen.virtualBars.some(v => v.id === id) || id.startsWith('sc-op-')));
+    return [...base, ...extras];
+  }, [project.operators, project.kaizen.virtualBars, res.byOperator, sim]);
 
   const overlay = (
     <g>
@@ -66,15 +103,39 @@ export function SpaghettiView() {
 
   return (
     <div id="view-spaghetti">
-      {pageTitle('Spaghetti Diagram', 'Operator walking paths generated automatically from station / location coordinates configured in 1. Mesure → Shopfloor Layout')}
+      {pageTitle(
+        `Spaghetti Diagram${sim ? ' (Simulation)' : ''}`,
+        sim
+          ? 'Simulation active — drag/resize blocks to test layout changes, apply Water Spider/Yamazumi moves, or quantify corridor PDCAs without touching measured geometry'
+          : 'Operator walking paths generated automatically from station / location coordinates configured in 1. Mesure → Shopfloor Layout',
+      )}
       <div className="kpis">
-        <Kpi id="kpi-walk-piece" label="Walking per piece" value={`${conv(res.totalPerPiece).toFixed(1)} ${unit}`} sub={`≈ ${res.walkSecPerPiece.toFixed(1)} s @ ${res.walkingSpeedMps.toFixed(2)} m/s · cyclic ${conv(res.cyclicPerPiece).toFixed(1)}`} />
-        <Kpi label="Walking per shift" value={`${(conv(res.perShift) / 1000).toFixed(2)} k${unit}`} sub={`≈ ${(res.walkSecPerShift / 60).toFixed(1)} min / shift`} />
+        <Kpi
+          id="kpi-walk-piece"
+          label={sim ? 'Walking per piece (Sim)' : 'Walking per piece'}
+          value={`${conv(res.totalPerPiece).toFixed(1)} ${unit}`}
+          tone={hasSimDelta ? (deltaPerPiece > 0 ? 'good' : 'warn') : undefined}
+          sub={
+            hasSimDelta
+              ? `Measured ${conv(curRes.totalPerPiece).toFixed(1)} ${unit} (${deltaPerPiece > 0 ? '−' : '+'}${conv(Math.abs(deltaPerPiece)).toFixed(1)} ${unit}) · ${res.walkSecPerPiece.toFixed(1)} s`
+              : `≈ ${res.walkSecPerPiece.toFixed(1)} s @ ${res.walkingSpeedMps.toFixed(2)} m/s · cyclic ${conv(res.cyclicPerPiece).toFixed(1)}`
+          }
+        />
+        <Kpi
+          label={sim ? 'Walking per shift (Sim)' : 'Walking per shift'}
+          value={`${(conv(res.perShift) / 1000).toFixed(2)} k${unit}`}
+          tone={hasSimDelta && deltaPerPiece > 0 ? 'good' : undefined}
+          sub={
+            hasSimDelta
+              ? `Measured ${(conv(curRes.perShift) / 1000).toFixed(2)} k${unit} · ≈ ${(res.walkSecPerShift / 60).toFixed(1)} min / shift`
+              : `≈ ${(res.walkSecPerShift / 60).toFixed(1)} min / shift`
+          }
+        />
         <Kpi label="Trips analysed" value={res.tripCount} sub={`${res.cycleCount} cycle(s)`} />
-        <Kpi label="Unmapped / blocked" value={`${res.unmappedTrips} / ${res.blockedPaths}`} tone={res.unmappedTrips || res.blockedPaths ? 'warn' : 'good'} sub="place missing blocks in 1. Mesure" />
+        <Kpi label="Unmapped / blocked" value={`${res.unmappedTrips} / ${res.blockedPaths}`} tone={res.unmappedTrips || res.blockedPaths ? 'warn' : 'good'} sub={sim ? 'adjust layout in simulation or 1. Mesure' : 'place missing blocks in 1. Mesure'} />
       </div>
       <Card
-        title="Walking Flow Map"
+        title={sim ? 'Walking Flow Map — Interactive Simulation' : 'Walking Flow Map'}
         actions={
           <div className="row wrap">
             <Seg label="Routing" value={route} onChange={setRoute} options={[{ v: 'astar', l: 'Aisle routing (A*)' }, { v: 'direct', l: 'Straight line' }]} />
@@ -88,15 +149,62 @@ export function SpaghettiView() {
       >
         <div className="row wrap" style={{ marginBottom: 8 }}>
           <span className="small muted">Operators</span>
-          {project.operators.map(o => (
-            <button key={o.id} type="button" className={`chip ${ops.includes(o.id) ? 'on' : ''}`}
-              onClick={() => setOps(ops.includes(o.id) ? ops.filter(x => x !== o.id) : [...ops, o.id])}>
-              <span className="dot" style={{ background: o.color }} />{o.name}
-            </button>
-          ))}
+          {opChipIds.map(id => {
+            const m = opMeta(id);
+            return (
+              <button key={id} type="button" className={`chip ${ops.includes(id) ? 'on' : ''}`}
+                onClick={() => setOps(ops.includes(id) ? ops.filter(x => x !== id) : [...ops, id])}>
+                <span className="dot" style={{ background: m.color }} />{m.name}
+              </button>
+            );
+          })}
           {ops.length ? <button type="button" className="btn sm ghost" onClick={() => setOps([])}>All</button> : null}
         </div>
-        <LayoutCanvas editable={false} svgId="chart-spaghetti" frameName="spaghetti-diagram" overlay={overlay} />
+        {sim ? (
+          <div className="row wrap small" id="spaghetti-sim-bar" style={{ marginBottom: 8, padding: '6px 10px', borderRadius: 4, background: 'var(--panel-2)', border: '1px solid var(--border)', gap: 8 }}>
+            <span className="badge"><Icon name="flask" size={12} /> Layout simulation</span>
+            <span className="muted">Drag/resize blocks directly on the map — dashed outlines show measured baseline.</span>
+            {selBlock ? (
+              <>
+                <span className="mono"><b>{selBlock.label}</b></span>
+                <label className="row small" style={{ gap: 4 }}>
+                  <span className="muted">Access</span>
+                  <select aria-label="Simulated block access side" value={selBlock.accessSide}
+                    onChange={e => store.commit(p => upsertSimBlock(p, { ...selBlock, accessSide: e.target.value as AccessSide }))}>
+                    {(['bottom', 'top', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>
+                {selBlock.type === 'obstacle' ? (
+                  <button type="button" className="btn sm danger" id="btn-spag-remove-obs" onClick={() => { store.commit(p => deleteSimBlock(p, selBlock.id)); setSelBlockId(null); }}>
+                    Remove obstacle (Sim)
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+            <span className="spacer" />
+            {hasLayoutSim && deltaPerPiece > 0.05 ? (
+              <button type="button" className="btn sm primary" id="btn-spag-layout-pdca" onClick={() => {
+                const savedSec = +(deltaPerPiece / res.walkingSpeedMps).toFixed(1);
+                store.addPdcaAction({
+                  title: `Relocate shopfloor layout (−${conv(deltaPerPiece).toFixed(1)} ${unit}/pc · −${savedSec}s)`,
+                  source: 'spaghetti',
+                  operationIds: [],
+                  mudaTagId: 'muda-motion',
+                  reductionMode: 'sec',
+                  reductionValue: savedSec,
+                  simLink: { kind: 'walking', refId: 'layout-sim', meta: `${conv(deltaPerPiece).toFixed(1)} ${unit}/pc · -${savedSec}s` },
+                  note: `Simulated layout improvement (${conv(curRes.totalPerPiece).toFixed(1)} → ${conv(res.totalPerPiece).toFixed(1)} ${unit}/pc @ ${res.walkingSpeedMps.toFixed(2)} m/s)`,
+                });
+              }}>+ PDCA (Layout −{(deltaPerPiece / res.walkingSpeedMps).toFixed(1)}s)</button>
+            ) : null}
+            {hasLayoutSim ? (
+              <button type="button" className="btn sm ghost" id="btn-spag-reset-layout" onClick={() => { store.commit(resetSimLayout); setSelBlockId(null); }}>
+                Reset layout sim
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <LayoutCanvas editable={sim} simMode={sim} selectedId={selBlockId} onSelect={setSelBlockId} svgId="chart-spaghetti" frameName="spaghetti-diagram" overlay={overlay} />
         <Legend items={[{ label: 'Cyclic flow (width = frequency)', color: 'var(--accent)' }, { label: 'Off-cycle round trip (dashed)', color: 'var(--offcycle)' }, { label: 'Blocked path (fallback)', color: 'var(--bad)' }]} />
       </Card>
       <div style={{ height: 14 }} />
@@ -110,9 +218,13 @@ export function SpaghettiView() {
                   const perCycleMeters = c.meters / Math.max(1, res.cycleCount);
                   const estWalkSec = Math.max(0.2, +(perCycleMeters / Math.max(0.3, res.walkingSpeedMps)).toFixed(1));
                   const linkedOpIds = opsForCorridor(c.a, c.b);
+                  const isCorSim = sim && c.baselineMeters !== undefined && c.meters < c.baselineMeters - 0.05;
                   return (
                     <tr key={`${c.a}|${c.b}`}>
-                      <td>{res.nodeLabels[c.a] ?? c.a} ↔ {res.nodeLabels[c.b] ?? c.b}</td>
+                      <td>
+                        {res.nodeLabels[c.a] ?? c.a} ↔ {res.nodeLabels[c.b] ?? c.b}
+                        {isCorSim ? <span className="badge good" style={{ marginLeft: 6 }} title={`Baseline ${conv(c.baselineMeters!).toFixed(1)} ${unit} → Sim ${conv(c.meters).toFixed(1)} ${unit}`}>sim</span> : null}
+                      </td>
                       <td className="num">{c.trips}</td>
                       <td className="num">{conv(c.meters).toFixed(1)}</td>
                       <td className="num mono">~{estWalkSec.toFixed(1)} s</td>
@@ -128,7 +240,7 @@ export function SpaghettiView() {
                             mudaTagId: 'muda-motion',
                             reductionMode: 'sec',
                             reductionValue: estWalkSec,
-                            simLink: { kind: 'walking', meta: `${conv(perCycleMeters).toFixed(1)} ${unit}/pc · -${estWalkSec.toFixed(1)}s` },
+                            simLink: { kind: 'walking', refId: `${c.a}|${c.b}`, meta: `${conv(perCycleMeters).toFixed(1)} ${unit}/pc · -${estWalkSec.toFixed(1)}s` },
                             note: `Point-of-use rack / relocate closer (${conv(c.meters).toFixed(1)} ${unit} total across ${c.trips} trips @ ${res.walkingSpeedMps.toFixed(2)} m/s)`,
                           })}
                         >
@@ -144,13 +256,16 @@ export function SpaghettiView() {
         </Card>
         <Card title="Per operator (per piece)" flush>
           <table className="t"><thead><tr><th>Operator</th><th className="num">{unit} / piece</th><th className="num">Est. walk (s/pc)</th></tr></thead><tbody>
-            {Object.entries(res.byOperator).map(([k, v]) => (
-              <tr key={k}>
-                <td><span className="dot" style={{ background: opColor(k) }} /> {project.operators.find(o => o.id === k)?.name ?? k}</td>
-                <td className="num">{conv(v).toFixed(2)}</td>
-                <td className="num mono">{(v / Math.max(0.3, res.walkingSpeedMps)).toFixed(2)} s</td>
-              </tr>
-            ))}
+            {Object.entries(res.byOperator).map(([k, v]) => {
+              const m = opMeta(k);
+              return (
+                <tr key={k}>
+                  <td><span className="dot" style={{ background: m.color }} /> {m.name}</td>
+                  <td className="num">{conv(v).toFixed(2)}</td>
+                  <td className="num mono">{(v / Math.max(0.3, res.walkingSpeedMps)).toFixed(2)} s</td>
+                </tr>
+              );
+            })}
           </tbody></table>
         </Card>
       </div>

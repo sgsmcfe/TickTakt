@@ -23,8 +23,14 @@ export function runAllEngines(p: Project) {
   const yamOps = { includeOffCycle: true } as const;
   for (const view of ['operator', 'station'] as const) for (const metric of ['lrt', 'lrt_var', 'mean', 'max'] as const) { const y = computeYamazumi(p, { view, metric, ...yamOps }, a); walk(y); }
   const yf = computeYamazumi({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, { view: 'operator', metric: 'lrt_var', ...yamOps, future: true }, a); walk(yf);
-  for (const route of ['astar', 'direct'] as const) walk(computeSpaghetti(p, { route }, a));
-  for (const pace of ['takt', 'bottleneck'] as const) walk(computeVsm(p, pace, a));
+  for (const route of ['astar', 'direct'] as const) {
+    walk(computeSpaghetti(p, { route }, a));
+    walk(computeSpaghetti({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, { route, future: true }, a));
+  }
+  for (const pace of ['takt', 'bottleneck'] as const) {
+    walk(computeVsm(p, pace, a));
+    walk(computeVsm({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, pace, a, { future: true }));
+  }
   const yamCur = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
   const cap = computeCapacity(p.takt, yamCur.kpis.bottleneckSec); walk(cap); walk(computeTakt(p.takt));
   for (const group of ['operator', 'station', 'combined'] as const) walk(observedGantt(p, { group }));
@@ -177,11 +183,15 @@ describe('Monte Carlo shopfloor simulation (1,000 random factories)', () => {
         const moved = computeYamazumi({ ...p, kaizen: { ...p.kaizen, active: true, moves: Object.fromEntries(p.operations.slice(0, 3).map(o => [o.id, y.bars[0]?.key ?? 'zz'])) } }, { view, metric: 'lrt_var', includeOffCycle: true, future: true }, a);
         expect(Math.abs(moved.bars.reduce((s, b) => s + b.total, 0) - y.bars.reduce((s, b) => s + b.total, 0)), `seed ${seed}: work conservation`).toBeLessThan(1e-6);
       }
-      // Spaghetti: A* never shorter than direct per path
+      // Spaghetti: A* never shorter than direct per path + future mode non-negative
       const sa = computeSpaghetti(p, { route: 'astar' }, a); const sd = computeSpaghetti(p, { route: 'direct' }, a);
       if (sa.blockedPaths === 0) expect(sa.cyclicMeters, `seed ${seed}: A* < direct`).toBeGreaterThanOrEqual(sd.cyclicMeters - 1e-6);
-      // VSM
+      const sf = computeSpaghetti({ ...p, kaizen: { ...p.kaizen, active: true, layoutBlocks: p.layout.blocks.slice(0, -1) } }, { route: 'astar', future: true }, a);
+      expect(sf.totalPerPiece).toBeGreaterThanOrEqual(0);
+      // VSM (current & simulated)
       const v = computeVsm(p, 'takt', a); expect(v.leadSec).toBeGreaterThanOrEqual(v.processSec - 1e-9); expect(v.pcePct).toBeGreaterThanOrEqual(0); expect(v.pcePct).toBeLessThanOrEqual(100 + 1e-9);
+      const vf = computeVsm({ ...p, kaizen: { ...p.kaizen, active: true, vsmWipOverrides: p.buffers[0] ? { [p.buffers[0].id]: 1 } : {} } }, 'takt', a, { future: true });
+      expect(vf.leadSec).toBeGreaterThanOrEqual(vf.processSec - 1e-9); expect(vf.pcePct).toBeGreaterThanOrEqual(0); expect(vf.pcePct).toBeLessThanOrEqual(100 + 1e-9);
       // Capacity monotonicity
       const cap = computeCapacity(p.takt, 30); for (let i = 1; i < cap.rows.length; i++) expect(cap.rows[i]!.weeklyNet).toBeGreaterThanOrEqual(cap.rows[i - 1]!.weeklyNet - 1e-9);
       // JSON round trip idempotency after sanitize

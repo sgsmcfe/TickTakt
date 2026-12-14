@@ -49,8 +49,8 @@ export function compareStudies(base: Project, target: Project): StudyDiffResult 
   const a1 = analyze(target);
   const y0 = computeYamazumi(base, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: false }, a0);
   const y1 = computeYamazumi(target, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: target.kaizen.active }, a1);
-  const sp0 = computeSpaghetti(base, { route: 'astar', includeOffCycle: true }, a0);
-  const sp1 = computeSpaghetti(target, { route: 'astar', includeOffCycle: true }, a1);
+  const sp0 = computeSpaghetti(base, { route: 'astar', includeOffCycle: true, future: false }, a0);
+  const sp1 = computeSpaghetti(target, { route: 'astar', includeOffCycle: true, future: target.kaizen.active }, a1);
   const v0 = computeVsm(base, base.methodology?.vsmDefaultPace ?? 'takt', a0, { future: false });
   const v1 = computeVsm(target, target.methodology?.vsmDefaultPace ?? 'takt', a1, { future: target.kaizen.active });
   const sm0 = computeSmed(base, a0, { future: false });

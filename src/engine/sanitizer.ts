@@ -187,9 +187,11 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const bufferIds = new Set(buffers.map(b => b.id));
   const lraw = isObj(raw.layout) ? raw.layout : {}; const dl = defaultLayout();
   const cols = clamp(Math.floor(num(lraw.gridCols, dl.gridCols)), 1, 400); const rows = clamp(Math.floor(num(lraw.gridRows, dl.gridRows)), 1, 400);
-  const blocks: LayoutBlock[] = dedupe(arr(lraw.blocks).map(b => ({ id: str(b.id), type: oneOf(b.type, ['station', 'location', 'obstacle'] as const, 'obstacle'), refId: optStr(b.refId), label: str(b.label), x: num(b.x, 0), y: num(b.y, 0), width: num(b.width, 1), height: num(b.height, 1), accessSide: oneOf(b.accessSide, ['top', 'bottom', 'left', 'right', 'center'] as const, 'bottom'), color: str(b.color, '#64748b') })), 'block')
-    .filter(b => { if (b.type === 'station' && b.refId && !stationIds.has(b.refId)) { w(`Layout block "${b.label}" references a missing station; removed.`); return false; } if (b.type === 'location' && b.refId && !locIds.has(b.refId)) { w(`Layout block "${b.label}" references a missing location; removed.`); return false; } return true; })
-    .map(b => normalizeBlock(b, cols, rows));
+  const cleanLayoutBlocks = (rawBlocks: unknown, warnOnMissing: boolean): LayoutBlock[] =>
+    dedupe(arr(rawBlocks).map(b => ({ id: str(b.id), type: oneOf(b.type, ['station', 'location', 'obstacle'] as const, 'obstacle'), refId: optStr(b.refId), label: str(b.label), x: num(b.x, 0), y: num(b.y, 0), width: num(b.width, 1), height: num(b.height, 1), accessSide: oneOf(b.accessSide, ['top', 'bottom', 'left', 'right', 'center'] as const, 'bottom'), color: str(b.color, '#64748b') })), 'block')
+      .filter(b => { if (b.type === 'station' && b.refId && !stationIds.has(b.refId)) { if (warnOnMissing) w(`Layout block "${b.label}" references a missing station; removed.`); return false; } if (b.type === 'location' && b.refId && !locIds.has(b.refId)) { if (warnOnMissing) w(`Layout block "${b.label}" references a missing location; removed.`); return false; } return true; })
+      .map(b => normalizeBlock(b, cols, rows));
+  const blocks: LayoutBlock[] = cleanLayoutBlocks(lraw.blocks, true);
   const bg = isObj(lraw.backgroundImage) && typeof lraw.backgroundImage.dataUrl === 'string' ? { dataUrl: lraw.backgroundImage.dataUrl, opacity: clamp(num(lraw.backgroundImage.opacity, 0.4), 0, 1), scale: Math.max(0.01, num(lraw.backgroundImage.scale, 1)), offsetX: num(lraw.backgroundImage.offsetX, 0), offsetY: num(lraw.backgroundImage.offsetY, 0) } : undefined;
 
   const traw = isObj(raw.takt) ? raw.takt : {}; const dt = defaultTakt();
@@ -304,6 +306,13 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     }
   }
   const activeScenarioId = optStr(kr.activeScenarioId) && scenarios.some(s => s.id === kr.activeScenarioId) ? String(kr.activeScenarioId) : undefined;
+  const vsmWipOverrides: Record<string, number> = {};
+  if (isObj(kr.vsmWipOverrides)) {
+    for (const [k, v] of Object.entries(kr.vsmWipOverrides)) {
+      if (bufferIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) vsmWipOverrides[k] = v;
+    }
+  }
+  const simLayoutBlocks = Array.isArray(kr.layoutBlocks) ? cleanLayoutBlocks(kr.layoutBlocks, false) : undefined;
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -314,6 +323,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(pdca.length ? { pdca } : {}),
     ...(scenarios.length ? { scenarios } : {}),
     ...(Object.keys(shiftScenarios).length ? { shiftScenarios } : {}),
+    ...(Object.keys(vsmWipOverrides).length ? { vsmWipOverrides } : {}),
+    ...(simLayoutBlocks !== undefined ? { layoutBlocks: simLayoutBlocks } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,

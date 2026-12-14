@@ -1,11 +1,24 @@
-import type { Project, WipBuffer } from '../types/domain';
+import type { Category, Project, WipBuffer } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, type Analysis } from './statistics';
 import { computeTakt } from './capacity';
-import { computeOpKaizen } from './yamazumi';
-import { safe } from './timeFormat';
+import { computeOpKaizen, resolveOpMasking } from './yamazumi';
+import { clamp, EPS, safe } from './timeFormat';
 
 export type VsmPace = 'takt' | 'bottleneck';
-export interface VsmBox { id: string; stationId?: string; operatorId?: string; opIds: string[]; va: number; nnva: number; muda: number; machine: number; total: number; parallel?: number; }
+export interface VsmBox {
+  id: string;
+  stationId?: string;
+  operatorId?: string;
+  opIds: string[];
+  va: number;
+  nnva: number;
+  muda: number;
+  machine: number;
+  /** Manual time absorbed inside parallel masked machine windows in this box */
+  maskedSec?: number;
+  total: number;
+  parallel?: number;
+}
 export interface VsmBuffer { buffer: WipBuffer; afterBoxIndex: number; baselineWip: number; wip: number; waitSec: number; overflow: boolean; }
 export interface VsmResult {
   boxes: VsmBox[]; buffers: VsmBuffer[]; unplaced: WipBuffer[]; paceSec: number;
@@ -18,24 +31,123 @@ const norm = (b: WipBuffer) => {
   return { min, avg, max };
 };
 
+function addCatTime(box: VsmBox, cat: Category, sec: number) {
+  if (cat === 'VA') box.va += sec;
+  else if (cat === 'NNVA') box.nnva += sec;
+  else if (cat === 'MUDA') box.muda += sec;
+  else box.machine += sec;
+  box.total += sec;
+}
+
 export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: Analysis = analyze(project), opts?: { future?: boolean }): VsmResult {
   const future = !!opts?.future;
   const ops = [...project.operations].filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   const cut = new Set(project.buffers.map(b => b.afterOperationId).filter((x): x is string => !!x));
-  const boxes: VsmBox[] = []; const opBox = new Map<string, number>();
-  let cur: VsmBox | undefined; let lastKey = '';
+  const activeSc = future && project.kaizen.activeScenarioId
+    ? (project.kaizen.scenarios ?? []).find(s => s.id === project.kaizen.activeScenarioId)
+    : undefined;
+  const movesMap = future ? (activeSc ? activeSc.moves : project.kaizen.moves) : undefined;
+  const splitsMap = future ? (activeSc ? activeSc.splits : project.kaizen.splits) : undefined;
+  const stationIds = new Set(project.stations.map(s => s.id));
+  const operatorIds = new Set([...project.operators.map(o => o.id), ...(future ? project.kaizen.virtualBars.map(v => v.id) : [])]);
+
+  const boxes: VsmBox[] = [];
+  const boxOps: { op: (typeof ops)[number]; t: number; canMask: boolean }[][] = [];
+  const pendingSplits: { targetBar: string; cat: Category; sec: number; opId: string }[] = [];
+  const opBox = new Map<string, number>();
+  let cur: VsmBox | undefined; let curIdx = -1; let lastKey = '';
+
   for (const op of ops) {
-    const st = primaryStation(project, op); const oper = primaryOperator(project, op); const key = `${st ?? ''}|${oper ?? ''}`;
+    const baseSt = primaryStation(project, op);
+    const baseOper = primaryOperator(project, op);
+    let st = baseSt;
+    let oper = baseOper;
+    const moved = movesMap?.[op.id];
+    if (moved) {
+      if (activeSc) oper = moved;
+      else if (stationIds.has(moved)) st = moved;
+      else if (operatorIds.has(moved) || moved.startsWith('sc-op-')) oper = moved;
+      else oper = moved;
+    }
+    const key = `${st ?? ''}|${oper ?? ''}`;
     const par = future && st ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[st] ?? 1)) : 1;
-    if (!cur || key !== lastKey) { cur = { id: `box-${boxes.length}`, stationId: st, operatorId: oper, opIds: [], va: 0, nnva: 0, muda: 0, machine: 0, total: 0, ...(par > 1 ? { parallel: par } : {}) }; boxes.push(cur); lastKey = key; }
+    if (!cur || key !== lastKey) {
+      cur = { id: `box-${boxes.length}`, stationId: st, operatorId: oper, opIds: [], va: 0, nnva: 0, muda: 0, machine: 0, total: 0, ...(par > 1 ? { parallel: par } : {}) };
+      curIdx = boxes.length;
+      boxes.push(cur);
+      boxOps.push([]);
+      lastKey = key;
+    }
     const t = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
-    cur.opIds.push(op.id); opBox.set(op.id, boxes.length - 1);
-    if (op.category === 'VA') cur.va += t; else if (op.category === 'NNVA') cur.nnva += t; else if (op.category === 'MUDA') cur.muda += t; else cur.machine += t;
-    cur.total += t;
-    if (cut.has(op.id)) { cur = undefined; }
+    cur.opIds.push(op.id);
+    opBox.set(op.id, curIdx);
+
+    const split = splitsMap?.[op.id];
+    if (split && split.targetBar && split.targetBar !== st && split.targetBar !== oper && split.secondPct > 0 && split.secondPct < 100) {
+      const f2 = clamp(split.secondPct, 1, 99) / 100;
+      const f1 = 1 - f2;
+      addCatTime(cur, op.category, t * f1);
+      boxOps[curIdx]!.push({ op, t: t * f1, canMask: false });
+      pendingSplits.push({ targetBar: split.targetBar, cat: op.category, sec: t * f2, opId: op.id });
+    } else {
+      addCatTime(cur, op.category, t);
+      boxOps[curIdx]!.push({ op, t, canMask: true });
+    }
+    if (cut.has(op.id)) { cur = undefined; curIdx = -1; }
   }
+
+  for (const sp of pendingSplits) {
+    let targetBox = boxes.find(b => b.operatorId === sp.targetBar || b.stationId === sp.targetBar);
+    if (!targetBox) {
+      const isSt = stationIds.has(sp.targetBar);
+      targetBox = {
+        id: `box-${boxes.length}`,
+        stationId: isSt ? sp.targetBar : undefined,
+        operatorId: isSt ? undefined : sp.targetBar,
+        opIds: [], va: 0, nnva: 0, muda: 0, machine: 0, total: 0,
+      };
+      boxes.push(targetBox);
+      boxOps.push([]);
+    }
+    if (!targetBox.opIds.includes(sp.opId)) targetBox.opIds.push(sp.opId);
+    addCatTime(targetBox, sp.cat, sp.sec);
+  }
+
+  // Steady-state parallel masked machine absorption within each box (2nd piece onwards)
+  for (let bi = 0; bi < boxes.length; bi++) {
+    const box = boxes[bi]!;
+    const items = boxOps[bi] ?? [];
+    const machineWin = new Map<string, { sec: number; used: number }>();
+    for (const item of items) {
+      if (item.op.category === 'MACHINE') {
+        const prev = machineWin.get(item.op.id);
+        machineWin.set(item.op.id, { sec: (prev?.sec ?? 0) + item.t, used: 0 });
+      }
+    }
+    if (!machineWin.size) continue;
+    let absorbed = 0;
+    for (const item of items) {
+      if (!item.canMask || item.op.category === 'MACHINE' || item.t <= EPS) continue;
+      const mCfg = resolveOpMasking(project, item.op, future);
+      if (!mCfg || mCfg.ratio <= EPS) continue;
+      const win = machineWin.get(mCfg.machineOpId);
+      if (!win) continue;
+      const parallelAsk = item.t * clamp(mCfg.ratio, 0, 1);
+      const free = Math.max(0, win.sec - win.used);
+      const maskedPart = Math.min(parallelAsk, free);
+      win.used += parallelAsk;
+      absorbed += maskedPart;
+    }
+    if (absorbed > EPS) {
+      box.maskedSec = absorbed;
+      box.total = Math.max(0, box.total - Math.min(box.machine, absorbed));
+    }
+  }
+
   const bottleneck = Math.max(0, ...boxes.map(b => b.total));
-  const paceSec = pace === 'takt' ? computeTakt(project.takt).taktSec : bottleneck;
+  const paceSec = pace === 'takt'
+    ? (future && activeSc && activeSc.taktSeconds > 0 ? activeSc.taktSeconds : computeTakt(project.takt).taktSec)
+    : bottleneck;
   const enabledVsmPdca = future ? (project.kaizen.pdca ?? []).filter(a => a.enabled && a.vsmEffect) : [];
   const placed: VsmBuffer[] = []; const unplaced: WipBuffer[] = [];
   for (const b of project.buffers) {
@@ -47,10 +159,16 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     const n = norm(b);
     let effWip = n.avg;
     let simActiveOnBuf = false;
-    for (const act of enabledVsmPdca) {
-      if (act.vsmEffect?.bufferId === b.id) {
-        simActiveOnBuf = true;
-        effWip = Math.min(effWip, Math.max(0, safe(act.vsmEffect.targetWipAvg, effWip)));
+    const hasOverride = future && project.kaizen.vsmWipOverrides && b.id in project.kaizen.vsmWipOverrides;
+    if (hasOverride) {
+      simActiveOnBuf = true;
+      effWip = Math.max(0, safe(project.kaizen.vsmWipOverrides![b.id], effWip));
+    } else {
+      for (const act of enabledVsmPdca) {
+        if (act.vsmEffect?.bufferId === b.id) {
+          simActiveOnBuf = true;
+          effWip = Math.min(effWip, Math.max(0, safe(act.vsmEffect.targetWipAvg, effWip)));
+        }
       }
     }
     const overflowCheckVal = simActiveOnBuf ? effWip : n.max;

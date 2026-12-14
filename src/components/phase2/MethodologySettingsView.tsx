@@ -113,7 +113,7 @@ export function MethodologySettingsView() {
   const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: project.kaizen.active }, a), [project, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: m.capacityMeetsPct, nearPct: m.capacityNearPct }), [project.takt, yam, m]);
   const vsm = useMemo(() => computeVsm(project, m.vsmDefaultPace, a, { future: project.kaizen.active }), [project, m.vsmDefaultPace, a]);
-  const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
+  const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: project.kaizen.active }, a), [project, a]);
   const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
   const activeCap = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
 

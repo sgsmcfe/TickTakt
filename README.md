@@ -63,8 +63,8 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 - **PERT & Precedence Network**: Directed acyclic graph (DAG) builder with cycle prevention, forward/backward CPM passes (`ES`, `EF`, `LS`, `LF`, `Slack`), Critical Path highlighting, Shared Baton Zone tags, logical vs. WIP-buffer-decoupled toggle, and `+ PDCA` triggers.
 - **Yamazumi & Line Balance**: Operator or Station view, 4 metrics (`LRT`, `LRT + Variation`, `Mean`, `Max`), off-cycle toggle, Off-Station support column, **Mixed-Model Product Variants** (weighted mix, worst-case peak, min–max whiskers), **RPW + PERT constraint-aware Auto-Balance** (respecting `Fixed` / `Pin` monument anchors and preserving **Water Spider** delegations), **Shared Baton Zones**, **Parallel Stations (`×N`)**, **Shojinka flexible staffing scenarios (`1 → N`)**, **REBA ergonomic color overlay & interactive quick posture presets (9-joint editor + `+ PDCA Ergo`)**, 1-click **Water Spider**, and 2-task splits (`+ PDCA`).
 - **SMED Analysis (`#view-smed`)**: Dedicated 4-stage SMED workshop analyzing measured Video/Live changeover tasks (`Measured (n=…)` vs `Estimate`), **1-click 4-Step Die Changeover Template**, Internal (**IED**) vs External (**OED**) conversion, multi-crew **Pit-Crew** Gantt, streamlining `−%`, and proportional **EPEI** lot sizing (`Apply EPEI`). Every change generates/updates a linked PDCA card, routing 100% of time & financial gains cleanly to **`3. PDCA`**.
-- **Spaghetti Diagram (`#view-spaghetti`)**: Read-only visual flow map driven directly by `1. Mesure → Shopfloor Layout` with **8-directional octile A\* aisle routing** vs. straight line, aggregated vs. classic spaghetti, frequency-weighted dashed off-cycle round-trips, realistic walking time KPIs (`m/piece`, `walkSecPerPiece`, `km/shift`), and corridor `+ PDCA` action triggers.
-- **Mini-VSM & WIP**: Automatic process boxes from timed operations, WIP buffers with overflow alerts, Little's Law lead time, Process Cycle Efficiency (PCE), What-If scenarios (`-50% WIP` / `One-Piece Flow`), and buffer WIP `+ PDCA` triggers (`vsmEffect`).
+- **Spaghetti Diagram (`#view-spaghetti`)**: Visual flow map driven by `1. Mesure → Shopfloor Layout` with **8-directional octile A\* aisle routing** vs. straight line, aggregated vs. classic spaghetti, frequency-weighted dashed off-cycle round-trips, walking time KPIs (`m/piece`, `walkSecPerPiece`, `km/shift`), and corridor `+ PDCA` triggers. In **Simulation Mode**, supports interactive drag/resize/remove-obstacle layout overrides (`kaizen.layoutBlocks` with baseline ghost outlines), Yamazumi moves / Water Spider / Muda elimination propagation, and quantified walking PDCA corridor reductions (`simLink.refId`, reflected in Overview, SOP, Excel & Study Diff without touching measured geometry).
+- **Mini-VSM & WIP (`#view-vsm`)**: Automatic process boxes respecting Yamazumi Simulation moves/splits, active scenario Takt, and steady-state masked machine windows, WIP buffers with overflow alerts, Little's Law lead time, Process Cycle Efficiency (PCE), interactive What-If simulation (`Apply WIP ÷ 2 (Sim)` / `Apply One-Piece Flow (Sim)`), simulation-only `Sim WIP (avg)` overrides (`vsmWipOverrides` protecting measured buffers), and buffer WIP `+ PDCA` triggers (`vsmEffect`).
 - **Takt & Shift Capacity**: Direct or demand-calculated Takt, net shift time & OEE, per-shift scenario modulation, extrapolation across **1×8, 2×8, 3×8 (5d), 4×8 (6d / 18 shifts), and 5×8 (7d / 21 shifts)**, and capacity-gap `+ PDCA` triggers.
 
 ### 3. PDCA · Master ROI Hub, Standard Work & Exports (3 Views)
@@ -112,11 +112,11 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `160` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `163` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 160 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 163 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build

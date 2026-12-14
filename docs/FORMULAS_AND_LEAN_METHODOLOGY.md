@@ -136,13 +136,14 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
 - Each block defines an external/center `accessCell` along its `accessSide`.
 - **8-directional A\* (`astar`)**: Uses octile heuristic $h(p, g) = \max(\Delta x, \Delta y) + (\sqrt{2} - 1)\min(\Delta x, \Delta y)$ (orthogonal step $= 1$, diagonal step $= \sqrt{2}$, strict **no corner-cutting** across occupied corners). Falls back to flagged Euclidean straight line (`blocked = true`) when sealed.
 - **Walking time**: $t_{\text{walk/pc}} = \text{totalPerPiece} / v_{\text{walk}}$ (`walkingSpeedMps`, default $1.2\ \text{m/s}$).
+- **Simulation Mode (`future: true`)**: Evaluates `kaizen.layoutBlocks` (if defined) instead of measured `layout.blocks`, applies Yamazumi `moves` (including Water Spider / Staffing Scenarios) and eliminated operations (`eliminateMuda` / `afterSec <= 0`), and deducts enabled walking PDCA corridor reductions (`simLink.refId` corridor-scoped or unlinked, skipping `refId = 'layout-sim'` when `layoutBlocks` is active to prevent double counting), clamped $\ge 0$ and never mutating baseline geometry.
 
 ---
 
 ## 8. Mini-VSM & Little's Law (`vsm.ts`)
 
-- Groups consecutive cyclic operations sharing `(primaryStation, primaryOperator)`, split at WIP buffers.
-- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and normalized $\text{WIP}_j = \text{clamp}(\text{wipAvg}, \text{wipMin}, \text{wipMax})$ (overridden when future-state PDCA actions specify `vsmEffect.targetWipAvg` via $\min(\text{wipAvg}, \text{targetWipAvg})$):
+- Groups consecutive cyclic operations sharing `(station, operator)`, split at WIP buffers; in **Simulation Mode (`future: true`)**, reflects Kaizen `moves`, `splits`, `stationParallel`, active scenario `taktSeconds`, and **steady-state masked machine absorption** ($\sum \text{maskedPart}_i \le \text{machine}_m$ within each process box so `box.total` never double-counts parallel work while preserving `vaSec <= processSec`).
+- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and normalized $\text{WIP}_j = \text{clamp}(\text{wipAvg}, \text{wipMin}, \text{wipMax})$ (in Simulation mode, explicit `kaizen.vsmWipOverrides[id]` takes priority without altering measured `project.buffers`, else active PDCA `vsmEffect.targetWipAvg` applies via $\min(\text{wipAvg}, \text{targetWipAvg})$):
   $$\text{waitSec}_j = \text{WIP}^{\text{eff}}_j \times P, \qquad \text{LeadTime} = \text{ProcessTime} + \sum_j \text{waitSec}_j$$
   $$\text{PCE\%} = \min\!\left(100,\; \frac{\text{VA}}{\text{LeadTime}} \times 100\right)$$
 

@@ -167,12 +167,31 @@ try {
   await page.getByText('Straight line').click();
   await page.getByText('Aisle routing (A*)').click();
   await verifyPngExport(page, '#view-spaghetti .chart-frame', 1200, 600);
+  await page.click('#btn-mode-measured');
+  const walkMeasured = parseFloat((await page.textContent('#kpi-walk-piece .v')) ?? '0');
+  await page.click('#btn-mode-simulation');
+  await page.waitForSelector('#spaghetti-sim-bar');
+  const walkSimBefore = parseFloat((await page.textContent('#kpi-walk-piece .v')) ?? '0');
+  await page.locator('#table-corridors [data-corridor-pdca]').first().click();
+  const walkSimAfter = parseFloat((await page.textContent('#kpi-walk-piece .v')) ?? '0');
+  if (!(walkSimAfter < walkSimBefore)) throw new Error(`Expected Spaghetti simulation walking after PDCA (${walkSimAfter}) < before (${walkSimBefore})`);
+  await page.click('#btn-mode-measured');
+  const walkBack = parseFloat((await page.textContent('#kpi-walk-piece .v')) ?? '0');
+  if (Math.abs(walkBack - walkMeasured) > 0.2) throw new Error(`Expected Spaghetti measured restore ${walkMeasured}, got ${walkBack}`);
   await page.screenshot({ path: path.join(SHOTS, '06-spaghetti.png') });
 
-  // 7. Mini-VSM & WIP
+  // 7. Mini-VSM & WIP (+ Simulation WIP / 2 check & baseline protection)
   await page.click('#nav-vsm');
   await page.waitForSelector('#view-vsm');
   await page.waitForSelector('#chart-vsm');
+  const leadBase = parseFloat((await page.textContent('#kpi-lead .v')) ?? '0');
+  await page.click('#btn-vsm-sim-half');
+  const leadSim = parseFloat((await page.textContent('#kpi-lead .v')) ?? '0');
+  if (!(leadSim < leadBase)) throw new Error(`Expected VSM simulation lead (${leadSim}) < measured (${leadBase})`);
+  await page.click('#btn-vsm-sim-reset');
+  await page.click('#btn-mode-measured');
+  const leadBack = parseFloat((await page.textContent('#kpi-lead .v')) ?? '0');
+  if (Math.abs(leadBack - leadBase) > 0.2) throw new Error(`Expected VSM measured restore ${leadBase}, got ${leadBack}`);
   await page.screenshot({ path: path.join(SHOTS, '07-vsm.png') });
 
   // 8. Takt & Capacity

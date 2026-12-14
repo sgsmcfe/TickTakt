@@ -135,6 +135,50 @@ describe('Spaghetti trips & frequency weighting', () => {
     expect(r.tripCount).toBeGreaterThan(20); expect(r.offCyclePerPiece).toBeGreaterThan(0); expect(r.blockedPaths).toBe(0);
     expect(computeSpaghetti(d, { route: 'astar' }).cyclicMeters).toBeGreaterThanOrEqual(computeSpaghetti(d, { route: 'direct' }).cyclicMeters - 1e-9);
   });
+  it('simulates kaizen.layoutBlocks, Water Spider / eliminateMuda, and corridor walking PDCAs without altering measured baseline', () => {
+    const p = layoutProj();
+    p.operators.push({ id: 'o2', name: 'O2', code: '', color: '', role: 'line' });
+    p.layout.blocks.push(block('obs1', 'obstacle', undefined, 14, 1, 2, 10, 'bottom'));
+    p.operations = [
+      op('a', 1, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('b', 2, { category: 'VA', defaultStationId: 's2', defaultOperatorId: 'o1' }),
+      op('w', 3, { category: 'MUDA', defaultStationId: 's3', defaultOperatorId: 'o1' }),
+      op('off', 4, { scope: 'off_cycle', category: 'NNVA', defaultOperatorId: 'o1', defaultLocationId: 'l2', frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 1, manualDurationSec: 30, originStationId: 's2' } }),
+    ];
+    p.observations = [
+      obs('1', 'a', 'o1', 0, 5, { stationId: 's1', cycleIndex: 1 }),
+      obs('2', 'b', 'o1', 5, 10, { stationId: 's2', cycleIndex: 1 }),
+      obs('3', 'w', 'o1', 10, 14, { stationId: 's3', cycleIndex: 1 }),
+    ];
+    const base = computeSpaghetti(p, { route: 'astar' });
+
+    // Remove obstacle in kaizen.layoutBlocks + add Water Spider + eliminate MUDA
+    p.kaizen.active = true;
+    p.kaizen.virtualBars = [{ id: 'ws-1', name: 'Water Spider' }];
+    p.kaizen.moves = { off: 'ws-1' };
+    p.kaizen.eliminateMuda = true;
+    p.kaizen.layoutBlocks = p.layout.blocks.filter(b => b.id !== 'obs1').map(b => (b.refId === 's2' ? { ...b, x: 10, y: 2 } : b));
+
+    const sim = computeSpaghetti(p, { route: 'astar', future: true });
+    expect(sim.simLayoutActive).toBe(true);
+    expect(sim.totalPerPiece).toBeLessThan(base.totalPerPiece);
+    expect(sim.byOperator['ws-1']).toBeGreaterThan(0);
+    // Measured baseline remains untouched!
+    expect(computeSpaghetti(p, { route: 'astar', future: false }).totalPerPiece).toBeCloseTo(base.totalPerPiece, 9);
+
+    // layout-sim PDCA is NOT double-counted when layoutBlocks is active, while a corridor PDCA applies on remaining distance
+    p.kaizen.pdca = [
+      { id: 'pl', title: 'Layout move', phase: 'P', source: 'spaghetti', owner: '', dueDate: '', operationIds: [], reductionMode: 'sec', reductionValue: 5, enabled: true, note: '', simLink: { kind: 'walking', refId: 'layout-sim' } },
+    ];
+    expect(computeSpaghetti(p, { route: 'astar', future: true }).totalPerPiece).toBeCloseTo(sim.totalPerPiece, 9);
+    const cor = sim.corridors[0]!;
+    p.kaizen.pdca.push({
+      id: 'pc', title: 'Rack closer', phase: 'D', source: 'spaghetti', owner: '', dueDate: '', operationIds: [], reductionMode: 'pct', reductionValue: 50, enabled: true, note: '', simLink: { kind: 'walking', refId: `${cor.a}|${cor.b}` },
+    });
+    const simWithCor = computeSpaghetti(p, { route: 'astar', future: true });
+    expect(simWithCor.totalPerPiece).toBeLessThan(sim.totalPerPiece);
+    expect(simWithCor.totalPerPiece).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe('Mini-VSM / WIP', () => {
@@ -172,5 +216,46 @@ describe('Mini-VSM / WIP', () => {
     const d = buildDemoProject(); d.buffers.push({ id: 'z', name: 'z', wipMin: 0, wipAvg: 1, wipMax: 1, maxCapacity: 0, transferBatchSize: 1, note: '' });
     expect(computeVsm(d, 'takt').unplaced.length).toBe(1);
     const e = computeVsm(proj(), 'takt'); expect(e).toMatchObject({ leadSec: 0, pcePct: 0, totalWip: 0 });
+  });
+  it('simulates vsmWipOverrides, Kaizen splits, steady-state masked machine windows, and scenario takt without mutating measured baseline', () => {
+    const p = proj();
+    p.takt = { ...p.takt, mode: 'direct', taktSeconds: 40 };
+    p.operators = [{ id: 'o1', name: 'O1', code: '', color: '', role: 'line' }, { id: 'o2', name: 'O2', code: '', color: '', role: 'line' }];
+    p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }, { id: 's2', name: 'S2', code: '', color: '', order: 2 }];
+    p.operations = [
+      op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('va1', 2, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+      op('va2', 3, { category: 'VA', defaultStationId: 's2', defaultOperatorId: 'o2' }),
+    ];
+    p.observations = [
+      obs('om', 'm1', 'o1', 0, 20, { stationId: 's1' }),
+      obs('ov1', 'va1', 'o1', 20, 32, { stationId: 's1' }), // 12s absorbed inside m1 (20s)
+      obs('ov2', 'va2', 'o2', 40, 60, { stationId: 's2' }), // 20s
+    ];
+    p.buffers = [{ id: 'b1', name: 'Queue', afterOperationId: 'va1', wipMin: 2, wipAvg: 10, wipMax: 12, maxCapacity: 6, transferBatchSize: 1, note: '' }];
+
+    const cur = computeVsm(p, 'takt', undefined, { future: false });
+    expect(cur.boxes[0]!.maskedSec).toBeCloseTo(12, 6);
+    expect(cur.boxes[0]!.total).toBeCloseTo(20, 6); // 20 + 12 - 12 masked = 20s
+    expect(cur.processSec).toBeCloseTo(40, 6);
+    expect(cur.buffers[0]!.wip).toBe(10);
+    expect(cur.buffers[0]!.overflow).toBe(true);
+
+    p.kaizen = {
+      ...p.kaizen,
+      active: true,
+      vsmWipOverrides: { b1: 3 },
+      splits: { va2: { targetBar: 'o1', secondPct: 50 } },
+      scenarios: [{ id: 'sc1', name: 'Fast 20s', operatorCount: 2, taktSeconds: 20, moves: {}, splits: { va2: { targetBar: 'o1', secondPct: 50 } } }],
+      activeScenarioId: 'sc1',
+    };
+    const sim = computeVsm(p, 'takt', undefined, { future: true });
+    expect(sim.paceSec).toBe(20);
+    expect(sim.buffers[0]!.wip).toBe(3);
+    expect(sim.buffers[0]!.overflow).toBe(false);
+    expect(sim.waitSec).toBeCloseTo(60, 6); // 3 * 20s
+    expect(sim.boxes[1]!.total).toBeCloseTo(10, 6); // half of 20s split onto box 0
+    expect(sim.processSec).toBeCloseTo(40, 6);
+    expect(p.buffers[0]!.wipAvg).toBe(10); // measured buffer untouched
   });
 });

@@ -889,5 +889,5 @@ export function moveOperation(k: KaizenState, operationId: string, barKey: strin
   return { ...k, active: true, moves: { ...k.moves, [operationId]: barKey } };
 }
 export function resetKaizen(): KaizenState {
-  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, maskedOverrides: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {} };
+  return { active: false, moves: {}, virtualBars: [], eliminateMuda: false, eliminateVariation: false, targetTimes: {}, reductionPct: {}, mudaReductionPct: {}, splits: {}, stationParallel: {}, maskedOverrides: {}, pdca: [], scenarios: [], activeScenarioId: undefined, shiftScenarios: {}, vsmWipOverrides: {}, layoutBlocks: undefined };
 }

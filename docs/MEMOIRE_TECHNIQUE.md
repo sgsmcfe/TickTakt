@@ -272,18 +272,19 @@ Implémentation : `src/engine/spaghetti.ts`.
 - **Trajets hors-cycle** : aller-retour (`origine → destination → origine`) pondéré par `occurrencesPerPiece`.
 - **Conversion en temps de marche** (vitesse configurable `walkingSpeedMps`, défaut $1.2\ \text{m/s} \approx 4.32\ \text{km/h}$) :
   $$t_{\text{marche/pc}} = \frac{d_{\text{total/pc}}}{v_{\text{marche}}}, \qquad t_{\text{marche/shift}} = \frac{d_{\text{shift}}}{v_{\text{marche}}}$$
+- **Mode Simulation (`future: true`)** : substitue `kaizen.layoutBlocks` aux blocs mesurés (sans modifier `project.layout.blocks`), applique les transferts Yamazumi / Water Spider / élimination Muda et déduit les cartes PDCA marche actives (ciblées par corridor `simLink.refId` ou globales, sans double comptage avec `layout-sim`), propagé dans Overview, SOP, Paramétrage, Diff T0/T1 et Excel.
 
 ---
 
 ## 11. Mini-VSM, Encours (WIP) & Loi de Little
 
 Implémentation : `src/engine/vsm.ts`.
-- **Boîtes processus** : regroupement séquentiel des opérations cycliques par couple `(station, opérateur)`, coupé à chaque emplacement de buffer WIP.
-- **Loi de Little & simulation PDCA (`vsmEffect`)** : pour chaque buffer de stock moyen effectif $\text{WIP}_{\text{eff}}$ (égal au baseline $\text{WIP}_{\text{avg}}$ borné par $[\text{WIP}_{\min}, \text{WIP}_{\max}]$, ou minoré via $\min(\text{WIP}_{\text{avg}}, \text{targetWipAvg})$ lorsqu'une carte PDCA active porte un `vsmEffect`) et une cadence $P \in \{\text{Takt},\ \text{Bottleneck}\}$ :
+- **Boîtes processus** : regroupement séquentiel des opérations cycliques par couple `(station, opérateur)`, coupé à chaque emplacement de buffer WIP. En mode Simulation, intègre les `moves` / `splits` Yamazumi, le Takt de scénario actif et l'absorption en régime établi des opérations masquées derrière une machine dans la même boîte ($\text{box.total} = \text{manuel} + \text{machine} - \text{masqué absorbé}$).
+- **Loi de Little & simulation (`vsmWipOverrides` / PDCA `vsmEffect`)** : pour chaque buffer de stock moyen effectif $\text{WIP}_{\text{eff}}$ (surcharge directe `kaizen.vsmWipOverrides` en simulation sans altérer `project.buffers`, sinon minoré via $\min(\text{WIP}_{\text{avg}}, \text{targetWipAvg})$ lorsqu'une carte PDCA active porte un `vsmEffect`) et une cadence $P \in \{\text{Takt},\ \text{Bottleneck}\}$ :
   $$T_{\text{attente}} = \text{WIP}_{\text{eff}} \times P$$
 - **Lead Time & Process Cycle Efficiency (PCE)** :
   $$\text{Lead Time} = \sum T_{\text{process}} + \sum T_{\text{attente}}, \qquad \text{PCE}\% = \min\!\left(100,\ \frac{\sum T_{\text{VA}}}{\text{Lead Time}} \times 100\right)$$
-- **Scénarios What-If automatiques & + PDCA WIP** : réduction de 50 % du WIP, flux pièce-à-pièce (*One-Piece Flow*, $\text{WIP} \le 1$), et génération directe d'actions de réduction de tampon liées à `3. PDCA`.
+- **Scénarios What-If interactifs & + PDCA WIP** : application directe en simulation de la réduction de 50 % du WIP ou du flux pièce-à-pièce ($\text{WIP} \le 1$) et génération de cartes liées à `3. PDCA`.
 
 ---
 
@@ -416,7 +417,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 160 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 163 tests)** :
    - Statistiques, LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).

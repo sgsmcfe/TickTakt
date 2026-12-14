@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { useStudy } from '../../state/StudyContext';
-import { upsertBlock } from '../../state/actions';
+import { upsertBlock, upsertSimBlock } from '../../state/actions';
 import { ChartFrame } from '../common';
 import type { AccessSide, LayoutBlock } from '../../types/domain';
 
@@ -16,6 +16,7 @@ const ACCESS_MARKER: Record<AccessSide, (b: LayoutBlock) => { x: number; y: numb
 
 export interface LayoutCanvasProps {
   editable: boolean;
+  simMode?: boolean;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   svgId?: string;
@@ -25,6 +26,7 @@ export interface LayoutCanvasProps {
 
 export function LayoutCanvas({
   editable,
+  simMode = false,
   selectedId = null,
   onSelect,
   svgId = 'chart-layout',
@@ -33,6 +35,8 @@ export function LayoutCanvas({
 }: LayoutCanvasProps) {
   const { project, store } = useStudy();
   const L = project.layout;
+  const activeBlocks = simMode && project.kaizen.layoutBlocks !== undefined ? project.kaizen.layoutBlocks : L.blocks;
+  const hasSimDiff = simMode && project.kaizen.layoutBlocks !== undefined;
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: string; mode: 'move' | 'resize'; x0: number; y0: number; b: LayoutBlock } | null>(null);
 
@@ -66,7 +70,7 @@ export function LayoutCanvas({
           const nb = d.mode === 'move'
             ? { ...d.b, x: d.b.x + dx, y: d.b.y + dy }
             : { ...d.b, width: Math.max(1, d.b.width + dx), height: Math.max(1, d.b.height + dy) };
-          store.commit(p => upsertBlock(p, nb), `drag:${d.id}`);
+          store.commit(p => (simMode ? upsertSimBlock(p, nb) : upsertBlock(p, nb)), `${simMode ? 'simdrag' : 'drag'}:${d.id}`);
         }}
         onPointerUp={() => { drag.current = null; }}
         onPointerLeave={() => { drag.current = null; }}
@@ -92,7 +96,28 @@ export function LayoutCanvas({
           />
         ) : null}
         <rect width={W} height={H} fill={`url(#${svgId}-cellgrid)`} />
-        {L.blocks.map(b => {
+        {hasSimDiff ? L.blocks.map(gb => {
+          const cur = activeBlocks.find(ab => ab.id === gb.id);
+          const changed = !cur || cur.x !== gb.x || cur.y !== gb.y || cur.width !== gb.width || cur.height !== gb.height;
+          if (!changed) return null;
+          return (
+            <g key={`ghost-${gb.id}`} style={{ pointerEvents: 'none' }} opacity={0.45}>
+              <rect
+                x={gb.x * CELL_PX}
+                y={gb.y * CELL_PX}
+                width={gb.width * CELL_PX}
+                height={gb.height * CELL_PX}
+                rx={gb.type === 'obstacle' ? 0 : 4}
+                fill="none"
+                stroke="var(--text-3)"
+                strokeWidth={1.2}
+                strokeDasharray="4 3"
+              />
+              <title>{`Baseline position: ${gb.label}`}</title>
+            </g>
+          );
+        }) : null}
+        {activeBlocks.map(b => {
           const isSel = selectedId === b.id && editable;
           const acc = ACCESS_MARKER[b.accessSide](b);
           return (

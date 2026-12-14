@@ -234,6 +234,10 @@ export interface KaizenState {
   activeScenarioId?: string;
   /** regimeId -> array of scenarioIds (or '__current' / '__future') per shift of the day (e.g. [Morning, Afternoon, Night]) */
   shiftScenarios?: Partial<Record<RegimeId, string[]>>;
+  /** bufferId -> simulation-only WIP average override (pieces) without altering measured project.buffers */
+  vsmWipOverrides?: Record<string, number>;
+  /** simulation-only shopfloor layout blocks override (leaves measured project.layout.blocks intact) */
+  layoutBlocks?: LayoutBlock[];
 }
 
 export type ReferenceTimeBasis = 'lrt' | 'mean' | 'median' | 'min';

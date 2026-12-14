@@ -109,7 +109,7 @@ export function App() {
         </div>
         {sim && !isMesure ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, SMED, VSM &amp; PDCA do <b>not</b> alter your measured baseline.</span></span>
+            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Muda reductions, splits, parallel stations, SMED, VSM, Spaghetti layout &amp; PDCA do <b>not</b> alter your measured baseline.</span></span>
             <span className="spacer" />
             <button className="btn sm" onClick={() => store.setSimulationMode(false)}>Return to Measured</button>
           </div>

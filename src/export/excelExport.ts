@@ -29,7 +29,7 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const yamOp = computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
   const yamFut = computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a);
   const yamSt = computeYamazumi(project, { view: 'station', metric: 'lrt', includeOffCycle: true }, a);
-  const spag = computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a);
+  const spag = computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: sim }, a);
   const vsm = computeVsm(project, meth.vsmDefaultPace, a, { future: sim });
   const cap = computeCapacity(project.takt, (sim ? yamFut : yamOp).kpis.bottleneckSec, { meetsPct: meth.capacityMeetsPct, nearPct: meth.capacityNearPct });
   const pert = computePert(project, a, { future: sim, respectBuffers: true });

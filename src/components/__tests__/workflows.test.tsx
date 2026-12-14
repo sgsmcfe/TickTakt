@@ -663,4 +663,37 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
       svg.remove();
     }
   });
+
+  it('activates Simulation mode cleanly on both Mini-VSM and Spaghetti without altering measured baselines', () => {
+    const { store, container } = mountApp();
+    const baseAvg0 = store.state.project.buffers[0]!.wipAvg;
+
+    // 1. Mini-VSM Simulation via What-If Apply WIP/2 and Sim WIP input
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    const leadCur = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
+    fireEvent.click(container.querySelector('#btn-vsm-sim-half')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseAvg0); // measured buffer preserved!
+    const leadSim = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
+    expect(leadSim).toBeLessThan(leadCur);
+    const simInput = container.querySelector(`[data-vsm-sim-wip="${store.state.project.buffers[0]!.id}"]`) as HTMLInputElement;
+    expect(simInput).not.toBeNull();
+    fireEvent.change(simInput, { target: { value: '1' } });
+    expect(parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0')).toBeLessThan(leadSim);
+    fireEvent.click(container.querySelector('#btn-vsm-sim-reset')!);
+    expect(parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0')).toBeCloseTo(leadCur, 1);
+
+    // 2. Spaghetti Simulation: layout sim bar active, corridor PDCA lowers walking in Simulation, Measured mode restores baseline
+    fireEvent.click(container.querySelector('#nav-spaghetti')!);
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    const walkMeasured = parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0');
+    expect(container.querySelector('#spaghetti-sim-bar')).toBeNull();
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+    expect(container.querySelector('#spaghetti-sim-bar')).not.toBeNull();
+    fireEvent.click(container.querySelector('#table-corridors [data-corridor-pdca]')!);
+    const walkSim = parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0');
+    expect(walkSim).toBeLessThan(walkMeasured);
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    expect(parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0')).toBeCloseTo(walkMeasured, 1);
+  });
 });

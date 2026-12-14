@@ -28,7 +28,7 @@ export function StandardWorkSopView() {
   const sim = project.kaizen.active;
   const gov: StudyGovernance = { ...defaultGovernance(), ...(project.governance ?? {}) };
   const takt = computeTakt(project.takt);
-  const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true }, a), [project, a]);
+  const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: sim }, a), [project, sim, a]);
 
   const upGov = (patch: Partial<StudyGovernance>) =>
     store.commit(p => ({ ...p, governance: { ...defaultGovernance(), ...(p.governance ?? {}), ...patch } }), `gov:${Object.keys(patch).join()}`);

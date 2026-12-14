@@ -240,7 +240,15 @@ export function addBuffer(p: Project): { project: Project; item: WipBuffer } {
   return { project: touch({ ...p, buffers: [...p.buffers, item] }), item };
 }
 export const updateBuffer = (p: Project, id: string, patch: Partial<WipBuffer>): Project => touch({ ...p, buffers: p.buffers.map(b => (b.id === id ? { ...b, ...patch, id } : b)) });
-export const deleteBuffer = (p: Project, id: string): Project => touch({ ...p, buffers: p.buffers.filter(b => b.id !== id) });
+export function deleteBuffer(p: Project, id: string): Project {
+  let kaizen = p.kaizen;
+  if (kaizen.vsmWipOverrides && id in kaizen.vsmWipOverrides) {
+    const nextOv = { ...kaizen.vsmWipOverrides };
+    delete nextOv[id];
+    kaizen = { ...kaizen, vsmWipOverrides: nextOv };
+  }
+  return touch({ ...p, buffers: p.buffers.filter(b => b.id !== id), kaizen });
+}
 
 export function upsertBlock(p: Project, b: LayoutBlock): Project {
   const w = Math.max(1, Math.round(b.width)); const h = Math.max(1, Math.round(b.height));
@@ -250,6 +258,39 @@ export function upsertBlock(p: Project, b: LayoutBlock): Project {
   return touch({ ...p, layout: { ...p.layout, blocks: exists ? p.layout.blocks.map(x => (x.id === b.id ? nb : x)) : [...p.layout.blocks, nb] } });
 }
 export const deleteBlock = (p: Project, id: string): Project => touch({ ...p, layout: { ...p.layout, blocks: p.layout.blocks.filter(b => b.id !== id) } });
+
+/** Simulation-only block upsert (writes to project.kaizen.layoutBlocks without touching measured project.layout.blocks). */
+export function upsertSimBlock(p: Project, b: LayoutBlock): Project {
+  const w = Math.max(1, Math.round(b.width)); const h = Math.max(1, Math.round(b.height));
+  const nb = { ...b, width: Math.min(w, p.layout.gridCols), height: Math.min(h, p.layout.gridRows) };
+  nb.x = clamp(Math.round(nb.x), 0, Math.max(0, p.layout.gridCols - nb.width)); nb.y = clamp(Math.round(nb.y), 0, Math.max(0, p.layout.gridRows - nb.height));
+  const baseBlocks = p.kaizen.layoutBlocks !== undefined ? p.kaizen.layoutBlocks : p.layout.blocks;
+  const exists = baseBlocks.some(x => x.id === b.id);
+  const nextBlocks = exists ? baseBlocks.map(x => (x.id === b.id ? nb : x)) : [...baseBlocks, nb];
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, layoutBlocks: nextBlocks } });
+}
+
+export function deleteSimBlock(p: Project, id: string): Project {
+  const baseBlocks = p.kaizen.layoutBlocks !== undefined ? p.kaizen.layoutBlocks : p.layout.blocks;
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, layoutBlocks: baseBlocks.filter(b => b.id !== id) } });
+}
+
+export function resetSimLayout(p: Project): Project {
+  const { layoutBlocks: _removed, ...restKaizen } = p.kaizen;
+  void _removed;
+  return touch({ ...p, kaizen: restKaizen });
+}
+
+export function setSimVsmWip(p: Project, bufferId: string, wipAvg: number | undefined): Project {
+  const nextOv = { ...(p.kaizen.vsmWipOverrides ?? {}) };
+  if (wipAvg === undefined || !Number.isFinite(wipAvg) || wipAvg < 0) delete nextOv[bufferId];
+  else nextOv[bufferId] = Math.max(0, Math.round(wipAvg * 10) / 10);
+  return touch({ ...p, kaizen: { ...p.kaizen, active: wipAvg !== undefined ? true : p.kaizen.active, vsmWipOverrides: nextOv } });
+}
+
+export function resetSimVsm(p: Project): Project {
+  return touch({ ...p, kaizen: { ...p.kaizen, vsmWipOverrides: {} } });
+}
 
 /** Parse "name;frequency;..." style CSV pasted by users into off-cycle operations. */
 export function parseOffCycleCsv(text: string): { name: string; every: number; durationSec: number }[] {
