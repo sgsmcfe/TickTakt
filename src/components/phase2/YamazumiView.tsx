@@ -379,7 +379,7 @@ export function YamazumiView() {
                 if (op.scope !== 'cyclic') continue;
                 opToBar[op.id] = activeScenario ? (activeScenario.moves[op.id] || scenarioBarKey(1)) : (k.moves[op.id] || primaryOperator(project, op) || '');
               }
-              const vList = checkPrecedenceViolations(project, opToBar, barRank, barName);
+              const vList = checkPrecedenceViolations(project, opToBar, barRank, barName, future);
               if (!vList.length) return null;
               return (
                 <div id="yam-pert-violations" style={{ background: 'var(--muda-soft)', border: '1px solid var(--muda)', borderRadius: 4, padding: '8px 10px', marginBottom: 10, fontSize: 12 }}>

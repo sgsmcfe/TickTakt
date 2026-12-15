@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Seg, pageTitle, Empty } from '../common';
-import { computeVsm, type VsmPace } from '../../engine/vsm';
+import { computeVsm, resolveEffectiveBuffers, type VsmPace } from '../../engine/vsm';
 import {
-  addBuffer, updateBuffer, deleteBuffer, cyclicOps, setSimVsmWip, resetSimVsm,
+  addBuffer, updateBuffer, deleteBuffer, cyclicOps,
+  setSimVsmWip, updateSimMeasuredBuffer, removeSimMeasuredBuffer, restoreSimMeasuredBuffer,
+  applySimVsmHalfWip, applySimVsmOnePiece, resetSimVsm,
   addSimBuffer, updateSimBuffer, deleteSimBuffer, addSimStep, updateSimStep, deleteSimStep,
 } from '../../state/actions';
 import type { Category, WipBuffer } from '../../types/domain';
@@ -16,6 +18,7 @@ export function MiniVsmView() {
   const sim = project.kaizen.active;
   const vCur = useMemo(() => computeVsm(project, pace, a, { future: false }), [project, pace, a]);
   const v = useMemo(() => (sim ? computeVsm(project, pace, a, { future: true }) : vCur), [project, pace, a, sim, vCur]);
+  const resolvedBuffers = useMemo(() => resolveEffectiveBuffers(project, sim), [project, sim]);
 
   const stName = (id?: string) => project.stations.find(s => s.id === id)?.name ?? 'Unassigned';
   const opName = (id?: string) => {
@@ -26,23 +29,42 @@ export function MiniVsmView() {
     if (vb) return vb.name;
     return id.startsWith('sc-op-') ? `Operator ${id.slice(6)}` : '';
   };
+  const stepLabel = (id?: string) => {
+    if (!id) return '— not placed —';
+    const op = project.operations.find(o => o.id === id);
+    if (op) return op.name;
+    const ss = (project.kaizen.simSteps ?? []).find(s => s.id === id);
+    return ss ? `[Sim] ${ss.name}` : id;
+  };
   const up = (id: string, patch: Partial<WipBuffer>) => store.commit(p => updateBuffer(p, id, patch), `buf:${id}:${Object.keys(patch).join()}`);
+  const upSimMeasured = (id: string, patch: Partial<Omit<WipBuffer, 'id'>>) =>
+    store.commit(p => updateSimMeasuredBuffer(p, id, patch), `simmeasbuf:${id}:${Object.keys(patch).join()}`);
 
   const wipOverrides = project.kaizen.vsmWipOverrides ?? {};
+  const bufOverrides = project.kaizen.vsmBufferOverrides ?? {};
   const hasWipOverrides = Object.keys(wipOverrides).length > 0;
+  const hasBufOverrides = Object.keys(bufOverrides).length > 0;
+  const hasVsmSimChanges = hasWipOverrides || hasBufOverrides || (project.kaizen.simSteps?.length ?? 0) > 0 || (project.kaizen.simBuffers?.length ?? 0) > 0;
   const wipSaved = vCur.totalWip - v.totalWip;
   const procSaved = vCur.processSec - v.processSec;
   const waitSaved = vCur.waitSec - v.waitSec;
   const leadSaved = vCur.leadSec - v.leadSec;
   const pceGain = v.pcePct - vCur.pcePct;
 
-  const BW = 150; const GAP = 90; const W = Math.max(600, v.boxes.length * (BW + GAP) + 40); const H = 300;
+  const BW = 150;
+  const GAP = 90;
+  const W = Math.max(600, v.boxes.length * (BW + GAP) + 40);
+  const maxBufsAtSlot = Math.max(1, ...v.boxes.map((_, i) => v.buffers.filter(q => q.afterBoxIndex === i).length));
+  const H = Math.max(300, 175 + maxBufsAtSlot * 64 + 34);
+  const quickR = Math.min(36, Math.max(14, Math.ceil((15 * W) / 920)));
+  const cyclic = cyclicOps(project);
+
   return (
     <div id="view-vsm">
       {pageTitle(
         `Mini-VSM & WIP${sim ? ' (Simulation)' : ''}`,
         sim
-          ? 'Simulation active — test WIP buffer caps, What-If flows, and Kaizen cycle reductions without altering your measured baseline'
+          ? 'Simulation active — modify, place, remove, or create buffers & steps without altering your measured baseline'
           : 'Process boxes from the timed operations, buffers between them, Little\'s Law lead time and process cycle efficiency',
       )}
       <div className="kpis">
@@ -78,7 +100,25 @@ export function MiniVsmView() {
           sub={sim && Math.abs(pceGain) > 0.1 ? `Measured ${vCur.pcePct.toFixed(1)}% (+${pceGain.toFixed(1)} pts)` : undefined}
         />
       </div>
-      <Card title={sim ? 'Value stream (Simulation)' : 'Value stream (current state)'} actions={<Seg label="Pace" value={pace} onChange={setPace} options={[{ v: 'takt', l: 'Pace = takt' }, { v: 'bottleneck', l: 'Pace = bottleneck' }]} />}>
+      <Card
+        title={sim ? 'Value stream (Simulation)' : 'Value stream (current state)'}
+        actions={
+          <div className="row wrap" style={{ gap: 6 }}>
+            <Seg
+              label="State"
+              value={sim ? 'sim' : 'cur'}
+              onChange={val => store.setSimulationMode(val === 'sim')}
+              options={[{ v: 'cur', l: 'Current' }, { v: 'sim', l: 'Simulation' }]}
+            />
+            <Seg
+              label="Pace"
+              value={pace}
+              onChange={setPace}
+              options={[{ v: 'takt', l: 'Pace = takt' }, { v: 'bottleneck', l: 'Pace = bottleneck' }]}
+            />
+          </div>
+        }
+      >
         {v.boxes.length ? (
           <ChartFrame name="mini-vsm">
             <svg className="chart" viewBox={`0 0 ${W} ${H}`} id="chart-vsm">
@@ -87,23 +127,80 @@ export function MiniVsmView() {
                 const bufs = v.buffers.filter(q => q.afterBoxIndex === i);
                 const baseBox = sim ? vCur.boxes.find(cb => cb.stationId === b.stationId && cb.operatorId === b.operatorId) : undefined;
                 const boxSaved = baseBox ? baseBox.total - b.total : 0;
+                const lastOpId = b.opIds[b.opIds.length - 1];
+                const connX = x + BW + GAP / 2;
                 return (
                   <g key={b.id}>
-                    <rect x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)" stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'} strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5} strokeDasharray={b.isSim ? '5 3' : undefined} />
-                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>{`${(b.stationName ?? stName(b.stationId)).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}</text>
+                    <rect
+                      x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)"
+                      stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'}
+                      strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5}
+                      strokeDasharray={b.isSim ? '5 3' : undefined}
+                    />
+                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>
+                      {`${(b.stationName ?? stName(b.stationId)).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}
+                    </text>
                     <text x={x + 8} y={78}>{opName(b.operatorId)}</text>
                     <text x={x + 8} y={98}>CT {fmt(b.total)}{sim && boxSaved > 0.05 ? ` (−${fmt(boxSaved)})` : ''}</text>
                     <text x={x + 8} y={114}>VA {fmt(b.va)}{b.maskedSec && b.maskedSec > 0.05 ? ` · // ${fmt(b.maskedSec)}` : ''}</text>
                     <text x={x + 8} y={130}>{b.opIds.length} op(s){b.machine > 0 ? ` · M ${fmt(b.machine)}` : ''}</text>
-                    {i < v.boxes.length - 1 ? <line x1={x + BW} x2={x + BW + GAP} y1={95} y2={95} stroke="var(--text-2)" strokeWidth={2} strokeDasharray="6 4" /> : null}
-                    {bufs.map((q, j) => (
-                      <g key={q.buffer.id} transform={`translate(${x + BW + GAP / 2 - 18}, ${170 + j * 60})`}>
-                        <polygon points="18,0 36,32 0,32" fill={q.overflow ? 'var(--bad)' : q.wip < q.baselineWip - 1e-6 ? 'var(--va)' : 'var(--nnva)'} />
-                        <text x={18} y={26} textAnchor="middle" style={{ fill: '#fff', fontWeight: 700, fontSize: 11 }}>I</text>
-                        <text x={18} y={46} textAnchor="middle">{q.wip < q.baselineWip - 1e-6 ? `${q.baselineWip.toFixed(0)}→${q.wip.toFixed(1)}` : `${q.wip.toFixed(1)} pcs`}</text>
-                        <text x={18} y={58} textAnchor="middle">{fmt(q.waitSec)}</text>
-                      </g>
-                    ))}
+                    {i < v.boxes.length - 1 ? (
+                      <>
+                        <line x1={x + BW} x2={x + BW + GAP} y1={95} y2={95} stroke="var(--text-2)" strokeWidth={2} strokeDasharray="6 4" />
+                        {sim && lastOpId ? (
+                          <g
+                            className="svg-no-export"
+                            data-vsm-quick-buf={lastOpId}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`Insert Sim Buffer after ${b.stationName ?? stName(b.stationId)}`}
+                            transform={`translate(${connX}, 95)`}
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project);
+                              }
+                            }}
+                          >
+                            <title>Insert new Simulation Buffer between these steps (baseline untouched)</title>
+                            <circle r={quickR} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+                            <text y={5} textAnchor="middle" style={{ fill: 'var(--accent-text)', fontWeight: 700, fontSize: 15 }}>+</text>
+                          </g>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {bufs.map((q, j) => {
+                      const fill = q.overflow
+                        ? 'var(--bad)'
+                        : q.isSim
+                          ? 'var(--accent)'
+                          : q.isModified
+                            ? (q.wip < q.baselineWip - 1e-6 ? 'var(--va)' : q.wip > q.baselineWip + 1e-6 ? 'var(--warn)' : 'var(--accent)')
+                            : 'var(--nnva)';
+                      const wipText = Math.abs(q.wip - q.baselineWip) > 0.05
+                        ? `${q.baselineWip.toFixed(0)}→${q.wip.toFixed(1)}`
+                        : `${q.wip.toFixed(1)} pcs`;
+                      const modeTag = q.isSim ? 'Sim (new)' : q.isModified ? 'Sim (modified)' : 'Measured';
+                      return (
+                        <g key={q.buffer.id} transform={`translate(${x + BW + GAP / 2 - 18}, ${170 + j * 62})`}>
+                          <title>{`${q.buffer.name} [${modeTag}]: ${q.wip.toFixed(1)} pcs · ${fmt(q.waitSec)}${q.overflow ? ' (OVERFLOW)' : ''}`}</title>
+                          <polygon
+                            points="18,0 36,32 0,32"
+                            fill={fill}
+                            stroke={q.isSim || q.isModified ? 'var(--text)' : undefined}
+                            strokeWidth={q.isSim || q.isModified ? 1.2 : undefined}
+                            strokeDasharray={q.isSim ? '3 2' : undefined}
+                          />
+                          <text x={18} y={26} textAnchor="middle" style={{ fill: '#fff', fontWeight: 700, fontSize: 11 }}>{q.isSim ? 'S' : 'I'}</text>
+                          <text x={18} y={46} textAnchor="middle" style={{ fill: 'var(--text)' }}>
+                            {q.isSim ? `SIM · ${wipText}` : wipText}
+                          </text>
+                          <text x={18} y={59} textAnchor="middle">{fmt(q.waitSec)}</text>
+                        </g>
+                      );
+                    })}
                   </g>
                 );
               })}
@@ -115,102 +212,263 @@ export function MiniVsmView() {
       </Card>
       <div style={{ height: 14 }} />
       <Card
-        title={sim ? 'Buffers / WIP (Simulation WIP & Sim Buffers protect measured baseline)' : 'Buffers / WIP'}
+        title={sim ? 'Buffers / WIP (Simulation edits, moves, additions & removals leave Current untouched)' : 'Buffers / WIP'}
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
-            {sim && (hasWipOverrides || (project.kaizen.simSteps?.length ?? 0) > 0 || (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
+            {sim && hasVsmSimChanges ? (
               <button type="button" className="btn sm ghost" id="btn-vsm-reset-overrides" onClick={() => store.commit(resetSimVsm)}>
                 Reset Sim VSM
               </button>
             ) : null}
             {sim ? (
               <button type="button" className="btn sm primary" id="btn-add-sim-buffer" onClick={() => store.commit(p => addSimBuffer(p).project)}>＋ Sim Buffer</button>
-            ) : null}
-            <button type="button" className={`btn sm ${sim ? '' : 'primary'}`} id="btn-add-buffer" onClick={() => store.commit(p => addBuffer(p).project)}>＋ Buffer</button>
+            ) : (
+              <button type="button" className="btn sm primary" id="btn-add-buffer" onClick={() => store.commit(p => addBuffer(p).project)}>＋ Buffer</button>
+            )}
           </div>
         }
         flush
       >
         {project.buffers.length || (sim && (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
-          <div className="tablewrap" style={{ border: 0, maxHeight: 420 }}><table className="t" id="table-buffers"><thead><tr>
-            <th>Name</th><th>After operation</th><th className="num">{sim ? 'Min (Meas.)' : 'Min'}</th><th className="num">{sim ? 'Avg (Meas.)' : 'Avg'}</th><th className="num">{sim ? 'Max (Meas.)' : 'Max'}</th>
-            <th className="num">Capacity</th><th className="num">Transfer batch</th>
-            {sim ? <th className="num">Sim WIP (avg)</th> : null}
-            <th>Status</th><th />
+          <div className="tablewrap" style={{ border: 0, maxHeight: 460 }}><table className="t" id="table-buffers"><thead><tr>
+            <th>Name</th><th>After operation</th><th className="num">Min</th><th className="num">{sim ? 'Avg (WIP)' : 'Avg'}</th><th className="num">Max</th>
+            <th className="num">Capacity</th><th className="num">Transfer batch</th><th>Status</th><th />
           </tr></thead><tbody>
-            {project.buffers.map(b => {
-              const r = v.buffers.find(q => q.buffer.id === b.id);
-              const hasOv = b.id in wipOverrides;
-              const ovVal = wipOverrides[b.id];
-              const targetWip = hasOv && ovVal !== undefined && ovVal < b.wipAvg
-                ? ovVal
-                : Math.max(1, b.maxCapacity > 0 && b.maxCapacity < b.wipAvg ? b.maxCapacity : Math.round(b.wipAvg * 0.5));
-              return <tr key={b.id} data-buffer-row={b.id}>
-                <td><input type="text" value={b.name} aria-label="Buffer name" onChange={e => up(b.id, { name: e.target.value })} /></td>
-                <td><select value={b.afterOperationId ?? ''} aria-label="After operation" onChange={e => up(b.id, { afterOperationId: e.target.value || undefined })}><option value="">— not placed —</option>{cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></td>
-                {(['wipMin', 'wipAvg', 'wipMax', 'maxCapacity', 'transferBatchSize'] as const).map(k => (
-                  <td key={k} className="num"><input type="number" min={0} style={{ width: 64 }} aria-label={k} value={b[k]} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) up(b.id, { [k]: n }); }} /></td>
-                ))}
-                {sim ? (
-                  <td className="num">
-                    <input type="number" min={0} step="0.5" style={{ width: 68 }} data-vsm-sim-wip={b.id}
-                      aria-label={`Sim WIP ${b.name}`}
-                      value={hasOv && ovVal !== undefined ? ovVal : ''}
-                      placeholder={String(r?.wip ?? b.wipAvg)}
-                      onChange={e => {
-                        const raw = e.target.value.trim();
-                        if (raw === '') { store.commit(p => setSimVsmWip(p, b.id, undefined)); return; }
-                        const n = Number(raw);
-                        if (Number.isFinite(n) && n >= 0) store.commit(p => setSimVsmWip(p, b.id, n), `vsmSim:${b.id}`);
-                      }} />
-                  </td>
-                ) : null}
-                <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : r.wip < r.baselineWip - 1e-6 ? <span className="badge good">sim {r.wip} pcs</span> : <span className="badge good">ok</span>}</td>
-                <td><div className="row" style={{ gap: 4 }}>
-                  <button type="button" className="btn sm ghost" data-buffer-pdca={b.id} title="Create PDCA action to reduce WIP" onClick={() => {
-                    if (hasOv) store.commit(p => setSimVsmWip(p, b.id, undefined));
-                    store.addPdcaAction({
-                      title: `Reduce WIP at "${b.name}" (${b.wipAvg} → ${targetWip} pcs)`,
-                      source: 'vsm',
-                      mudaTagId: 'muda-inventory',
-                      reductionMode: 'sec',
-                      reductionValue: 0,
-                      vsmEffect: { bufferId: b.id, targetWipAvg: targetWip },
-                      simLink: { kind: 'vsm_wip', refId: b.id, meta: `WIP ${b.wipAvg}→${targetWip}` },
-                      note: `Kanban / FIFO lane cap <= ${targetWip} pcs (capacity ${b.maxCapacity})`,
-                    });
-                  }}>+ PDCA</button>
-                  <button type="button" className="btn sm ghost" aria-label="Delete buffer" onClick={() => store.commit(p => deleteBuffer(p, b.id))}>✕</button>
-                </div></td>
-              </tr>;
-            })}
-            {sim ? (project.kaizen.simBuffers ?? []).map(b => {
-              const r = v.buffers.find(q => q.buffer.id === b.id);
-              const upSim = (patch: Partial<WipBuffer>) => store.commit(p => updateSimBuffer(p, b.id, patch), `simbuf:${b.id}`);
-              return <tr key={b.id} data-sim-buffer-row={b.id} style={{ background: 'var(--accent-soft)' }}>
-                <td>
-                  <div className="row" style={{ gap: 4 }}>
-                    <span className="badge good">Sim</span>
-                    <input type="text" value={b.name} aria-label="Sim buffer name" onChange={e => upSim({ name: e.target.value })} />
-                  </div>
-                </td>
-                <td>
-                  <select value={b.afterOperationId ?? ''} aria-label="Sim buffer after operation" onChange={e => upSim({ afterOperationId: e.target.value || undefined })}>
-                    <option value="">— not placed —</option>
-                    {cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                    {(project.kaizen.simSteps ?? []).map(s => <option key={s.id} value={s.id}>[Sim] {s.name}</option>)}
-                  </select>
-                </td>
-                <td className="num"><span className="small faint">—</span></td>
-                <td className="num"><span className="small faint">—</span></td>
-                <td className="num"><span className="small faint">—</span></td>
-                <td className="num"><input type="number" min={0} style={{ width: 64 }} aria-label="Sim buffer capacity" value={b.maxCapacity} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ maxCapacity: n }); }} /></td>
-                <td className="num"><input type="number" min={1} style={{ width: 64 }} aria-label="Sim buffer transfer batch" value={b.transferBatchSize} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) upSim({ transferBatchSize: n }); }} /></td>
-                <td className="num"><input type="number" min={0} step="0.5" style={{ width: 68 }} data-sim-buf-wip={b.id} aria-label={`Sim buffer WIP ${b.name}`} value={b.wipAvg} onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ wipAvg: n, wipMin: Math.min(b.wipMin, n), wipMax: Math.max(b.wipMax, n) }); }} /></td>
-                <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">sim {r.wip} pcs</span>}</td>
-                <td><button type="button" className="btn sm ghost" aria-label="Delete sim buffer" onClick={() => store.commit(p => deleteSimBuffer(p, b.id))}>✕</button></td>
-              </tr>;
-            }) : null}
+            {!sim ? (
+              project.buffers.map(b => {
+                const r = v.buffers.find(q => q.buffer.id === b.id);
+                const targetWip = Math.max(1, b.maxCapacity > 0 && b.maxCapacity < b.wipAvg ? b.maxCapacity : Math.round(b.wipAvg * 0.5));
+                return (
+                  <tr key={b.id} data-buffer-row={b.id}>
+                    <td><input type="text" value={b.name} aria-label="Buffer name" onChange={e => up(b.id, { name: e.target.value })} /></td>
+                    <td>
+                      <select value={b.afterOperationId ?? ''} aria-label="After operation" onChange={e => up(b.id, { afterOperationId: e.target.value || undefined })}>
+                        <option value="">— not placed —</option>
+                        {cyclic.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      </select>
+                    </td>
+                    {(['wipMin', 'wipAvg', 'wipMax', 'maxCapacity', 'transferBatchSize'] as const).map(k => (
+                      <td key={k} className="num">
+                        <input type="number" min={0} style={{ width: 64 }} aria-label={k} value={b[k]}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) up(b.id, { [k]: n }); }} />
+                      </td>
+                    ))}
+                    <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">ok</span>}</td>
+                    <td>
+                      <div className="row" style={{ gap: 4 }}>
+                        <button type="button" className="btn sm ghost" data-buffer-pdca={b.id} title="Create PDCA action to reduce WIP" onClick={() => {
+                          store.addPdcaAction({
+                            title: `Reduce WIP at "${b.name}" (${b.wipAvg} → ${targetWip} pcs)`,
+                            source: 'vsm',
+                            mudaTagId: 'muda-inventory',
+                            reductionMode: 'sec',
+                            reductionValue: 0,
+                            vsmEffect: { bufferId: b.id, targetWipAvg: targetWip },
+                            simLink: { kind: 'vsm_wip', refId: b.id, meta: `WIP ${b.wipAvg}→${targetWip}` },
+                            note: `Kanban / FIFO lane cap <= ${targetWip} pcs (capacity ${b.maxCapacity})`,
+                          });
+                        }}>+ PDCA</button>
+                        <button type="button" className="btn sm ghost" aria-label="Delete buffer" onClick={() => store.commit(p => deleteBuffer(p, b.id))}>✕</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            ) : (
+              resolvedBuffers.map(entry => {
+                const b = entry.buffer;
+                const r = v.buffers.find(q => q.buffer.id === b.id);
+                if (entry.isSimRemoved && entry.baseline) {
+                  const base = entry.baseline;
+                  return (
+                    <tr key={base.id} data-removed-sim-buf={base.id} style={{ opacity: 0.85, background: 'var(--panel-2)' }}>
+                      <td>
+                        <div className="col" style={{ gap: 2 }}>
+                          <span style={{ textDecoration: 'line-through', fontWeight: 600 }}>{base.name}</span>
+                          <span className="badge warn" style={{ alignSelf: 'flex-start' }}>Removed in Sim</span>
+                        </div>
+                      </td>
+                      <td><span className="small muted">{stepLabel(base.afterOperationId)}</span></td>
+                      <td colSpan={5} className="small muted">Measured baseline preserved ({base.wipAvg} pcs · cap {base.maxCapacity}) — removed in Simulation only</td>
+                      <td><span className="badge warn">removed</span></td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <button type="button" className="btn sm" data-restore-sim-buf={base.id} aria-label={`Restore ${base.name} in Simulation`}
+                            onClick={() => store.commit(p => restoreSimMeasuredBuffer(p, base.id))}>↺ Restore</button>
+                          <button type="button" className="btn sm ghost" data-buffer-pdca={base.id} title="Create PDCA action to eliminate this buffer" onClick={() => {
+                            store.commit(p => restoreSimMeasuredBuffer(p, base.id));
+                            store.addPdcaAction({
+                              title: `Eliminate buffer "${base.name}" (${base.wipAvg} → 0 pcs)`,
+                              source: 'vsm',
+                              mudaTagId: 'muda-inventory',
+                              reductionMode: 'sec',
+                              reductionValue: 0,
+                              vsmEffect: { bufferId: base.id, targetWipAvg: 0 },
+                              simLink: { kind: 'vsm_wip', refId: base.id, meta: `Eliminate WIP (${base.wipAvg}→0)` },
+                              note: 'Eliminate intermediate queue via One-Piece Flow / line rebalance',
+                            });
+                          }}>+ PDCA</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+
+                if (entry.isSimAdded) {
+                  const upSim = (patch: Partial<WipBuffer>) => store.commit(p => updateSimBuffer(p, b.id, patch), `simbuf:${b.id}:${Object.keys(patch).join()}`);
+                  return (
+                    <tr key={b.id} data-sim-buffer-row={b.id} style={{ background: 'var(--accent-soft)' }}>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <span className="badge good">Sim</span>
+                          <input type="text" value={b.name} aria-label="Sim buffer name" onChange={e => upSim({ name: e.target.value })} />
+                        </div>
+                      </td>
+                      <td>
+                        <select value={b.afterOperationId ?? ''} aria-label="Sim buffer after operation" onChange={e => upSim({ afterOperationId: e.target.value || undefined })}>
+                          <option value="">— not placed —</option>
+                          {cyclic.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                          {(project.kaizen.simSteps ?? []).map(s => <option key={s.id} value={s.id}>[Sim] {s.name}</option>)}
+                        </select>
+                      </td>
+                      <td className="num">
+                        <input type="number" min={0} style={{ width: 64 }} aria-label="Sim buffer min" value={b.wipMin}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ wipMin: n }); }} />
+                      </td>
+                      <td className="num">
+                        <input type="number" min={0} step="0.5" style={{ width: 68 }} data-sim-buf-wip={b.id} aria-label={`Sim buffer WIP ${b.name}`} value={b.wipAvg}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ wipAvg: n, wipMin: Math.min(b.wipMin, n), wipMax: Math.max(b.wipMax, n) }); }} />
+                      </td>
+                      <td className="num">
+                        <input type="number" min={0} style={{ width: 64 }} aria-label="Sim buffer max" value={b.wipMax}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ wipMax: n }); }} />
+                      </td>
+                      <td className="num">
+                        <input type="number" min={0} style={{ width: 64 }} aria-label="Sim buffer capacity" value={b.maxCapacity}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSim({ maxCapacity: n }); }} />
+                      </td>
+                      <td className="num">
+                        <input type="number" min={1} style={{ width: 64 }} aria-label="Sim buffer transfer batch" value={b.transferBatchSize}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) upSim({ transferBatchSize: n }); }} />
+                      </td>
+                      <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">sim {r.wip} pcs</span>}</td>
+                      <td>
+                        <div className="row" style={{ gap: 4 }}>
+                          <button type="button" className="btn sm ghost" data-sim-buffer-pdca={b.id} title="Create PDCA action for this Sim Buffer" onClick={() => {
+                            store.addPdcaAction({
+                              title: `FIFO / Kanban lane "${b.name}" (${b.wipAvg} pcs after ${stepLabel(b.afterOperationId)})`,
+                              source: 'vsm',
+                              mudaTagId: 'muda-inventory',
+                              reductionMode: 'sec',
+                              reductionValue: 0,
+                              vsmEffect: { bufferId: b.id, targetWipAvg: b.wipAvg },
+                              simLink: { kind: 'vsm_wip', refId: b.id, meta: `Sim Buffer ${b.wipAvg} pcs` },
+                              note: `Decouple flow after ${stepLabel(b.afterOperationId)} (cap ${b.maxCapacity}, batch ${b.transferBatchSize})`,
+                            });
+                          }}>+ PDCA</button>
+                          <button type="button" className="btn sm ghost" aria-label="Delete sim buffer" onClick={() => store.commit(p => deleteSimBuffer(p, b.id))}>✕</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+
+                // Active measured buffer edited cleanly in Simulation (baseline untouched)
+                const base = entry.baseline!;
+                const targetWip = entry.effectiveWipAvg < base.wipAvg
+                  ? entry.effectiveWipAvg
+                  : Math.max(1, b.maxCapacity > 0 && b.maxCapacity < base.wipAvg ? b.maxCapacity : Math.round(base.wipAvg * 0.5));
+                const nameChanged = b.name !== base.name;
+                const afterChanged = (b.afterOperationId ?? '') !== (base.afterOperationId ?? '');
+                const minChanged = Math.abs(b.wipMin - base.wipMin) > 1e-6;
+                const avgChanged = Math.abs(entry.effectiveWipAvg - base.wipAvg) > 1e-6;
+                const maxChanged = Math.abs(b.wipMax - base.wipMax) > 1e-6;
+                const capChanged = Math.abs(b.maxCapacity - base.maxCapacity) > 1e-6;
+                const batchChanged = b.transferBatchSize !== base.transferBatchSize;
+
+                return (
+                  <tr key={b.id} data-buffer-row={b.id} style={entry.isSimModified ? { background: 'var(--accent-soft)' } : undefined}>
+                    <td>
+                      <div className="col" style={{ gap: 2 }}>
+                        <input type="text" value={b.name} aria-label="Sim measured buffer name" onChange={e => upSimMeasured(b.id, { name: e.target.value })} />
+                        {nameChanged ? <span className="small muted">Meas: {base.name}</span> : null}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="col" style={{ gap: 2 }}>
+                        <select value={b.afterOperationId ?? ''} aria-label="Sim measured buffer after operation" onChange={e => upSimMeasured(b.id, { afterOperationId: e.target.value || undefined })}>
+                          <option value="">— not placed —</option>
+                          {cyclic.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                          {(project.kaizen.simSteps ?? []).map(s => <option key={s.id} value={s.id}>[Sim] {s.name}</option>)}
+                        </select>
+                        {afterChanged ? <span className="small muted">Meas: {stepLabel(base.afterOperationId)}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <input type="number" min={0} style={{ width: 64 }} aria-label={`Sim Min ${b.name}`} value={b.wipMin}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSimMeasured(b.id, { wipMin: n }); }} />
+                        {minChanged ? <span className="small muted">Meas: {base.wipMin}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <input type="number" min={0} step="0.5" style={{ width: 68 }} data-vsm-sim-wip={b.id} aria-label={`Sim WIP ${b.name}`} value={entry.effectiveWipAvg}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSimMeasured(b.id, { wipAvg: n }); }} />
+                        {avgChanged ? <span className="small muted">Meas: {base.wipAvg}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <input type="number" min={0} style={{ width: 64 }} aria-label={`Sim Max ${b.name}`} value={b.wipMax}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSimMeasured(b.id, { wipMax: n }); }} />
+                        {maxChanged ? <span className="small muted">Meas: {base.wipMax}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <input type="number" min={0} style={{ width: 64 }} aria-label={`Sim Capacity ${b.name}`} value={b.maxCapacity}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSimMeasured(b.id, { maxCapacity: n }); }} />
+                        {capChanged ? <span className="small muted">Meas: {base.maxCapacity}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">
+                      <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
+                        <input type="number" min={1} style={{ width: 64 }} aria-label={`Sim Transfer batch ${b.name}`} value={b.transferBatchSize}
+                          onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 1) upSimMeasured(b.id, { transferBatchSize: Math.round(n) }); }} />
+                        {batchChanged ? <span className="small muted">Meas: {base.transferBatchSize}</span> : null}
+                      </div>
+                    </td>
+                    <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : entry.isSimModified ? <span className="badge good">sim {r.wip} pcs</span> : <span className="badge good">ok</span>}</td>
+                    <td>
+                      <div className="row" style={{ gap: 4 }}>
+                        {entry.isSimModified ? (
+                          <button type="button" className="btn sm" data-restore-sim-buf={b.id} title="Restore measured baseline in Simulation" aria-label={`Restore ${b.name}`}
+                            onClick={() => store.commit(p => restoreSimMeasuredBuffer(p, b.id))}>↺</button>
+                        ) : null}
+                        <button type="button" className="btn sm ghost" data-buffer-pdca={b.id} title="Create PDCA action for this buffer" onClick={() => {
+                          store.commit(p => setSimVsmWip(p, b.id, undefined));
+                          store.addPdcaAction({
+                            title: afterChanged
+                              ? `Relocate / size WIP "${b.name}" (${base.wipAvg} → ${targetWip} pcs)`
+                              : `Reduce WIP at "${b.name}" (${base.wipAvg} → ${targetWip} pcs)`,
+                            source: 'vsm',
+                            mudaTagId: 'muda-inventory',
+                            reductionMode: 'sec',
+                            reductionValue: 0,
+                            vsmEffect: { bufferId: b.id, targetWipAvg: targetWip },
+                            simLink: { kind: 'vsm_wip', refId: b.id, meta: `WIP ${base.wipAvg}→${targetWip}` },
+                            note: `Kanban / FIFO lane cap <= ${targetWip} pcs (capacity ${b.maxCapacity}${afterChanged ? `, after ${stepLabel(b.afterOperationId)}` : ''})`,
+                          });
+                        }}>+ PDCA</button>
+                        <button type="button" className="btn sm ghost" data-remove-sim-buf={b.id} title="Remove buffer in Simulation (measured untouched)" aria-label="Remove buffer in Simulation"
+                          onClick={() => store.commit(p => removeSimMeasuredBuffer(p, b.id))}>✕</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody></table></div>
         ) : <Empty>No buffer yet — add one to model WIP between process steps.</Empty>}
       </Card>
@@ -268,7 +526,7 @@ export function MiniVsmView() {
                         <td>
                           <select value={s.insertAfterOpId ?? ''} aria-label="Insert after step" onChange={e => store.commit(p => updateSimStep(p, s.id, { insertAfterOpId: e.target.value || undefined }))}>
                             <option value="">(At end)</option>
-                            {cyclicOps(project).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                            {cyclic.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                             {(project.kaizen.simSteps ?? []).filter(x => x.id !== s.id).map(x => <option key={x.id} value={x.id}>[Sim] {x.name}</option>)}
                           </select>
                         </td>
@@ -285,17 +543,17 @@ export function MiniVsmView() {
       <div style={{ height: 14 }} />
       <Card
         title="What-if"
-        actions={project.buffers.length ? (
+        actions={project.buffers.length || (sim && (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
           <div className="row wrap" style={{ gap: 6 }}>
             <button type="button" className="btn sm" id="btn-vsm-sim-half"
-              onClick={() => store.commit(p => p.buffers.reduce((acc, b) => setSimVsmWip(acc, b.id, +(b.wipAvg / 2).toFixed(1)), p))}>
+              onClick={() => store.commit(applySimVsmHalfWip)}>
               Apply WIP ÷ 2 (Sim)
             </button>
             <button type="button" className="btn sm" id="btn-vsm-sim-opf"
-              onClick={() => store.commit(p => p.buffers.reduce((acc, b) => setSimVsmWip(acc, b.id, Math.min(b.wipAvg, 1)), p))}>
+              onClick={() => store.commit(applySimVsmOnePiece)}>
               Apply One-Piece Flow (Sim)
             </button>
-            {hasWipOverrides || (project.kaizen.simSteps?.length ?? 0) > 0 || (project.kaizen.simBuffers?.length ?? 0) > 0 ? (
+            {hasVsmSimChanges ? (
               <button type="button" className="btn sm ghost" id="btn-vsm-sim-reset" onClick={() => store.commit(resetSimVsm)}>
                 Reset VSM Sim
               </button>

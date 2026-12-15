@@ -250,9 +250,10 @@ Sur l'ordre topologique de Kahn (`topologicalSortOps`) :
   $$\text{Slack}(v) = \text{LS}(v) - \text{ES}(v), \qquad \text{Critique}(v) \iff \text{Slack}(v) \le 10^{-4}\ \text{s}$$
 
 ### 8.3 Levée automatique du blocage par Buffer WIP (`isDecoupledByBuffer`)
-En **flux pièce-à-pièce strict**, $B$ doit attendre la fin de $A$. En revanche, si un **buffer WIP actif** (`wipAvg > 0`) est placé immédiatement après $A$ (`afterOperationId === A`) ou entre la station de $A$ et celle de $B$ (`fromStationId === st(A)` et `toStationId === st(B)`), l'opérateur aval traite en régime établi la pièce $N-1$ stockée dans le buffer pendant que l'opérateur amont traite la pièce $N$ :
+En **flux pièce-à-pièce strict**, $B$ doit attendre la fin de $A$. En revanche, si un **buffer WIP actif** (`effectiveWipAvg > 0`, résolu par `resolveEffectiveBuffers(project, future)` dans `src/engine/buffers.ts`) est placé immédiatement après $A$ (`afterOperationId === A`) ou entre la station de $A$ et celle de $B$ (`fromStationId === st(A)` et `toStationId === st(B)`), l'opérateur aval traite en régime établi la pièce $N-1$ stockée dans le buffer pendant que l'opérateur amont traite la pièce $N$ :
 - Le blocage temps réel dans le **Gantt SWCT** est **levé** (badge `[WIP: Buffer]`).
 - L'alerte de violation dans **Yamazumi** est **levée** sur ce lien.
+- En **Mode Simulation (`future = true`)**, l'ajout d'un `simBuffer` ou une hausse de WIP lève le blocage ; inversement, la suppression virtuelle (`vsmBufferOverrides[id] = null`) ou un WIP simulé à `0` réactive le blocage PERT/SWCT sans jamais modifier `project.buffers`.
 - Dans l'onglet **PERT**, l'utilisateur peut basculer instantanément entre la vue **Logical (1-piece)** (blocage strict) et **Buffered (lift WIP block)** (régime établi avec buffers).
 
 ---
@@ -261,7 +262,7 @@ En **flux pièce-à-pièce strict**, $B$ doit attendre la fin de $A$. En revanch
 
 Implémentation : `src/engine/gantt.ts`.
 - **Gantt Observé (A)** : partitionnement glouton en sous-pistes (`packRows`) sans recouvrement, calcul du temps occupé fusionné (`mergedBusy`) et glisser-déposer temporel avec Undo/Redo.
-- **SWCT Standard (B)** : parcourt les opérations en ordre topologique PERT, utilise `computeOpKaizen` en mode Simulation (incluant PDCA, Muda Sim, Allure/PFD, parallélisme `×N`), positionne les opérations `MACHINE` et manuelles masquées en parallèle, et insère une barre d'attente ambre `⏳ Wait` de durée $\max(0, \text{predReady} - \text{clock})$ pour tout antécédent PERT non découplé par un buffer WIP.
+- **SWCT Standard (B)** : parcourt les opérations en ordre topologique PERT, utilise `computeOpKaizen` en mode Simulation (incluant PDCA, Muda Sim, Allure/PFD, parallélisme `×N`), positionne les opérations `MACHINE` et manuelles masquées en parallèle, et insère une barre d'attente ambre `⏳ Wait` de durée $\max(0, \text{predReady} - \text{clock})$ pour tout antécédent PERT non découplé par un buffer WIP actif (`isDecoupledByBuffer(..., future)`).
 
 ---
 
@@ -282,13 +283,13 @@ Implémentation : `src/engine/spaghetti.ts`.
 
 ## 11. Mini-VSM, Encours (WIP) & Loi de Little
 
-Implémentation : `src/engine/vsm.ts`.
-- **Boîtes processus** : regroupement séquentiel des opérations cycliques par couple `(station, opérateur)`, coupé à chaque emplacement de buffer WIP. En mode Simulation, intègre les `moves` / `splits` Yamazumi, le Takt de scénario actif et l'absorption en régime établi des opérations masquées derrière une machine dans la même boîte ($\text{box.total} = \text{manuel} + \text{machine} - \text{masqué absorbé}$).
-- **Loi de Little & simulation (`vsmWipOverrides` / PDCA `vsmEffect`)** : pour chaque buffer de stock moyen effectif $\text{WIP}_{\text{eff}}$ (surcharge directe `kaizen.vsmWipOverrides` en simulation sans altérer `project.buffers`, sinon minoré via $\min(\text{WIP}_{\text{avg}}, \text{targetWipAvg})$ lorsqu'une carte PDCA active porte un `vsmEffect`) et une cadence $P \in \{\text{Takt},\ \text{Bottleneck}\}$ :
-  $$T_{\text{attente}} = \text{WIP}_{\text{eff}} \times P$$
+Implémentation : `src/engine/vsm.ts` et `src/engine/buffers.ts`.
+- **Boîtes processus** : regroupement séquentiel des opérations cycliques par couple `(station, opérateur)`, découpé dynamiquement à chaque emplacement `afterOperationId` d'un buffer actif. En mode Simulation, intègre les nouvelles étapes `kaizen.simSteps`, les `moves` / `splits` Yamazumi, `kaizen.simTaktSec` ou le Takt de scénario actif et l'absorption en régime établi des opérations masquées derrière une machine dans la même boîte ($\text{box.total} = \text{manuel} + \text{machine} - \text{masqué absorbé}$).
+- **Isolation totale des buffers en Simulation (`resolveEffectiveBuffers`)** : `project.buffers` n'est jamais modifié en Simulation. Les modifications de nom, placement (`afterOperationId`), bornes `Min/Avg/Max`, capacité, lot de transfert ou suppression virtuelle (`null`, restaurable en 1 clic) sont isolées dans `kaizen.vsmBufferOverrides`, les surcharges de WIP rapide dans `kaizen.vsmWipOverrides`, les nouveaux buffers dans `kaizen.simBuffers` (créables depuis le tableau ou le bouton rapide `＋` inter-boîtes `.svg-no-export` exclu des exports PNG) et les réductions PDCA `vsmEffect` peuvent cibler tout buffer mesuré ou simulé :
+  $$T_{\text{attente}} = \text{WIP}_{\text{eff}} \times P \qquad \big(P \in \{\text{Takt},\ \text{Bottleneck}\}\big)$$
 - **Lead Time & Process Cycle Efficiency (PCE)** :
   $$\text{Lead Time} = \sum T_{\text{process}} + \sum T_{\text{attente}}, \qquad \text{PCE}\% = \min\!\left(100,\ \frac{\sum T_{\text{VA}}}{\text{Lead Time}} \times 100\right)$$
-- **Scénarios What-If interactifs & + PDCA WIP** : application directe en simulation de la réduction de 50 % du WIP ou du flux pièce-à-pièce ($\text{WIP} \le 1$) et génération de cartes liées à `3. PDCA`.
+- **Scénarios What-If interactifs & + PDCA WIP** : `applySimVsmHalfWip` ($\text{WIP} / 2$) et `applySimVsmOnePiece` ($\text{WIP} \le 1$) couvrent uniformément tous les buffers actifs (mesurés non supprimés + `simBuffers`) et les actions `+ PDCA` sont disponibles sur les buffers ajoutés, modifiés ou supprimés en Simulation.
 
 ---
 
@@ -421,13 +422,13 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 170 tests)** :
+1. **Tests unitaires & composants (`vitest` — 14 suites, 174 tests)** :
    - Statistiques (dont comptage en pièces $N_{\text{pcs}} = \sum B_i$ & amortissement automatique sur pièces produites), LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
-   - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP, Baton Zones (`pert.test.ts`).
+   - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP (y compris ajout/suppression isolés en Simulation), Baton Zones (`pert.test.ts`).
    - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).
    - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 à 8 KPIs (`ergonomics_diff.test.ts`).
-   - Spaghetti A\*, Mini-VSM (`vsmEffect` PDCA) & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
+   - Spaghetti A\*, Mini-VSM (`buffers.ts`, isolation `vsmBufferOverrides`/`simBuffers`, découpe dynamique des boîtes, `vsmEffect` PDCA) & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
    - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, SOP, REBA, chargement **Demo A / Demo B**) (`export_storage.test.ts`, `matrixImport.test.ts`).
 2. **Tests Métamorphiques (`metamorphic.test.ts`), Monte Carlo & Stress (`robustness.test.ts`, `audit_simulations.test.ts`)** :
    - Relations métamorphiques (`MR1`–`MR5`) + **1 000 usines aléatoires (`robustness.test.ts`)** testant **tous les moteurs** : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.

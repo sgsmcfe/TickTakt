@@ -122,7 +122,7 @@ function summarizeEffect(act: PdcaAction, project: Project, impact: {
   else if (act.smedEffect?.kind === 'parallelize') parts.push(`SMED Pit-Crew ${act.smedEffect.targetCrewIndex ?? 2}`);
   else if (act.smedEffect?.kind === 'streamline') parts.push(`SMED Streamline -${act.reductionValue}${act.reductionMode === 'pct' ? '%' : 's'}`);
   else if (act.vsmEffect) {
-    const buf = project.buffers.find(b => b.id === act.vsmEffect!.bufferId);
+    const buf = [...project.buffers, ...(project.kaizen.simBuffers ?? [])].find(b => b.id === act.vsmEffect!.bufferId);
     parts.push(`WIP ${buf ? Math.round(buf.wipAvg) : '?'}→${act.vsmEffect.targetWipAvg}`);
   } else if (act.simLink?.meta) {
     parts.push(act.simLink.meta);

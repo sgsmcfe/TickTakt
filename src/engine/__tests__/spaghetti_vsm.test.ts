@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { astar, buildGrid, accessCell, computeSpaghetti, directPath, cellMeters, normalizeBlock, CELL_M } from '../spaghetti';
 import { computeVsm } from '../vsm';
+import { addSimBuffer, updateSimMeasuredBuffer, removeSimMeasuredBuffer, applySimVsmHalfWip, applySimVsmOnePiece } from '../../state/actions';
 import { buildDemoProject } from '../../data/demoProject';
 import { block, obs, op, proj } from './helpers';
 import type { Project } from '../../types/domain';
@@ -257,5 +258,64 @@ describe('Mini-VSM / WIP', () => {
     expect(sim.boxes[1]!.total).toBeCloseTo(10, 6); // half of 20s split onto box 0
     expect(sim.processSec).toBeCloseTo(40, 6);
     expect(p.buffers[0]!.wipAvg).toBe(10); // measured buffer untouched
+  });
+
+  it('isolates vsmBufferOverrides edits/moves/removals, Sim Buffer box cutting, and What-If across measured and Sim buffers', () => {
+    const p = proj();
+    p.takt = { ...p.takt, mode: 'direct', taktSeconds: 20 };
+    p.operators = [{ id: 'o1', name: 'O1', code: '', color: '', role: 'line' }, { id: 'o2', name: 'O2', code: '', color: '', role: 'line' }];
+    p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }, { id: 's2', name: 'S2', code: '', color: '', order: 2 }];
+    p.operations = [
+      op('op1', 1, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('op2', 2, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }), // shares (s1, o1) with op1 unless buffer cuts them!
+      op('op3', 3, { category: 'VA', defaultStationId: 's2', defaultOperatorId: 'o2' }),
+    ];
+    p.observations = [
+      obs('o1a', 'op1', 'o1', 0, 5, { stationId: 's1' }),
+      obs('o2a', 'op2', 'o1', 5, 10, { stationId: 's1' }),
+      obs('o3a', 'op3', 'o2', 10, 15, { stationId: 's2' }),
+    ];
+    p.buffers = [
+      { id: 'b1', name: 'Meas Buf', afterOperationId: 'op2', wipMin: 2, wipAvg: 6, wipMax: 8, maxCapacity: 10, transferBatchSize: 1, note: '' },
+    ];
+
+    // Current has 2 boxes ([op1, op2], [op3]) and 1 buffer b1
+    const base = computeVsm(p, 'takt', undefined, { future: false });
+    expect(base.boxes).toHaveLength(2);
+    expect(base.buffers).toHaveLength(1);
+    expect(base.totalWip).toBe(6);
+
+    // 1. Add Sim Buffer after op1 -> splits (s1,o1) into 2 boxes ONLY in Simulation!
+    let simProj = addSimBuffer(p, { name: 'Mid Kanban', afterOperationId: 'op1', wipAvg: 4, wipMax: 6, maxCapacity: 8 }).project;
+    // 2. Edit measured buffer b1 (rename + move to op2/wipAvg 2) & later remove it cleanly
+    simProj = updateSimMeasuredBuffer(simProj, 'b1', { name: 'Kanban B1', wipMin: 1, wipAvg: 2, wipMax: 4, maxCapacity: 4, transferBatchSize: 2 });
+    const simEdited = computeVsm(simProj, 'takt', undefined, { future: true });
+    expect(simEdited.boxes).toHaveLength(3); // Mid Kanban cut op1 from op2!
+    expect(simEdited.buffers.map(b => b.buffer.name)).toEqual(['Mid Kanban', 'Kanban B1']);
+    expect(simEdited.buffers[1]!.isModified).toBe(true);
+    expect(simEdited.buffers[0]!.isSim).toBe(true);
+    expect(simEdited.totalWip).toBe(6); // 4 + 2
+
+    // Current remains 100% untouched!
+    const curCheck = computeVsm(simProj, 'takt', undefined, { future: false });
+    expect(curCheck.boxes).toHaveLength(2);
+    expect(simProj.buffers[0]!.name).toBe('Meas Buf');
+    expect(simProj.buffers[0]!.wipAvg).toBe(6);
+
+    // 3. Half-WIP covers both active measured and Sim buffers; OPF caps both to 1
+    simProj = applySimVsmHalfWip(simProj);
+    const afterHalf = computeVsm(simProj, 'takt', undefined, { future: true });
+    expect(afterHalf.totalWip).toBeCloseTo(3, 6); // 2 + 1
+    simProj = applySimVsmOnePiece(simProj);
+    const afterOpf = computeVsm(simProj, 'takt', undefined, { future: true });
+    expect(afterOpf.totalWip).toBeCloseTo(2, 6); // 1 + 1
+
+    // 4. Remove measured buffer b1 in Simulation -> only Sim Buffer stays active; baseline b1 untouched
+    simProj = removeSimMeasuredBuffer(simProj, 'b1');
+    const afterRemove = computeVsm(simProj, 'takt', undefined, { future: true });
+    expect(afterRemove.buffers).toHaveLength(1);
+    expect(afterRemove.buffers[0]!.buffer.name).toBe('Mid Kanban');
+    expect(simProj.buffers).toHaveLength(1);
+    expect(simProj.buffers[0]!.wipAvg).toBe(6);
   });
 });

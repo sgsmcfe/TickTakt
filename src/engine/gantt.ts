@@ -132,7 +132,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     for (const pid of op.predecessorIds ?? []) {
       const predOp = opById.get(pid);
       if (!predOp) continue;
-      const buf = isDecoupledByBuffer(project, predOp, op);
+      const buf = isDecoupledByBuffer(project, predOp, op, future);
       if (buf) {
         decoupledByBuffer = buf.name;
         decoupledEdges.push({ fromOpId: pid, toOpId: op.id, bufferName: buf.name });

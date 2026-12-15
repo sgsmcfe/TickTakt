@@ -131,7 +131,7 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
 - **PERT/CPM**: Kahn topological sort over `predecessorIds` (cycle prevention via `wouldCreateCycle`):
   $$\text{ES}(v) = \max_{u \in \text{Pred}_{\text{active}}(v)} \text{EF}(u), \qquad \text{EF}(v) = \text{ES}(v) + d(v)$$
   $$\text{LF}(u) = \min_{v \in \text{Succ}_{\text{active}}(u)} \text{LS}(v), \qquad \text{LS}(u) = \text{LF}(u) - d(u), \qquad \text{Slack}(v) = \text{LS}(v) - \text{ES}(v)$$
-  A node is **critical** when $\text{Slack}(v) \le 10^{-4}\ \text{s}$. Active WIP buffers (`wipAvg > 0`) decouple immediate successor edges when `respectBuffers` is active.
+  A node is **critical** when $\text{Slack}(v) \le 10^{-4}\ \text{s}$. `isDecoupledByBuffer` resolves effective buffers via `resolveEffectiveBuffers(project, future)` (`src/engine/buffers.ts`): in **Simulation Mode (`future: true`)**, new `simBuffers` or positive simulated WIP decouple edges while Simulation removals (`null`) or `0`-WIP overrides re-enable blocking without altering Measured baseline.
 - **Observed Gantt**: Greedy sub-lane packing (`packRows`), merged non-machine busy union (`mergedBusy`).
 - **Standard Cycle (SWCT)**: Schedules cyclic operations in PERT topological order, positions `MACHINE` and masked manual tasks concurrently, and inserts explicit waiting gaps (`Wait`, summed in `totalWaitSec`) whenever a non-buffered predecessor ends after the current lane clock.
 
@@ -147,10 +147,11 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
 
 ---
 
-## 8. Mini-VSM & Little's Law (`vsm.ts`)
+## 8. Mini-VSM & Little's Law (`vsm.ts`, `buffers.ts`)
 
-- Groups consecutive cyclic operations sharing `(station, operator)`, split at WIP buffers; in **Simulation Mode (`future: true`)**, reflects Kaizen `moves`, `splits`, `stationParallel`, active scenario `taktSeconds`, and **steady-state masked machine absorption** ($\sum \text{maskedPart}_i \le \text{machine}_m$ within each process box so `box.total` never double-counts parallel work while preserving `vaSec <= processSec`).
-- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and normalized $\text{WIP}_j = \text{clamp}(\text{wipAvg}, \text{wipMin}, \text{wipMax})$ (in Simulation mode, explicit `kaizen.vsmWipOverrides[id]` takes priority without altering measured `project.buffers`, else active PDCA `vsmEffect.targetWipAvg` applies via $\min(\text{wipAvg}, \text{targetWipAvg})$):
+- Groups consecutive cyclic operations sharing `(station, operator)`, dynamically cut at every active buffer's `afterOperationId`; in **Simulation Mode (`future: true`)**, incorporates `kaizen.simSteps`, `kaizen.moves`, `splits`, `stationParallel`, `kaizen.simTaktSec` / active scenario `taktSeconds`, and **steady-state masked machine absorption** ($\sum \text{maskedPart}_i \le \text{machine}_m$ within each process box so `box.total` never double-counts parallel work while preserving `vaSec <= processSec`).
+- **100 % Isolated Simulation Buffers (`resolveEffectiveBuffers`)**: In Simulation, measured buffers (`project.buffers`) are never mutated — `kaizen.vsmBufferOverrides[id]` stores non-destructive partial patches (name, placement `afterOperationId`, `wipMin`, `wipAvg`, `wipMax`, `maxCapacity`, `transferBatchSize`) or `null` for virtual removal (restorable in 1 click), alongside `kaizen.vsmWipOverrides[id]`, `kaizen.simBuffers` (new simulation buffers), and active PDCA `vsmEffect.targetWipAvg` ($\min(\text{wipAvg}, \text{targetWipAvg})$, targeting either measured or Sim buffers). What-If actions (`applySimVsmHalfWip`, `applySimVsmOnePiece`) apply uniformly across all non-removed measured buffers and `simBuffers`.
+- With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and effective buffer WIP $\text{WIP}^{\text{eff}}_j$:
   $$\text{waitSec}_j = \text{WIP}^{\text{eff}}_j \times P, \qquad \text{LeadTime} = \text{ProcessTime} + \sum_j \text{waitSec}_j$$
   $$\text{PCE\%} = \min\!\left(100,\; \frac{\text{VA}}{\text{LeadTime}} \times 100\right)$$
 

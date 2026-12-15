@@ -686,7 +686,7 @@ export function autoBalanceSharedZones(
     let minRank = 0;
     for (const pid of op.predecessorIds ?? []) {
       const predOp = opById.get(pid);
-      if (!predOp || isDecoupledByBuffer(project, predOp, op)) continue;
+      if (!predOp || isDecoupledByBuffer(project, predOp, op, true)) continue;
       const pOpKey = assignedOp.get(pid) ?? moves[pid] ?? primaryOperator(project, predOp);
       if (pOpKey && opRank.has(pOpKey)) minRank = Math.max(minRank, opRank.get(pOpKey)!);
     }
@@ -796,7 +796,7 @@ export function autoBalanceRpw(
       let minIdx = 0;
       for (const pid of preds.get(cur.id) ?? []) {
         const pOp = opById.get(pid);
-        if (!pOp || isDecoupledByBuffer(project, pOp, cur)) continue;
+        if (!pOp || isDecoupledByBuffer(project, pOp, cur, true)) continue;
         const pIdx = assignedBarIdx.get(pid);
         if (pIdx !== undefined) minIdx = Math.max(minIdx, pIdx);
       }
@@ -809,7 +809,7 @@ export function autoBalanceRpw(
         if (seenSucc.has(sid)) continue;
         seenSucc.add(sid);
         const sOp = opById.get(sid);
-        if (sOp && fixedBarIdx.has(sid) && !isDecoupledByBuffer(project, cur, sOp)) {
+        if (sOp && fixedBarIdx.has(sid) && !isDecoupledByBuffer(project, cur, sOp, true)) {
           maxIdx = Math.min(maxIdx, fixedBarIdx.get(sid)!);
         }
         for (const nxt of succs.get(sid) ?? []) q.push(nxt);

@@ -2,6 +2,7 @@ import type { Operation, Project, WipBuffer } from '../types/domain';
 import { analyze, primaryStation, referenceBaseSec, type Analysis } from './statistics';
 import { computeOpKaizen } from './yamazumi';
 import { EPS } from './timeFormat';
+import { resolveEffectiveBuffers } from './buffers';
 
 export interface PertNode {
   op: Operation;
@@ -66,16 +67,17 @@ export function wouldCreateCycle(ops: Operation[], predId: string, succId: strin
 }
 
 /**
- * Checks if a WIP buffer (with wipAvg > 0) sits between `predOp` and `succOp`,
+ * Checks if a WIP buffer (with effective wipAvg > 0) sits between `predOp` and `succOp`,
  * decoupling their steady-state cycle blocking (Op B works on piece N-1 from the buffer).
  */
-export function isDecoupledByBuffer(project: Project, predOp: Operation, succOp: Operation): WipBuffer | undefined {
+export function isDecoupledByBuffer(project: Project, predOp: Operation, succOp: Operation, future = false): WipBuffer | undefined {
   const stPred = primaryStation(project, predOp);
   const stSucc = primaryStation(project, succOp);
-  for (const b of project.buffers) {
-    if ((b.wipAvg ?? 0) <= 0) continue;
+  for (const entry of resolveEffectiveBuffers(project, future)) {
+    if (entry.isSimRemoved || entry.effectiveWipAvg <= 0) continue;
+    const b = entry.buffer;
     if (b.afterOperationId && b.afterOperationId === predOp.id) return b;
-    if (stPred && stSucc && stPred !== stSucc && b.fromStationId === stPred && b.toStationId === stSucc) return b;
+    if (!b.afterOperationId && stPred && stSucc && stPred !== stSucc && b.fromStationId === stPred && b.toStationId === stSucc) return b;
   }
   return undefined;
 }
@@ -176,7 +178,7 @@ export function computePert(
     for (const pid of nodeMap[op.id]!.predecessorIds) {
       const predOp = byId.get(pid)!;
       nodeMap[pid]!.successorIds.push(op.id);
-      const buf = isDecoupledByBuffer(project, predOp, op);
+      const buf = isDecoupledByBuffer(project, predOp, op, future);
       if (buf) decoupledEdgeCount++;
       allEdges.push({ from: pid, to: op.id, critical: false, ...(buf ? { decoupledByBuffer: buf } : {}) });
       if (!respectBuffers || !buf) {
@@ -233,6 +235,7 @@ export function checkPrecedenceViolations(
   opToBar: Record<string, string>,
   barRank: Record<string, number>,
   barLabel: (key: string) => string,
+  future = false,
 ): PrecedenceViolation[] {
   const byId = new Map(project.operations.map(o => [o.id, o]));
   const out: PrecedenceViolation[] = [];
@@ -244,7 +247,7 @@ export function checkPrecedenceViolations(
     for (const pid of op.predecessorIds) {
       const pred = byId.get(pid);
       if (!pred || pred.scope !== 'cyclic') continue;
-      if (isDecoupledByBuffer(project, pred, op)) continue; // WIP buffer lifts steady-state blocking
+      if (isDecoupledByBuffer(project, pred, op, future)) continue; // WIP buffer lifts steady-state blocking
       const aBar = opToBar[pid];
       const aRank = aBar !== undefined ? barRank[aBar] : undefined;
       if (aBar === undefined || aRank === undefined) continue;

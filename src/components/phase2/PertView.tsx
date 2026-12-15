@@ -31,7 +31,7 @@ export function PertView() {
       if (bar) opToBar[op.id] = bar;
     }
     const barLabel = (k: string) => project.operators.find(o => o.id === k)?.name ?? k;
-    return checkPrecedenceViolations(project, opToBar, barRank, barLabel);
+    return checkPrecedenceViolations(project, opToBar, barRank, barLabel, sim);
   }, [project, sim]);
 
   const togglePredecessor = (opId: string, predId: string) => {

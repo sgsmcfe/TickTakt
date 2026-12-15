@@ -3,6 +3,7 @@ import { computePert, wouldCreateCycle, checkPrecedenceViolations } from '../per
 import { standardGantt } from '../gantt';
 import { autoBalanceSharedZones } from '../yamazumi';
 import { emptyProject } from '../../data/defaults';
+import type { Project } from '../../types/domain';
 
 function buildDiamond() {
   const p = emptyProject('PERT Test');
@@ -94,5 +95,46 @@ describe('PERT / CPM & Shared Baton Zones', () => {
     expect(moves['B']).toBe('op2');
     expect(moves['C']).toBe('op1');
     expect(moves['D']).toBe('op2');
+  });
+
+  it('propagates Sim Buffers and Simulation buffer removals into Future PERT & SWCT while protecting Current baseline', () => {
+    const p = buildDiamond();
+    // 1. Adding a Sim Buffer after Op A decouples A->B in Future SWCT & PERT while Current stays blocked
+    const withSimBuf: Project = {
+      ...p,
+      kaizen: {
+        ...p.kaizen,
+        active: true,
+        simBuffers: [{ id: 'sb1', name: 'Sim Buffer A', afterOperationId: 'A', wipMin: 1, wipAvg: 3, wipMax: 4, maxCapacity: 10, transferBatchSize: 1, note: '' }],
+      },
+    };
+    const swCurBlocked = standardGantt(withSimBuf, 'operator', undefined, { future: false });
+    expect(swCurBlocked.totalWaitSec).toBeCloseTo(10, 6);
+    const swFutDecoupled = standardGantt(withSimBuf, 'operator', undefined, { future: true });
+    expect(swFutDecoupled.totalWaitSec).toBe(0);
+    expect(swFutDecoupled.decoupledEdges.length).toBe(2);
+    expect(computePert(withSimBuf, undefined, { future: false, respectBuffers: true }).decoupledEdgeCount).toBe(0);
+    expect(computePert(withSimBuf, undefined, { future: true, respectBuffers: true }).decoupledEdgeCount).toBe(2);
+
+    // 2. Removing a measured buffer in Simulation (or setting Sim WIP to 0) re-enables blocking in Future while Current stays decoupled
+    const withBaseBuf: Project = {
+      ...p,
+      buffers: [{ id: 'b1', name: 'Measured Buf', afterOperationId: 'A', wipMin: 1, wipAvg: 4, wipMax: 6, maxCapacity: 10, transferBatchSize: 1, note: '' }],
+    };
+    const removedInSim: Project = {
+      ...withBaseBuf,
+      kaizen: { ...withBaseBuf.kaizen, active: true, vsmBufferOverrides: { b1: null } },
+    };
+    expect(standardGantt(removedInSim, 'operator', undefined, { future: false }).totalWaitSec).toBe(0);
+    expect(standardGantt(removedInSim, 'operator', undefined, { future: true }).totalWaitSec).toBeCloseTo(10, 6);
+    expect(checkPrecedenceViolations(removedInSim, { A: 'op2', B: 'op1', C: 'op2', D: 'op2' }, { op1: 0, op2: 1 }, k => k, false)).toHaveLength(0);
+    expect(checkPrecedenceViolations(removedInSim, { A: 'op2', B: 'op1', C: 'op2', D: 'op2' }, { op1: 0, op2: 1 }, k => k, true)).toHaveLength(1);
+
+    const zeroWipInSim: Project = {
+      ...withBaseBuf,
+      kaizen: { ...withBaseBuf.kaizen, active: true, vsmBufferOverrides: { b1: { wipAvg: 0 } } },
+    };
+    expect(standardGantt(zeroWipInSim, 'operator', undefined, { future: false }).totalWaitSec).toBe(0);
+    expect(standardGantt(zeroWipInSim, 'operator', undefined, { future: true }).totalWaitSec).toBeCloseTo(10, 6);
   });
 });

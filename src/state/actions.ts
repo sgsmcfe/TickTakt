@@ -1,6 +1,7 @@
 import type { Observation, Operation, Operator, Project, SimStep, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig } from '../types/domain';
 import { uid } from '../data/defaults';
-import { safe, clamp } from '../engine/timeFormat';
+import { safe, clamp, EPS } from '../engine/timeFormat';
+import { resolveEffectiveBuffers } from '../engine/buffers';
 
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
 
@@ -125,6 +126,16 @@ export const updateOperation = (p: Project, id: string, patch: Partial<Operation
   touch({ ...p, operations: p.operations.map(o => (o.id === id ? { ...o, ...patch, id: o.id } : o)) });
 
 export function deleteOperation(p: Project, id: string): Project {
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...(p.kaizen.vsmBufferOverrides ?? {}) };
+  let bufOvChanged = false;
+  for (const [bid, ov] of Object.entries(nextBufOv)) {
+    if (ov && typeof ov === 'object' && ov.afterOperationId === id) {
+      nextBufOv[bid] = { ...ov, afterOperationId: undefined };
+      bufOvChanged = true;
+    }
+  }
+  const nextSimSteps = p.kaizen.simSteps?.map(s => (s.insertAfterOpId === id ? { ...s, insertAfterOpId: undefined } : s));
+  const nextSimBufs = p.kaizen.simBuffers?.map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b));
   const k = {
     ...p.kaizen,
     moves: { ...p.kaizen.moves },
@@ -132,6 +143,9 @@ export function deleteOperation(p: Project, id: string): Project {
     reductionPct: { ...(p.kaizen.reductionPct ?? {}) },
     splits: { ...(p.kaizen.splits ?? {}) },
     maskedOverrides: { ...(p.kaizen.maskedOverrides ?? {}) },
+    ...(bufOvChanged ? { vsmBufferOverrides: nextBufOv } : {}),
+    ...(nextSimSteps ? { simSteps: nextSimSteps } : {}),
+    ...(nextSimBufs ? { simBuffers: nextSimBufs } : {}),
     pdca: (p.kaizen.pdca ?? []).map(a =>
       a.operationIds.includes(id)
         ? { ...a, operationIds: a.operationIds.filter(x => x !== id) }
@@ -247,6 +261,11 @@ export function deleteBuffer(p: Project, id: string): Project {
     delete nextOv[id];
     kaizen = { ...kaizen, vsmWipOverrides: nextOv };
   }
+  if (kaizen.vsmBufferOverrides && id in kaizen.vsmBufferOverrides) {
+    const nextBufOv = { ...kaizen.vsmBufferOverrides };
+    delete nextBufOv[id];
+    kaizen = { ...kaizen, vsmBufferOverrides: Object.keys(nextBufOv).length ? nextBufOv : undefined };
+  }
   return touch({ ...p, buffers: p.buffers.filter(b => b.id !== id), kaizen });
 }
 
@@ -281,16 +300,180 @@ export function resetSimLayout(p: Project): Project {
   return touch({ ...p, kaizen: restKaizen });
 }
 
+function isSameBufferAsBaseline(base: WipBuffer, ov: Partial<Omit<WipBuffer, 'id'>>): boolean {
+  const m = { ...base, ...ov, id: base.id };
+  return (
+    m.name === base.name &&
+    (m.afterOperationId ?? '') === (base.afterOperationId ?? '') &&
+    (m.fromStationId ?? '') === (base.fromStationId ?? '') &&
+    (m.toStationId ?? '') === (base.toStationId ?? '') &&
+    Math.abs((m.wipMin ?? 0) - (base.wipMin ?? 0)) <= EPS &&
+    Math.abs((m.wipAvg ?? 0) - (base.wipAvg ?? 0)) <= EPS &&
+    Math.abs((m.wipMax ?? 0) - (base.wipMax ?? 0)) <= EPS &&
+    Math.abs((m.maxCapacity ?? 0) - (base.maxCapacity ?? 0)) <= EPS &&
+    Math.round(m.transferBatchSize ?? 1) === Math.round(base.transferBatchSize ?? 1) &&
+    (m.note ?? '') === (base.note ?? '')
+  );
+}
+
 export function setSimVsmWip(p: Project, bufferId: string, wipAvg: number | undefined): Project {
   const nextOv = { ...(p.kaizen.vsmWipOverrides ?? {}) };
-  if (wipAvg === undefined || !Number.isFinite(wipAvg) || wipAvg < 0) delete nextOv[bufferId];
-  else nextOv[bufferId] = Math.max(0, Math.round(wipAvg * 10) / 10);
-  return touch({ ...p, kaizen: { ...p.kaizen, active: wipAvg !== undefined ? true : p.kaizen.active, vsmWipOverrides: nextOv } });
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...(p.kaizen.vsmBufferOverrides ?? {}) };
+  if (wipAvg === undefined || !Number.isFinite(wipAvg) || wipAvg < 0) {
+    delete nextOv[bufferId];
+    const cur = nextBufOv[bufferId];
+    if (cur && typeof cur === 'object' && 'wipAvg' in cur) {
+      const { wipAvg: _w, ...restPatch } = cur;
+      void _w;
+      if (Object.keys(restPatch).length) nextBufOv[bufferId] = restPatch;
+      else delete nextBufOv[bufferId];
+    }
+  } else {
+    const rounded = Math.max(0, Math.round(wipAvg * 10) / 10);
+    nextOv[bufferId] = rounded;
+    if (bufferId in nextBufOv) {
+      const cur = nextBufOv[bufferId];
+      if (cur === null) delete nextBufOv[bufferId];
+      else if (cur && typeof cur === 'object') nextBufOv[bufferId] = { ...cur, wipAvg: rounded };
+    }
+  }
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      active: wipAvg !== undefined ? true : p.kaizen.active,
+      vsmWipOverrides: nextOv,
+      vsmBufferOverrides: Object.keys(nextBufOv).length ? nextBufOv : undefined,
+    },
+  });
+}
+
+export function updateSimMeasuredBuffer(p: Project, id: string, patch: Partial<Omit<WipBuffer, 'id'>>): Project {
+  const base = p.buffers.find(b => b.id === id);
+  if (!base) return p;
+  const prevBufOv = p.kaizen.vsmBufferOverrides ?? {};
+  const existing = prevBufOv[id];
+  const curPatch = existing && typeof existing === 'object' ? existing : {};
+  const nextPatch: Partial<Omit<WipBuffer, 'id'>> = { ...curPatch, ...patch };
+  if ('afterOperationId' in patch && (patch.afterOperationId ?? '') !== (base.afterOperationId ?? '')) {
+    if (!('fromStationId' in patch)) nextPatch.fromStationId = undefined;
+    if (!('toStationId' in patch)) nextPatch.toStationId = undefined;
+  }
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...prevBufOv };
+  if (isSameBufferAsBaseline(base, nextPatch)) delete nextBufOv[id];
+  else nextBufOv[id] = nextPatch;
+
+  let nextWipOv = p.kaizen.vsmWipOverrides;
+  if ('wipAvg' in patch && nextWipOv && id in nextWipOv) {
+    nextWipOv = { ...nextWipOv };
+    delete nextWipOv[id];
+  }
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      active: true,
+      ...(nextWipOv ? { vsmWipOverrides: nextWipOv } : {}),
+      vsmBufferOverrides: Object.keys(nextBufOv).length ? nextBufOv : undefined,
+    },
+  });
+}
+
+export function removeSimMeasuredBuffer(p: Project, id: string): Project {
+  if (!p.buffers.some(b => b.id === id)) return p;
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = {
+    ...(p.kaizen.vsmBufferOverrides ?? {}),
+    [id]: null,
+  };
+  let nextWipOv = p.kaizen.vsmWipOverrides;
+  if (nextWipOv && id in nextWipOv) {
+    nextWipOv = { ...nextWipOv };
+    delete nextWipOv[id];
+  }
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      active: true,
+      ...(nextWipOv ? { vsmWipOverrides: nextWipOv } : {}),
+      vsmBufferOverrides: nextBufOv,
+    },
+  });
+}
+
+export function restoreSimMeasuredBuffer(p: Project, id: string): Project {
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...(p.kaizen.vsmBufferOverrides ?? {}) };
+  delete nextBufOv[id];
+  let nextWipOv = p.kaizen.vsmWipOverrides;
+  if (nextWipOv && id in nextWipOv) {
+    nextWipOv = { ...nextWipOv };
+    delete nextWipOv[id];
+  }
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen,
+      ...(nextWipOv ? { vsmWipOverrides: nextWipOv } : {}),
+      vsmBufferOverrides: Object.keys(nextBufOv).length ? nextBufOv : undefined,
+    },
+  });
+}
+
+export function applySimVsmHalfWip(p: Project): Project {
+  const entries = resolveEffectiveBuffers(p, p.kaizen.active);
+  let next: Project = { ...p, kaizen: { ...p.kaizen, active: true } };
+  const simUpdates = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.isSimRemoved) continue;
+    const nextAvg = +(entry.effectiveWipAvg / 2).toFixed(1);
+    if (entry.isSimAdded) simUpdates.set(entry.buffer.id, nextAvg);
+    else next = setSimVsmWip(next, entry.buffer.id, nextAvg);
+  }
+  if (simUpdates.size && next.kaizen.simBuffers?.length) {
+    next = {
+      ...next,
+      kaizen: {
+        ...next.kaizen,
+        simBuffers: next.kaizen.simBuffers.map(b => {
+          const val = simUpdates.get(b.id);
+          if (val === undefined) return b;
+          return { ...b, wipAvg: val, wipMin: Math.min(b.wipMin, val), wipMax: Math.max(b.wipMax, val) };
+        }),
+      },
+    };
+  }
+  return touch(next);
+}
+
+export function applySimVsmOnePiece(p: Project): Project {
+  const entries = resolveEffectiveBuffers(p, p.kaizen.active);
+  let next: Project = { ...p, kaizen: { ...p.kaizen, active: true } };
+  const simUpdates = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.isSimRemoved) continue;
+    const nextAvg = Math.min(entry.effectiveWipAvg, 1);
+    if (entry.isSimAdded) simUpdates.set(entry.buffer.id, nextAvg);
+    else next = setSimVsmWip(next, entry.buffer.id, nextAvg);
+  }
+  if (simUpdates.size && next.kaizen.simBuffers?.length) {
+    next = {
+      ...next,
+      kaizen: {
+        ...next.kaizen,
+        simBuffers: next.kaizen.simBuffers.map(b => {
+          const val = simUpdates.get(b.id);
+          if (val === undefined) return b;
+          return { ...b, wipAvg: val, wipMin: Math.min(b.wipMin, val), wipMax: Math.max(b.wipMax, val) };
+        }),
+      },
+    };
+  }
+  return touch(next);
 }
 
 export function resetSimVsm(p: Project): Project {
-  const { vsmWipOverrides: _w, simSteps: _s, simBuffers: _b, ...rest } = p.kaizen;
-  void _w; void _s; void _b;
+  const { vsmWipOverrides: _w, vsmBufferOverrides: _bo, simSteps: _s, simBuffers: _b, ...rest } = p.kaizen;
+  void _w; void _bo; void _s; void _b;
   return touch({ ...p, kaizen: { ...rest, vsmWipOverrides: {} } });
 }
 
@@ -338,12 +521,21 @@ export function updateSimStep(p: Project, id: string, patch: Partial<SimStep>): 
 export function deleteSimStep(p: Project, id: string): Project {
   const list = (p.kaizen.simSteps ?? []).filter(s => s.id !== id);
   const simBuffers = (p.kaizen.simBuffers ?? []).map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b));
+  const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...(p.kaizen.vsmBufferOverrides ?? {}) };
+  let bufOvChanged = false;
+  for (const [bid, ov] of Object.entries(nextBufOv)) {
+    if (ov && typeof ov === 'object' && ov.afterOperationId === id) {
+      nextBufOv[bid] = { ...ov, afterOperationId: undefined };
+      bufOvChanged = true;
+    }
+  }
   return touch({
     ...p,
     kaizen: {
       ...p.kaizen,
       simSteps: list.length ? list : undefined,
       simBuffers: simBuffers.length ? simBuffers : undefined,
+      ...(bufOvChanged ? { vsmBufferOverrides: nextBufOv } : {}),
     },
   });
 }

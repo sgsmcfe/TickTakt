@@ -66,6 +66,7 @@ export function svgToString(svg: SVGSVGElement, background?: string): { text: st
     s.forEach((el, i) => { const t = d[i]; if (t) walk(el, t); });
   };
   try { walk(svg, clone); } catch { /* jsdom fallback */ }
+  clone.querySelectorAll('.svg-no-export').forEach(el => el.remove());
 
   const bgRect = (clone.ownerDocument ?? document).createElementNS(SVG_NS, 'rect');
   bgRect.setAttribute('x', String(vx));

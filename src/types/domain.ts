@@ -247,6 +247,8 @@ export interface KaizenState {
   shiftScenarios?: Partial<Record<RegimeId, string[]>>;
   /** bufferId -> simulation-only WIP average override (pieces) without altering measured project.buffers */
   vsmWipOverrides?: Record<string, number>;
+  /** bufferId -> simulation-only partial override of a measured buffer, or null to remove/disable it in Simulation (never alters project.buffers). */
+  vsmBufferOverrides?: Record<string, Partial<Omit<WipBuffer, 'id'>> | null>;
   /** simulation-only shopfloor layout blocks override (leaves measured project.layout.blocks intact) */
   layoutBlocks?: LayoutBlock[];
   /** simulation-only fixed Takt time override in seconds (leaves measured project.takt intact) */

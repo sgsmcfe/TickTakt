@@ -117,8 +117,8 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   for (const [k, v] of Object.entries(spag.byOperator)) sp.push([`Operator ${operator(k) || k} (m)`, r(v)]);
   XLSX.utils.book_append_sheet(wb, sheet(sp), SHEET_NAMES[5]);
 
-  const vs: Row[] = [['Buffer', 'WIP min', 'WIP avg', 'WIP max', 'Capacity', 'Wait (s)', 'Overflow']];
-  for (const b of vsm.buffers) vs.push([b.buffer.name, b.buffer.wipMin, b.buffer.wipAvg, b.buffer.wipMax, b.buffer.maxCapacity, r(b.waitSec), b.overflow]);
+  const vs: Row[] = [['Buffer', 'Mode', 'WIP min', 'WIP avg', 'WIP max', 'Capacity', 'Wait (s)', 'Overflow']];
+  for (const b of vsm.buffers) vs.push([b.buffer.name, b.isSim ? 'Sim (new)' : b.isModified ? 'Sim (modified)' : 'Measured', b.buffer.wipMin, r(b.wip), b.buffer.wipMax, b.buffer.maxCapacity, r(b.waitSec), b.overflow]);
   vs.push([], ['Process time (s)', r(vsm.processSec)], ['VA (s)', r(vsm.vaSec)], ['Wait (s)', r(vsm.waitSec)], ['Lead time (s)', r(vsm.leadSec)], ['PCE (%)', r(vsm.pcePct)], ['Total WIP', r(vsm.totalWip)]);
   XLSX.utils.book_append_sheet(wb, sheet(vs), SHEET_NAMES[6]);
 

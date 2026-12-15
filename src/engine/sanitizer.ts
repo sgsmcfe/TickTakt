@@ -245,6 +245,34 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return out;
   };
   const splits = cleanSplits(kr.splits);
+  const simSteps = dedupe(arr(kr.simSteps).map((s, idx) => ({
+    id: str(s.id),
+    name: str(s.name, `Sim Step ${idx + 1}`),
+    ...(optStr(s.stationId) && stationIds.has(String(s.stationId)) ? { stationId: String(s.stationId) } : {}),
+    ...(optStr(s.stationName) ? { stationName: str(s.stationName) } : {}),
+    ...(optStr(s.operatorId) ? { operatorId: str(s.operatorId) } : {}),
+    category: oneOf(s.category, ['VA', 'NNVA', 'MUDA', 'MACHINE'] as const, 'VA'),
+    durationSec: Math.max(0.1, num(s.durationSec, 10)),
+    ...(optStr(s.insertAfterOpId) ? { insertAfterOpId: str(s.insertAfterOpId) } : {}),
+  })), 'simstep');
+  const validStepIds = new Set<string>([...operationIds, ...simSteps.map(s => s.id)]);
+  const simBuffers = dedupe(arr(kr.simBuffers).map((b, idx) => {
+    const wipMin = Math.max(0, num(b.wipMin, 0));
+    const wipAvg = Math.max(wipMin, num(b.wipAvg, 1));
+    const wipMax = Math.max(wipAvg, num(b.wipMax, wipAvg));
+    const afterOp = optStr(b.afterOperationId);
+    return {
+      id: str(b.id),
+      name: str(b.name, `Sim Buffer ${idx + 1}`),
+      ...(afterOp && validStepIds.has(afterOp) ? { afterOperationId: afterOp } : {}),
+      wipMin, wipAvg, wipMax,
+      maxCapacity: Math.max(0, num(b.maxCapacity, Math.max(wipMax, 5))),
+      transferBatchSize: Math.max(1, Math.round(num(b.transferBatchSize, 1))),
+      note: str(b.note),
+    };
+  }), 'simbuf');
+  const allBufferIds = new Set<string>([...bufferIds, ...simBuffers.map(b => b.id)]);
+
   const pdca = dedupe(arr(kr.pdca).map(a => {
     const capexCost = typeof a.capexCost === 'number' && Number.isFinite(a.capexCost) ? Math.max(0, a.capexCost) : undefined;
     const smedEffect = isObj(a.smedEffect) && ['externalize', 'parallelize', 'streamline'].includes(String(a.smedEffect.kind))
@@ -255,7 +283,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
           : {}),
       }
       : undefined;
-    const vsmEffect = isObj(a.vsmEffect) && optStr(a.vsmEffect.bufferId) && bufferIds.has(String(a.vsmEffect.bufferId))
+    const vsmEffect = isObj(a.vsmEffect) && optStr(a.vsmEffect.bufferId) && allBufferIds.has(String(a.vsmEffect.bufferId))
       ? { bufferId: String(a.vsmEffect.bufferId), targetWipAvg: Math.max(0, num(a.vsmEffect.targetWipAvg, 1)) }
       : undefined;
     const simLink = isObj(a.simLink) && ['op_reduction', 'muda_pct', 'smed', 'vsm_wip', 'station_parallel', 'op_split', 'walking', 'ergo', 'capacity'].includes(String(a.simLink.kind))
@@ -312,34 +340,37 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       if (bufferIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) vsmWipOverrides[k] = v;
     }
   }
+  const vsmBufferOverrides: Record<string, Partial<Omit<import('../types/domain').WipBuffer, 'id'>> | null> = {};
+  if (isObj(kr.vsmBufferOverrides)) {
+    for (const [k, rawOv] of Object.entries(kr.vsmBufferOverrides)) {
+      if (!bufferIds.has(k)) continue;
+      if (rawOv === null) { vsmBufferOverrides[k] = null; continue; }
+      if (!isObj(rawOv)) continue;
+      const patch: Partial<Omit<import('../types/domain').WipBuffer, 'id'>> = {};
+      if (typeof rawOv.name === 'string') patch.name = rawOv.name;
+      if ('afterOperationId' in rawOv) {
+        const ao = optStr(rawOv.afterOperationId);
+        patch.afterOperationId = ao && validStepIds.has(ao) ? ao : undefined;
+      }
+      if ('fromStationId' in rawOv) {
+        const fs = optStr(rawOv.fromStationId);
+        patch.fromStationId = fs && stationIds.has(fs) ? fs : undefined;
+      }
+      if ('toStationId' in rawOv) {
+        const ts = optStr(rawOv.toStationId);
+        patch.toStationId = ts && stationIds.has(ts) ? ts : undefined;
+      }
+      if (typeof rawOv.wipMin === 'number' && Number.isFinite(rawOv.wipMin)) patch.wipMin = Math.max(0, rawOv.wipMin);
+      if (typeof rawOv.wipAvg === 'number' && Number.isFinite(rawOv.wipAvg)) patch.wipAvg = Math.max(0, rawOv.wipAvg);
+      if (typeof rawOv.wipMax === 'number' && Number.isFinite(rawOv.wipMax)) patch.wipMax = Math.max(0, rawOv.wipMax);
+      if (typeof rawOv.maxCapacity === 'number' && Number.isFinite(rawOv.maxCapacity)) patch.maxCapacity = Math.max(0, rawOv.maxCapacity);
+      if (typeof rawOv.transferBatchSize === 'number' && Number.isFinite(rawOv.transferBatchSize)) patch.transferBatchSize = Math.max(1, Math.round(rawOv.transferBatchSize));
+      if (typeof rawOv.note === 'string') patch.note = rawOv.note;
+      if (Object.keys(patch).length) vsmBufferOverrides[k] = patch;
+    }
+  }
   const simLayoutBlocks = Array.isArray(kr.layoutBlocks) ? cleanLayoutBlocks(kr.layoutBlocks, false) : undefined;
   const simTaktSec = typeof kr.simTaktSec === 'number' && Number.isFinite(kr.simTaktSec) && kr.simTaktSec > 0 ? kr.simTaktSec : undefined;
-  const simSteps = dedupe(arr(kr.simSteps).map((s, idx) => ({
-    id: str(s.id),
-    name: str(s.name, `Sim Step ${idx + 1}`),
-    ...(optStr(s.stationId) && stationIds.has(String(s.stationId)) ? { stationId: String(s.stationId) } : {}),
-    ...(optStr(s.stationName) ? { stationName: str(s.stationName) } : {}),
-    ...(optStr(s.operatorId) ? { operatorId: str(s.operatorId) } : {}),
-    category: oneOf(s.category, ['VA', 'NNVA', 'MUDA', 'MACHINE'] as const, 'VA'),
-    durationSec: Math.max(0.1, num(s.durationSec, 10)),
-    ...(optStr(s.insertAfterOpId) ? { insertAfterOpId: str(s.insertAfterOpId) } : {}),
-  })), 'simstep');
-  const validStepIds = new Set<string>([...operationIds, ...simSteps.map(s => s.id)]);
-  const simBuffers = dedupe(arr(kr.simBuffers).map((b, idx) => {
-    const wipMin = Math.max(0, num(b.wipMin, 0));
-    const wipAvg = Math.max(wipMin, num(b.wipAvg, 1));
-    const wipMax = Math.max(wipAvg, num(b.wipMax, wipAvg));
-    const afterOp = optStr(b.afterOperationId);
-    return {
-      id: str(b.id),
-      name: str(b.name, `Sim Buffer ${idx + 1}`),
-      ...(afterOp && validStepIds.has(afterOp) ? { afterOperationId: afterOp } : {}),
-      wipMin, wipAvg, wipMax,
-      maxCapacity: Math.max(0, num(b.maxCapacity, Math.max(wipMax, 5))),
-      transferBatchSize: Math.max(1, Math.round(num(b.transferBatchSize, 1))),
-      note: str(b.note),
-    };
-  }), 'simbuf');
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -351,6 +382,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(scenarios.length ? { scenarios } : {}),
     ...(Object.keys(shiftScenarios).length ? { shiftScenarios } : {}),
     ...(Object.keys(vsmWipOverrides).length ? { vsmWipOverrides } : {}),
+    ...(Object.keys(vsmBufferOverrides).length ? { vsmBufferOverrides } : {}),
     ...(simLayoutBlocks !== undefined ? { layoutBlocks: simLayoutBlocks } : {}),
     ...(simTaktSec !== undefined ? { simTaktSec } : {}),
     ...(simSteps.length ? { simSteps } : {}),

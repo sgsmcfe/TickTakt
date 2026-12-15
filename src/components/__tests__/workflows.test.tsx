@@ -849,4 +849,62 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
     expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(true);
   });
+
+  it('isolates Mini-VSM buffer edits, moves, deletions, additions, What-If & PDCA from Current baseline and strips quick-insert on PNG export', () => {
+    const { store, container } = mountApp();
+    const baseCount = store.state.project.buffers.length;
+    const baseFirst = { ...store.state.project.buffers[0]! };
+    const baseSecond = { ...store.state.project.buffers[1]! };
+
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    expect(container.querySelector('#btn-add-buffer')).not.toBeNull();
+    expect(container.querySelector('#btn-add-sim-buffer')).toBeNull();
+
+    // Switch to Simulation directly from Mini-VSM header Seg
+    const vsmSimBtn = within(container.querySelector('#view-vsm')!).getByRole('button', { name: 'Simulation' });
+    fireEvent.click(vsmSimBtn);
+    expect(store.state.project.kaizen.active).toBe(true);
+    expect(container.querySelector('#btn-add-buffer')).toBeNull();
+    expect(container.querySelector('#btn-add-sim-buffer')).not.toBeNull();
+
+    // Edit measured buffer name & WIP Avg in Simulation -> Current buffer untouched + "Meas:" hints shown
+    const firstRow = container.querySelector(`[data-buffer-row="${baseFirst.id}"]`)!;
+    fireEvent.change(firstRow.querySelector('input[aria-label="Sim measured buffer name"]')!, { target: { value: 'Kanban Sim 1' } });
+    fireEvent.change(firstRow.querySelector(`[data-vsm-sim-wip="${baseFirst.id}"]`)!, { target: { value: '2' } });
+    expect(store.state.project.buffers[0]!.name).toBe(baseFirst.name);
+    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
+    expect(firstRow.textContent).toContain(`Meas: ${baseFirst.name}`);
+    expect(firstRow.textContent).toContain(`Meas: ${baseFirst.wipAvg}`);
+
+    // Remove second measured buffer in Simulation -> stays in project.buffers, shows "Removed in Sim" + restore button
+    fireEvent.click(container.querySelector(`[data-remove-sim-buf="${baseSecond.id}"]`)!);
+    expect(store.state.project.buffers.length).toBe(baseCount);
+    expect(container.querySelector(`[data-removed-sim-buf="${baseSecond.id}"]`)!.textContent).toContain('Removed in Sim');
+
+    // Quick-insert a Sim Buffer from the SVG chart & verify svgToString strips .svg-no-export
+    const quickBtn = container.querySelector('[data-vsm-quick-buf]')!;
+    expect(quickBtn).not.toBeNull();
+    const chartSvg = container.querySelector('#chart-vsm') as SVGSVGElement;
+    expect(imageExport.svgToString(chartSvg).text).not.toContain('data-vsm-quick-buf');
+    fireEvent.click(quickBtn);
+    expect(store.state.project.kaizen.simBuffers).toHaveLength(1);
+    const simBufId = store.state.project.kaizen.simBuffers![0]!.id;
+
+    // Create PDCA card on the new Sim Buffer & apply What-If WIP/2 covering both measured and Sim buffers
+    fireEvent.click(container.querySelector(`[data-sim-buffer-pdca="${simBufId}"]`)!);
+    expect(store.state.project.kaizen.pdca?.some(a => a.vsmEffect?.bufferId === simBufId)).toBe(true);
+    const simBufBeforeHalf = store.state.project.kaizen.simBuffers![0]!.wipAvg;
+    fireEvent.click(container.querySelector('#btn-vsm-sim-half')!);
+    expect(store.state.project.kaizen.simBuffers![0]!.wipAvg).toBeCloseTo(simBufBeforeHalf / 2, 1);
+    expect(store.state.project.buffers).toHaveLength(baseCount);
+
+    // Clicking + PDCA on a Removed-in-Sim buffer clears the virtual removal & hands control to the new Eliminate PDCA card; Current stays untouched
+    fireEvent.click(container.querySelector(`[data-buffer-pdca="${baseSecond.id}"]`)!);
+    expect(container.querySelector(`[data-removed-sim-buf="${baseSecond.id}"]`)).toBeNull();
+    expect(store.state.project.kaizen.pdca?.some(a => a.vsmEffect?.bufferId === baseSecond.id && a.vsmEffect.targetWipAvg === 0)).toBe(true);
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    expect(store.state.project.buffers[0]!.name).toBe(baseFirst.name);
+    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
+    expect(store.state.project.buffers[1]!.wipAvg).toBe(baseSecond.wipAvg);
+  });
 });

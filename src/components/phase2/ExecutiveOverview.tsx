@@ -36,7 +36,7 @@ export function ExecutiveOverview() {
       if (op.scope !== 'cyclic') continue;
       opToBar[op.id] = (sim ? project.kaizen.moves[op.id] : undefined) || primaryOperator(project, op) || '';
     }
-    return checkPrecedenceViolations(project, opToBar, barRank, k => project.operators.find(o => o.id === k)?.name ?? k);
+    return checkPrecedenceViolations(project, opToBar, barRank, k => project.operators.find(o => o.id === k)?.name ?? k, sim);
   }, [project, sim]);
   const methNote = stdFactor !== 1 || (project.methodology?.referenceBasis && project.methodology.referenceBasis !== 'lrt')
     ? ` · Method: ${(project.methodology?.referenceBasis ?? 'lrt').toUpperCase()} ×${stdFactor.toFixed(2)}`

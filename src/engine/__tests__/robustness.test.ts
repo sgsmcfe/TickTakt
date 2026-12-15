@@ -91,6 +91,34 @@ describe('sanitizer', () => {
       const r = parseProjectJson(s); if (r.project) runAllEngines(r.project); return true;
     }), { numRuns: 300, seed: 11 });
   });
+  it('sanitizes vsmBufferOverrides (patches, nulls, invalid refs) and preserves PDCA vsmEffect targeting simBuffers', () => {
+    const d = buildDemoProject();
+    const targetOp = d.operations.find(o => o.scope === 'cyclic')!.id;
+    const b0 = d.buffers[0]!.id;
+    const b1 = d.buffers[1]!.id;
+    const raw = {
+      ...d,
+      kaizen: {
+        ...d.kaizen,
+        active: true,
+        simBuffers: [{ id: 'sb-san', name: 'Sim Lane', afterOperationId: targetOp, wipMin: 1, wipAvg: 4, wipMax: 6, maxCapacity: 8, transferBatchSize: 2, note: '' }],
+        vsmBufferOverrides: {
+          [b0]: { name: 'Moved Kanban', afterOperationId: targetOp, wipAvg: 2, maxCapacity: 5, transferBatchSize: 2 },
+          [b1]: null,
+          unknownBuf: { wipAvg: 9 },
+        },
+        pdca: [
+          { id: 'p-sim-buf', title: 'Keep Sim Lane <= 3', phase: 'P', source: 'vsm', owner: '', dueDate: '', operationIds: [], reductionMode: 'sec', reductionValue: 0, enabled: true, note: '', vsmEffect: { bufferId: 'sb-san', targetWipAvg: 3 } },
+        ],
+      },
+    };
+    const { project } = sanitizeProject(raw);
+    expect(project).not.toBeNull();
+    expect(project!.kaizen.vsmBufferOverrides?.[b0]).toEqual({ name: 'Moved Kanban', afterOperationId: targetOp, wipAvg: 2, maxCapacity: 5, transferBatchSize: 2 });
+    expect(project!.kaizen.vsmBufferOverrides?.[b1]).toBeNull();
+    expect(project!.kaizen.vsmBufferOverrides?.['unknownBuf']).toBeUndefined();
+    expect(project!.kaizen.pdca?.[0]?.vsmEffect).toEqual({ bufferId: 'sb-san', targetWipAvg: 3 });
+  });
 });
 
 describe('pathological edge cases', () => {
