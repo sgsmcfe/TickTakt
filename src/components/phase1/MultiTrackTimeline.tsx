@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, touch } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, touch } from '../../state/actions';
 import { CAT_BAR_FG, CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
 import { timecode } from '../../engine/timeFormat';
@@ -60,9 +60,12 @@ export function ContextBar() {
     <div className="ctx-bar" id="context-bar">
       <div className="row wrap" role="group" aria-label="Active operator">
         <span className="small muted">Operator</span>
+        <button type="button" className={`chip ${!ui.activeOperatorId ? 'on' : ''}`} id="chip-operator-auto"
+          data-tip="Follow each operation's default operator from routing (Alt+0)"
+          onClick={() => store.setActive({ activeOperatorId: undefined })}>Auto</button>
         {project.operators.map((o, idx) => (
-          <button key={o.id} className={`chip ${ui.activeOperatorId === o.id ? 'on' : ''}`} id={`chip-operator-${o.id}`}
-            data-tip={`Switch active operator to ${o.name} (Alt+${idx + 1})`} onClick={() => store.setActive({ activeOperatorId: o.id })}>
+          <button key={o.id} type="button" className={`chip ${ui.activeOperatorId === o.id ? 'on' : ''}`} id={`chip-operator-${o.id}`}
+            data-tip={`Override active operator to ${o.name}${idx < 9 ? ` (Alt+${idx + 1})` : ''}`} onClick={() => store.setActive({ activeOperatorId: o.id })}>
             <span className="dot" style={{ background: o.color }} />{o.name}
           </button>
         ))}
@@ -70,9 +73,9 @@ export function ContextBar() {
       </div>
       <div className="row wrap" role="group" aria-label="Active station">
         <span className="small muted">Station</span>
-        <button className={`chip ${!ui.activeStationId ? 'on' : ''}`} onClick={() => store.setActive({ activeStationId: undefined })} data-tip="Use the operation's default station">Auto</button>
+        <button type="button" className={`chip ${!ui.activeStationId ? 'on' : ''}`} onClick={() => store.setActive({ activeStationId: undefined })} data-tip="Use the operation's default station">Auto</button>
         {project.stations.map(s => (
-          <button key={s.id} className={`chip ${ui.activeStationId === s.id ? 'on' : ''}`} id={`chip-station-${s.id}`}
+          <button key={s.id} type="button" className={`chip ${ui.activeStationId === s.id ? 'on' : ''}`} id={`chip-station-${s.id}`}
             data-tip={`Assign captures to station ${s.name}`} onClick={() => store.setActive({ activeStationId: s.id })}>
             <span className="dot" style={{ background: s.color }} />{s.code}
           </button>
@@ -81,9 +84,9 @@ export function ContextBar() {
       </div>
       <div className="row wrap" role="group" aria-label="Active location">
         <span className="small muted">Location</span>
-        <button className={`chip ${!ui.activeLocationId ? 'on' : ''}`} onClick={() => store.setActive({ activeLocationId: undefined })} data-tip="Use the operation's default location">Auto</button>
+        <button type="button" className={`chip ${!ui.activeLocationId ? 'on' : ''}`} onClick={() => store.setActive({ activeLocationId: undefined })} data-tip="Use the operation's default location">Auto</button>
         {project.locations.map(s => (
-          <button key={s.id} className={`chip ${ui.activeLocationId === s.id ? 'on' : ''}`} id={`chip-location-${s.id}`}
+          <button type="button" className={`chip ${ui.activeLocationId === s.id ? 'on' : ''}`} id={`chip-location-${s.id}`}
             data-tip={`Assign captures to location ${s.name}`} onClick={() => store.setActive({ activeLocationId: s.id })}>{s.code}</button>
         ))}
         <InlineQuickAdd id="btn-quick-add-location" placeholder="Location name…" title="Add a new location (rack, tools, QC…)" onAdd={n => store.quickAddLocation(n)} />
@@ -140,7 +143,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const width = Math.ceil(duration * zoom) + 40;
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator),
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
     [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
   );
 
@@ -204,7 +207,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const oprById = useMemo(() => new Map(project.operators.map(o => [o.id, o])), [project.operators]);
   const stById = useMemo(() => new Map(project.stations.map(s => [s.id, s])), [project.stations]);
   const operatorColor = (id: string) => oprById.get(id)?.color ?? '#64748b';
-  const sortedIndex = useMemo(() => new Map(visibleOps.map((o, i) => [o.id, i + 1])), [visibleOps]);
+  const sortedIndex = useMemo(() => new Map(visibleOps.map((o, i) => [o.id, i])), [visibleOps]);
 
   const detectLaneAtY = (clientY: number): string | null => {
     for (const [k, el] of laneRefs.current) {
@@ -436,6 +439,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             const dropTarget = hoverLaneKey === l.key;
             const showPcs = ui.groupBy === 'operation';
             const hasMultiVidDiff = showPcs ? l.totalStudyPieces > l.videoPieces : l.totalStudyObs > l.obs.length;
+            const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
+            const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
             return (
               <div
                 key={l.key}
@@ -443,10 +448,10 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                 style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : undefined }}
               >
                 <div className={`tl-label ${recording ? 'rec' : ''}`} style={{ width: labelW, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
-                  data-tip={l.opId ? `${l.label} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
+                  data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: l.color }} />}
-                  {l.opId && (sortedIndex.get(l.opId) ?? 99) <= 9 ? <span className="badge mono">{sortedIndex.get(l.opId)}</span> : null}
+                  {hotkey ? <span className="badge mono" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
                   {isSmed ? <span className="badge nnva" data-tip="SMED changeover step">SMED</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
                   <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={showPcs ? `${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study` : `${l.obs.length} obs in active video · ${l.totalStudyObs} total in study`}>

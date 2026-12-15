@@ -14,6 +14,11 @@ export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 
 export const cyclicOps = (p: Project) => p.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 export const sortedOps = (p: Project) => [...p.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+export const opHotkeyLetter = (index: number): string | undefined =>
+  index >= 0 && index < 26 ? String.fromCharCode(65 + index) : undefined;
+export const opIndexFromKey = (key: string): number =>
+  /^[a-zA-Z]$/.test(key) ? key.toUpperCase().charCodeAt(0) - 65 : -1;
+export const opBadgeLabel = (index: number): string => opHotkeyLetter(index) ?? `#${index + 1}`;
 
 /** Cyclic operations assigned to a given operator (falls back to all cyclic ops if none are explicitly assigned). */
 export function cyclicOpsForOperator(p: Project, operatorId?: string): Operation[] {
@@ -33,10 +38,11 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
 
 /** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator filter. */
 export function captureOps(p: Project, scope: CaptureScope, operatorId?: string, filterByOp = false): Operation[] {
-  const base = filterByOp ? opsForOperator(p, operatorId) : sortedOps(p);
+  const activeFilter = filterByOp && !!operatorId;
+  const base = activeFilter ? opsForOperator(p, operatorId) : sortedOps(p);
   if (scope === 'smed') {
     const allSmed = sortedOps(p).filter(isSmedOp);
-    if (!filterByOp || !operatorId) return allSmed;
+    if (!activeFilter) return allSmed;
     const mine = allSmed.filter(o => o.defaultOperatorId === operatorId);
     return mine.length ? mine : allSmed;
   }

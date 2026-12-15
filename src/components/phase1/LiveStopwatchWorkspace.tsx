@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, type CaptureScope } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, type CaptureScope } from '../../state/actions';
 import { analyze, getDeclaredMudaPresets, referenceBaseSec } from '../../engine/statistics';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
-import { CAT_COLOR, Seg } from '../common';
+import { CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickJumpPalette } from './QuickCaptureBar';
@@ -16,7 +16,6 @@ type LiveSideTab = 'laps' | 'inspector' | 'operations' | 'setup';
 export function LiveStopwatchWorkspace() {
   const { project, ui, store } = useStudy();
   const m = useMedia();
-  const [showAllOps, setShowAllOps] = useState(true);
   const [sideTab, setSideTab] = useState<LiveSideTab>('laps');
   const [newOpName, setNewOpName] = useState('');
 
@@ -41,13 +40,19 @@ export function LiveStopwatchWorkspace() {
   const activeOp = project.operators.find(o => o.id === ui.activeOperatorId);
   const openCap = store.getActiveOperatorCapture();
   const openOp = openCap ? project.operations.find(o => o.id === openCap.operationId) : undefined;
+  const openCapOpr = openCap ? project.operators.find(o => o.id === openCap.operatorId) : undefined;
   const nextOp = store.getNextOpForActiveOperator();
   const elapsed = openCap ? Math.max(0, m.time - openCap.startSec) : 0;
 
   const ops = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, !showAllOps),
-    [project, ui.captureScope, showAllOps, ui.activeOperatorId],
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
   );
+  const visibleLetterMap = useMemo(
+    () => new Map(ops.map((o, i) => [o.id, opHotkeyLetter(i)])),
+    [ops],
+  );
+  const nextLetter = nextOp ? visibleLetterMap.get(nextOp.id) : undefined;
 
   const sessionObs = useMemo(
     () => project.observations.filter(o => activeSession && o.videoId === activeSession.id).slice().reverse(),
@@ -126,7 +131,7 @@ export function LiveStopwatchWorkspace() {
                 <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
                   <div className="row wrap" style={{ gap: 6 }}>
                     <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
-                      Operator: <b>{activeOp?.name ?? '—'}</b>
+                      Operator: <b>{activeOp ? `${activeOp.name} (override)` : 'Auto (routing)'}</b>
                     </span>
                     <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
                       Laps: <b>{sessionObs.length}</b> · Cycles: <b>{completedCycles}</b>
@@ -140,21 +145,25 @@ export function LiveStopwatchWorkspace() {
                   {openOp ? (
                     <div className="row" style={{ marginTop: 4, background: 'rgba(240,68,56,.22)', border: '1px solid rgba(255,115,106,.55)', padding: '4px 10px', borderRadius: 4 }}>
                       <span className="rec-dot" />
-                      <span style={{ color: '#ffb4ae' }}>Recording: <b>{openOp.name}</b></span>
+                      <span style={{ color: '#ffb4ae' }}>Recording: <b>{openOp.name}</b>{openCapOpr ? ` · ${openCapOpr.code}` : ''}</span>
                       <span className="mono" style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
                     </div>
                   ) : (
-                    <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>Ready — press Enter, click Start, or tap any step card</span>
+                    <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>Ready — press A–Z, Enter, click Start, or tap any step card</span>
                   )}
                 </div>
               </div>
 
               <div className="row wrap" style={{ marginTop: 6 }}>
                 <button type="button" className="btn primary" id="btn-live-next" onClick={() => store.advanceOperatorStep()}>
-                  {openOp ? `→ Next: ${nextOp?.name ?? 'Loop'} (Enter)` : `▶ Start: ${nextOp?.name ?? 'First Step'} (Enter)`}
+                  {openOp
+                    ? `→ Next: ${nextLetter ? `${nextLetter}. ` : ''}${nextOp?.name ?? 'Loop'} (Enter)`
+                    : `▶ Start: ${nextLetter ? `${nextLetter}. ` : ''}${nextOp?.name ?? 'First Step'} (Enter)`}
                 </button>
-                <button type="button" className="btn" id="btn-live-stop" disabled={!openCap} onClick={() => store.stopActiveOperatorCapture()}>
-                  ■ Stop Step (S)
+                <button type="button" className="btn" id="btn-live-stop" disabled={!openCap}
+                  title="Stop current step without chaining (Shift+Enter or Alt+S)"
+                  onClick={() => store.stopActiveOperatorCapture()}>
+                  ■ Stop Step (Shift+Enter)
                 </button>
                 <button type="button" className="btn" id="btn-live-pause" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
                   {m.playing ? '❚❚ Pause Clock (Space)' : '▶ Resume Clock (Space)'}
@@ -169,9 +178,10 @@ export function LiveStopwatchWorkspace() {
             <div className="card" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               <header>
                 <b>{ui.captureScope === 'smed' ? `SMED Changeover Steps (${ops.length})` : `Operation Pad (${ops.length})`}</b>
-                <button type="button" className={`chip ${!showAllOps ? 'on' : ''}`} onClick={() => setShowAllOps(v => !v)}>
-                  {showAllOps ? 'All operators' : `Only ${activeOp?.code ?? 'active'}`}
-                </button>
+                <Check id="chk-live-filter-op" checked={ui.filterByOperator && !!activeOp} disabled={!activeOp}
+                  title={activeOp ? `Show only operations assigned to ${activeOp.name}` : 'Select an operator above (override) to filter operations'}
+                  onChange={b => store.setUiFlag({ filterByOperator: b })}
+                  label={`Filter ops (${activeOp?.code ?? 'Auto'})`} />
                 <span className="spacer" />
                 <input type="text" id="live-new-op-input" placeholder={ui.captureScope === 'smed' ? '+ Add SMED step…' : '+ Add step…'} style={{ width: 145 }} value={newOpName}
                   onChange={e => setNewOpName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addLiveOp(false); } }} />
@@ -193,16 +203,21 @@ export function LiveStopwatchWorkspace() {
                     const stdSec = op.scope === 'off_cycle' ? (offSt?.rawSec ?? 0) : referenceBaseSec(st, op, project.methodology);
                     const catKey = op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category;
                     const station = project.stations.find(s => s.id === op.defaultStationId);
+                    const defOpr = project.operators.find(o => o.id === op.defaultOperatorId);
+                    const hotkey = opHotkeyLetter(idx);
                     return (
                       <button key={op.id} type="button" data-live-op={op.id}
                         className={`live-op-card ${rec ? 'rec' : ''}`}
                         style={{ borderLeft: `4px solid ${CAT_COLOR[catKey] ?? '#57534e'}` }}
                         onClick={() => store.toggleCapture(op.id)}>
                         <div className="row" style={{ width: '100%' }}>
-                          {idx < 9 ? <span className="badge mono">{idx + 1}</span> : null}
+                          <span className="badge mono" title={hotkey ? `Hotkey: ${hotkey}` : `Operation #${idx + 1}`}>
+                            {hotkey ?? `#${idx + 1}`}
+                          </span>
                           <span className={`badge ${smed ? 'nnva' : op.scope === 'off_cycle' ? '' : op.category.toLowerCase()}`}>
                             {smed ? `SMED ${(op.smedType ?? 'internal').toUpperCase()}` : op.scope === 'off_cycle' ? 'OFF' : op.category}
                           </span>
+                          {defOpr ? <span className="small muted">{defOpr.code}</span> : null}
                           {station ? <span className="small muted">{station.code}</span> : null}
                           <span className="spacer" />
                           {rec ? (

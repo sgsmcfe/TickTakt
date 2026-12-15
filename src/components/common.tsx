@@ -77,8 +77,15 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
   );
 }
 
-export function Check({ checked, onChange, label, id }: { checked: boolean; onChange: (b: boolean) => void; label: ReactNode; id?: string }) {
-  return <label className="check"><input id={id} type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />{label}</label>;
+export function Check({ checked, onChange, label, id, disabled, title }: {
+  checked: boolean; onChange: (b: boolean) => void; label: ReactNode; id?: string; disabled?: boolean; title?: string;
+}) {
+  return (
+    <label className={`check${disabled ? ' disabled' : ''}`} title={title} data-tip={title}>
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;

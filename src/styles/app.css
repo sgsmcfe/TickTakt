@@ -510,3 +510,4 @@ table.t th, table.t td { overflow: hidden; text-overflow: ellipsis; }
 .inline-input:hover, .inline-input:focus { border-color: var(--border-strong); background: var(--panel-2); outline: none; }
 .p1-ops-add-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); background: var(--panel); }
 label.check { min-height: 24px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+label.check.disabled { color: var(--disabled-text); cursor: not-allowed; }

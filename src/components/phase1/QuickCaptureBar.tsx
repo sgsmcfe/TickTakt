@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, sortedOps } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, sortedOps } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 
 /**
  * Rapid capture strip for 20-30+ operations:
- * - Single-key Enter advances across ALL operations in scope 1..N..1 by default (optional loopOperatorOnly mode)
+ * - Single-key A–Z starts/stops visible operations #1..#26 dynamically
+ * - Single-key Enter advances across operations in scope (1..N..1 by default, optional loopOperatorOnly mode)
  * - Next-step dropdown allows overriding the next step cleanly
- * - S stops without chaining
+ * - Shift+Enter or Alt+S stops without chaining
  * - / opens the instant-search Quick-Jump palette for out-of-sequence ops
  */
 export function QuickCaptureBar() {
@@ -18,60 +19,81 @@ export function QuickCaptureBar() {
   const nextOp = store.getNextOpForActiveOperator();
   const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
+  const curOpr = cur ? project.operators.find(o => o.id === cur.operatorId) : undefined;
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
+  const visibleOps = useMemo(
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+  );
+  const visibleLetterMap = useMemo(
+    () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
+    [visibleOps],
+  );
+
   const loopPool = useMemo(() => {
-    const list = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly);
+    const list = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly && !!ui.activeOperatorId);
     const pool = ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
     return pool.length ? pool : list;
   }, [project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly]);
   const curIdx = curOp ? loopPool.findIndex(o => o.id === curOp.id) : -1;
+  const curLetter = curOp ? visibleLetterMap.get(curOp.id) : undefined;
+  const stepPrefix = (opId: string, idx: number) => visibleLetterMap.get(opId) ?? (idx >= 0 ? `#${idx + 1}` : '');
   const nextIdx = nextOp ? loopPool.findIndex(o => o.id === nextOp.id) : -1;
+  const nextPrefix = nextOp ? stepPrefix(nextOp.id, nextIdx) : '';
 
   return (
     <div className="quick-bar" id="quick-capture-bar">
       <div className="row" style={{ gap: 6 }}>
         {cur && curOp ? (
           <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '3px 9px', borderRadius: 'var(--radius-sm)' }}
-            data-tip={`Recording: ${curOp.name} (${elapsed.toFixed(1)}s)`}>
+            data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
             <span className="rec-dot" />
+            {curLetter ? <span className="badge mono">{curLetter}</span> : null}
+            {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
             {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
             {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
             <b className="qbar-step-name">{curOp.name}</b>
             <span className="mono">{elapsed.toFixed(1)}s</span>
           </span>
         ) : (
-          <span className="small muted" id="active-step-pill" data-tip="Press Enter to start the stopwatch sequence">
-            {activeOperator ? `${activeOperator.name}: ready` : 'Ready'}
+          <span className="small muted" id="active-step-pill" data-tip="Press A–Z to start/stop an operation or Enter to run sequence">
+            {activeOperator ? `${activeOperator.name} (override): ready` : 'Auto (routing): ready'}
           </span>
         )}
       </div>
       <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()}
         data-tip={`Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
         {cur ? '→ Next: ' : '▶ Start: '}
-        <span className="qbar-step-name">{nextOp ? `${nextIdx >= 0 ? `${nextIdx + 1}. ` : ''}${nextOp.name}` : '—'}</span>
+        <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
         <span className="kbd">Enter</span>
       </button>
       <select id="sel-next-step" aria-label="Next step override" value={ui.nextStepOverrideOpId ?? ''}
         style={{ maxWidth: 170 }}
         data-tip="Pick which step starts on next Enter (otherwise loops 1 → N → 1 automatically)"
         onChange={e => store.setUiFlag({ nextStepOverrideOpId: e.target.value || undefined })}>
-        <option value="">Auto ({nextOp ? `${nextIdx >= 0 ? `${nextIdx + 1}. ` : ''}${nextOp.name}` : '—'})</option>
+        <option value="">Auto ({nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'})</option>
         {loopPool.map((op, i) => (
-          <option key={op.id} value={op.id}>{i + 1}. {op.name}</option>
+          <option key={op.id} value={op.id}>{stepPrefix(op.id, i)}. {op.name}</option>
         ))}
       </select>
-      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (S)">
-        ■ Stop <span className="kbd">S</span>
+      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
+        data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
+        ■ Stop <span className="kbd">⇧↵</span>
       </button>
       <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} data-tip="Jump to any operation by name or code (/)">
         <Icon name="search" size={13} /> Jump to Op… <span className="kbd">/</span>
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
       <span className="spacer" />
-      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly} onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
+        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator override above to loop one operator only'}
+        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
         label={`Loop ${activeOperator?.code ?? 'op'} only`} />
-      <Check id="chk-filter-op" checked={ui.filterByOperator} onChange={b => store.setUiFlag({ filterByOperator: b })} label={`Filter timeline (${activeOperator?.code ?? 'op'})`} />
+      <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
+        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator override above to filter operations'}
+        onChange={b => store.setUiFlag({ filterByOperator: b })}
+        label={`Filter ops (${activeOperator?.code ?? 'Auto'})`} />
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </div>
   );
@@ -84,6 +106,11 @@ export function QuickJumpPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
+
+  const visibleLetterMap = useMemo(() => {
+    const visible = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId);
+    return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator]);
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,10 +159,12 @@ export function QuickJumpPalette() {
             const st = project.stations.find(s => s.id === op.defaultStationId);
             const opr = project.operators.find(x => x.id === op.defaultOperatorId);
             const rec = !!ui.openCaptures[op.id];
+            const letter = visibleLetterMap.get(op.id);
             const isSmed = op.scope === 'off_cycle' && (op.frequencyConfig?.mode === 'per_changeover' || op.smedType !== undefined);
             return (
               <button key={op.id} type="button" className={`jump-item ${i === safeIdx ? 'sel' : ''}`} data-jump-op={op.id}
                 onMouseEnter={() => setIdx(i)} onClick={() => pick(op.id)}>
+                {letter ? <span className="badge mono">{letter}</span> : null}
                 <span className="dot" style={{ background: CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] }} />
                 <span className="mono small faint">{op.code}</span>
                 <span className="grow" style={{ textAlign: 'left' }}>{op.name}</span>

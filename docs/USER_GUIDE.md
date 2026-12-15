@@ -33,7 +33,7 @@ TimeStudy strictly separates shop-floor measurement from analytics and improveme
   - Click **Live Mode** (`#btn-switch-live`) anytime to move seamlessly to standalone Live timing.
 - **Standalone Live Stopwatch (`1. Mesure → Live Stopwatch`)**:
   - **Zero dependency on videos**: Runs cleanly on an empty project (`0` uploaded videos) via dedicated `isLiveStopwatch` sessions, completely independent of `#sel-video`.
-  - Switch **Focus** (`All` · `Time Study` · `SMED`) to time standard cycles or SMED changeover steps on the Gemba, add steps inline (`#live-new-op-input`), tap tactile `>=44 px` operation cards (`1–9`, `Enter` Auto-Chain — **ON by default** independently of Video mode, with Auto-Pause hidden, `S` stop), monitor live `N / N_req pcs` badges (`sum(batchSize)`), and tag Mudas or Kaizen notes directly in the **Lap Feed**.
+  - Switch **Focus** (`All` · `Time Study` · `SMED`) to time standard cycles or SMED changeover steps on the Gemba, add steps inline (`#live-new-op-input`), tap tactile `>=44 px` operation cards (`A`–`Z` up to 26 visible ops, `Enter` Auto-Chain — **ON by default** independently of Video mode, with Auto-Pause hidden, `Shift+Enter` or `Alt+S` stop), filter ops consistently with Video mode via the **`Filter ops`** checkbox (`#chk-live-filter-op`, **OFF by default**, disabled in **`Auto`** operator mode), monitor live `N / N_req pcs` badges (`sum(batchSize)`), and tag Mudas or Kaizen notes directly in the **Lap Feed**.
   - **Restored Live Multi-Track Gantt (`#live-timeline-wrap`)**: Inspect recorded laps live on the synchronized bottom Multi-Track Gantt grouped by Operation, Operator, or Station, toggle **Follow Playhead**, adjust timeline zoom, or click any `.tl-bar` to open the **Inspector**.
 - **Shopfloor Layout (`1. Mesure → Shopfloor Layout`)**:
   - Create and adjust your physical plant geometry inside **1. Mesure** before routing trips in Analyse: set grid dimensions (`25 cm` / `1 ft`), place stations, rack/kitting/buffer/QC/scrap locations, add walking obstacles, define access sides (`top / bottom / left / right / center`), attach an optional background floorplan image, or auto-place unmapped blocks (**Place all missing**), then jump straight via **Open Spaghetti Diagram →**.
@@ -48,11 +48,11 @@ TimeStudy strictly separates shop-floor measurement from analytics and improveme
     - **REBA / RULA Ergonomics**: Score neck, trunk, legs, force, upper/lower arm, wrist, coupling, and activity directly inside the operation editor or quickly in Yamazumi.
 
 ### Capturing & Refining Takes
-1. Select the active **Operator**, **Station** (`Auto` uses the operation default), and **Location**.
+1. Choose **Operator** (**`Auto`** by default via `#chip-operator-auto` / `Alt+0` follows each operation's `defaultOperatorId` from routing, including across `Enter` Auto-Chain; selecting an operator chip `Alt+1–9` / `Alt+O` switches to **override** and enables **`Filter ops`**), **Station** (`Auto` uses the operation default), and **Location**.
 2. In Video Mode, click **Play** (`Space`), adjust speed (`0.25×`–`4×`), or step frame-by-frame (`←` / `→`). In Live Mode, press `Enter` or tap any card—the real-time stopwatch starts automatically.
-3. Click an operation row/card (or press **`1`–`9`**) to Start/Stop recording.
-   - **Auto-Chain** (disabled by default in **Video Timing**, enabled by default independently in **Live Stopwatch**) automatically starts the next cyclic step for the same operator with zero dead time. **Auto-Pause on Stop** (**ON by default** in Video Timing, hidden in Live Stopwatch) automatically pauses video playback when a capture finishes.
-   - Use `Enter` to chain next, `S` to stop, `/` for Quick-Jump search, and `O` or `Alt+1–9` to switch operators.
+3. Click an operation row/card (or press **`A`–`Z`** for currently visible operations `#1–#26`; operations beyond 26 show `#27`, `#28`… without single-letter hotkey) to Start/Stop recording. Filtering operations (`#chk-filter-op` / `#chk-live-filter-op`, OFF by default and disabled in `Auto`) dynamically re-maps `A, B, C…` onto the visible filtered list.
+   - **Auto-Chain** (disabled by default in **Video Timing**, enabled by default independently in **Live Stopwatch**) automatically starts the next step with zero dead time. **Auto-Pause on Stop** (**ON by default** in Video Timing, hidden in Live Stopwatch) automatically pauses video playback when a capture finishes.
+   - Use `Enter` to chain next, `Shift+Enter` or `Alt+S` to stop without chaining, `/` for Quick-Jump search, `Alt+M` to tag Motion Muda, and `Alt+0` / `Alt+1–9` / `Alt+O` to switch operator Auto/override mode.
 4. Click any timeline bar or lap row to adjust start/end timestamps, **Split** interrupted work (merged via `segmentGroupId`), tag one or more **Muda** categories (with optional explicit seconds per Muda), mark **Exclude**, or Undo/Redo (`Ctrl+Z` / `Ctrl+Y`, 200 steps).
 
 ---

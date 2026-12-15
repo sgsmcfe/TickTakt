@@ -43,13 +43,13 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 - **Video Timing (`#view-phase1`)**:
   - **3 switchable layouts**: Top/Bottom resizable split (default), Left/Right split, and Cinema Focus with slide-over inspector drawer.
   - **Unified Time Study & SMED Capture + Mode Switcher**: Switch focus (`All` · `Time Study` · `SMED`) right in the toolbar to time cyclic work or **SMED changeover tasks** directly from video, synchronize two local videos side-by-side (**Compare**), or switch anytime to standalone **Live Stopwatch** (`#btn-switch-live`).
-  - **Non-blocking rapid capture**: Click any operation lane (or press `1`–`9`) to start/stop while playing, with optional **Auto-Chain** (scoped per operator, **OFF by default in Video mode**) and **Auto-Pause on Stop** (**ON by default in Video mode**, independent from Live mode).
+  - **Non-blocking rapid capture (`A`–`Z`, 26 operations) & `Operator: Auto`**: Click any operation lane (or press **`A`–`Z`** for visible operations `#1–#26`, dynamic re-indexing when filtering; `#27+` unmapped) to start/stop while playing, with optional **Auto-Chain** (**OFF by default in Video mode**) and **Auto-Pause on Stop** (**ON by default in Video mode**, independent from Live mode). **`Operator: Auto`** (default, `Alt+0`) automatically assigns each capture to the operation's `defaultOperatorId` from routing (both direct `A–Z` and `Enter` chaining); selecting an operator chip (`Alt+1–9` / `Alt+O`) enables **override** and unlocks the unified **Filter ops** checkbox (`#chk-filter-op`, OFF by default, disabled in `Auto`).
   - **One-piece, Batch, Interrupted & Off-cycle work**: Automatic piece-based counts (`N (pcs) = sum(batchSize)`), unit-time normalization (`raw / batchSize`), automatic cyclic amortization across produced study pieces (`videoPieces` / `studyPieces`), merged interrupted work segments (`segmentGroupId`), explicit Muda durations, 3 off-cycle frequency modes (`every X pieces`, `per time interval`, `per changeover`), plus CSV / Excel matrix bulk import.
-  - **Multi-track timeline**: Group by Operation, Operator, or Station (`{videoPieces}/{studyPieces} pcs` lane badges); automatic sub-lanes for overlapping observations; drag bar edges to fine-tune timestamps; 200-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
+  - **Multi-track timeline**: Group by Operation, Operator, or Station (`{videoPieces}/{studyPieces} pcs` lane badges + `A`–`Z` badges); automatic sub-lanes for overlapping observations; drag bar edges to fine-tune timestamps; 200-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
   - **Built-in Demo Projects (`Demo A` & `Demo B`)**: Realistic 15-cycle assembly line (**Demo A**) and full industrial automotive line **EV-Pack Module 400V — Usine Lyon-Vénissieux** (**Demo B**, 19 operations, Video & Live SMED, Mixed-Model 60/82 kWh, A* obstacle, REBA/TWI SOP, and 11-card Master PDCA portfolio) switchable in 1 click from the sidebar with synthetic animated shop-floor video.
 - **Live Stopwatch — Standalone Gemba Mode (`#view-live`)**:
   - **100% decoupled from Video Mode**: Runs on an empty study with **zero video files** using multiple dedicated Live sessions (`isLiveStopwatch`), a clean real-time chronometer stage, explicit `Video Mode` / `Live Mode` switcher, and **unified Focus (`All` · `Time Study` · `SMED`)**.
-  - **Tactile Gemba Operation Pad & Restored Live Multi-Track Gantt**: Tap `>=44 px` operation cards (`Enter` / `S` / `1–9` / `/`, with **Auto-Chain ON by default** independently of Video mode), add steps inline without leaving Live mode, watch live Student-t `N / N_req pcs` adequacy pills, tag Mudas/notes in the **Lap Feed**, and inspect laps live on the **synchronized bottom Multi-Track Gantt (`#live-timeline-wrap`)** with group-by, Follow Playhead, and zoom slider.
+  - **Tactile Gemba Operation Pad & Restored Live Multi-Track Gantt**: Tap `>=44 px` operation cards (`A`–`Z` / `Enter` / `Shift+Enter` or `Alt+S` / `/`, with **Auto-Chain ON by default** independently of Video mode) synchronized with `Operator: Auto` routing vs override and the shared **`Filter ops`** checkbox (`#chk-live-filter-op`, OFF by default, disabled in `Auto`), add steps inline without leaving Live mode, watch live Student-t `N / N_req pcs` adequacy pills, tag Mudas/notes in the **Lap Feed**, and inspect laps live on the **synchronized bottom Multi-Track Gantt (`#live-timeline-wrap`)** with group-by, Follow Playhead, and zoom slider.
 - **Shopfloor Layout (`#view-layout`)**:
   - Build your plant floorplan right inside **1. Mesure**: configure `25 cm` / `1 ft` grid dimensions, place/drag/resize stations, rack/kitting/buffer/QC/scrap locations, and walking obstacles, define access sides (`top/bottom/left/right/center`), upload a background plant blueprint image, or auto-place unmapped blocks (**Place all missing**), then open **Spaghetti Diagram** in 1 click.
 - **Setup & Methodology (`#view-settings`)**:
@@ -95,28 +95,30 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 | Shortcut | Action |
 |---|---|
-| `Enter` | Next step for active operator (stops current & starts next, looping; starts Live clock automatically) |
-| `S` | Stop current step without chaining |
+| `A` – `Z` | Start / Stop visible operation `#1–#26` (dynamically maps currently visible list; `#27+` unmapped) |
+| `Enter` | Next step (stops current & starts next, looping; starts Live clock automatically) |
+| `Shift + Enter` / `Alt + S` | Stop current step without chaining |
 | `/` | Open Quick-Jump search palette (ideal for 20–30+ operations) |
-| `O` / `Alt + 1–9` | Switch active operator |
+| `Alt + 0` | Switch operator mode to **Auto** (follow each operation's routing `defaultOperatorId`, clears & disables filter) |
+| `Alt + 1–9` | Override active operator (`#1–9`, enables operator filtering) |
+| `Alt + O` | Cycle operator mode (`Auto → OP1 → OP2 → … → Auto`) |
 | `Space` | Play / Pause video or Live Stopwatch clock |
 | `←` / `→` | Previous / Next frame (`1/30 s`) in Video Mode |
 | `Shift + ←` / `Shift + →` | Skip backward / forward `5 s` in Video Mode |
-| `1` – `9` | Start / Stop visible operation `#1–9` |
-| `M` | Toggle Motion Muda tag on selected observation |
-| `Esc` | Cancel all open captures |
-| `Delete` / `Backspace` | Delete selected observation |
+| `Alt + M` | Toggle Motion Muda tag on selected observation(s) |
+| `Esc` | Close pop-up / cancel all open captures |
+| `Delete` / `Backspace` | Delete selected observation(s) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
 
 ---
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `174` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `175` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 174 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # 14 suites / 175 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
 npm run verify:all          # typecheck + test + build

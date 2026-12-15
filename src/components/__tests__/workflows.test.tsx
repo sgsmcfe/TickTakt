@@ -93,7 +93,7 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
   });
 
-  it('handles keyboard shortcuts (Space, Arrows, 1-9, M, Esc, Delete, Ctrl+Z/Y)', () => {
+  it('handles keyboard shortcuts (Space, Arrows, A-Z, Alt+M, Esc, Delete, Ctrl+Z/Y)', () => {
     const { store } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
       let res = false;
@@ -113,16 +113,17 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(key('ArrowLeft', { shiftKey: true })).toBe(true);
     expect(store.media.state.time).toBeCloseTo(20, 1);
 
-    // Start op #1 with '1', cancel with Escape
-    expect(key('1')).toBe(true);
-    expect(Object.keys(store.state.ui.openCaptures).length).toBe(1);
+    // Start op #1 ('A') with 'a', cancel with Escape; digit '1' is no longer bound to op toggle
+    expect(key('1')).toBe(false);
+    expect(key('a')).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([store.visibleOps()[0]!.id]);
     expect(key('Escape')).toBe(true);
     expect(Object.keys(store.state.ui.openCaptures).length).toBe(0);
 
-    // Select an observation, tag Muda with M, undo with Ctrl+Z
+    // Select an observation, tag Muda with Alt+M, undo with Ctrl+Z
     const obsId = store.state.project.observations[0]!.id;
     act(() => store.setUiFlag({ selectedObsId: obsId }));
-    expect(key('m')).toBe(true);
+    expect(key('m', { altKey: true })).toBe(true);
     expect(store.state.project.observations[0]!.mudaTagIds).toContain('muda-motion');
     expect(key('z', { ctrlKey: true })).toBe(true);
     expect(store.state.project.observations[0]!.mudaTagIds).not.toContain('muda-motion');
@@ -166,7 +167,7 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.stations.length).toBe(st0 + 1);
   });
 
-  it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with S, switches operators, jumps via /, reuses Mudas, and sets Muda duration', () => {
+  it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with Shift+Enter / Alt+S, switches operators via Alt+0/Alt+1-9/Alt+O, jumps via /, reuses Mudas, and sets Muda duration', () => {
     const { store, container } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
       let res = false;
@@ -174,7 +175,8 @@ describe('Phase 1 capture & workspace workflows', () => {
       return res;
     };
 
-    // By default (loopOperatorOnly = false), Enter loops through ALL cyclic operations across operators
+    // By default: Operator is Auto (undefined) and loopOperatorOnly = false, so Enter loops through ALL cyclic operations across operators
+    expect(store.state.ui.activeOperatorId).toBeUndefined();
     expect(store.state.ui.loopOperatorOnly).toBe(false);
     act(() => store.media.seek(5));
     expect(key('Enter')).toBe(true);
@@ -187,9 +189,15 @@ describe('Phase 1 capture & workspace workflows', () => {
     }
     expect(seenOps.length).toBeGreaterThan(3);
 
-    // Stop without chaining with S
+    // Stop without chaining with Shift+Enter, and verify Alt+S stops too
     act(() => store.media.seek(30));
-    expect(key('s')).toBe(true);
+    expect(key('Enter', { shiftKey: true })).toBe(true);
+    expect(store.getActiveOperatorCapture()).toBeUndefined();
+    act(() => store.media.seek(31));
+    expect(key('a')).toBe(true);
+    expect(store.getActiveOperatorCapture()).toBeDefined();
+    act(() => store.media.seek(36));
+    expect(key('s', { altKey: true })).toBe(true);
     expect(store.getActiveOperatorCapture()).toBeUndefined();
 
     // Switch to docked Inspector, tag Motion and set real Muda duration (3.5s)
@@ -203,11 +211,17 @@ describe('Phase 1 capture & workspace workflows', () => {
     fireEvent.change(durInput, { target: { value: '3.5' } });
     expect(store.state.project.observations.find(o => o.id === selId)?.mudaDurations?.['muda-motion']).toBe(3.5);
 
-    // Switch operator via Alt+2 and cycle via O
+    // Switch operator via Alt+2 -> cycle via Alt+O -> Auto via Alt+0
     expect(key('2', { altKey: true })).toBe(true);
     expect(store.state.ui.activeOperatorId).toBe('op2');
-    expect(key('o')).toBe(true);
+    expect(key('o', { altKey: true })).toBe(true);
     expect(store.state.ui.activeOperatorId).toBe('op3');
+    expect(key('o', { altKey: true })).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBeUndefined();
+    expect(key('o', { altKey: true })).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBe('op1');
+    expect(key('0', { altKey: true })).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBeUndefined();
 
     // Quick-Jump palette via '/' to jump to any op (e.g., Pack & label)
     expect(key('/')).toBe(true);
@@ -906,5 +920,119 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.project.buffers[0]!.name).toBe(baseFirst.name);
     expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
     expect(store.state.project.buffers[1]!.wipAvg).toBe(baseSecond.wipAvg);
+  });
+
+  it('supports A-Z hotkeys across 26 visible operations (#27+ unmapped), Auto vs Override operator routing, and unified Video/Live operator filter', () => {
+    const { store, container } = mountApp();
+    const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
+      let res = false;
+      act(() => { res = handleHotkey(store, new KeyboardEvent('keydown', { key: k, ...opts })); });
+      return res;
+    };
+
+    // 1. Default Operator is Auto, filter checkboxes are unchecked & disabled
+    expect(store.state.ui.activeOperatorId).toBeUndefined();
+    expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
+    const chkFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
+    const chkLoop = container.querySelector('#chk-loop-op-only') as HTMLInputElement;
+    expect(chkFilter.checked).toBe(false);
+    expect(chkFilter.disabled).toBe(true);
+    expect(chkLoop.checked).toBe(false);
+    expect(chkLoop.disabled).toBe(true);
+
+    // 2. Bulk-add enough operations to reach 28 visible operations
+    const existingCount = store.visibleOps().length;
+    const needed = Math.max(0, 28 - existingCount);
+    const bulkLines = Array.from({ length: needed }, (_, i) => `Extra Op ${i + 1}`).join('\n');
+    if (needed > 0) {
+      act(() => { store.bulkAddOperations(bulkLines); });
+    }
+    const vis28 = store.visibleOps();
+    expect(vis28.length).toBeGreaterThanOrEqual(28);
+
+    // Lanes A..Z render letter badges and 27+ render #27, #28
+    expect(container.querySelector(`#lane-${vis28[0]!.id} .badge`)?.textContent).toBe('A');
+    expect(container.querySelector(`#lane-${vis28[25]!.id} .badge`)?.textContent).toBe('Z');
+    expect(container.querySelector(`#lane-${vis28[26]!.id} .badge`)?.textContent).toBe('#27');
+
+    // Keys 'a' and 'z' (plus Shift+Z) toggle operations #1 and #26 dynamically
+    act(() => store.media.seek(40));
+    expect(key('z')).toBe(true);
+    expect(store.state.ui.openCaptures[vis28[25]!.id]).toBeDefined();
+    act(() => store.media.seek(42));
+    expect(key('Z', { shiftKey: true })).toBe(true);
+    expect(store.state.ui.openCaptures[vis28[25]!.id]).toBeUndefined();
+
+    // 3. Operator Auto follows each op.defaultOperatorId on direct A-Z capture AND across Enter Auto-Chain
+    const opForOp1 = vis28.find(o => o.defaultOperatorId === 'op1' && o.scope === 'cyclic')!;
+    const opForOp2 = vis28.find(o => o.defaultOperatorId === 'op2' && o.scope === 'cyclic')!;
+    expect(opForOp1).toBeDefined();
+    expect(opForOp2).toBeDefined();
+
+    const idx1 = vis28.indexOf(opForOp1);
+    const idx2 = vis28.indexOf(opForOp2);
+    const k1 = String.fromCharCode(97 + idx1);
+    const k2 = String.fromCharCode(97 + idx2);
+
+    const obsBeforeAuto = store.state.project.observations.length;
+    act(() => store.media.seek(50));
+    expect(key(k1)).toBe(true);
+    act(() => store.media.seek(53));
+    expect(key(k1)).toBe(true);
+    act(() => store.media.seek(54));
+    expect(key(k2)).toBe(true);
+    act(() => store.media.seek(58));
+    expect(key(k2)).toBe(true);
+    const recObs1 = store.state.project.observations[obsBeforeAuto]!;
+    const recObs2 = store.state.project.observations[obsBeforeAuto + 1]!;
+    expect(recObs1.operatorId).toBe('op1');
+    expect(recObs2.operatorId).toBe('op2');
+
+    // Auto-Chain Enter also preserves each operation's defaultOperatorId in Auto mode
+    const firstCyclic = vis28.find(o => o.scope === 'cyclic')!;
+    const nextAfterFirst = store.visibleOps().find(o => o.scope === 'cyclic' && o.sequenceOrder > firstCyclic.sequenceOrder && o.defaultOperatorId && o.defaultOperatorId !== firstCyclic.defaultOperatorId);
+    if (nextAfterFirst) {
+      act(() => {
+        store.toggleCapture(firstCyclic.id, 60);
+        store.advanceOperatorStep(62);
+      });
+      const chainedOpen = Object.values(store.state.ui.openCaptures)[0]!;
+      expect(chainedOpen.operatorId).toBe(store.resolveOperatorId(store.state.project.operations.find(o => o.id === chainedOpen.operationId)));
+      act(() => store.cancelCaptures());
+    }
+
+    // 4. Selecting operator override forces captures onto that operator & unlocks Filter
+    fireEvent.click(container.querySelector('#chip-operator-op2')!);
+    expect(store.state.ui.activeOperatorId).toBe('op2');
+    expect(chkFilter.disabled).toBe(false);
+
+    const obsBeforeOvr = store.state.project.observations.length;
+    act(() => store.media.seek(70));
+    expect(key(k1)).toBe(true); // opForOp1 belongs to op1, but op2 override forces op2!
+    act(() => store.media.seek(74));
+    expect(key(k1)).toBe(true);
+    expect(store.state.project.observations[obsBeforeOvr]!.operatorId).toBe('op2');
+
+    // Enable Filter ops (op2): visibleOps filters to op2 and dynamically re-maps letter A
+    fireEvent.click(chkFilter);
+    expect(store.state.ui.filterByOperator).toBe(true);
+    const filteredOps = store.visibleOps();
+    expect(filteredOps.every(o => o.defaultOperatorId === 'op2')).toBe(true);
+    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+
+    // 5. Switch to Live Stopwatch -> #chk-live-filter-op mirrors ui.filterByOperator and Pad cards show A..Z
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    const chkLiveFilter = container.querySelector('#chk-live-filter-op') as HTMLInputElement;
+    expect(chkLiveFilter.checked).toBe(true);
+    expect(chkLiveFilter.disabled).toBe(false);
+    expect(container.querySelector(`[data-live-op="${filteredOps[0]!.id}"] .badge`)?.textContent).toBe('A');
+
+    // Switching back to Auto (Alt+0) resets filterByOperator to false & disables checkbox
+    expect(key('0', { altKey: true })).toBe(true);
+    expect(store.state.ui.activeOperatorId).toBeUndefined();
+    expect(store.state.ui.filterByOperator).toBe(false);
+    expect(chkLiveFilter.checked).toBe(false);
+    expect(chkLiveFilter.disabled).toBe(true);
+    expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
   });
 });

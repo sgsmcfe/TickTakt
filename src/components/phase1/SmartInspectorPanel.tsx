@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addOperation, updateOperation, deleteOperation, moveOperationOrder, sortedOps, addOperator, addStation, addLocation, addMudaTag,
+  addOperation, updateOperation, deleteOperation, moveOperationOrder, sortedOps, captureOps, opHotkeyLetter,
+  addOperator, addStation, addLocation, addMudaTag,
   removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch, isSmedOp,
 } from '../../state/actions';
 import { getDeclaredMudaPresets } from '../../engine/statistics';
@@ -57,7 +58,7 @@ export function ObservationInspector() {
         <p className="small faint">{n} observation(s) on this video · {project.observations.length} in the study.</p>
         <h4>Keyboard shortcuts</h4>
         <table className="t small"><tbody>
-          {[['Enter', 'Next step (loops 1 → N → 1)'], ['S', 'Stop current step (no chain)'], ['/', 'Jump to any operation (search)'], ['O / Alt+1–9', 'Switch operator'], ['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['1 – 9', 'Start / stop visible op n'], ['M', 'Tag selected bar(s) as Muda'], ['Esc', 'Close pop-up / cancel capture'], ['Delete', 'Delete selected bar(s)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+          {[['A – Z', 'Start / stop visible op #1–#26'], ['Enter', 'Next step (loops 1 → N → 1)'], ['Shift+Enter / Alt+S', 'Stop current step (no chain)'], ['/', 'Jump to any operation (search)'], ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (routing) / override operator / cycle'], ['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['Alt+M', 'Tag selected bar(s) as Muda'], ['Esc', 'Close pop-up / cancel capture'], ['Delete', 'Delete selected bar(s)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
         </tbody></table>
       </div>
     );
@@ -312,6 +313,10 @@ export function OperationsTab() {
   const [bulkText, setBulkText] = useState('');
   const [inlineEditId, setInlineEditId] = useState<string | null>(null);
   const ops = sortedOps(project);
+  const visibleIdx = useMemo(
+    () => new Map(captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId).map((o, idx) => [o.id, idx])),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+  );
   const add = (scope: Operation['scope']) => {
     store.commit(p => addOperation(p, {
       name,
@@ -341,10 +346,12 @@ export function OperationsTab() {
           const totalPieces = allOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
           const vidPieces = vidOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
           const isEditingHere = ui.view === 'live' ? inlineEditId === op.id : ui.editingOpId === op.id;
+          const vIdx = visibleIdx.get(op.id);
+          const hotkey = vIdx !== undefined ? opHotkeyLetter(vIdx) : undefined;
           return (
             <div key={op.id} className="card" style={{ boxShadow: 'none' }}>
               <div className="row" style={{ padding: '4px 6px', gap: 4 }}>
-                <span className="badge mono">{i + 1}</span>
+                <span className="badge mono" data-tip={hotkey ? `Hotkey: ${hotkey}` : `Order #${i + 1}`}>{hotkey ?? `#${i + 1}`}</span>
                 {smed ? (
                   <span className="badge nnva" data-tip={`SMED ${(op.smedType ?? 'internal') === 'external' ? 'OED' : 'IED'}`}>
                     SMED {(op.smedType ?? 'internal') === 'external' ? 'OED' : 'IED'}

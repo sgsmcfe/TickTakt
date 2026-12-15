@@ -33,7 +33,7 @@ export function viewPillar(v: ViewId): PillarId {
 export interface PipClip { videoId: string; startSec: number; endSec: number; obsId?: string; }
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
-  activeVideoId: string; activeOperatorId: string; activeStationId?: string; activeLocationId?: string;
+  activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; liveAutoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window';
@@ -76,7 +76,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: '', openCaptures: {}, autoChain: false, liveAutoChain: true, autoPause: true, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, liveAutoChain: true, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
@@ -127,10 +127,17 @@ export class StudyStore {
       : this.ui.view === 'phase1'
         ? (p.videos.find(v => v.id === this.ui.activeVideoId && !v.isLiveStopwatch) ?? p.videos.find(v => !v.isLiveStopwatch))
         : (p.videos.find(v => v.id === this.ui.activeVideoId) ?? p.videos[0]);
-    const operator = p.operators.find(o => o.id === this.ui.activeOperatorId) ?? p.operators[0];
+    const activeOp = this.ui.activeOperatorId && p.operators.some(o => o.id === this.ui.activeOperatorId) ? this.ui.activeOperatorId : undefined;
     const st = this.ui.activeStationId && p.stations.some(s => s.id === this.ui.activeStationId) ? this.ui.activeStationId : undefined;
     const lc = this.ui.activeLocationId && p.locations.some(s => s.id === this.ui.activeLocationId) ? this.ui.activeLocationId : undefined;
-    this.ui = { ...this.ui, activeVideoId: video?.id ?? '', activeOperatorId: operator?.id ?? '', activeStationId: st, activeLocationId: lc };
+    this.ui = {
+      ...this.ui,
+      activeVideoId: video?.id ?? '',
+      activeOperatorId: activeOp,
+      activeStationId: st,
+      activeLocationId: lc,
+      ...(!activeOp ? { filterByOperator: false, loopOperatorOnly: false } : {}),
+    };
     if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch || this.ui.view === 'live');
     if (video && this.media.state.duration !== video.durationSec && this.media.isVirtual) this.media.setDuration(video.durationSec);
     else if (!video && this.media.isVirtual && this.media.state.duration !== 0) this.media.setDuration(0);
@@ -281,6 +288,10 @@ export class StudyStore {
     >,
   ) {
     const next: Partial<UiState> = { ...patch };
+    if (!this.ui.activeOperatorId) {
+      if ('filterByOperator' in next) next.filterByOperator = false;
+      if ('loopOperatorOnly' in next) next.loopOperatorOnly = false;
+    }
     if ('selectedObsId' in patch && !('selectedObsIds' in patch)) {
       next.selectedObsIds = patch.selectedObsId ? [patch.selectedObsId] : [];
     }
@@ -320,7 +331,12 @@ export class StudyStore {
   }
   setActive(patch: Partial<Pick<UiState, 'activeOperatorId' | 'activeStationId' | 'activeLocationId' | 'activeVideoId'>>) {
     const switchingVideo = patch.activeVideoId !== undefined && patch.activeVideoId !== this.ui.activeVideoId;
-    this.setUi(switchingVideo ? { ...patch, openCaptures: {} } : patch);
+    const clearingOp = 'activeOperatorId' in patch && !patch.activeOperatorId;
+    this.setUi({
+      ...patch,
+      ...(switchingVideo ? { openCaptures: {} } : {}),
+      ...(clearingOp ? { filterByOperator: false, loopOperatorOnly: false } : {}),
+    });
     if (patch.activeVideoId) {
       const v = this.project.videos.find(x => x.id === patch.activeVideoId);
       if (v) {
@@ -330,14 +346,23 @@ export class StudyStore {
     }
   }
   selectOperatorByIndex(index: number) {
+    if (index < 0) { this.setActive({ activeOperatorId: undefined }); return; }
     const op = this.project.operators[index];
     if (op) this.setActive({ activeOperatorId: op.id });
   }
   cycleOperator() {
     const ops = this.project.operators;
-    if (ops.length < 2) return;
+    if (!ops.length) return;
+    if (!this.ui.activeOperatorId) {
+      this.setActive({ activeOperatorId: ops[0]!.id });
+      return;
+    }
     const i = ops.findIndex(o => o.id === this.ui.activeOperatorId);
-    this.setActive({ activeOperatorId: ops[(i + 1) % ops.length]!.id });
+    if (i < 0 || i + 1 >= ops.length) {
+      this.setActive({ activeOperatorId: undefined });
+      return;
+    }
+    this.setActive({ activeOperatorId: ops[i + 1]!.id });
   }
   setPip(pip: PipClip | null) { this.setUi({ pip }); }
 
@@ -372,7 +397,6 @@ export class StudyStore {
     this.setUi({
       activeVideoId: id,
       openCaptures: {},
-      ...(this.ui.activeOperatorId ? {} : { activeOperatorId: this.project.operators[0]?.id ?? '' }),
     });
     return id;
   }
@@ -385,7 +409,6 @@ export class StudyStore {
       this.media.setRate(1);
       this.media.setLive(true);
       this.media.setDuration(0);
-      if (!this.ui.activeOperatorId && p.operators[0]) this.setActive({ activeOperatorId: p.operators[0].id });
       return cur.id;
     }
     const existing = [...p.videos].reverse().find(v => v.isLiveStopwatch);
@@ -399,7 +422,6 @@ export class StudyStore {
       this.setUi({
         activeVideoId: existing.id,
         openCaptures: {},
-        ...(this.ui.activeOperatorId ? {} : { activeOperatorId: p.operators[0]?.id ?? '' }),
       });
       return existing.id;
     }
@@ -412,7 +434,7 @@ export class StudyStore {
     this.media.setRate(1);
     this.media.setLive(true);
     this.media.play();
-    this.toast('Live Stopwatch started — press Enter or 1–9 to time steps');
+    this.toast('Live Stopwatch started — press Enter or A–Z to time steps');
     return id;
   }
   /** Switch directly from SMED Analysis to Live Stopwatch or Video Timing focused on SMED capture. */
@@ -441,36 +463,47 @@ export class StudyStore {
   }
 
   /* ---------- capture ---------- */
+  /** Resolve capture operator: manual override if active, otherwise operation's default operator from routing. */
+  resolveOperatorId(op?: Operation): string {
+    if (this.ui.activeOperatorId && this.project.operators.some(o => o.id === this.ui.activeOperatorId)) {
+      return this.ui.activeOperatorId;
+    }
+    if (op?.defaultOperatorId && this.project.operators.some(o => o.id === op.defaultOperatorId)) {
+      return op.defaultOperatorId;
+    }
+    return this.project.operators[0]?.id ?? '';
+  }
   private ensureCaptureContext(): { isLive: boolean; ready: boolean } {
     const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
     const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
     if (isLive && (!activeAsset || !activeAsset.isLiveStopwatch)) {
       this.ensureLiveSession();
     }
-    if (!this.ui.activeOperatorId && this.project.operators[0]) {
-      this.setUi({ activeOperatorId: this.project.operators[0].id });
-    }
-    return { isLive, ready: !!this.ui.activeVideoId && !!this.ui.activeOperatorId };
+    return { isLive, ready: !!this.ui.activeVideoId && this.project.operators.length > 0 };
   }
-  private buildOpen(op: Operation, at: number, operatorId = this.ui.activeOperatorId): OpenCapture {
+  private buildOpen(op: Operation, at: number, operatorId?: string): OpenCapture {
     const u = this.ui;
     return {
-      operationId: op.id, startSec: at, operatorId,
+      operationId: op.id, startSec: at, operatorId: operatorId ?? this.resolveOperatorId(op),
       stationId: u.activeStationId ?? op.defaultStationId, locationId: u.activeLocationId ?? op.defaultLocationId,
       batchMode: op.batchMode, batchSize: op.defaultBatchSize || 1,
     };
   }
   getActiveOperatorCapture(): OpenCapture | undefined {
     const list = Object.values(this.ui.openCaptures);
-    return list.find(c => c.operatorId === this.ui.activeOperatorId)
-      ?? (!this.ui.loopOperatorOnly ? list[0] : undefined);
+    if (!list.length) return undefined;
+    if (this.ui.activeOperatorId) {
+      return list.find(c => c.operatorId === this.ui.activeOperatorId)
+        ?? (!this.ui.loopOperatorOnly ? list[0] : undefined);
+    }
+    return list[0];
   }
   getNextOpForActiveOperator(): Operation | undefined {
     if (this.ui.nextStepOverrideOpId) {
       const ov = captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId);
       if (ov) return ov;
     }
-    const filterByOp = this.ui.loopOperatorOnly;
+    const filterByOp = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
     const cur = this.getActiveOperatorCapture();
     if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp)?.op;
     const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, filterByOp);
@@ -497,7 +530,7 @@ export class StudyStore {
     }
     this.stopCapture(cur.operationId, ts, { forceChain: true });
   }
-  /** S key / Stop button: stop active operator's capture without starting the next step. */
+  /** Shift+Enter / Alt+S / Stop button: stop active capture without starting the next step. */
   stopActiveOperatorCapture(at = this.media.state.time) {
     const cur = this.getActiveOperatorCapture();
     if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
@@ -531,16 +564,17 @@ export class StudyStore {
     const effectiveAutoChain = isLive ? this.ui.liveAutoChain : this.ui.autoChain;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : effectiveAutoChain;
     const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
+    const filterLoop = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
     const overrideNext = shouldChain && this.ui.nextStepOverrideOpId
       ? captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId)
       : undefined;
     const next = overrideNext
       ? { op: overrideNext, wrapped: false }
       : shouldChain && canChain
-        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, open.operatorId, this.ui.loopOperatorOnly)
+        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, this.ui.activeOperatorId ?? open.operatorId, filterLoop)
         : undefined;
     const nextOpen = next && !rest[next.op.id]
-      ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, open.operatorId) }
+      ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, this.ui.activeOperatorId) }
       : rest;
 
     this.ui = {
@@ -564,10 +598,12 @@ export class StudyStore {
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
   /** Visible operations list in Phase 1 & Live (respects captureScope and operator filter). */
   visibleOps(): Operation[] {
-    return captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, this.ui.filterByOperator);
+    return captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, this.ui.filterByOperator && !!this.ui.activeOperatorId);
   }
-  /** Hotkey 1-9: toggle the n-th visible operation. */
-  toggleNth(n: number) { const op = this.visibleOps()[n - 1]; if (op) this.toggleCapture(op.id); }
+  /** Hotkey A–Z: toggle the visible operation at 0-based index (0..25). */
+  toggleByIndex(index: number) { const op = this.visibleOps()[index]; if (op) this.toggleCapture(op.id); }
+  /** Legacy 1-based helper delegating to toggleByIndex. */
+  toggleNth(n: number) { this.toggleByIndex(n - 1); }
 
   /** Create a new SMED changeover operation inheriting active operator/station/location with purely measured baseline. */
   quickAddSmedOperation(name: string, opts: { startNow?: boolean; at?: number; smedType?: 'internal' | 'external' } = {}): Operation | undefined {
@@ -593,7 +629,7 @@ export class StudyStore {
       created = res.op;
       return res.project;
     });
-    if (created && opts.startNow && this.ui.activeVideoId && this.ui.activeOperatorId) {
+    if (created && opts.startNow && this.ui.activeVideoId && this.project.operators.length > 0) {
       const at = opts.at ?? this.media.state.time;
       if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [created.id]: this.buildOpen(created, at) } });
@@ -631,7 +667,7 @@ export class StudyStore {
         }),
       });
     });
-    if (created && opts.startNow && this.ui.activeVideoId && this.ui.activeOperatorId) {
+    if (created && opts.startNow && this.ui.activeVideoId && this.project.operators.length > 0) {
       const at = opts.at ?? this.media.state.time;
       if (cur) this.stopCapture(cur.operationId, at, { forceChain: false });
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [created.id]: this.buildOpen(created, at) } });
@@ -812,7 +848,7 @@ export class StudyStore {
     const res = applyMatrixToProject(this.project, parsed, {
       mode: opts.mode ?? 'sequential',
       label: opts.label,
-      operatorId: this.ui.activeOperatorId,
+      operatorId: this.ui.activeOperatorId ?? this.project.operators[0]?.id ?? '',
       stationId: this.ui.activeStationId,
     });
     this.commit(() => res.project);

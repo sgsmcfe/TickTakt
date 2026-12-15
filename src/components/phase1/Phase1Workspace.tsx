@@ -9,7 +9,7 @@ import { FloatingPopup } from '../FloatingPopup';
 import { Seg } from '../common';
 import { Icon } from '../Icons';
 import type { Prefs } from '../../storage/persistence';
-import type { CaptureScope } from '../../state/actions';
+import { opIndexFromKey, type CaptureScope } from '../../state/actions';
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -18,23 +18,40 @@ const isTyping = (t: EventTarget | null) => {
   return tag === 'textarea' || tag === 'select' || (tag === 'input' && !['checkbox', 'radio', 'range', 'button'].includes((el as HTMLInputElement).type)) || el.isContentEditable;
 };
 
-/** Global Phase 1 hotkeys. Exported for tests. */
+/** Global Phase 1 & Live hotkeys. Exported for tests. */
 export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   if (isTyping(e.target)) return false;
   if (store.state.ui.jumpOpen) return false;
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { if (e.shiftKey) store.redo(); else store.undo(); return true; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { store.redo(); return true; }
-  if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(k)) { store.selectOperatorByIndex(Number(k) - 1); return true; }
-  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (k === '0' || e.code === 'Digit0' || e.code === 'Numpad0') { store.selectOperatorByIndex(-1); return true; }
+    if (/^[1-9]$/.test(k)) { store.selectOperatorByIndex(Number(k) - 1); return true; }
+    const dm = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (dm) { store.selectOperatorByIndex(Number(dm[1]) - 1); return true; }
+    if (k === 'o' || k === 'O' || k === 'ø' || k === 'œ') { store.cycleOperator(); return true; }
+    if (k === 's' || k === 'S' || k === 'ß' || k === 'ò') { store.stopActiveOperatorCapture(); return true; }
+    if (k === 'm' || k === 'M' || k === 'µ') {
+      const selIds = store.state.ui.selectedObsIds;
+      const sel = store.state.ui.selectedObsId;
+      if (selIds.length > 1) { store.applyDeclaredMuda(selIds, { mudaTagId: 'muda-motion' }); return true; }
+      if (sel) { store.toggleMuda(sel, 'muda-motion'); return true; }
+    }
+    return false;
+  }
+  if (e.ctrlKey || e.metaKey) return false;
   if (k === ' ') { store.media.toggle(); return true; }
-  if (k === 'Enter') { store.advanceOperatorStep(); return true; }
-  if (k === 's' || k === 'S') { store.stopActiveOperatorCapture(); return true; }
+  if (k === 'Enter') {
+    if (e.shiftKey) store.stopActiveOperatorCapture();
+    else store.advanceOperatorStep();
+    return true;
+  }
   if (k === '/') { store.setUiFlag({ jumpOpen: true }); return true; }
-  if (k === 'o' || k === 'O') { store.cycleOperator(); return true; }
   if (k === 'ArrowLeft') { if (e.shiftKey) store.media.skip(-5); else store.media.step(-1); return true; }
   if (k === 'ArrowRight') { if (e.shiftKey) store.media.skip(5); else store.media.step(1); return true; }
-  if (/^[1-9]$/.test(k)) { store.toggleNth(Number(k)); return true; }
+  const letterIdx = opIndexFromKey(k);
+  if (letterIdx >= 0) { store.toggleByIndex(letterIdx); return true; }
   if (k === 'Escape') {
     if (store.state.ui.editingOpId) { store.setUiFlag({ editingOpId: undefined }); return true; }
     if (store.state.ui.obsPopupOpen) { store.setUiFlag({ obsPopupOpen: false }); return true; }
@@ -43,10 +60,6 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   }
   const selIds = store.state.ui.selectedObsIds;
   const sel = store.state.ui.selectedObsId;
-  if (k === 'm' || k === 'M') {
-    if (selIds.length > 1) { store.applyDeclaredMuda(selIds, { mudaTagId: 'muda-motion' }); return true; }
-    if (sel) { store.toggleMuda(sel, 'muda-motion'); return true; }
-  }
   if (k === 'Delete' || k === 'Backspace') {
     if (selIds.length > 1) { store.batchDeleteObs(selIds); return true; }
     if (sel) { store.removeObs(sel); return true; }

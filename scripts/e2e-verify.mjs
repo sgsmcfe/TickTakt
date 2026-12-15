@@ -72,29 +72,59 @@ try {
   await page.waitForSelector('#cinema-drawer');
   await page.getByText('Top / Bottom').click();
 
-  // Record a quick observation via virtual clock & lane click and verify Video Timing defaults
+  // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, disabled filter, A-Z hotkey)
   const videoDefaults = await page.evaluate(() => ({
     chain: document.querySelector('#chk-autochain')?.checked,
     pause: document.querySelector('#chk-autopause')?.checked,
+    opAuto: document.querySelector('#chip-operator-auto')?.classList.contains('on'),
+    filterChecked: document.querySelector('#chk-filter-op')?.checked,
+    filterDisabled: document.querySelector('#chk-filter-op')?.disabled,
+    firstBadge: document.querySelector('#lane-fetch .badge')?.textContent,
   }));
-  if (videoDefaults.chain !== false || videoDefaults.pause !== true) {
-    throw new Error(`Expected Video defaults autoChain=false & autoPause=true, got ${JSON.stringify(videoDefaults)}`);
+  if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.filterChecked !== false || videoDefaults.filterDisabled !== true || videoDefaults.firstBadge !== 'A') {
+    throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, filter disabled, badge A), got ${JSON.stringify(videoDefaults)}`);
   }
   const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.evaluate(() => { window.__timestudy.media.play(); window.__timestudy.media.seek(12); });
-  await page.click('#lane-fetch');
+  await page.keyboard.press('a');
   await page.waitForSelector('#rec-indicator');
   await page.evaluate(() => window.__timestudy.media.seek(17.2));
-  await page.click('#lane-fetch');
-  const afterCap = await page.evaluate(() => ({
-    obs: window.__timestudy.state.project.observations.length,
-    open: Object.keys(window.__timestudy.state.ui.openCaptures),
-    playing: window.__timestudy.media.state.playing,
-  }));
+  await page.keyboard.press('a');
+  const afterCap = await page.evaluate(() => {
+    const s = window.__timestudy.state;
+    const latest = s.project.observations[s.project.observations.length - 1];
+    const firstOp = s.project.operations.find(o => o.id === latest?.operationId);
+    return {
+      obs: s.project.observations.length,
+      open: Object.keys(s.ui.openCaptures),
+      playing: window.__timestudy.media.state.playing,
+      latestOpId: latest?.operatorId,
+      expectedDefaultOpId: firstOp?.defaultOperatorId,
+    };
+  });
   if (afterCap.obs !== obsBefore + 1) throw new Error(`Expected observation count ${obsBefore + 1}, got ${afterCap.obs}`);
   if (afterCap.open.length !== 0) throw new Error(`Expected no Auto-Chain in Video mode by default, got ${JSON.stringify(afterCap.open)}`);
   if (afterCap.playing !== false) throw new Error('Expected Auto-Pause on Stop in Video mode by default');
+  if (afterCap.expectedDefaultOpId && afterCap.latestOpId !== afterCap.expectedDefaultOpId) {
+    throw new Error(`Expected Auto operator to use ${afterCap.expectedDefaultOpId}, got ${afterCap.latestOpId}`);
+  }
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
+
+  // Verify Operator override chip unlocks Filter ops and dynamically re-indexes A, B..., then Auto resets & disables filter
+  await page.click('#chip-operator-op2');
+  const ovrDisabled = await page.isDisabled('#chk-filter-op');
+  if (ovrDisabled) throw new Error('Expected #chk-filter-op enabled after selecting operator override op2');
+  await page.click('#chk-filter-op');
+  const filteredFirstBadge = await page.evaluate(() => document.querySelector('#timeline .tl-label .badge')?.textContent);
+  if (filteredFirstBadge !== 'A') throw new Error(`Expected filtered first lane badge A, got ${filteredFirstBadge}`);
+  await page.click('#chip-operator-auto');
+  const resetFilterState = await page.evaluate(() => ({
+    checked: document.querySelector('#chk-filter-op')?.checked,
+    disabled: document.querySelector('#chk-filter-op')?.disabled,
+  }));
+  if (resetFilterState.checked !== false || resetFilterState.disabled !== true) {
+    throw new Error(`Expected Auto chip to clear and disable #chk-filter-op, got ${JSON.stringify(resetFilterState)}`);
+  }
 
   // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
   await page.waitForSelector('#btn-live-stopwatch');
@@ -281,6 +311,13 @@ try {
   await page.waitForSelector('#view-live');
   await page.waitForSelector('#live-stopwatch-stage');
   await page.waitForSelector('#live-timeline-wrap #timeline');
+  const liveInit = await page.evaluate(() => ({
+    filterDisabled: document.querySelector('#chk-live-filter-op')?.disabled,
+    firstPadBadge: document.querySelector('#live-op-grid [data-live-op] .badge')?.textContent,
+  }));
+  if (liveInit.filterDisabled !== true || liveInit.firstPadBadge !== 'A') {
+    throw new Error(`Expected Live unified filter disabled in Auto & first card badge A, got ${JSON.stringify(liveInit)}`);
+  }
   const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.click('#btn-live-next');
   await page.evaluate(() => window.__timestudy.media.tick(3.2));
