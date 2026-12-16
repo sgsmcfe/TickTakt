@@ -40,11 +40,7 @@ export function GanttView() {
         label: `${opName(i.operationId)}${i.masked ? ' (masked once)' : ''}`,
         dashed: i.machine || i.masked,
         color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
-        onClick: () => {
-          const obs = project.observations.find(o => o.id === i.id);
-          const vId = obs?.videoId ?? (videoId === '__all' ? project.videos[0]?.id ?? '' : videoId);
-          store.setPip({ videoId: vId, startSec: obs?.startSec ?? i.start, endSec: obs?.endSec ?? i.end, obsId: i.id });
-        },
+        onClick: () => store.openOpClips(i.operationId, { filter: 'all', initialObsId: i.id }),
       })),
     };
   });
@@ -64,6 +60,7 @@ export function GanttView() {
           start: i.start, end: i.end,
           label: `${opName(i.operationId)}${i.labelSuffix ? ` (${i.labelSuffix})` : i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [WIP: ${i.decoupledByBuffer}]` : ''}`,
           color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked,
+          onClick: () => store.openOpClips(i.operationId, { filter: 'lrt' }),
         });
         return list;
       }),

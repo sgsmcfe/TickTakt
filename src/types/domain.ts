@@ -108,12 +108,18 @@ export interface Observation {
   mudaTagIds: string[];
   /** Optional real Muda duration (in raw seconds) per tagged mudaId for this observation. */
   mudaDurations?: Record<string, number>;
+  /** Optional per-Muda-tag root-cause note (mudaTagId -> note) enabling exact multi-occurrence linking even when multiple Mudas share one observation. */
+  mudaNotes?: Record<string, string>;
   /** Marks this single observation as performed in masked time behind a machine without converting the whole operation. */
   maskedOnce?: boolean;
   /** Optional machine operation ID behind which this single observation was masked. */
   maskedByMachineOpId?: string;
   /** Links multiple non-contiguous time segments that belong to the same execution of an operation. */
   segmentGroupId?: string;
+  /** Monotonic 1-based take sequence number within the study (immutable once assigned). */
+  takeSeq?: number;
+  /** Human-readable unique take & video anchor ID (e.g. "LineA_1-T0014"), immutable across duration/timestamp edits. */
+  takeCode?: string;
   kaizenNote: string; excluded: boolean; cycleIndex?: number;
 }
 
@@ -154,7 +160,7 @@ export interface PdcaVsmEffect {
   targetWipAvg: number;
 }
 export interface PdcaSimLink {
-  kind: 'op_reduction' | 'muda_pct' | 'smed' | 'vsm_wip' | 'station_parallel' | 'op_split' | 'walking' | 'ergo' | 'capacity';
+  kind: 'op_reduction' | 'muda_pct' | 'muda_note' | 'smed' | 'vsm_wip' | 'station_parallel' | 'op_split' | 'walking' | 'ergo' | 'capacity';
   refId?: string;
   meta?: string;
 }
@@ -167,6 +173,8 @@ export interface PdcaAction {
   dueDate: string;
   operationIds: string[];
   mudaTagId?: string;
+  /** Optional trimmed Muda cause note; when set alongside mudaTagId, dynamically targets all occurrences matching (mudaTagId + mudaNote). */
+  mudaNote?: string;
   reductionMode: 'sec' | 'pct';
   reductionValue: number;
   enabled: boolean;
@@ -319,6 +327,8 @@ export interface Project {
   costing?: CostingConfig;
   variants?: ProductVariant[];
   timeUnit: TimeUnit; kaizen: KaizenState;
+  /** Monotonic counter for assigning unique takeSeq / takeCode values (never decremented on delete). */
+  nextTakeSeq?: number;
   updatedAt: number;
 }
 

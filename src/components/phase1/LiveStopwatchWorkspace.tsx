@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, type CaptureScope } from '../../state/actions';
-import { analyze, getDeclaredMudaPresets, referenceBaseSec } from '../../engine/statistics';
+import { analyze, referenceBaseSec } from '../../engine/statistics';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickJumpPalette } from './QuickCaptureBar';
-import { LineSetupTab, ObservationInspector, OperationsTab } from './SmartInspectorPanel';
+import { DeclaredMudaPicker, LineSetupTab, ObservationInspector, OperationsTab } from './SmartInspectorPanel';
 import { handleHotkey } from './Phase1Workspace';
 
 type LiveSideTab = 'laps' | 'inspector' | 'operations' | 'setup';
@@ -273,6 +273,7 @@ export function LiveStopwatchWorkspace() {
                     <div key={o.id} data-live-lap={o.id} className="card" style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
                       <div className="row wrap">
                         <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
+                        {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
                         <b className="grow">{op?.name ?? o.operationId}</b>
                         <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
                         <button type="button" className="btn sm ghost" title="Inspect & adjust timestamps"
@@ -293,23 +294,14 @@ export function LiveStopwatchWorkspace() {
                           </button>
                         ))}
                       </div>
-                      {(() => {
-                        const presets = getDeclaredMudaPresets(project).slice(0, 4);
-                        if (!presets.length) return null;
-                        return (
-                          <div className="row wrap" style={{ gap: 4, marginTop: 4 }}>
-                            <span className="small faint">♻</span>
-                            {presets.map(pr => (
-                              <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }}
-                                data-tip={pr.note ? `${pr.tagName}: ${pr.note}` : pr.tagName}
-                                onClick={() => store.applyDeclaredMuda([o.id], pr)}>
-                                <span className="dot" style={{ background: pr.color }} />
-                                <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 14)}` : ''}</span>
-                              </button>
-                            ))}
-                          </div>
-                        );
-                      })()}
+                      <div style={{ marginTop: 5 }}>
+                        <DeclaredMudaPicker
+                          project={project}
+                          targetObs={[o]}
+                          onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
+                          label="♻ Mudas & notes déclarés :"
+                        />
+                      </div>
                       <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
                         onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} />
                     </div>

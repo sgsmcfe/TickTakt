@@ -1,7 +1,7 @@
 import type { Project, Observation, Operation, LayoutBlock, Category, BatchMode } from '../types/domain';
 import { SCHEMA_VERSION } from '../types/domain';
 import { BUILTIN_MUDA, defaultKaizen, defaultLayout, defaultLrt, defaultMethodology, defaultTakt, DEFAULT_REGIMES } from '../data/defaults';
-import { clamp, safe } from './timeFormat';
+import { assignMissingTakeAnchors, clamp, safe } from './timeFormat';
 import { normalizeBlock } from './spaghetti';
 
 export interface SanitizeResult { project: Project | null; warnings: string[]; }
@@ -165,18 +165,41 @@ export function sanitizeProject(input: unknown): SanitizeResult {
         }
       }
     }
+    let mudaNotes: Record<string, string> | undefined;
+    if (isObj(o.mudaNotes)) {
+      for (const [k, v] of Object.entries(o.mudaNotes)) {
+        const txt = typeof v === 'string' ? v.trim() : '';
+        if (cleanedMuda.includes(k) && txt.length > 0) {
+          if (!mudaNotes) mudaNotes = {};
+          mudaNotes[k] = txt;
+        }
+      }
+    }
+    const rawTakeSeq = typeof o.takeSeq === 'number' && Number.isFinite(o.takeSeq) && o.takeSeq >= 1 ? Math.floor(o.takeSeq) : undefined;
+    const rawTakeCode = optStr(o.takeCode)?.trim();
     const segmentGroupId = optStr(o.segmentGroupId);
     const obsMaskOp = optStr(o.maskedByMachineOpId);
     observations.push({
       id: o.id, videoId, operationId, operatorId, startSec: s, endSec: e,
       stationId: stationId && stationIds.has(stationId) ? stationId : undefined, locationId: locationId && locIds.has(locationId) ? locationId : undefined,
       batchMode: oneOf<BatchMode>(o.batchMode, ['one_piece', 'batch', 'periodic'], 'one_piece'), batchSize: Math.max(1, Math.floor(num(o.batchSize, 1))),
-      mudaTagIds: cleanedMuda, ...(mudaDurations ? { mudaDurations } : {}),
+      mudaTagIds: cleanedMuda,
+      ...(mudaDurations ? { mudaDurations } : {}),
+      ...(mudaNotes ? { mudaNotes } : {}),
       ...(o.maskedOnce === true ? { maskedOnce: true } : {}),
       ...(obsMaskOp && operationIds.has(obsMaskOp) && obsMaskOp !== operationId ? { maskedByMachineOpId: obsMaskOp } : {}),
-      ...(segmentGroupId ? { segmentGroupId } : {}), kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
+      ...(segmentGroupId ? { segmentGroupId } : {}),
+      ...(rawTakeSeq !== undefined ? { takeSeq: rawTakeSeq } : {}),
+      ...(rawTakeCode ? { takeCode: rawTakeCode } : {}),
+      kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
     });
   });
+  const anchored = assignMissingTakeAnchors(
+    observations,
+    videos,
+    typeof raw.nextTakeSeq === 'number' && Number.isFinite(raw.nextTakeSeq) ? raw.nextTakeSeq : undefined,
+  );
+  observations.splice(0, observations.length, ...anchored.observations);
 
   const buffers = dedupe(arr(raw.buffers).map(b => {
     const min = Math.max(0, num(b.wipMin, 0)); const max = Math.max(min, num(b.wipMax, min)); const avg = clamp(num(b.wipAvg, min), min, max);
@@ -286,13 +309,14 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     const vsmEffect = isObj(a.vsmEffect) && optStr(a.vsmEffect.bufferId) && allBufferIds.has(String(a.vsmEffect.bufferId))
       ? { bufferId: String(a.vsmEffect.bufferId), targetWipAvg: Math.max(0, num(a.vsmEffect.targetWipAvg, 1)) }
       : undefined;
-    const simLink = isObj(a.simLink) && ['op_reduction', 'muda_pct', 'smed', 'vsm_wip', 'station_parallel', 'op_split', 'walking', 'ergo', 'capacity'].includes(String(a.simLink.kind))
+    const simLink = isObj(a.simLink) && ['op_reduction', 'muda_pct', 'muda_note', 'smed', 'vsm_wip', 'station_parallel', 'op_split', 'walking', 'ergo', 'capacity'].includes(String(a.simLink.kind))
       ? {
         kind: a.simLink.kind as NonNullable<import('../types/domain').PdcaAction['simLink']>['kind'],
         ...(optStr(a.simLink.refId) ? { refId: String(a.simLink.refId) } : {}),
         ...(optStr(a.simLink.meta) ? { meta: String(a.simLink.meta) } : {}),
       }
       : undefined;
+    const mudaNote = typeof a.mudaNote === 'string' ? a.mudaNote.trim() : undefined;
     return {
       id: str(a.id),
       title: str(a.title, 'Kaizen action'),
@@ -302,6 +326,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       dueDate: str(a.dueDate),
       operationIds: Array.isArray(a.operationIds) ? [...new Set(a.operationIds.filter((i): i is string => typeof i === 'string' && operationIds.has(i)))] : [],
       mudaTagId: optStr(a.mudaTagId) && mudaIds.has(String(a.mudaTagId)) ? String(a.mudaTagId) : undefined,
+      ...(mudaNote !== undefined ? { mudaNote } : {}),
       reductionMode: oneOf(a.reductionMode, ['sec', 'pct'] as const, 'sec'),
       reductionValue: Math.max(0, num(a.reductionValue, 0)),
       enabled: a.enabled !== false,
@@ -450,7 +475,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(governance ? { governance } : {}),
     ...(costing ? { costing } : {}),
     ...(variantsRaw.length ? { variants: variantsRaw } : {}),
-    timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'tmu', 'mmss'] as const, 'sec'), kaizen, updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
+    timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'tmu', 'mmss'] as const, 'sec'), kaizen,
+    nextTakeSeq: anchored.nextTakeSeq,
+    updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),
   };
   return { project, warnings };
 }

@@ -3,6 +3,9 @@ import type { Category, KaizenMaskedOverride, Observation, Project, Operation, P
 import { emptyProject, uid } from '../data/defaults';
 import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
+import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
+import { isMudaNotePdca } from '../engine/yamazumi';
+import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, ProjectStore, defaultPrefs, downloadProjectJson, makeDefaultKV, requestPersistentStorage, type Prefs, importProjectText } from '../storage/persistence';
 import {
@@ -30,7 +33,19 @@ export function viewPillar(v: ViewId): PillarId {
   return 'analyse';
 }
 
-export interface PipClip { videoId: string; startSec: number; endSec: number; obsId?: string; }
+export type PipFilterMode = 'lrt' | 'all' | 'muda';
+export interface PipClip {
+  videoId: string;
+  startSec: number;
+  endSec: number;
+  obsId?: string;
+  /** Optional operation scope enabling Cluster LRT / All / Muda filter tabs inside #pip-modal. */
+  operationId?: string;
+  /** Optional explicit take list (e.g. linked occurrences of a Muda+Note cause). */
+  obsIds?: string[];
+  filter?: PipFilterMode;
+  title?: string;
+}
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
@@ -64,10 +79,18 @@ export class StudyStore {
   private backupTimer: ReturnType<typeof setInterval> | undefined;
   private lastBackupUpdatedAt = 0;
 
+  private withTakeAnchors(p: Project): Project {
+    const anchored = assignMissingTakeAnchors(p.observations, p.videos, p.nextTakeSeq);
+    if (anchored.nextTakeSeq === p.nextTakeSeq && anchored.observations.every((o, i) => o === p.observations[i])) {
+      return p;
+    }
+    return { ...p, observations: anchored.observations, nextTakeSeq: anchored.nextTakeSeq };
+  }
+
   constructor(persistence?: ProjectStore, initial?: Project) {
     this.persistence = persistence ?? new ProjectStore(makeDefaultKV());
     this.autosaver = new FolderAutosaver(this.persistence, () => this.refreshAutosave());
-    this.project = initial ?? buildDemoProject();
+    this.project = this.withTakeAnchors(initial ?? buildDemoProject());
     this.ui = this.freshUi();
     this.snap = { project: this.project, ui: this.ui };
     this.applyProjectToUi();
@@ -151,12 +174,12 @@ export class StudyStore {
       const id = await this.persistence.getActiveId();
       let p = id ? await this.persistence.loadProject(id) : null;
       this.ui = { ...this.ui, prefs };
-      if (p) this.project = p;
+      if (p) this.project = this.withTakeAnchors(p);
       else {
         p = this.project;
         await this.persistence.saveProject(p);
         if (p.id === DEMO_A_PROJECT_ID) {
-          const demoB = { ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 };
+          const demoB = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
           await this.persistence.saveProject(demoB);
         }
         await this.persistence.setActiveId(p.id);
@@ -209,7 +232,7 @@ export class StudyStore {
   /* ---------- projects ---------- */
   async loadProjectObject(p: Project, opts: { keepUrls?: boolean } = {}) {
     this.past = []; this.future = [];
-    this.project = p;
+    this.project = this.withTakeAnchors(p);
     this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
@@ -365,6 +388,89 @@ export class StudyStore {
     this.setActive({ activeOperatorId: ops[i + 1]!.id });
   }
   setPip(pip: PipClip | null) { this.setUi({ pip }); }
+  openOpClips(operationId: string, opts: { filter?: PipFilterMode; initialObsId?: string } = {}) {
+    const a = analyze(this.project);
+    const st = a.ops[operationId];
+    const vidOrder = new Map(this.project.videos.map((v, i) => [v.id, i]));
+    const allObs = this.project.observations
+      .filter(o => o.operationId === operationId && !o.excluded && o.endSec >= o.startSec)
+      .sort((x, y) => ((vidOrder.get(x.videoId) ?? 999) - (vidOrder.get(y.videoId) ?? 999)) || (x.startSec - y.startSec));
+    if (!allObs.length) {
+      this.toast('No recorded takes for this operation yet');
+      return;
+    }
+    const lrtIds = new Set((st?.obs ?? []).filter(s => s.inLrtCluster).map(s => s.id));
+    const mudaIds = new Set((st?.obs ?? []).filter(s => s.mudaTagIds.length > 0 || s.unexplained).map(s => s.id));
+    let filter: PipFilterMode = opts.filter ?? 'lrt';
+    if (filter === 'lrt' && lrtIds.size === 0) filter = 'all';
+    if (filter === 'muda' && mudaIds.size === 0) filter = 'all';
+    const picked = opts.initialObsId ? allObs.find(o => o.id === opts.initialObsId) : undefined;
+    if (picked) {
+      if (filter === 'lrt' && !lrtIds.has(picked.id)) filter = 'all';
+      if (filter === 'muda' && !mudaIds.has(picked.id)) filter = 'all';
+    }
+    const filteredList = filter === 'lrt'
+      ? allObs.filter(o => lrtIds.has(o.id))
+      : filter === 'muda'
+        ? allObs.filter(o => mudaIds.has(o.id))
+        : allObs;
+    const first = picked ?? filteredList[0] ?? allObs[0]!;
+    this.setPip({
+      videoId: first.videoId,
+      startSec: first.startSec,
+      endSec: first.endSec,
+      obsId: first.id,
+      operationId,
+      filter,
+    });
+  }
+  openObsClips(obsIds: string[], title?: string, initialObsId?: string) {
+    const uniqIds = [...new Set(obsIds)];
+    const valid = uniqIds
+      .map(id => this.project.observations.find(o => o.id === id))
+      .filter((o): o is Observation => !!o && !o.excluded && o.endSec >= o.startSec);
+    if (!valid.length) {
+      this.toast('No video clips linked to these occurrences');
+      return;
+    }
+    const first = (initialObsId ? valid.find(o => o.id === initialObsId) : undefined) ?? valid[0]!;
+    this.setPip({
+      videoId: first.videoId,
+      startSec: first.startSec,
+      endSec: first.endSec,
+      obsId: first.id,
+      obsIds: valid.map(o => o.id),
+      title,
+    });
+  }
+  openObservationInTimeline(obsId?: string, fallback?: { videoId: string; startSec: number }) {
+    const obs = obsId ? this.project.observations.find(o => o.id === obsId) : undefined;
+    const videoId = obs?.videoId ?? fallback?.videoId ?? this.ui.activeVideoId;
+    const startSec = obs?.startSec ?? fallback?.startSec ?? 0;
+    const video = this.project.videos.find(v => v.id === videoId);
+    if (video?.isLiveStopwatch) {
+      this.setUi({
+        activeVideoId: video.id,
+        view: 'live',
+        ...(obs ? { selectedObsId: obs.id, selectedObsIds: [obs.id] } : {}),
+        pip: null,
+      });
+      return;
+    }
+    this.setUi({
+      ...(video ? { activeVideoId: video.id } : {}),
+      view: 'phase1',
+      openCaptures: {},
+      ...(obs ? { selectedObsId: obs.id, selectedObsIds: [obs.id] } : {}),
+      pip: null,
+    });
+    this.media.pause();
+    if (this.media.isVirtual && video) {
+      this.media.setLive(false);
+      this.media.setDuration(video.durationSec);
+    }
+    this.media.seek(startSec);
+  }
 
   /* ---------- video & live stopwatch sessions ---------- */
   attachVideoFile(videoId: string, file: File): string {
@@ -372,6 +478,36 @@ export class StudyStore {
     const url = URL.createObjectURL(file);
     this.setUi({ videoUrls: { ...this.ui.videoUrls, [videoId]: url } });
     return url;
+  }
+  relinkVideoFiles(files: FileList | File[], fallbackVideoId?: string): number {
+    const list = Array.from(files);
+    if (!list.length) return 0;
+    const nextUrls = { ...this.ui.videoUrls };
+    const targets = this.project.videos.filter(v => !v.isLiveStopwatch && !v.isSyntheticDemo);
+    let relinked = 0;
+    for (const f of list) {
+      const lower = f.name.trim().toLowerCase();
+      const matched = targets.filter(v => v.fileName.trim().toLowerCase() === lower);
+      for (const v of matched) {
+        const old = nextUrls[v.id];
+        if (old) URL.revokeObjectURL(old);
+        nextUrls[v.id] = URL.createObjectURL(f);
+        relinked += 1;
+      }
+    }
+    if (relinked === 0 && list.length === 1 && fallbackVideoId) {
+      const old = nextUrls[fallbackVideoId];
+      if (old) URL.revokeObjectURL(old);
+      nextUrls[fallbackVideoId] = URL.createObjectURL(list[0]!);
+      relinked = 1;
+    }
+    if (relinked > 0) {
+      this.setUi({ videoUrls: nextUrls });
+      this.toast(`Relinked ${relinked} video file${relinked > 1 ? 's' : ''}`);
+    } else {
+      this.toast('No matching video filename found in selection');
+    }
+    return relinked;
   }
   addVideo(file: File, durationSec: number): string {
     const id = uid('vid');
@@ -731,23 +867,93 @@ export class StudyStore {
           if (!set.has(o.id)) return o;
           const dur = Math.max(0, o.endSec - o.startSec);
           const tags = o.mudaTagIds.includes(tagId!) ? o.mudaTagIds : [...o.mudaTagIds, tagId!];
-          const durs = { ...(o.mudaDurations ?? {}) };
+          const nextDurs = { ...(o.mudaDurations ?? {}) };
           if (preset.durationSec !== undefined && Number.isFinite(preset.durationSec) && preset.durationSec > 0) {
-            durs[tagId!] = Math.min(dur, Math.round(preset.durationSec * 100) / 100);
+            nextDurs[tagId!] = Math.min(dur, Math.round(preset.durationSec * 100) / 100);
           }
-          const note = trimmedNote
-            ? ((o.kaizenNote ?? "").trim()
-                ? ((o.kaizenNote ?? "").toLowerCase().includes(trimmedNote.toLowerCase()) ? o.kaizenNote : `${o.kaizenNote}; ${trimmedNote}`)
-                : trimmedNote)
-            : o.kaizenNote;
+          const nextNotes = { ...(o.mudaNotes ?? {}) };
+          if (trimmedNote) nextNotes[tagId!] = trimmedNote;
+          else if (!(tagId! in nextNotes) && (o.kaizenNote ?? '').trim()) nextNotes[tagId!] = '';
+          const tagNoteList = [...new Set(tags.map(id => (nextNotes[id] ?? '').trim()).filter(Boolean))];
+          const kaizenNote = tagNoteList.length ? tagNoteList.join(' · ') : (trimmedNote || o.kaizenNote);
           return {
             ...o,
             mudaTagIds: tags,
-            mudaDurations: Object.keys(durs).length ? durs : o.mudaDurations,
-            kaizenNote: note,
+            ...(Object.keys(nextDurs).length ? { mudaDurations: nextDurs } : {}),
+            ...(Object.keys(nextNotes).length ? { mudaNotes: nextNotes } : {}),
+            kaizenNote,
           };
         }),
       });
+    });
+  }
+  /** 1-click toggle link/unlink of an existing (Muda Tag + Cause Note) pair on 1+ observations without altering duration/auto mode. */
+  toggleDeclaredMudaNote(obsIds: string[], preset: { mudaTagId: string; note: string }) {
+    if (!obsIds.length) return;
+    const targetIds = new Set(obsIds);
+    const trimmed = preset.note.trim();
+    const norm = trimmed.toLowerCase();
+    const targets = this.project.observations.filter(o => targetIds.has(o.id));
+    if (!targets.length) return;
+    const allLinked = targets.every(
+      o => o.mudaTagIds.includes(preset.mudaTagId) && resolveObsMudaNote(o, preset.mudaTagId).toLowerCase() === norm,
+    );
+    this.commit(p => touch({
+      ...p,
+      observations: p.observations.map(o => {
+        if (!targetIds.has(o.id)) return o;
+        if (allLinked) {
+          const nextTags = o.mudaTagIds.filter(m => m !== preset.mudaTagId);
+          const nextDurs = o.mudaDurations ? { ...o.mudaDurations } : undefined;
+          if (nextDurs) delete nextDurs[preset.mudaTagId];
+          const nextNotes = o.mudaNotes ? { ...o.mudaNotes } : undefined;
+          if (nextNotes) delete nextNotes[preset.mudaTagId];
+          const remainingNotes = nextTags
+            .map(id => (nextNotes?.[id] ?? '').trim())
+            .filter(Boolean);
+          const kaizenNote = remainingNotes.length
+            ? [...new Set(remainingNotes)].join(' · ')
+            : ((o.kaizenNote ?? '').trim().toLowerCase() === norm ? '' : o.kaizenNote);
+          return {
+            ...o,
+            mudaTagIds: nextTags,
+            mudaDurations: nextDurs && Object.keys(nextDurs).length ? nextDurs : undefined,
+            mudaNotes: nextNotes && Object.keys(nextNotes).length ? nextNotes : undefined,
+            kaizenNote,
+          };
+        }
+        const nextTags = o.mudaTagIds.includes(preset.mudaTagId) ? o.mudaTagIds : [...o.mudaTagIds, preset.mudaTagId];
+        const nextNotes = { ...(o.mudaNotes ?? {}) };
+        if (trimmed) nextNotes[preset.mudaTagId] = trimmed;
+        else delete nextNotes[preset.mudaTagId];
+        const mergedNotes = [...new Set(nextTags.map(id => {
+          if (id === preset.mudaTagId) return trimmed;
+          return resolveObsMudaNote(o, id);
+        }).filter(Boolean))];
+        return {
+          ...o,
+          mudaTagIds: nextTags,
+          mudaNotes: Object.keys(nextNotes).length ? nextNotes : undefined,
+          kaizenNote: mergedNotes.join(' · '),
+        };
+      }),
+    }));
+  }
+  /** Edit the root-cause note for a specific Muda tag on an observation (safely synced with kaizenNote). */
+  setMudaNote(obsId: string, mudaId: string, note: string) {
+    const o = this.project.observations.find(x => x.id === obsId);
+    if (!o) return;
+    const nextTags = o.mudaTagIds.includes(mudaId) ? o.mudaTagIds : [...o.mudaTagIds, mudaId];
+    const nextNotes = { ...(o.mudaNotes ?? {}) };
+    if (note.length > 0) nextNotes[mudaId] = note;
+    else delete nextNotes[mudaId];
+    const kaizenNote = nextTags.length <= 1
+      ? note
+      : [...new Set(nextTags.map(id => (id === mudaId ? note.trim() : resolveObsMudaNote(o, id))).filter(Boolean))].join(' · ');
+    this.editObs(obsId, {
+      mudaTagIds: nextTags,
+      mudaNotes: Object.keys(nextNotes).length ? nextNotes : undefined,
+      kaizenNote,
     });
   }
   bulkAddOperations(rawText: string, opts: { scope?: 'cyclic' | 'off_cycle'; category?: Category } = {}): number {
@@ -861,8 +1067,10 @@ export class StudyStore {
     const has = o.mudaTagIds.includes(mudaId);
     const nextTags = has ? o.mudaTagIds.filter(m => m !== mudaId) : [...o.mudaTagIds, mudaId];
     let nextDurs = o.mudaDurations ? { ...o.mudaDurations } : undefined;
+    let nextNotes = o.mudaNotes ? { ...o.mudaNotes } : undefined;
     if (has && nextDurs) { delete nextDurs[mudaId]; if (!Object.keys(nextDurs).length) nextDurs = undefined; }
-    this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: nextDurs });
+    if (has && nextNotes) { delete nextNotes[mudaId]; if (!Object.keys(nextNotes).length) nextNotes = undefined; }
+    this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: nextDurs, mudaNotes: nextNotes });
   }
   setMudaDuration(obsId: string, mudaId: string, sec: number | undefined) {
     const o = this.project.observations.find(x => x.id === obsId); if (!o) return;
@@ -872,6 +1080,51 @@ export class StudyStore {
     if (sec === undefined || !Number.isFinite(sec) || sec < 0) delete nextDurs[mudaId];
     else nextDurs[mudaId] = Math.min(dur, sec);
     this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: Object.keys(nextDurs).length ? nextDurs : undefined });
+  }
+  /** Create or update a single unified PDCA card dynamically linked to a (Muda Tag + Cause Note) group. */
+  upsertMudaNotePdca(group: MudaNoteGroup, pct = 100, opts?: { openPdca?: boolean }): PdcaAction {
+    const cleanPct = clamp(Number.isFinite(pct) ? pct : 100, 0, 100);
+    const cleanNote = group.note.trim();
+    const normNote = cleanNote.toLowerCase();
+    const meta = `${group.tagName}${cleanNote ? ` · ${cleanNote}` : ''} (−${cleanPct}% · ×${group.occurrences})`;
+    const title = cleanNote ? `Éliminer Muda ${group.tagName} : ${cleanNote}` : `Éliminer Muda ${group.tagName}`;
+    const existing = (this.project.kaizen.pdca ?? []).find(
+      a => isMudaNotePdca(a) && a.mudaTagId === group.mudaTagId && (a.mudaNote ?? '').trim().toLowerCase() === normNote,
+    );
+    if (existing) {
+      const updated: PdcaAction = {
+        ...existing,
+        enabled: cleanPct > 0,
+        operationIds: group.operationIds,
+        mudaNote: cleanNote,
+        reductionMode: 'pct',
+        reductionValue: cleanPct,
+        simLink: { kind: 'muda_note', refId: group.mudaTagId, meta },
+      };
+      this.commit(p => ({
+        ...p,
+        kaizen: {
+          ...p.kaizen,
+          active: cleanPct > 0 ? true : p.kaizen.active,
+          pdca: (p.kaizen.pdca ?? []).map(x => (x.id === existing.id ? updated : x)),
+        },
+      }), `mudapdca:${group.key}`);
+      if (opts?.openPdca) this.setView('pdca');
+      return updated;
+    }
+    return this.addPdcaAction({
+      title,
+      source: 'muda',
+      phase: 'P',
+      operationIds: group.operationIds,
+      mudaTagId: group.mudaTagId,
+      mudaNote: cleanNote,
+      reductionMode: 'pct',
+      reductionValue: cleanPct,
+      enabled: cleanPct > 0,
+      note: `Cause liée à ${group.occurrences} prise(s) (${group.frequencyPct.toFixed(0)}% des pièces · moy. ${group.meanPerOccurrenceSec.toFixed(1)} s · Σ ${group.totalLostSec.toFixed(1)} s)`,
+      simLink: { kind: 'muda_note', refId: group.mudaTagId, meta },
+    }, opts);
   }
   /** Trigger a PDCA action from any module (automatically enables Kaizen simulation if enabled). */
   addPdcaAction(partial: Partial<PdcaAction> = {}, opts?: { openPdca?: boolean }): PdcaAction {

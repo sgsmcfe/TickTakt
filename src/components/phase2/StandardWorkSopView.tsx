@@ -24,6 +24,7 @@ export function StandardWorkSopView() {
   const [filterId, setFilterId] = useState<string>('all');
   const [toolMode, setToolMode] = useState<{ opId: string; mode: 'blur' | 'callout' } | null>(null);
   const [blurDrag, setBlurDrag] = useState<{ opId: string; x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [selectedTakeByOp, setSelectedTakeByOp] = useState<Record<string, string>>({});
 
   const sim = project.kaizen.active;
   const gov: StudyGovernance = { ...defaultGovernance(), ...(project.governance ?? {}) };
@@ -62,10 +63,15 @@ export function StandardWorkSopView() {
         const station = project.stations.find(s => s.id === stId)?.name ?? '—';
         const operator = project.operators.find(o => o.id === opId)?.name ?? '—';
         const reba = computeReba(op.ergo);
-        const obs = project.observations.find(o => o.operationId === op.id && !o.excluded);
-        return { op, seq: idx + 1, dur, cum, station, operator, reba, obs };
+        const lrtIds = new Set((a.ops[op.id]?.obs ?? []).filter(s => s.inLrtCluster).map(s => s.id));
+        const opTakes = project.observations
+          .filter(o => o.operationId === op.id && !o.excluded && o.endSec >= o.startSec)
+          .sort((x, y) => Number(lrtIds.has(y.id)) - Number(lrtIds.has(x.id)) || (x.startSec - y.startSec));
+        const pickedId = selectedTakeByOp[op.id];
+        const obs = (pickedId ? opTakes.find(t => t.id === pickedId) : undefined) ?? opTakes[0];
+        return { op, seq: idx + 1, dur, cum, station, operator, reba, obs, opTakes, lrtIds };
       });
-  }, [cyclicOps, effectiveFilter, groupBy, sim, project, a]);
+  }, [cyclicOps, effectiveFilter, groupBy, sim, project, a, selectedTakeByOp]);
 
   const totalStepTime = steps.reduce((s, x) => s + x.dur, 0);
   const documentedCount = steps.filter(s => !!(s.op.sop?.keyPoints || s.op.sop?.snapshotDataUrl)).length;
@@ -222,7 +228,7 @@ export function StandardWorkSopView() {
         <Card title="Standard Operating Procedure"><Empty>No cyclic operations found for this filter.</Empty></Card>
       ) : docMode === 'sop' ? (
         <div className="col" id="sop-steps-list">
-          {steps.map(({ op, seq, dur, cum, station, operator, reba, obs }) => {
+          {steps.map(({ op, seq, dur, cum, station, operator, reba, obs, opTakes, lrtIds }) => {
             const sop = op.sop ?? {};
             return (
               <Card key={op.id} id={`sop-card-${op.id}`} title={
@@ -238,8 +244,21 @@ export function StandardWorkSopView() {
                   <span className="small muted">(Σ {fmt(cum)})</span>
                   {reba.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.finalScore}</span> : null}
                   {sop.facesBlurred ? <span className="badge good"><Icon name="eyeOff" size={11} /> Privacy Blurred</span> : null}
+                  {opTakes.length > 1 ? (
+                    <select className="no-print" aria-label={`Reference take for ${op.name}`} style={{ fontSize: 11.5 }}
+                      value={obs?.id ?? ''}
+                      onChange={e => setSelectedTakeByOp(cur => ({ ...cur, [op.id]: e.target.value }))}>
+                      {opTakes.map(tk => (
+                        <option key={tk.id} value={tk.id}>
+                          {tk.takeCode ?? tk.id} · {(tk.endSec - tk.startSec).toFixed(1)}s{lrtIds.has(tk.id) ? ' ★LRT' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
                   {obs ? (
-                    <button type="button" className="btn sm no-print" onClick={() => store.setPip({ videoId: obs.videoId, startSec: obs.startSec, endSec: obs.endSec, obsId: obs.id })}>▶ Clip</button>
+                    <button type="button" className="btn sm no-print" data-sop-clips={op.id} onClick={() => store.openOpClips(op.id, { filter: 'lrt', initialObsId: obs.id })}>
+                      ▶ Clip{opTakes.length > 1 ? `s (${opTakes.length})` : ''}
+                    </button>
                   ) : null}
                   <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}><Icon name="camera" size={13} /> Capture frame</button>
                   <label className="btn sm no-print" style={{ cursor: 'pointer' }}>

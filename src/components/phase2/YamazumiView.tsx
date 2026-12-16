@@ -209,7 +209,7 @@ export function YamazumiView() {
         <ChartFrame name={`yamazumi-${view}-${future ? (activeScenario?.id ?? 'future') : 'current'}`}>
           <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey} ergoColors={ergoColors}
             onDropOp={future ? (opId, bar) => (activeScenario ? assignOp(opId, bar) : setK(kz => moveOperation(kz, opId, bar))) : undefined}
-            onClickSeg={opId => { const o = project.observations.find(x => x.operationId === opId && !x.excluded); if (o) store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId: o.id }); }} />
+            onClickSeg={opId => store.openOpClips(opId, { filter: metric === 'lrt' ? 'lrt' : metric === 'max' ? 'muda' : 'all' })} />
         </ChartFrame>
         <Legend items={colorByErgo
           ? [{ label: 'REBA 1–3 Low', color: '#0d7f4d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
@@ -450,6 +450,11 @@ export function YamazumiView() {
                         {op.name}
                         {mCfg && mCfg.ratio > 0 ? <span className="badge" style={{ marginLeft: 4 }} title="Runs in masked time during machine op">{mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : mCfg.ratio < 0.999 ? `masked ${Math.round(mCfg.ratio * 100)}%` : 'masked'}</span> : null}
                         {sharedOps ? <span className="badge" style={{ marginLeft: 4, borderColor: 'var(--accent)', color: 'var(--accent)' }} title="Shared Baton Zone station">⇄ Shared</span> : null}
+                        {((st?.obsCount ?? 0) > 0 || (offSt?.n ?? 0) > 0) ? (
+                          <button type="button" className="btn sm ghost" style={{ marginLeft: 4 }} data-yam-clips={op.id}
+                            title={`Watch ${st?.obsCount ?? offSt?.n ?? 0} take(s)`}
+                            onClick={() => store.openOpClips(op.id, { filter: metric === 'lrt' ? 'lrt' : 'all' })}>▶</button>
+                        ) : null}
                         <button type="button" className={`chip ${op.fixedStation ? 'on' : ''}`} style={{ marginLeft: 4, fontSize: 10, padding: '1px 5px' }}
                           data-fixed-op={op.id}
                           title="Anchor operation to its current station/operator during RPW Auto-Balance"

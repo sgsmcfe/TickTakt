@@ -3,7 +3,7 @@ import fc from 'fast-check';
 import { sanitizeProject, parseProjectJson } from '../sanitizer';
 import { buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { analyze } from '../statistics';
-import { autoBalanceRpw, computeYamazumi } from '../yamazumi';
+import { autoBalanceRpw, computeSimulatedPareto, computeYamazumi } from '../yamazumi';
 import { computeSpaghetti } from '../spaghetti';
 import { computeVsm } from '../vsm';
 import { computeCapacity, computeTakt } from '../capacity';
@@ -38,6 +38,33 @@ export function runAllEngines(p: Project) {
   walk(computeSmed(p, a));
   walk(computeKaizenRoi(p, a));
   walk(evaluatePdcaPortfolio(p, a));
+  walk(computeSimulatedPareto(p, a));
+  if (a.mudaGroups.length > 0) {
+    const grp = a.mudaGroups[0]!;
+    const mudaPdca = {
+      id: '__mc_muda_note',
+      title: `Eliminate ${grp.tagName}`,
+      phase: 'D' as const,
+      source: 'muda' as const,
+      owner: '',
+      dueDate: '',
+      operationIds: [...grp.operationIds],
+      mudaTagId: grp.mudaTagId,
+      mudaNote: grp.note,
+      reductionMode: 'pct' as const,
+      reductionValue: 50,
+      enabled: true,
+      note: '',
+      simLink: { kind: 'muda_note' as const, refId: grp.key },
+    };
+    const pWithMudaPdca: Project = {
+      ...p,
+      kaizen: { ...p.kaizen, active: true, pdca: [...(p.kaizen.pdca ?? []), mudaPdca] },
+    };
+    walk(computeSimulatedPareto(pWithMudaPdca, a));
+    walk(computeYamazumi(pWithMudaPdca, { view: 'operator', metric: 'lrt_var', includeOffCycle: true, future: true }, a));
+    walk(evaluatePdcaPortfolio(pWithMudaPdca, a));
+  }
   walk(computeYamazumiErgo(p, yamCur));
   autoBalanceRpw(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
   return { a, nums };
@@ -227,4 +254,52 @@ describe('Monte Carlo shopfloor simulation (1,000 random factories)', () => {
       expect(analyze(s2), `seed ${seed}: sanitize idempotent`).toEqual(analyze(s1));
     }
   }, 120000);
+
+  it('produces strictly finite numbers across all engines with multi-tag mudaNotes and muda_note PDCA cards', () => {
+    const p = buildDemoProjectB();
+    const t0 = p.mudaTags[0]!.id;
+    const t1 = p.mudaTags[1]!.id;
+    const firstObs = p.observations[0]!;
+    const pMulti: Project = {
+      ...p,
+      observations: p.observations.map((o, i) =>
+        i === 0
+          ? {
+              ...o,
+              mudaTagIds: [t0, t1],
+              mudaDurations: { [t0]: 0, [t1]: 1000 },
+              mudaNotes: { [t0]: 'Sensor retry', [t1]: 'Long walk to bin' },
+            }
+          : i === 1
+            ? { ...o, mudaTagIds: [t0], mudaNotes: { [t0]: 'sensor retry' }, kaizenNote: 'sensor retry' }
+            : o,
+      ),
+      kaizen: {
+        ...p.kaizen,
+        active: true,
+        pdca: [
+          ...(p.kaizen.pdca ?? []),
+          {
+            id: 'pd_multi_note',
+            title: 'Eliminate Sensor retry',
+            phase: 'D',
+            source: 'muda',
+            owner: 'Ops',
+            dueDate: '',
+            operationIds: [firstObs.operationId],
+            mudaTagId: t0,
+            mudaNote: 'Sensor retry',
+            reductionMode: 'pct',
+            reductionValue: 100,
+            enabled: true,
+            note: '',
+            simLink: { kind: 'muda_note', refId: `${t0}::sensor retry` },
+          },
+        ],
+      },
+    };
+    const { nums } = runAllEngines(pMulti);
+    expect(nums.length).toBeGreaterThan(50);
+    expect(nums.every(Number.isFinite)).toBe(true);
+  });
 });

@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Project } from '../types/domain';
-import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor, referenceBaseSec } from '../engine/statistics';
+import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor, referenceBaseSec, resolveObsMudaNote } from '../engine/statistics';
 import { computeYamazumi, evaluateScenario } from '../engine/yamazumi';
 import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
@@ -10,7 +10,7 @@ import { computeSmed } from '../engine/smed';
 import { evaluatePdcaPortfolio } from '../engine/pdca';
 import { computeReba, computeRula } from '../engine/ergonomics';
 import { defaultGovernance, defaultMethodology } from '../data/defaults';
-import { round } from '../engine/timeFormat';
+import { assignMissingTakeAnchors, round } from '../engine/timeFormat';
 
 export const SHEET_NAMES = [
   'Summary & KPIs', 'Raw Observations', 'Operation Stats', 'Muda Pareto', 'Yamazumi Data',
@@ -23,6 +23,8 @@ const sheet = (rows: Row[]) => XLSX.utils.aoa_to_sheet(rows.length ? rows : [['(
 
 export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const a = analyze(project);
+  const anchoredObs = assignMissingTakeAnchors(project.observations, project.videos, project.nextTakeSeq).observations;
+  const takeCodeById = new Map(anchoredObs.map(o => [o.id, o.takeCode ?? o.id]));
   const meth = { ...defaultMethodology(), ...(project.methodology ?? {}) };
   const sim = project.kaizen.active;
   const takt = computeTakt(project.takt);
@@ -41,10 +43,14 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   const station = (id?: string) => project.stations.find(s => s.id === id)?.name ?? '';
   const location = (id?: string) => project.locations.find(l => l.id === id)?.name ?? '';
   const r = (n: number) => round(n, 2);
-  const muda = (ids: string[], durs?: Record<string, number>) => ids.map(i => {
+  const muda = (ids: string[], durs?: Record<string, number>, obs?: (typeof project.observations)[number]) => ids.map(i => {
     const name = project.mudaTags.find(m => m.id === i)?.name ?? i;
     const d = durs?.[i];
-    return typeof d === 'number' && Number.isFinite(d) ? `${name} (${r(d)}s)` : name;
+    const nt = obs ? resolveObsMudaNote(obs, i) : '';
+    const durStr = typeof d === 'number' && Number.isFinite(d) ? `${r(d)}s` : '';
+    if (nt && durStr) return `${name} [${nt}] (${durStr})`;
+    if (nt) return `${name} [${nt}]`;
+    return durStr ? `${name} (${durStr})` : name;
   }).join(', ');
 
   const wb = XLSX.utils.book_new();
@@ -85,10 +91,10 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   ];
   XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
 
-  const raw: Row[] = [['ID', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle', 'Masked Once']];
-  for (const o of project.observations) {
-    raw.push([o.id, project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
-      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations), o.kaizenNote, o.excluded, o.cycleIndex ?? '', Boolean(o.maskedOnce || o.maskedByMachineOpId)]);
+  const raw: Row[] = [['ID', 'Take Code', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle', 'Masked Once']];
+  for (const o of anchoredObs) {
+    raw.push([o.id, o.takeCode ?? '', project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
+      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations, o), o.kaizenNote, o.excluded, o.cycleIndex ?? '', Boolean(o.maskedOnce || o.maskedByMachineOpId)]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 
@@ -104,6 +110,23 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
 
   const par: Row[] = [['Muda category', 'Lost time (s)', 'Share (%)', 'Cumulative (%)', 'Unexplained']];
   for (const p of a.pareto) par.push([p.name, r(p.lostSec), r(p.pct), r(p.cumPct), p.unexplained]);
+  if (a.mudaGroups.length) {
+    par.push([], ['Linked Muda Causes (Muda + Note Groups)'], ['Muda Tag', 'Linked Note', 'Operations', 'Occurrences', 'Ref Pieces', 'Frequency (%)', 'Mean / Occurrence (s)', 'Total Sum (s)', 'Impact / Piece (s/pc)', 'Take Codes']);
+    for (const g of a.mudaGroups) {
+      par.push([
+        g.tagName,
+        g.note,
+        g.operationIds.map(opName).join(', '),
+        g.occurrences,
+        g.refPieces,
+        r(g.frequencyPct),
+        r(g.meanPerOccurrenceSec),
+        r(g.totalLostSec),
+        r(g.impactPerPieceSec),
+        g.observationIds.map(id => takeCodeById.get(id) ?? id).join(', '),
+      ]);
+    }
+  }
   XLSX.utils.book_append_sheet(wb, sheet(par), SHEET_NAMES[3]);
 
   const yam: Row[] = [['View', 'Bar', 'VA (s)', 'NNVA (s)', 'Muda (s)', 'Machine (s)', 'Masked Manual (s)', 'Machine Wait (s)', 'Off-cycle (s)', 'Variation (s)', 'Total (s)', 'Takt (s)', 'Over takt']];

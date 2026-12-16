@@ -5,16 +5,82 @@ import {
   addOperator, addStation, addLocation, addMudaTag,
   removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch, isSmedOp,
 } from '../../state/actions';
-import { getDeclaredMudaPresets } from '../../engine/statistics';
+import { getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
 import { Check, NumField } from '../common';
 import { Icon } from '../Icons';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import type { BatchMode, Category, ErgoAssessment, FrequencyMode, LocationKind, Operation } from '../../types/domain';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, LocationKind, Observation, Operation, Project } from '../../types/domain';
 
 type Tab = 'inspector' | 'operations' | 'setup';
+
+export function DeclaredMudaPicker({
+  project,
+  targetObs,
+  onToggle,
+  id,
+  label = '♻ Mudas & notes déclarés (cliquer pour lier) :',
+}: {
+  project: Project;
+  targetObs: Observation[];
+  onToggle: (preset: DeclaredMudaPreset) => void;
+  id?: string;
+  label?: string;
+}) {
+  const presets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const grouped = useMemo(() => {
+    const m = new Map<string, { mudaTagId: string; tagName: string; color: string; items: DeclaredMudaPreset[] }>();
+    for (const pr of presets) {
+      let g = m.get(pr.mudaTagId);
+      if (!g) {
+        g = { mudaTagId: pr.mudaTagId, tagName: pr.tagName, color: pr.color, items: [] };
+        m.set(pr.mudaTagId, g);
+      }
+      g.items.push(pr);
+    }
+    return [...m.values()];
+  }, [presets]);
+
+  if (!grouped.length) return null;
+  return (
+    <div className="col" id={id} style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+      <span className="small faint">{label}</span>
+      <div className="col" style={{ gap: 5 }}>
+        {grouped.map(g => (
+          <div key={g.mudaTagId} className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+            <span className="small" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 86 }}>
+              <span className="dot" style={{ background: g.color }} />{g.tagName}
+            </span>
+            {g.items.map(pr => {
+              const isLinked = targetObs.length > 0 && targetObs.every(
+                o => o.mudaTagIds.includes(pr.mudaTagId)
+                  && resolveObsMudaNote(o, pr.mudaTagId).toLowerCase() === pr.note.trim().toLowerCase(),
+              );
+              return (
+                <button
+                  key={pr.key}
+                  type="button"
+                  data-muda-preset={pr.key}
+                  aria-pressed={isLinked}
+                  className={`muda-chip ${isLinked ? 'on' : ''}`}
+                  style={{ minHeight: 24 }}
+                  data-tip={pr.note ? `${pr.tagName}: ${pr.note} (${pr.count}× · moy. ${pr.meanDurationSec.toFixed(1)} s)` : `${pr.tagName} (sans note · ${pr.count}×)`}
+                  onClick={() => onToggle(pr)}
+                >
+                  <span className="dot" style={{ background: pr.color }} />
+                  <span>{isLinked ? '✓ ' : ''}{pr.note || '(sans note)'}</span>
+                  {pr.count > 0 ? <span className="mono faint">×{pr.count}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function SmartInspectorPanel({ initialTab = 'operations' }: { initialTab?: Tab } = {}) {
   const { ui, store } = useStudy();
@@ -49,7 +115,6 @@ export function ObservationInspector() {
   const [customMudaNote, setCustomMudaNote] = useState('');
   const [customMudaDur, setCustomMudaDur] = useState('');
   const o = project.observations.find(x => x.id === ui.selectedObsId);
-  const declaredMudas = useMemo(() => getDeclaredMudaPresets(project), [project]);
   if (!o) {
     const n = project.observations.filter(x => x.videoId === ui.activeVideoId).length;
     return (
@@ -74,7 +139,11 @@ export function ObservationInspector() {
   };
   return (
     <div className="col" id="obs-inspector">
-      <div className="row"><h3 className="grow">{op?.name ?? 'Operation'}</h3><span className="mono">{dur.toFixed(2)} s</span></div>
+      <div className="row wrap">
+        <h3 className="grow">{op?.name ?? 'Operation'}</h3>
+        <span className="badge mono" id="obs-take-code" title="Identifiant unique immuable de prise">{o.takeCode ?? o.id}</span>
+        <span className="mono">{dur.toFixed(2)} s</span>
+      </div>
       <div className="row wrap">
         <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
         <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
@@ -168,23 +237,12 @@ export function ObservationInspector() {
           <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
         ))}
       </div>
-      {declaredMudas.length ? (
-        <div className="col" id="obs-reuse-mudas" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 5 }}>
-          <span className="small faint">♻ Reuse declared Muda (this study):</span>
-          <div className="row wrap" style={{ gap: 4 }}>
-            {declaredMudas.slice(0, 10).map(pr => (
-              <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }}
-                data-tip={pr.note ? `Apply "${pr.tagName}: ${pr.note}" (${pr.count}×)` : `Apply ${pr.tagName} (${pr.count}×)`}
-                onClick={() => store.applyDeclaredMuda([o.id], pr)}>
-                <span className="dot" style={{ background: pr.color }} />
-                <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 22)}` : ''}</span>
-                {pr.durationSec ? <span className="mono">{pr.durationSec}s</span> : null}
-                <span className="faint">×{pr.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <DeclaredMudaPicker
+        id="obs-reuse-mudas"
+        project={project}
+        targetObs={[o]}
+        onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
+      />
       <div className="row wrap" style={{ gap: 4 }}>
         <input type="text" id="input-custom-muda" placeholder="+ Custom Muda tag…" style={{ flex: 1, minWidth: 110 }} value={customMudaName}
           onChange={e => setCustomMudaName(e.target.value)}
@@ -195,15 +253,20 @@ export function ObservationInspector() {
       </div>
       {o.mudaTagIds.length ? (
         <div className="col" id="obs-muda-durations" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
-          <span className="small muted">Real Muda duration (s) — leave blank for auto (Δ vs LRT)</span>
+          <span className="small muted">Cause liée &amp; durée Muda (laisser vide = auto Δ vs LRT)</span>
           {o.mudaTagIds.map(mid => {
             const tag = project.mudaTags.find(t => t.id === mid);
             const val = o.mudaDurations?.[mid];
+            const tagNote = resolveObsMudaNote(o, mid);
             return (
-              <div key={mid} className="row small">
+              <div key={mid} className="row wrap small" style={{ gap: 6 }}>
                 <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
-                <span className="grow">{tag?.name ?? mid}</span>
-                <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 72 }} placeholder="auto"
+                <span style={{ fontWeight: 600, minWidth: 74 }}>{tag?.name ?? mid}</span>
+                <input type="text" className="grow" style={{ minWidth: 110 }} placeholder="Note / cause liée…"
+                  aria-label={`Muda note for ${tag?.name ?? mid}`} data-muda-note={mid}
+                  value={tagNote}
+                  onChange={e => store.setMudaNote(o.id, mid, e.target.value)} />
+                <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 68 }} placeholder="auto"
                   aria-label={`Muda duration for ${tag?.name ?? mid}`} data-muda-dur={mid}
                   value={val ?? ''}
                   onChange={e => store.setMudaDuration(o.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
@@ -231,7 +294,6 @@ export function BatchObservationInspector() {
   const [customMudaNote, setCustomMudaNote] = useState('');
   const ids = ui.selectedObsIds;
   const selected = project.observations.filter(x => ids.includes(x.id));
-  const presets = useMemo(() => getDeclaredMudaPresets(project), [project]);
   const totalDur = selected.reduce((s, o) => s + Math.max(0, o.endSec - o.startSec), 0);
   const allMasked = selected.length > 0 && selected.every(o => !!o.maskedOnce);
 
@@ -274,19 +336,12 @@ export function BatchObservationInspector() {
           </button>
         ))}
       </div>
-      {presets.length ? (
-        <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 4 }}>
-          <span className="small faint">♻ Reuse declared Muda (apply to all {selected.length}):</span>
-          <div className="row wrap" style={{ gap: 4 }}>
-            {presets.slice(0, 8).map(pr => (
-              <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }} onClick={() => store.applyDeclaredMuda(ids, pr)}>
-                <span className="dot" style={{ background: pr.color }} />
-                <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 18)}` : ''}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <DeclaredMudaPicker
+        project={project}
+        targetObs={selected}
+        onToggle={pr => store.toggleDeclaredMudaNote(ids, pr)}
+        label={`♻ Mudas & notes déclarés (lier / délier sur ${selected.length} prises) :`}
+      />
       <div className="row wrap" style={{ gap: 4 }}>
         <input type="text" placeholder="+ Custom Muda tag…" style={{ flex: 1, minWidth: 110 }} value={customMudaName} onChange={e => setCustomMudaName(e.target.value)} />
         <input type="text" placeholder="Cause note" style={{ flex: 1, minWidth: 90 }} value={customMudaNote} onChange={e => setCustomMudaNote(e.target.value)} />

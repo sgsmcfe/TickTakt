@@ -153,10 +153,20 @@ try {
   await page.waitForSelector('#view-overview');
   await page.screenshot({ path: path.join(SHOTS, '02-overview.png') });
 
-  // 3. Variations & Mudas + Sample Adequacy KPI + PiP tagging
+  // 3. Variations & Mudas + Sample Adequacy KPI + Grouped Causes + Multi-clip PiP
   await page.click('#nav-variations');
   await page.waitForSelector('#view-variations');
   await page.waitForSelector('#kpi-sample-adequacy');
+  await page.waitForSelector('#muda-groups-panel');
+  const opClipBtn = page.locator('#table-opstats [data-op-clips]').first();
+  await opClipBtn.click();
+  await page.waitForSelector('#pip-modal');
+  await page.waitForSelector('#pip-take-list [data-pip-take]');
+  if ((await page.locator('#btn-pip-grid').count()) > 0) {
+    await page.click('#btn-pip-grid');
+    await page.waitForSelector('#pip-grid-stage');
+  }
+  await page.click('#pip-close');
   const spikes0 = Number(await page.textContent('#kpi-spikes .v'));
   if (!(spikes0 > 0)) throw new Error('Expected unexplained spikes in demo');
   await page.locator('#table-spikes button:has-text("Watch")').first().click();

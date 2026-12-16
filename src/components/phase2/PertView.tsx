@@ -369,19 +369,25 @@ export function PertView() {
                       ) : null}
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="btn sm ghost"
-                        onClick={() => store.addPdcaAction({
-                          title: `Shorten critical task "${n.op.name}"`,
-                          source: 'pert',
-                          operationIds: [n.op.id],
-                          reductionMode: 'pct',
-                          reductionValue: 15,
-                        })}
-                      >
-                        + PDCA
-                      </button>
+                      <div className="row" style={{ gap: 4 }}>
+                        {(a.ops[n.op.id]?.obsCount ?? 0) > 0 ? (
+                          <button type="button" className="btn sm ghost" data-pert-clips={n.op.id} title="Watch recorded takes"
+                            onClick={() => store.openOpClips(n.op.id, { filter: 'lrt' })}>▶</button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          onClick={() => store.addPdcaAction({
+                            title: `Shorten critical task "${n.op.name}"`,
+                            source: 'pert',
+                            operationIds: [n.op.id],
+                            reductionMode: 'pct',
+                            reductionValue: 15,
+                          })}
+                        >
+                          + PDCA
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

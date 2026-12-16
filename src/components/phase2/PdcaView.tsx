@@ -4,6 +4,7 @@ import { useAnalysis, useFmt } from './shared';
 import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { evaluatePdcaPortfolio } from '../../engine/pdca';
+import { findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { defaultCosting } from '../../data/defaults';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
@@ -196,6 +197,10 @@ export function PdcaView() {
               const imp = portfolio.byAction[act.id];
               const jumpView = SOURCE_VIEW.get(act.source ?? 'general');
               const picked = selectedIds.includes(act.id);
+              const matchedGroup = findMudaGroupForPdca(act, a);
+              const tagNoteSuggestions = act.mudaTagId
+                ? a.mudaGroups.filter(g => g.mudaTagId === act.mudaTagId && g.note).map(g => g.note)
+                : [];
               return (
                 <div key={act.id} className="card" style={{ boxShadow: 'none', padding: 12, borderLeft: `4px solid ${act.enabled ? 'var(--ok)' : 'var(--border-strong)'}` }} data-pdca-card={act.id}>
                   <div className="row wrap">
@@ -231,6 +236,16 @@ export function PdcaView() {
                   {imp ? (
                     <div className="row wrap" data-pdca-gain={act.id} style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'var(--panel-2)', border: '1px solid var(--border)', gap: 10 }}>
                       <span className="badge" style={{ fontWeight: 700 }}>{imp.effectSummary}</span>
+                      {matchedGroup ? (
+                        <span className="badge mono" title={`${matchedGroup.occurrences} prises sur ${matchedGroup.refPieces} pcs (${matchedGroup.frequencyPct.toFixed(0)}%)`}>
+                          🔗 {matchedGroup.occurrences}× ({matchedGroup.frequencyPct.toFixed(0)}%) · moy {fmt(matchedGroup.meanPerOccurrenceSec)} · Σ {fmt(matchedGroup.totalLostSec)}
+                        </span>
+                      ) : null}
+                      {matchedGroup ? (
+                        <button type="button" className="btn sm" onClick={() => store.openObsClips(matchedGroup.observationIds, act.title)}>
+                          ▶ Prises ({matchedGroup.occurrences})
+                        </button>
+                      ) : null}
                       {imp.smedDeltaSecPerChangeover > 0 ? <span className="badge good mono"><Icon name="bolt" size={11} /> -{imp.smedDeltaSecPerChangeover.toFixed(0)} s/chg</span> : null}
                       {imp.cycleDeltaSecPerPc > 0 ? <span className="badge good mono"><Icon name="stopwatch" size={11} /> -{imp.cycleDeltaSecPerPc.toFixed(2)} s/pc</span> : null}
                       {imp.bottleneckDeltaSec > 0 ? <span className="badge good mono">BN -{imp.bottleneckDeltaSec.toFixed(1)} s</span> : null}
@@ -274,10 +289,29 @@ export function PdcaView() {
                       <>
                         {!act.vsmEffect ? (
                           <label className="row small muted">Target Muda
-                            <select aria-label="Target Muda" value={act.mudaTagId ?? ''} onChange={e => store.updatePdcaAction(act.id, { mudaTagId: e.target.value || undefined })}>
+                            <select aria-label="Target Muda" value={act.mudaTagId ?? ''} onChange={e => store.updatePdcaAction(act.id, { mudaTagId: e.target.value || undefined, ...(e.target.value ? {} : { mudaNote: undefined }) })}>
                               <option value="">— any / none —</option>
                               {project.mudaTags.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                             </select>
+                          </label>
+                        ) : null}
+                        {act.mudaTagId && !act.vsmEffect ? (
+                          <label className="row small muted">Linked note
+                            <input type="text" list={`pdca-notes-${act.id}`} style={{ width: 135 }} aria-label="Linked Muda note"
+                              placeholder="Any note (or pick)"
+                              value={act.mudaNote ?? ''}
+                              onChange={e => {
+                                const val = e.target.value;
+                                store.updatePdcaAction(act.id, {
+                                  mudaNote: val === '' ? undefined : val,
+                                  ...(val.trim()
+                                    ? { simLink: { kind: 'muda_note', refId: act.mudaTagId, meta: val.trim() } }
+                                    : (act.simLink?.kind === 'muda_note' ? { simLink: { kind: 'muda_pct', refId: act.mudaTagId } } : {})),
+                                });
+                              }} />
+                            <datalist id={`pdca-notes-${act.id}`}>
+                              {tagNoteSuggestions.map(nt => <option key={nt} value={nt} />)}
+                            </datalist>
                           </label>
                         ) : null}
                         <label className="row small muted">Est. reduction
@@ -318,28 +352,69 @@ export function PdcaView() {
         ) : <Empty>No PDCA actions match the current filter. Trigger actions with <b>+ PDCA</b> from any module (Mudas, Yamazumi, SMED, Gantt, PERT, Spaghetti, Mini-VSM, Capacity) or click <b>＋ New PDCA Action</b>.</Empty>}
       </Card>
 
+      {a.mudaGroups.length ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card title={`Causes Muda liées multi-prises (${a.mudaGroups.length}) — action groupée 1-clic`} flush>
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="t" id="table-pdca-muda-groups">
+                <thead><tr><th>Muda</th><th>Note / Cause</th><th>Opérations</th><th className="num">Fréquence</th><th className="num">Moyenne</th><th className="num">Somme</th><th className="num">Impact / pc</th><th /></tr></thead>
+                <tbody>
+                  {a.mudaGroups.map(g => {
+                    const existing = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
+                    return (
+                      <tr key={g.key}>
+                        <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
+                        <td style={{ whiteSpace: 'normal' }}>{g.note || <span className="faint">(sans note)</span>}</td>
+                        <td style={{ whiteSpace: 'normal' }}>{g.operationIds.map(opName).join(', ')}</td>
+                        <td className="num">{g.occurrences} / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)</td>
+                        <td className="num">{fmt(g.meanPerOccurrenceSec)}</td>
+                        <td className="num">{fmt(g.totalLostSec)}</td>
+                        <td className="num"><b>{fmt(g.impactPerPieceSec)}/pc</b></td>
+                        <td>
+                          <div className="row" style={{ gap: 4 }}>
+                            <button type="button" className="btn sm" onClick={() => store.openObsClips(g.observationIds, `${g.tagName} · ${g.note}`)}>▶ ({g.occurrences})</button>
+                            <button type="button" className={`btn sm ${existing ? '' : 'primary'}`} onClick={() => store.upsertMudaNotePdca(g, 100)}>
+                              {existing ? '✓ 100%' : `+ PDCA (×${g.occurrences})`}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : null}
+
       {a.kaizen.length ? (
         <>
           <div style={{ height: 14 }} />
           <Card title={`Field observations & notes (${a.kaizen.length}) — convert to PDCA`} flush>
             <div className="tablewrap" style={{ border: 0 }}>
               <table className="t">
-                <thead><tr><th>Operation</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead>
+                <thead><tr><th>Operation</th><th>Take</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead>
                 <tbody>
                   {a.kaizen.map((k, i) => (
                     <tr key={i}>
                       <td>{opName(k.operationId)}</td>
+                      <td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td>
                       <td>{k.mudaNames.join(', ')}</td>
                       <td style={{ whiteSpace: 'normal' }}>{k.note}</td>
                       <td className="num">{fmt(k.lostSec)}</td>
                       <td>
-                        <button className="btn sm" onClick={() => store.addPdcaAction({
-                          title: k.note || `Reduce ${k.mudaNames[0] || 'Muda'} on ${opName(k.operationId)}`,
-                          source: 'muda',
-                          operationIds: [k.operationId],
-                          reductionMode: 'sec',
-                          reductionValue: +(k.lostSec > 0 ? k.lostSec : 1).toFixed(1),
-                        })}>+ PDCA</button>
+                        <div className="row" style={{ gap: 4 }}>
+                          {k.observationId ? <button type="button" className="btn sm" onClick={() => store.openOpClips(k.operationId, { filter: 'all', initialObsId: k.observationId })}>▶</button> : null}
+                          <button type="button" className="btn sm" onClick={() => store.addPdcaAction({
+                            title: k.note || `Reduce ${k.mudaNames[0] || 'Muda'} on ${opName(k.operationId)}`,
+                            source: 'muda',
+                            operationIds: [k.operationId],
+                            reductionMode: 'sec',
+                            reductionValue: +(k.lostSec > 0 ? k.lostSec : 1).toFixed(1),
+                          })}>+ PDCA</button>
+                        </div>
                       </td>
                     </tr>
                   ))}

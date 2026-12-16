@@ -1,6 +1,7 @@
 import type { Observation, Operation, Operator, Project, SimStep, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig } from '../types/domain';
 import { uid } from '../data/defaults';
-import { safe, clamp, EPS } from '../engine/timeFormat';
+import { formatTakeCode, videoAnchorPrefix, safe, clamp, EPS } from '../engine/timeFormat';
+import { resolveObsMudaNote } from '../engine/statistics';
 import { resolveEffectiveBuffers } from '../engine/buffers';
 
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
@@ -86,6 +87,26 @@ export function nextCaptureOp(
   return undefined;
 }
 
+/** Allocate the next monotonic, globally unique take anchor (takeSeq + video-prefixed takeCode). */
+export function allocateTakeAnchor(p: Project, videoId: string): { takeSeq: number; takeCode: string; nextTakeSeq: number } {
+  const maxExisting = p.observations.reduce((m, o) => Math.max(m, o.takeSeq ?? 0), 0);
+  const startSeq = Math.max(
+    typeof p.nextTakeSeq === 'number' && Number.isFinite(p.nextTakeSeq) ? Math.floor(p.nextTakeSeq) : 1,
+    maxExisting + 1,
+  );
+  const vIdx = p.videos.findIndex(v => v.id === videoId);
+  const vid = vIdx >= 0 ? p.videos[vIdx] : undefined;
+  const prefix = videoAnchorPrefix(vid, vIdx >= 0 ? vIdx + 1 : 1);
+  const usedCodes = new Set(p.observations.map(o => o.takeCode).filter((x): x is string => !!x));
+  let seq = startSeq;
+  let candidate = formatTakeCode(prefix, seq);
+  while (usedCodes.has(candidate)) {
+    seq += 1;
+    candidate = formatTakeCode(prefix, seq);
+  }
+  return { takeSeq: seq, takeCode: candidate, nextTakeSeq: seq + 1 };
+}
+
 /** Build an observation from an open capture + stop time. Returns undefined for a zero/negative-length capture. */
 export function finishCapture(p: Project, c: OpenCapture, endSec: number, videoId: string): Observation | undefined {
   const start = safe(c.startSec); const end = safe(endSec);
@@ -93,16 +114,53 @@ export function finishCapture(p: Project, c: OpenCapture, endSec: number, videoI
   const op = p.operations.find(o => o.id === c.operationId);
   const cycleIndex = op?.scope === 'cyclic'
     ? p.observations.filter(o => o.operationId === c.operationId && o.videoId === videoId && o.operatorId === c.operatorId).length : undefined;
+  const alloc = allocateTakeAnchor(p, videoId);
   return {
     id: uid('obs'), videoId, operationId: c.operationId, operatorId: c.operatorId, stationId: c.stationId, locationId: c.locationId,
     startSec: start, endSec: end, batchMode: c.batchMode, batchSize: Math.max(1, c.batchSize), mudaTagIds: [...(op?.defaultMudaTagIds ?? [])],
+    takeSeq: alloc.takeSeq, takeCode: alloc.takeCode,
     kaizenNote: '', excluded: false, cycleIndex,
   };
 }
 
-export const addObservation = (p: Project, o: Observation): Project => touch({ ...p, observations: [...p.observations, o] });
-export const updateObservation = (p: Project, id: string, patch: Partial<Observation>): Project =>
-  touch({ ...p, observations: p.observations.map(o => (o.id === id ? normalizeObs({ ...o, ...patch }) : o)) });
+export function addObservation(p: Project, o: Observation): Project {
+  const alloc = allocateTakeAnchor(p, o.videoId);
+  const takeSeq = typeof o.takeSeq === 'number' && Number.isFinite(o.takeSeq) && o.takeSeq >= 1 ? Math.floor(o.takeSeq) : alloc.takeSeq;
+  const takeCode = o.takeCode?.trim() || formatTakeCode(videoAnchorPrefix(p.videos.find(v => v.id === o.videoId), Math.max(1, p.videos.findIndex(v => v.id === o.videoId) + 1)), takeSeq);
+  const finalObs: Observation = o.takeSeq === takeSeq && o.takeCode === takeCode ? o : { ...o, takeSeq, takeCode };
+  return touch({
+    ...p,
+    nextTakeSeq: Math.max(p.nextTakeSeq ?? 1, takeSeq + 1, alloc.nextTakeSeq),
+    observations: [...p.observations, finalObs],
+  });
+}
+
+export function updateObservation(p: Project, id: string, patch: Partial<Observation>): Project {
+  return touch({
+    ...p,
+    observations: p.observations.map(o => {
+      if (o.id !== id) return o;
+      // Preserve immutable take anchors & Muda notes when timestamps/duration change
+      const merged: Observation = {
+        ...o,
+        ...patch,
+        id: o.id,
+        takeSeq: o.takeSeq ?? patch.takeSeq,
+        takeCode: o.takeCode || patch.takeCode,
+      };
+      if (patch.kaizenNote !== undefined && patch.mudaNotes === undefined && o.mudaTagIds.length === 1) {
+        const tagId = o.mudaTagIds[0]!;
+        if (o.mudaNotes && tagId in o.mudaNotes) {
+          const nextNotes = { ...o.mudaNotes };
+          if (patch.kaizenNote.trim()) nextNotes[tagId] = patch.kaizenNote.trim();
+          else delete nextNotes[tagId];
+          merged.mudaNotes = Object.keys(nextNotes).length ? nextNotes : undefined;
+        }
+      }
+      return normalizeObs(merged);
+    }),
+  });
+}
 export const deleteObservation = (p: Project, id: string): Project => touch({ ...p, observations: p.observations.filter(o => o.id !== id) });
 
 export function normalizeObs(o: Observation): Observation {
@@ -113,9 +171,25 @@ export function normalizeObs(o: Observation): Observation {
 export function splitObservation(p: Project, id: string, at: number): Project {
   const o = p.observations.find(x => x.id === id);
   if (!o || at <= o.startSec || at >= o.endSec) return p;
-  const a: Observation = { ...o, endSec: at }; const b: Observation = { ...o, id: uid('obs'), startSec: at };
-  return touch({ ...p, observations: p.observations.flatMap(x => (x.id === id ? [a, b] : [x])) });
+  const alloc = allocateTakeAnchor(p, o.videoId);
+  const a: Observation = { ...o, endSec: at };
+  const b: Observation = {
+    ...o,
+    id: uid('obs'),
+    startSec: at,
+    takeSeq: alloc.takeSeq,
+    takeCode: alloc.takeCode,
+    mudaTagIds: [...o.mudaTagIds],
+    ...(o.mudaDurations ? { mudaDurations: { ...o.mudaDurations } } : {}),
+    ...(o.mudaNotes ? { mudaNotes: { ...o.mudaNotes } } : {}),
+  };
+  return touch({
+    ...p,
+    nextTakeSeq: alloc.nextTakeSeq,
+    observations: p.observations.flatMap(x => (x.id === id ? [a, b] : [x])),
+  });
 }
+export { resolveObsMudaNote };
 
 export function addOperation(p: Project, partial: Partial<Operation> = {}): { project: Project; op: Operation } {
   const max = p.operations.reduce((m, o) => Math.max(m, o.sequenceOrder), 0);
@@ -185,7 +259,7 @@ export function batchUpdateObservations(p: Project, ids: string[], patch: Partia
   const set = new Set(ids);
   return touch({
     ...p,
-    observations: p.observations.map(o => (set.has(o.id) ? normalizeObs({ ...o, ...patch, id: o.id }) : o)),
+    observations: p.observations.map(o => (set.has(o.id) ? normalizeObs({ ...o, ...patch, id: o.id, takeSeq: o.takeSeq, takeCode: o.takeCode }) : o)),
   });
 }
 

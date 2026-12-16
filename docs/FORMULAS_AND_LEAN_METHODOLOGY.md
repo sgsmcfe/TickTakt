@@ -24,6 +24,9 @@ This document specifies every mathematical formula and deterministic rule implem
   - When `methodology.amortizeByStudyPieces !== false` (default `true`) and no `manualLrtOverrideSec` or Basic MOST ($n = 0$) fallback applies, each operation is scaled by its occurrence ratio across the filmed/captured pieces:
     $$r_{\text{occ}}(op) = \frac{N_{\text{pcs}}(op)}{P_{\text{ref}}(op)}$$
     Multiplying `unitSec`, `lrt`, `mean`, `median`, `min`, `max`, `std`, and `meanExcess` by $r_{\text{occ}}$ yields exact study-piece amortization $\text{mean}(op) = \frac{\sum_i \text{rawSec}_i}{P_{\text{ref}}(op)}$ (for example, $2 \times 20\text{ s}$ observed during a $10$-piece video gives $4.0\text{ s/pc}$ in both Time Study and Yamazumi). ILO/Student `requiredN`, Tukey/Grubbs outlier tests, and Muda Pareto losses (`delta` in raw units) continue to evaluate on raw per-execution unit times (`rawUnitSec`).
+- **Immutable Multi-Video Take Anchors (`assignMissingTakeAnchors`, `allocateTakeAnchor`)**:
+  - Every observation receives a strictly monotonic integer sequence `takeSeq >= 1` (`nextTakeSeq` is never decremented or reused when observations are deleted) and a video-prefixed code `takeCode = formatTakeCode(videoAnchorPrefix(video, idx), takeSeq)` (e.g. `AssemblyLi_12-T0014`, preserving trailing digits so >10 video studies remain collision-free).
+  - Timestamp updates, shifts, splits (parent retains original anchor; child allocates next `takeSeq`), and `sanitizeProject()` preserve all existing anchors, `kaizenNote`, `mudaTagIds`, `mudaDurations`, and per-tag `mudaNotes`.
 
 ---
 
@@ -35,6 +38,7 @@ Given sorted valid unit times $u_{(1)} \le u_{(2)} \le \dots \le u_{(n)}$, toler
 1. For each candidate anchor $a = u_{(i)}$ ($i = 1, \dots, n$), define the adaptive tolerance window:
    $$\Delta(a) = \max\!\left(\tau_s,\; a \cdot \frac{\tau_{\%}}{100}\right)$$
 2. Count samples inside $[a,\; a + \Delta(a) + \varepsilon]$. The smallest $a$ whose cluster size reaches $\ge k$ is the **LRT** (`lowRepeatability = false`).
+   An observation $i$ is flagged **`inLrtCluster = true`** when no manual override or Basic MOST fallback holds and $a - \varepsilon \le u_i \le a + \Delta(a) + \varepsilon$ (driving the `★ Cluster LRT` filter and 4-up `Grid 2×2` multi-clip replay in `#pip-modal`).
 3. **Fallbacks** when no cluster reaches $k$ (`lowRepeatability = true`):
    - $n \ge 2 \implies u_{(2)}$ (second smallest sample, guarding against a single mis-click fast outlier)
    - $n = 1 \implies u_{(1)}$
@@ -76,6 +80,12 @@ For each logical cyclic observation $i$ with excess $\delta_i = \max(0, u_i - \t
 - **Attribution**: Explicit `mudaDurations[tagId] / B` values are allocated first; any remaining excess $\delta_{\text{rem},i} = \max(0, \delta_i - \sum_k d_{i,k}/B)$ is split evenly across untimed Muda tags on $i$, or else credited to **Unexplained Variation**.
 - **Conservation invariant**:
   $$\sum_{r \in \text{Pareto}} \text{lostSec}_r = \text{totalLostSec} = \sum_{i} \delta_i$$
+
+### 3.4 Grouped `(Muda Tag + Cause Note)` Analytics & Dynamic `muda_note` PDCA (`MudaNoteGroup`, `yamazumi.ts`, `pdca.ts`)
+- **Per-tag cause isolation & grouping key**: Each observation resolves its cause note per tag via `resolveObsMudaNote(obs, tagId)` (`obs.mudaNotes[tagId]?.trim()` if set, else `obs.kaizenNote.trim()`). Declared presets (`getDeclaredMudaPresets`) and statistical groups (`analysis.mudaGroups`) deduplicate strictly by `(mudaTagId, note.trim().toLowerCase())` — **never** splitting identical root causes by individual duration — so any previously declared Muda + Note can be linked/unlinked in 1 click.
+- **Group frequency & severity metrics**: Across $k$ linked occurrences on reference study pieces $P_{\text{ref}}$ with raw contribution $d_j$ per occurrence ($j = 1 \dots k$):
+  $$\text{TotalLost} = \sum_{j=1}^{k} d_j, \qquad \bar{d}_{\text{occ}} = \frac{\text{TotalLost}}{k}, \qquad \text{Freq}\% = \frac{k}{\max(1, P_{\text{ref}})} \times 100, \qquad \text{Impact}_{\text{pc}} = \sum_{op} (\text{embedded}_{op} + \text{spike}_{op})$$
+- **Unified multi-occurrence PDCA elimination (`simLink.kind === 'muda_note'`)**: With effectiveness factor $f = \text{clamp}(\text{pct}/100, 0, 1)$ (or $\text{clamp}(v / \text{Impact}_{\text{pc}}, 0, 1)$ in seconds mode), 1 linked PDCA card dynamically removes $f \cdot \text{paretoLostSec}$ in `computeSimulatedPareto`, deducts embedded base (`lrt`/`mean`/`max`/`lrt_var`) and spike excess (`lrt_var`/`mean`/`max`, preserving clean VA `lrt`) per affected operation in `computeOpKaizen` / `computeYamazumi`, and feeds `computeEliminatedSpikeSecPerPc` in `evaluatePdcaPortfolio` so adding or removing linked takes updates portfolio labor savings live.
 
 ---
 

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { computeOpKaizen } from '../yamazumi';
+import { computeOpKaizen, computeSimulatedPareto, computeYamazumi } from '../yamazumi';
 import { computeSmed } from '../smed';
 import { computeVsm } from '../vsm';
 import { evaluatePdcaAction, evaluatePdcaPortfolio } from '../pdca';
 import { compareStudies } from '../studyDiff';
 import { analyze } from '../statistics';
+import { buildDemoProjectB } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 
 describe('Master PDCA Engine, Off-Cycle Sec Fix & Cross-Module Attribution', () => {
@@ -154,5 +155,97 @@ describe('Master PDCA Engine, Off-Cycle Sec Fix & Cross-Module Attribution', () 
     const imp = evaluatePdcaAction(p, pdVsm);
     expect(imp.vsmWipDeltaPcs).toBeCloseTo(12, 6);
     expect(imp.vsmLeadDeltaSec).toBeCloseTo(12 * 30, 6);
+  });
+
+  it('dynamically eliminates all linked (Muda + Note) occurrences across operations, Pareto, Yamazumi & Financial ROI without altering clean LRT', () => {
+    const p = proj();
+    const tagA = p.mudaTags[0]!.id;
+    p.videos = [{ id: 'v1', name: 'V1', fileName: 'v1.mp4', durationSec: 200, isSyntheticDemo: false }];
+    p.operators = [{ id: 'opr1', name: 'Op 1', code: 'O1', color: '#2563eb', role: 'line' }];
+    p.operations = [
+      op('op1', 1, { category: 'VA', defaultOperatorId: p.operators[0]!.id }),
+      op('op2', 2, { category: 'VA', defaultOperatorId: p.operators[0]!.id }),
+    ];
+    p.lrt = { tolerancePct: 5, toleranceSec: 0.5, minRepeats: 2, variationThresholdPct: 10 };
+    // 4 pieces on v1: op1 has LRT=10s + one 14s spike (+4s), op2 has LRT=8s + one 12s spike (+4s)
+    // Both spikes share (tagA + "Blocked aisle") -> totalLost = 8s (2.0 s/pc across 4 pcs)
+    p.observations = [
+      obs('a1', 'op1', p.operators[0]!.id, 0, 10),
+      obs('a2', 'op1', p.operators[0]!.id, 10, 20),
+      obs('a3', 'op1', p.operators[0]!.id, 20, 34, { mudaTagIds: [tagA], kaizenNote: 'Blocked aisle' }),
+      obs('a4', 'op1', p.operators[0]!.id, 35, 45),
+      obs('b1', 'op2', p.operators[0]!.id, 50, 58),
+      obs('b2', 'op2', p.operators[0]!.id, 58, 66),
+      obs('b3', 'op2', p.operators[0]!.id, 66, 78, { mudaTagIds: [tagA], mudaNotes: { [tagA]: 'blocked aisle' } }),
+      obs('b4', 'op2', p.operators[0]!.id, 78, 86),
+    ];
+
+    const actMudaNote = {
+      id: 'pmn1',
+      title: 'Clear blocked aisle',
+      phase: 'D' as const,
+      source: 'muda' as const,
+      owner: 'CI',
+      dueDate: '',
+      operationIds: ['op1', 'op2'],
+      mudaTagId: tagA,
+      mudaNote: 'Blocked aisle',
+      reductionMode: 'pct' as const,
+      reductionValue: 100,
+      enabled: true,
+      note: '',
+      simLink: { kind: 'muda_note' as const, refId: `${tagA}::blocked aisle` },
+    };
+    const pSim = { ...p, kaizen: { ...p.kaizen, active: true, pdca: [actMudaNote] } };
+
+    // 1. Pareto cuts the entire 8s of (tagA + "Blocked aisle")
+    const pareto = computeSimulatedPareto(pSim);
+    const row = pareto.find(r => r.key === tagA)!;
+    expect(row.beforeSec).toBeCloseTo(8, 6);
+    expect(row.afterSec).toBeCloseTo(0, 6);
+    expect(row.reductionPct).toBeCloseTo(100, 6);
+
+    // 2. Yamazumi metrics: clean VA LRT preserved (10s & 8s), while lrt_var, mean, max cut the spike impact
+    const an = analyze(pSim);
+    const kLrt = computeOpKaizen(pSim, pSim.operations[0]!, 'lrt', an, true);
+    expect(kLrt.beforeSec).toBeCloseTo(10, 6);
+    expect(kLrt.afterSec).toBeCloseTo(10, 6);
+
+    const kVar1 = computeOpKaizen(pSim, pSim.operations[0]!, 'lrt_var', an, true);
+    const kVar2 = computeOpKaizen(pSim, pSim.operations[1]!, 'lrt_var', an, true);
+    expect(kVar1.beforeSec).toBeCloseTo(11, 6);
+    expect(kVar1.afterSec).toBeCloseTo(10, 6);
+    expect(kVar2.beforeSec).toBeCloseTo(9, 6);
+    expect(kVar2.afterSec).toBeCloseTo(8, 6);
+
+    expect(computeOpKaizen(pSim, pSim.operations[0]!, 'mean', an, true).afterSec).toBeCloseTo(10, 6);
+    expect(computeOpKaizen(pSim, pSim.operations[0]!, 'max', an, true).afterSec).toBeLessThan(14);
+
+    const yamAfter = computeYamazumi(pSim, { view: 'operator', metric: 'lrt_var', includeOffCycle: false, future: true }, an);
+    expect(yamAfter.bars[0]!.total).toBeCloseTo(18, 6);
+
+    // 3. Portfolio & Single Action ROI reflect 2.0 s/pc and dynamically double when a 3rd take (+8s spike -> +2.0 s/pc) is linked
+    const imp1 = evaluatePdcaAction(pSim, actMudaNote);
+    const port1 = evaluatePdcaPortfolio(pSim);
+    expect(imp1.cycleDeltaSecPerPc).toBeCloseTo(2, 6);
+    expect(port1.totalCycleSavedSecPerPc).toBeCloseTo(2, 6);
+    expect(port1.totalAnnualSavings).toBeGreaterThan(0);
+
+    const pThirdLinked = {
+      ...pSim,
+      observations: pSim.observations.map(o =>
+        o.id === 'a4'
+          ? { ...o, endSec: o.startSec + 18, mudaTagIds: [tagA], kaizenNote: 'Blocked aisle' } // +8s excess => total 16s / 4 pcs = 4.0 s/pc
+          : o,
+      ),
+    };
+    const imp2 = evaluatePdcaAction(pThirdLinked, actMudaNote);
+    const port2 = evaluatePdcaPortfolio(pThirdLinked);
+    expect(imp2.cycleDeltaSecPerPc).toBeCloseTo(4, 6);
+    expect(port2.totalCycleSavedSecPerPc).toBeCloseTo(4, 6);
+    expect(port2.totalAnnualSavings).toBeCloseTo(port1.totalAnnualSavings * 2, 1);
+
+    // 4. Demo B Consolidated Financial ROI remains strictly invariant at 78,033 EUR/yr
+    expect(Math.round(evaluatePdcaPortfolio(buildDemoProjectB()).totalAnnualSavings)).toBe(78033);
   });
 });

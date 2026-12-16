@@ -79,10 +79,18 @@ Lorsqu'un opérateur commence une opération (ex. 20 s), effectue une autre tâc
 - Durée brute logique : $D_{\text{logique}} = \sum_{k \in \text{groupe}} \max(0, t_{\text{fin},k} - t_{\text{début},k})$
 - Durées explicites de Muda : sommées par tag et bornées par la durée de chaque segment.
 
-### 2.3 Politique de résilience (`src/engine/sanitizer.ts`)
+### 2.3 Identifiants immuables de prise, d'ancrage vidéo (`takeSeq` / `takeCode`) & reconnexion multi-vidéos
+- **Format déterministe et collision-zéro (`src/engine/timeFormat.ts`)** : chaque observation reçoit un compteur séquentiel strictement croissant `takeSeq >= 1` (dont le compteur `Project.nextTakeSeq` n'est jamais réutilisé ni décrémenté après suppression) et un code unique préfixé par la source vidéo :
+  $$\text{takeCode} = \text{formatTakeCode}(\text{videoAnchorPrefix}(\text{vid}, \text{idx}),\; \text{takeSeq}) \quad (\text{ex. }\texttt{AssemblyLi\_12-T0014})$$
+  La fonction `videoAnchorPrefix` conserve explicitement les suffixes numériques (`_11`, `_12`… ou `LIVE#`) afin d'éviter toute collision même au-delà de 10 vidéos dans une même étude.
+- **Invariant d'immutabilité (`actions.ts`, `sanitizer.ts`)** : aucune modification d'horodatage (`updateObservation`, `shiftObservations`), fusion de lot ou division (`splitObservation`, où la partie amont conserve son `takeSeq`/`takeCode` d'origine et la partie aval alloue le suivant) ne peut altérer `takeSeq`, `takeCode`, `kaizenNote`, `mudaTagIds`, `mudaDurations` ou `mudaNotes`.
+- **Reconnexion batch multi-vidéos (`relinkVideoFiles` / `#btn-relink-batch`)** : permet de sélectionner simultanément plusieurs fichiers vidéo locaux et de les réapparier automatiquement par `fileName` sur l'ensemble des actifs de l'étude.
+
+### 2.4 Politique de résilience (`src/engine/sanitizer.ts`)
 Tout fichier `.timestudy.json` importé ou relu depuis IndexedDB passe par `sanitizeProject` :
 - Aucun `NaN`, `Infinity` ou valeur négative ne peut pénétrer les moteurs (`safe()`, `clamp()`).
 - Les horodatages inversés (`endSec < startSec`) sont automatiquement permutés avec avertissement.
+- Les ancrages manquants d'archives héritées sont complétés de façon déterministe et idempotente par `assignMissingTakeAnchors` sans toucher aux `takeSeq`/`takeCode` valides existants.
 - Les références orphelines (station, opérateur, tag Muda, machine masquante, antécédent PERT inexistant ou auto-référent) sont nettoyées automatiquement.
 
 ---
@@ -99,7 +107,7 @@ $$u_i = \frac{t_{\text{fin},i} - t_{\text{début},i}}{B_i}$$
   $$P_v = \max_{\text{op cyclique}} \sum_{i \in (op, v)} B_i, \qquad P_{\text{étude}} = \sum_v P_v, \qquad P_{\text{ref}}(op) = \sum_{v \in \text{videos}(op)} P_v$$
   Lorsqu'aucune surcharge manuelle (`manualLrtOverrideSec` ou repli Basic MOST avec $n = 0$) n'est active et que `methodology.amortizeByStudyPieces !== false`, le ratio d'occurrence $r_{\text{occ}}(op) = N_{\text{pcs}}(op) / P_{\text{ref}}(op)$ pondère les temps rapportés par pièce (`unitSec`, `lrt`, `mean`, `median`, `min`, `max`, `std`, `meanExcess`), vérifiant $\bar{u}_{\text{amorti}} = \frac{\sum_i \text{rawSec}_i}{P_{\text{ref}}(op)}$ (ex. : $2 \times 20\text{ s}$ filmées sur une vidéo de $10$ pièces donnent $4{,}0\text{ s/pc}$ dans l'étude de temps comme dans Yamazumi). L'adéquation d'échantillon $N_{\text{req}}$ (Student/OIT), les tests d'aberrants et le Pareto des Mudas restent calculés sur les temps unitaires bruts d'exécution (`rawUnitSec`).
 
-### 3.2 Lowest Repeatable Time (LRT)
+### 3.2 Lowest Repeatable Time (LRT) & Inspection Vidéo Multi-Clips (`inLrtCluster`)
 Contrairement à la moyenne qui intègre les aléas et gaspillages, le **LRT** (méthode Toyota / Lean) identifie le **temps de travail répétable minimal atteignable**.
 
 Soit la liste triée par ordre croissant des $n$ temps unitaires $u_{(1)} \le u_{(2)} \le \dots \le u_{(n)}$, et les paramètres `tolerancePct` ($p$), `toleranceSec` ($\delta_s$), `minRepeats` ($m \ge 1$) :
@@ -108,6 +116,7 @@ Soit la liste triée par ordre croissant des $n$ temps unitaires $u_{(1)} \le u_
 2. On compte le nombre d'échantillons dans la fenêtre $[a,\ a + \tau(a)]$ :
    $$c(a) = \left|\{\, j \ge i \mid u_{(j)} \le a + \tau(a) + \varepsilon \,\}\right|$$
 3. Le **LRT** est le plus petit $a$ tel que $c(a) \ge m$ (`lowRepeatability = false`).
+   Chaque observation vérifiant $a - \varepsilon \le u_i \le a + \tau(a) + \varepsilon$ (hors surcharge manuelle / MOST) reçoit l'indicateur **`inLrtCluster = true`**, permettant au lecteur PiP multi-clips (`#pip-modal` en mode **`Solo ↔ ⊞ Grille 2×2`** avec onglets **`★ Cluster LRT`**, **`Toutes`** et **`Mudas`**) de lire en boucle synchronisée jusqu'à 4 prises représentatives exactes $[t_{\text{début}}, t_{\text{fin}}]$ (contexte $\pm 1\text{ s}$ optionnel désactivé par défaut).
 4. **Règle de repli (*fallback*)** si aucun cluster n'atteint $m$ répétitions (`lowRepeatability = true`) :
    $$\text{LRT} = \begin{cases} u_{(2)} & \text{si } n \ge 2 \\ u_{(1)} & \text{si } n = 1 \\ 0 & \text{si } n = 0 \end{cases}$$
 5. **Surcharge manuelle & repli Basic MOST ($n = 0$)** : si `manualLrtOverrideSec` $\ge 0$ est défini sur l'opération, il prévaut sur le LRT calculé ; sinon, si $n = 0$ et qu'une séquence `mostCode` valide ($t_{\text{MOST}} > 0$) est renseignée, $\text{LRT} = t_{\text{MOST}}$ (`manualOverride = true`). Lorsque $n = 0$ et $\text{LRT} > 0$, la moyenne, la médiane, le min et le max héritent de cette base $\text{LRT}$ pour alimenter uniformément les 4 bases de référence (`lrt`, `mean`, `median`, `min`).
@@ -129,6 +138,13 @@ Pour chaque observation $i$ d'excès $\Delta_i = \max(0, u_i - \text{LRT})$ :
   - Sinon, $\Delta_{\text{rem},i}$ est comptabilisé dans **Unexplained Variation**.
 - **Invariant de conservation garanti** :
   $$\sum_{r \in \text{Pareto}} \text{lostSec}_r = \text{totalLostSec}$$
+
+### 3.5 Regroupement `(Muda + Note)`, statistiques de fréquence et élimination PDCA unifiée (`MudaNoteGroup` & `muda_note`)
+Implémentation : `resolveObsMudaNote`, `mudaNoteGroupKey`, `getDeclaredMudaPresets` (`src/engine/statistics.ts`), `computeOpKaizen` / `computeSimulatedPareto` (`src/engine/yamazumi.ts`) et `computeEliminatedSpikeSecPerPc` (`src/engine/pdca.ts`).
+- **Isolation des notes par tag & clé canonique** : sur une prise multi-Mudas, chaque tag lit sa note dédiée `mudaNotes[tagId]` (repli sur `kaizenNote`). Le regroupement des causes déclarées (`#obs-reuse-mudas`, `#muda-groups-panel`) s'effectue strictement sur la clé **`tagId::note.trim().toLowerCase()`**, **sans jamais dupliquer par durée**, permettant de lier/délier en 1 clic n'importe quelle cause Muda déjà rencontrée.
+- **Indicateurs statistiques agrégés (`MudaNoteGroup`)** : pour un couple `(Muda + Note)` apparu $k$ fois sur un périmètre de $P_{\text{ref}}$ pièces produites :
+  $$\text{Total}_{\text{perdu}} = \sum_{j=1}^{k} d_j, \qquad \bar{d}_{\text{occ}} = \frac{\text{Total}_{\text{perdu}}}{k}, \qquad \text{Fréquence}\% = \frac{k}{\max(1, P_{\text{ref}})} \times 100, \qquad \text{Impact}_{\text{pc}} = \sum_{op} (\text{embedded}_{op} + \text{spike}_{op})$$
+- **Action PDCA dynamique unifiée (`simLink.kind === 'muda_note'`)** : un seul clic sur **`+ PDCA (×k)`** génère une unique action liée qui déduit automatiquement (facteur $f \in [0, 1]$ en `%` ou `s/pc`) toutes les occurrences correspondantes simultanément dans le **Pareto simulé**, les métriques **Yamazumi (`lrt_var`, `mean`, `max` sans altérer le `LRT` d'une opération `VA` propre)**, le **SWCT**, la **Mini-VSM** et le **Hub ROI `3. PDCA`**. Toute nouvelle prise reliée ultérieurement au même `(Muda + Note)` met dynamiquement à jour les gains simulés et le ROI annuel.
 
 ---
 
@@ -414,7 +430,7 @@ Implémentation : `src/engine/ergonomics.ts`.
 | **SMED & EPEI** | Le temps machine utile gagné sur l'arrêt interne est converti linéairement en réduction de lot minimal ou heures de production. | La saturation commerciale du goulot et le coût de stockage des en-cours supplémentaires sont supposés exogènes. |
 | **Ergonomie REBA/RULA** | Scores posturaux évalués par l'ingénieur sur la posture la plus contraignante ou représentative de l'opération. | Ne remplace pas une analyse biomécanique par capture de mouvement 3D sur postures transitoires complexes. |
 | **Spaghetti A\*** | Déplacement 8-directions (heuristique octile, sans coupe d'angle sur obstacles ; repli ligne droite signalé si chemin bloqué) à vitesse constante `walkingSpeedMps`. | Les accélérations, virages et encombrements dynamiques entre opérateurs ne sont pas simulés. |
-| **Confidentialité / Stockage** | 100 % navigateur (IndexedDB + File System Access API Chrome/Edge) + floutage irréversible local des vignettes SOP. | Les vidéos ne sont jamais dupliquées dans le JSON (seul le nom de fichier est référencé ; reconnexion locale en 1 clic). |
+| **Confidentialité / Stockage** | 100 % navigateur (IndexedDB + File System Access API Chrome/Edge) + floutage irréversible local des vignettes SOP. | Les vidéos ne sont jamais dupliquées dans le JSON (seul le nom de fichier est référencé ; reconnexion unitaire ou par lot multi-vidéos en 1 clic). |
 
 ---
 
@@ -422,18 +438,18 @@ Implémentation : `src/engine/ergonomics.ts`.
 
 L'application est validée à chaque évolution via GitHub Actions (`CI` + `Deploy to GitHub Pages`) et une batterie à **6 niveaux** (voir aussi [`AGENTS.md`](../AGENTS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) et [`METHODOLOGIE_QUALITE_IHM_ET_TESTS.md`](METHODOLOGIE_QUALITE_IHM_ET_TESTS.md)) :
 
-1. **Tests unitaires & composants (`vitest` — 14 suites, 175 tests)** :
-   - Statistiques (dont comptage en pièces $N_{\text{pcs}} = \sum B_i$ & amortissement automatique sur pièces produites), LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
+1. **Tests unitaires & composants (`vitest` — 14 suites, 182 tests)** :
+   - Statistiques (comptage en pièces $N_{\text{pcs}} = \sum B_i$, amortissement cyclique, ancrages immuables `takeSeq`/`takeCode` sur >10 vidéos sans réutilisation après suppression, conservation lors des éditions/décalages/splits/sanitization, indicateur `inLrtCluster`, regroupement `(Muda + Note)` et isolation `mudaNotes`), LRT, repli Basic MOST / manuel quand $n=0$, Pareto, segments fragmentés, Allure/PFD global et par opération, adéquation ILO/Student ($N_{\text{req}}$), outliers IQR/Grubbs, unités TMU et parseur Basic MOST (`statistics.test.ts`).
    - Yamazumi, Kaizen Muda-only `%`, Splits, Masqué, Parallèle `×N`, Shojinka, Mixed-Model multi-variantes, auto-équilibrage RPW + PERT et préservation Water Spider (`yamazumi_gantt.test.ts`).
    - PERT/CPM, détection de cycles, blocage SWCT + levée par buffer WIP (y compris ajout/suppression isolés en Simulation), Baton Zones (`pert.test.ts`).
-   - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).
+   - SMED 4 étapes, Pit-Crew multi-équipes, lot EPEI, simulation PDCA (`smedEffect` + action `muda_note` multi-opérations sur Pareto, Yamazumi, ROI dynamique & invariant Demo B `78 033 EUR/an`), ROI financier & Payback CapEx (`smed_roi.test.ts`, `pdca_engine.test.ts` incluant marginal vs portefeuille consolidé zéro double comptage).
    - Ergonomie REBA/RULA, exposition Yamazumi et comparateur T0 vs T1 à 8 KPIs (`ergonomics_diff.test.ts`).
    - Spaghetti A\*, Mini-VSM (`buffers.ts`, isolation `vsmBufferOverrides`/`simBuffers`, découpe dynamique des boîtes, `vsmEffect` PDCA) & Loi de Little, Takt & Capacitaire multi-shifts modulable (`spaghetti_vsm.test.ts`, `capacity.test.ts`).
-   - Export Excel 12 feuilles, Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, SOP, REBA, chargement **Demo A / Demo B**) (`export_storage.test.ts`, `matrixImport.test.ts`).
+   - Export Excel 12 feuilles (`Take Code`, `Linked Muda Causes`), Import matrice `.xlsx/.csv`, Autosave dossier et workflows React Phase 1/2 (`workflows.test.tsx` couvrant Chrono Live sans vidéo + Gantt multi-pistes, 3 piliers / 16 vues, SMED unifié sous Vidéo/Live → Hub Master `3. PDCA`, immuabilité `#obs-take-code`, réutilisation `#obs-reuse-mudas`, `#table-muda-groups` PDCA unique, lecteur PiP multi-clips Grille `2×2` depuis Yamazumi, SOP, REBA, chargement **Demo A / Demo B**) (`export_storage.test.ts`, `matrixImport.test.ts`).
 2. **Tests Métamorphiques (`metamorphic.test.ts`), Monte Carlo & Stress (`robustness.test.ts`, `audit_simulations.test.ts`)** :
-   - Relations métamorphiques (`MR1`–`MR5`) + **1 000 usines aléatoires (`robustness.test.ts`)** testant **tous les moteurs** : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
+   - Relations métamorphiques (`MR1`–`MR5`) + **1 000 usines aléatoires (`robustness.test.ts`)** testant **tous les moteurs** (incluant `computeSimulatedPareto` et cartes PDCA `muda_note` avec `mudaNotes` multi-tags) : 0 crash, 0 `NaN`/`Infinity`, conservation exacte du Pareto, $\text{LBE} \in [0, 100\%]$, $\text{PCE} \in [0, 100\%]$, $\text{Slack} \ge 0$.
    - **Torture test JSON corrompu** : boucles PERT `A ↔ B`, valeurs négatives/`NaN`/`Infinity`, références fantômes.
 3. **Validation Navigateur Réel E2E, 10 Use Cases & Crash-Test Industriel IHM (`e2e-verify.mjs`, `e2e-scenarios.mjs`, `e2e-hmi-crash-test.mjs`)** :
-   - **Smoke E2E 16 vues** (`npm run test:e2e`) : 0 erreur console/page et export `.xlsx` 12 feuilles vérifié.
+   - **Smoke E2E 16 vues** (`npm run test:e2e`) : 0 erreur console/page, vérification `#muda-groups-panel` + lecteur PiP `Grille 2×2` depuis `#table-opstats`, et export `.xlsx` 12 feuilles.
    - **Simulation Intégrale 10 Use Cases / 158 étapes / 158 captures** (`npm run test:e2e:scenarios`) : WebM réel, Live Stopwatch autonome (0 vidéo) + Live Gantt, Layout → Spaghetti A\*, SMED Vidéo+Live → Hub Master `3. PDCA`, Mixed-Model/RPW, PERT/VSM, REBA/SOP Privacy Blur, Capacité, Diff & persistance IndexedDB (`0` requête réseau externe).
    - **Crash-Test Industriel EV-Pack Module 400V (`npm run test:crash`)** : 19 opérations / 11 cartes PDCA sur 8 modules sources (`ROI = 78 033 EUR/an`, goulot `180,3 s < 192,9 s` Takt, SMED `-57 %`), **32 balayages WCAG 2.2 AA** Light/Dark (`0` violation contraste, ARIA, cible ou débordement), benchmark GOMS-KLM/Fitts, tests adversariaux XSS/Fuzz, stress `100 ops / 1 500 obs` (`max = 818 ms`) et Chaos Monkey `80` actions.

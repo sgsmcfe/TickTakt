@@ -1,6 +1,19 @@
 import type { Category, LrtConfig, MethodologyConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
-import { clamp, EPS, parseBasicMost, safe } from './timeFormat';
+import { assignMissingTakeAnchors, clamp, EPS, parseBasicMost, safe } from './timeFormat';
 import { computeTakt } from './capacity';
+
+/** Resolve the root-cause note attached to a specific Muda tag on an observation (per-tag note first, then kaizenNote fallback). */
+export function resolveObsMudaNote(
+  o: Pick<Observation, 'mudaTagIds' | 'mudaNotes' | 'kaizenNote'>,
+  tagId: string,
+): string {
+  if (o.mudaNotes && typeof o.mudaNotes[tagId] === 'string') return o.mudaNotes[tagId]!.trim();
+  return (o.kaizenNote ?? '').trim();
+}
+
+/** Normalized deduplication / link key for a (Muda tag + Note) pair. Never splits by duration. */
+export const mudaNoteGroupKey = (mudaTagId: string, note: string): string =>
+  `${mudaTagId}::${note.trim().toLowerCase()}`;
 
 export interface OpAllowanceOverrides {
   ratingPctOverride?: number;
@@ -173,11 +186,37 @@ export function detectOutlierIndices(unitTimes: number[]): Set<number> {
   return out;
 }
 
-export interface DeclaredMudaPreset { key: string; mudaTagId: string; tagName: string; color: string; note: string; durationSec?: number; count: number; }
+export interface DeclaredMudaPreset {
+  key: string;
+  mudaTagId: string;
+  tagName: string;
+  color: string;
+  note: string;
+  durationSec?: number;
+  totalDurationSec: number;
+  meanDurationSec: number;
+  count: number;
+  observationIds: string[];
+}
 export interface ObsStat {
-  id: string; unitSec: number; rawUnitSec: number; rawSec: number; batchSize: number;
-  delta: number; unexplained: boolean; outlier: boolean; mudaTagIds: string[];
-  operatorId: string; startSec: number; videoId: string; maskedOnce?: boolean;
+  id: string;
+  unitSec: number;
+  rawUnitSec: number;
+  rawSec: number;
+  batchSize: number;
+  delta: number;
+  unexplained: boolean;
+  outlier: boolean;
+  inLrtCluster: boolean;
+  mudaTagIds: string[];
+  mudaNotes?: Record<string, string>;
+  kaizenNote: string;
+  operatorId: string;
+  startSec: number;
+  endSec: number;
+  videoId: string;
+  takeCode: string;
+  maskedOnce?: boolean;
 }
 export interface OpStats {
   operationId: string; n: number; obsCount: number; pieceCount: number; refPieces: number; occurrenceRatio: number;
@@ -189,10 +228,36 @@ export interface OpStats {
 }
 export interface OffCycleStats { operationId: string; rawSec: number; unitSec: number; source: 'manual' | 'video' | 'none'; n: number; occurrencesPerPiece: number; }
 export interface ParetoRow { key: string; name: string; lostSec: number; pct: number; cumPct: number; unexplained: boolean; }
-export interface KaizenRow { operationId: string; observationId?: string; note: string; mudaNames: string[]; lostSec: number; videoId?: string; startSec?: number; }
+export interface KaizenRow { operationId: string; observationId?: string; takeCode?: string; note: string; mudaNames: string[]; lostSec: number; videoId?: string; startSec?: number; }
+export interface MudaNoteOpLoss {
+  rawTotalSec: number;
+  totalPerPieceSec: number;
+  embeddedBasePerPieceSec: number;
+  spikeExcessPerPieceSec: number;
+  occurrences: number;
+}
+export interface MudaNoteGroup {
+  key: string;
+  mudaTagId: string;
+  tagName: string;
+  color: string;
+  note: string;
+  occurrences: number;
+  refPieces: number;
+  frequencyRatio: number;
+  frequencyPct: number;
+  totalLostSec: number;
+  meanPerOccurrenceSec: number;
+  impactPerPieceSec: number;
+  paretoLostSec: number;
+  operationIds: string[];
+  observationIds: string[];
+  byOp: Record<string, MudaNoteOpLoss>;
+}
 export interface Analysis {
   taktSec: number; ops: Record<string, OpStats>; offCycle: Record<string, OffCycleStats>;
   pareto: ParetoRow[]; totalLostSec: number; unexplainedLostSec: number; unexplainedCount: number; kaizen: KaizenRow[];
+  mudaGroups: MudaNoteGroup[];
   studyPieces: number; videoPieces: Record<string, number>;
 }
 
@@ -207,6 +272,17 @@ export function analyze(project: Project): Analysis {
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;
   const kaizen: KaizenRow[] = [];
   const tagName = (id: string) => project.mudaTags.find(m => m.id === id)?.name ?? id;
+  const tagInfo = (id: string) => project.mudaTags.find(m => m.id === id);
+
+  const anchoredObs = assignMissingTakeAnchors(project.observations, project.videos, project.nextTakeSeq).observations;
+  const anchoredById = new Map(anchoredObs.map(o => [o.id, o]));
+  const rawSegIdsByGroup = new Map<string, string[]>();
+  for (const o of anchoredObs) {
+    if (!validObservation(o) || !o.segmentGroupId) continue;
+    const gkey = `${o.operationId}::${o.segmentGroupId}`;
+    const arr = rawSegIdsByGroup.get(gkey);
+    if (arr) arr.push(o.id); else rawSegIdsByGroup.set(gkey, [o.id]);
+  }
 
   /** Merge valid observations sharing the same segmentGroupId into a single logical occurrence (sum of durations). */
   const collapseSegments = (list: Observation[]): Observation[] => {
@@ -233,7 +309,17 @@ export function analyze(project: Project): Analysis {
           }
         }
       }
-      const notes = segs.map(x => (x.kaizenNote ?? "").trim()).filter(Boolean);
+      let mudaNotes: Record<string, string> | undefined;
+      if (segs.some(s => s.mudaNotes && Object.keys(s.mudaNotes).length > 0)) {
+        for (const mid of mudaTagIds) {
+          const perTag = [...new Set(segs.filter(s => s.mudaTagIds.includes(mid)).map(s => resolveObsMudaNote(s, mid)).filter(Boolean))];
+          if (perTag.length) {
+            if (!mudaNotes) mudaNotes = {};
+            mudaNotes[mid] = perTag.join(' · ');
+          }
+        }
+      }
+      const notes = [...new Set(segs.map(x => (x.kaizenNote ?? '').trim()).filter(Boolean))];
       const maskedOnce = segs.some(x => x.maskedOnce);
       const maskedByMachineOpId = segs.find(x => x.maskedByMachineOpId)?.maskedByMachineOpId;
       out.push({
@@ -242,6 +328,7 @@ export function analyze(project: Project): Analysis {
         batchSize,
         mudaTagIds,
         ...(mudaDurations ? { mudaDurations } : {}),
+        ...(mudaNotes ? { mudaNotes } : {}),
         ...(maskedOnce ? { maskedOnce: true } : {}),
         ...(maskedByMachineOpId ? { maskedByMachineOpId } : {}),
         kaizenNote: notes.join(' · '),
@@ -253,23 +340,90 @@ export function analyze(project: Project): Analysis {
   // Pre-collapse valid observations per operation and derive produced pieces per video automatically from batchSize
   const collapsedByOp = new Map<string, Observation[]>();
   const opPiecesByVid = new Map<string, Map<string, number>>();
+  const groupVideosByOp = new Map<string, Set<string>>();
   for (const op of project.operations) {
-    const obs = collapseSegments(project.observations.filter(o => o.operationId === op.id && validObservation(o)));
+    const obs = collapseSegments(anchoredObs.filter(o => o.operationId === op.id && validObservation(o)));
     collapsedByOp.set(op.id, obs);
     if (op.scope !== 'cyclic') continue;
+    const vidSet = new Set<string>();
     for (const o of obs) {
       const vidKey = o.videoId || '__default';
+      vidSet.add(vidKey);
       let opMap = opPiecesByVid.get(vidKey);
       if (!opMap) { opMap = new Map(); opPiecesByVid.set(vidKey, opMap); }
       const pcs = Math.max(1, Math.round(safe(o.batchSize, 1)));
       opMap.set(op.id, (opMap.get(op.id) ?? 0) + pcs);
     }
+    groupVideosByOp.set(op.id, vidSet);
   }
   const videoPieces: Record<string, number> = {};
   for (const [vidKey, opMap] of opPiecesByVid.entries()) {
     videoPieces[vidKey] = Math.max(0, ...opMap.values());
   }
   const studyPieces = Object.values(videoPieces).reduce((s, x) => s + x, 0);
+
+  interface GroupAcc {
+    key: string;
+    mudaTagId: string;
+    note: string;
+    occurrences: number;
+    totalLostSec: number;
+    paretoLostSec: number;
+    opIds: Set<string>;
+    obsIds: Set<string>;
+    vidKeys: Set<string>;
+    byOp: Record<string, MudaNoteOpLoss>;
+  }
+  const groupAcc = new Map<string, GroupAcc>();
+  const recordGroupOccurrence = (
+    mid: string,
+    note: string,
+    opId: string,
+    o: Observation,
+    rawSec: number,
+    embeddedPerPc: number,
+    spikePerPc: number,
+    paretoSec: number,
+  ) => {
+    const trimmed = note.trim();
+    const key = mudaNoteGroupKey(mid, trimmed);
+    let acc = groupAcc.get(key);
+    if (!acc) {
+      acc = {
+        key,
+        mudaTagId: mid,
+        note: trimmed,
+        occurrences: 0,
+        totalLostSec: 0,
+        paretoLostSec: 0,
+        opIds: new Set(),
+        obsIds: new Set(),
+        vidKeys: new Set(),
+        byOp: {},
+      };
+      groupAcc.set(key, acc);
+    } else if (!acc.note && trimmed) {
+      acc.note = trimmed;
+    }
+    acc.occurrences += 1;
+    acc.totalLostSec += Math.max(0, rawSec);
+    acc.paretoLostSec += Math.max(0, paretoSec);
+    acc.opIds.add(opId);
+    if (o.videoId || '__default') acc.vidKeys.add(o.videoId || '__default');
+    const segIds = o.segmentGroupId ? rawSegIdsByGroup.get(`${opId}::${o.segmentGroupId}`) : undefined;
+    if (segIds && segIds.length) {
+      for (const sid of segIds) acc.obsIds.add(sid);
+    } else {
+      acc.obsIds.add(o.id);
+    }
+    const perOp = acc.byOp[opId] ?? { rawTotalSec: 0, totalPerPieceSec: 0, embeddedBasePerPieceSec: 0, spikeExcessPerPieceSec: 0, occurrences: 0 };
+    perOp.rawTotalSec += Math.max(0, rawSec);
+    perOp.embeddedBasePerPieceSec += Math.max(0, embeddedPerPc);
+    perOp.spikeExcessPerPieceSec += Math.max(0, spikePerPc);
+    perOp.totalPerPieceSec = perOp.embeddedBasePerPieceSec + perOp.spikeExcessPerPieceSec;
+    perOp.occurrences += 1;
+    acc.byOp[opId] = perOp;
+  };
 
   for (const op of project.operations) {
     const obs = collapsedByOp.get(op.id) ?? [];
@@ -283,14 +437,32 @@ export function analyze(project: Project): Analysis {
         const most = parseBasicMost(op.mostCode);
         if (most.valid && most.sec > 0) { raw = most.sec; source = 'manual'; }
       }
-      offCycle[op.id] = { operationId: op.id, rawSec: raw, unitSec: offCycleUnitSec(raw, op.frequencyConfig, taktSec), source, n: obs.length, occurrencesPerPiece: offCycleOccurrencesPerPiece(op.frequencyConfig, taktSec) };
+      const occPerPc = offCycleOccurrencesPerPiece(op.frequencyConfig, taktSec);
+      offCycle[op.id] = { operationId: op.id, rawSec: raw, unitSec: offCycleUnitSec(raw, op.frequencyConfig, taktSec), source, n: obs.length, occurrencesPerPiece: occPerPc };
+      for (const o of obs) {
+        if (!o.mudaTagIds.length) continue;
+        const oRaw = rawDuration(o);
+        const autoCount = o.mudaTagIds.filter(id => !(typeof o.mudaDurations?.[id] === 'number' && Number.isFinite(o.mudaDurations[id]) && o.mudaDurations[id]! >= 0)).length;
+        const explicitSum = o.mudaTagIds.reduce((s, id) => {
+          const d = o.mudaDurations?.[id];
+          return s + (typeof d === 'number' && Number.isFinite(d) && d >= 0 ? Math.min(oRaw, d) : 0);
+        }, 0);
+        const remRaw = Math.max(0, oRaw - explicitSum);
+        for (const mid of o.mudaTagIds) {
+          const d = o.mudaDurations?.[mid];
+          const hasExp = typeof d === 'number' && Number.isFinite(d) && d >= 0;
+          const occRaw = hasExp ? Math.min(oRaw, d!) : (autoCount > 0 ? remRaw / autoCount : 0);
+          const perPc = (occRaw / Math.max(1, obs.length)) * occPerPc;
+          recordGroupOccurrence(mid, resolveObsMudaNote(o, mid), op.id, o, occRaw, perPc, 0, 0);
+        }
+      }
       if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: 0 });
       continue;
     }
     const obsCount = obs.length;
     const obsBatches = obs.map(o => Math.max(1, Math.round(safe(o.batchSize, 1))));
     const pieceCount = obsBatches.reduce((s, b) => s + b, 0);
-    const opVideoIds = new Set(obs.map(o => o.videoId || '__default'));
+    const opVideoIds = groupVideosByOp.get(op.id) ?? new Set(obs.map(o => o.videoId || '__default'));
     const refPieces = [...opVideoIds].reduce((s, vidKey) => s + (videoPieces[vidKey] ?? 0), 0);
 
     const rawUnitTimes = obs.map((o, i) => unitTime(rawDuration(o), obsBatches[i]!));
@@ -304,7 +476,9 @@ export function analyze(project: Project): Analysis {
     const occurrenceRatio = amortize && !effectiveOverride && pieceCount > 0 && refPieces > 0
       ? pieceCount / refPieces
       : 1;
+    const denomPieces = Math.max(1, pieceCount > 0 && occurrenceRatio > EPS ? pieceCount / occurrenceRatio : (refPieces || pieceCount || studyPieces || 1));
 
+    const lrtTol = Math.max(Math.max(0, safe(project.lrt.toleranceSec)), (l.anchor * Math.max(0, safe(project.lrt.tolerancePct))) / 100);
     const thr = rawLrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
     const outlierIdx = detectOutlierIndices(rawUnitTimes);
     const outlierIds: string[] = [];
@@ -314,32 +488,72 @@ export function analyze(project: Project): Analysis {
       const rawDelta = Math.max(0, u - rawLrt);
       const isOutlier = outlierIdx.has(i);
       if (isOutlier) outlierIds.push(o.id);
+      const inLrtCluster = !effectiveOverride && rawUnitTimes.length > 0 && u >= l.anchor - EPS && u <= l.anchor + lrtTol + EPS;
       const batch = obsBatches[i]!;
       weightedExcessSum += batch * rawDelta;
       const raw = rawDuration(o);
-      const explicitTags: { id: string; sec: number }[] = [];
+      const explicitTags: { id: string; sec: number; rawSec: number }[] = [];
       const autoTags: string[] = [];
       for (const id of o.mudaTagIds) {
         const d = o.mudaDurations?.[id];
-        if (typeof d === 'number' && Number.isFinite(d) && d >= 0) explicitTags.push({ id, sec: Math.min(raw, d) / batch });
-        else autoTags.push(id);
+        if (typeof d === 'number' && Number.isFinite(d) && d >= 0) {
+          const capped = Math.min(raw, d);
+          explicitTags.push({ id, sec: capped / batch, rawSec: capped });
+        } else autoTags.push(id);
       }
       const sumExplicit = explicitTags.reduce((s, x) => s + x.sec, 0);
+      const sumExpRaw = explicitTags.reduce((s, x) => s + x.rawSec, 0);
       for (const x of explicitTags) if (x.sec > 0) lossByTag.set(x.id, (lossByTag.get(x.id) ?? 0) + x.sec);
       const remainingDelta = Math.max(0, rawDelta - sumExplicit);
+      const perAutoPareto = autoTags.length > 0 ? remainingDelta / autoTags.length : 0;
       if (remainingDelta > 0) {
         if (autoTags.length > 0) {
-          for (const id of autoTags) lossByTag.set(id, (lossByTag.get(id) ?? 0) + remainingDelta / autoTags.length);
+          for (const id of autoTags) lossByTag.set(id, (lossByTag.get(id) ?? 0) + perAutoPareto);
         } else {
           unexplainedLost += remainingDelta;
         }
       }
+      const obsExcessRaw = batch * rawDelta;
+      const autoShare = autoTags.length > 0 ? perAutoPareto : 0;
+      for (const id of o.mudaTagIds) {
+        const exp = explicitTags.find(x => x.id === id);
+        let occRawSec = 0;
+        let spikeRaw = 0;
+        let paretoPart = 0;
+        if (exp) {
+          occRawSec = exp.rawSec;
+          paretoPart = exp.sec;
+          if (op.category === 'MUDA') {
+            spikeRaw = Math.min(occRawSec, obsExcessRaw / Math.max(1, o.mudaTagIds.length));
+          } else {
+            const cap = sumExpRaw > EPS ? obsExcessRaw * (occRawSec / sumExpRaw) : 0;
+            spikeRaw = Math.min(occRawSec, cap);
+          }
+        } else if (op.category === 'MUDA') {
+          const autoRemRaw = Math.max(0, raw - sumExpRaw);
+          occRawSec = autoTags.length > 0 ? autoRemRaw / autoTags.length : 0;
+          const baseMudaCap = Math.min(occRawSec, (batch * rawLrt) / Math.max(1, autoTags.length));
+          spikeRaw = Math.max(0, occRawSec - baseMudaCap);
+          paretoPart = autoShare;
+        } else {
+          occRawSec = batch * autoShare;
+          spikeRaw = occRawSec;
+          paretoPart = autoShare;
+        }
+        const embeddedRaw = Math.max(0, occRawSec - spikeRaw);
+        recordGroupOccurrence(id, resolveObsMudaNote(o, id), op.id, o, occRawSec, embeddedRaw / denomPieces, spikeRaw / denomPieces, paretoPart);
+      }
+
       const attributed = sumExplicit + (autoTags.length > 0 ? remainingDelta : 0);
       totalLost += attributed + (autoTags.length === 0 ? remainingDelta : 0);
       const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && rawDelta > EPS;
       if (unexplained) unexplainedCount++;
       const obsLost = Math.max(rawDelta, sumExplicit);
-      if (o.kaizenNote) kaizen.push({ operationId: op.id, observationId: o.id, note: o.kaizenNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
+      const anchored = anchoredById.get(o.id);
+      const takeCode = anchored?.takeCode ?? o.takeCode ?? o.id;
+      const mergedTagNotes = [...new Set(o.mudaTagIds.map(id => resolveObsMudaNote(o, id)).filter(Boolean))];
+      const displayNote = (o.kaizenNote ?? '').trim() || mergedTagNotes.join(' · ');
+      if (displayNote) kaizen.push({ operationId: op.id, observationId: o.id, takeCode, note: displayNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
       return {
         id: o.id,
         unitSec: u * occurrenceRatio,
@@ -349,10 +563,15 @@ export function analyze(project: Project): Analysis {
         delta: rawDelta * occurrenceRatio,
         unexplained,
         outlier: isOutlier,
+        inLrtCluster,
         mudaTagIds: o.mudaTagIds,
+        ...(o.mudaNotes ? { mudaNotes: o.mudaNotes } : {}),
+        kaizenNote: o.kaizenNote ?? '',
         operatorId: o.operatorId,
         startSec: o.startSec,
+        endSec: anchored?.endSec ?? o.endSec,
         videoId: o.videoId,
+        takeCode,
         ...(o.maskedOnce || o.maskedByMachineOpId ? { maskedOnce: true } : {}),
       };
     });
@@ -402,29 +621,109 @@ export function analyze(project: Project): Analysis {
   const sum = rows.reduce((s, r) => s + r.lostSec, 0); let cum = 0;
   const pareto: ParetoRow[] = rows.map(r => { cum += r.lostSec; return { ...r, pct: sum > 0 ? (r.lostSec / sum) * 100 : 0, cumPct: sum > 0 ? (cum / sum) * 100 : 0 }; });
   kaizen.sort((a, b) => b.lostSec - a.lostSec);
-  return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, studyPieces, videoPieces };
+
+  const mudaGroups: MudaNoteGroup[] = [...groupAcc.values()].map(acc => {
+    const tag = tagInfo(acc.mudaTagId);
+    let grpRefPieces = 0;
+    const vidUnion = new Set<string>();
+    for (const opId of acc.opIds) {
+      const vs = groupVideosByOp.get(opId);
+      if (vs) for (const vk of vs) vidUnion.add(vk);
+    }
+    if (vidUnion.size) {
+      for (const vk of vidUnion) grpRefPieces += videoPieces[vk] ?? 0;
+    }
+    if (grpRefPieces <= 0) {
+      for (const vk of acc.vidKeys) grpRefPieces += videoPieces[vk] ?? 0;
+    }
+    if (grpRefPieces <= 0) grpRefPieces = Math.max(1, studyPieces || acc.occurrences);
+    const impactPerPieceSec = Object.values(acc.byOp).reduce((s, x) => s + x.totalPerPieceSec, 0);
+    const frequencyRatio = acc.occurrences / Math.max(1, grpRefPieces);
+    return {
+      key: acc.key,
+      mudaTagId: acc.mudaTagId,
+      tagName: tag?.name ?? acc.mudaTagId,
+      color: tag?.color ?? '#f43f5e',
+      note: acc.note,
+      occurrences: acc.occurrences,
+      refPieces: grpRefPieces,
+      frequencyRatio,
+      frequencyPct: frequencyRatio * 100,
+      totalLostSec: acc.totalLostSec,
+      meanPerOccurrenceSec: acc.occurrences > 0 ? acc.totalLostSec / acc.occurrences : 0,
+      impactPerPieceSec,
+      paretoLostSec: acc.paretoLostSec,
+      operationIds: [...acc.opIds],
+      observationIds: [...acc.obsIds],
+      byOp: acc.byOp,
+    };
+  }).sort((a, b) => b.impactPerPieceSec - a.impactPerPieceSec || b.totalLostSec - a.totalLostSec || b.occurrences - a.occurrences || a.tagName.localeCompare(b.tagName) || a.note.localeCompare(b.note));
+
+  return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, mudaGroups, studyPieces, videoPieces };
 }
 
-/** Build intra-study list of previously declared Mudas (tag + cause/note + optional duration) for 1-click reuse. */
+/** Build intra-study list of previously declared (Muda tag + note) causes grouped cleanly without splitting by duration. */
 export function getDeclaredMudaPresets(project: Project): DeclaredMudaPreset[] {
   const map = new Map<string, DeclaredMudaPreset>();
   for (const o of project.observations) {
     if (!o.mudaTagIds.length) continue;
-    const note = (o.kaizenNote ?? "").trim();
+    const raw = rawDuration(o);
     for (const mid of o.mudaTagIds) {
       const tag = project.mudaTags.find(t => t.id === mid);
+      const note = resolveObsMudaNote(o, mid);
+      const key = mudaNoteGroupKey(mid, note);
       const rawDur = o.mudaDurations?.[mid];
-      const d = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 10) / 10 : undefined;
-      const key = `${mid}|${note.toLowerCase()}|${d ?? ''}`;
+      const contribDur = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur >= 0 ? Math.min(raw, rawDur) : raw / o.mudaTagIds.length;
       const existing = map.get(key);
-      if (existing) { existing.count += 1; continue; }
+      if (existing) {
+        existing.count += 1;
+        existing.totalDurationSec += contribDur;
+        existing.meanDurationSec = existing.totalDurationSec / existing.count;
+        if (!existing.note && note) existing.note = note;
+        if (!existing.observationIds.includes(o.id)) existing.observationIds.push(o.id);
+        continue;
+      }
       map.set(key, {
-        key, mudaTagId: mid, tagName: tag?.name ?? mid, color: tag?.color ?? '#f43f5e',
-        note, ...(d !== undefined ? { durationSec: d } : {}), count: 1,
+        key,
+        mudaTagId: mid,
+        tagName: tag?.name ?? mid,
+        color: tag?.color ?? '#f43f5e',
+        note,
+        totalDurationSec: contribDur,
+        meanDurationSec: contribDur,
+        count: 1,
+        observationIds: [o.id],
       });
     }
   }
-  return [...map.values()].sort((a, b) => b.count - a.count || a.tagName.localeCompare(b.tagName) || a.note.localeCompare(b.note));
+  for (const op of project.operations) {
+    if (!op.defaultMudaTagIds.length || !(op.kaizenNote ?? '').trim()) continue;
+    const note = op.kaizenNote.trim();
+    for (const mid of op.defaultMudaTagIds) {
+      const key = mudaNoteGroupKey(mid, note);
+      if (map.has(key)) continue;
+      const tag = project.mudaTags.find(t => t.id === mid);
+      map.set(key, {
+        key,
+        mudaTagId: mid,
+        tagName: tag?.name ?? mid,
+        color: tag?.color ?? '#f43f5e',
+        note,
+        totalDurationSec: 0,
+        meanDurationSec: 0,
+        count: 0,
+        observationIds: [],
+      });
+    }
+  }
+  const tagOrder = new Map(project.mudaTags.map((t, i) => [t.id, i]));
+  return [...map.values()].sort(
+    (a, b) =>
+      (tagOrder.get(a.mudaTagId) ?? 999) - (tagOrder.get(b.mudaTagId) ?? 999)
+      || b.count - a.count
+      || b.totalDurationSec - a.totalDurationSec
+      || a.note.localeCompare(b.note),
+  );
 }
 
 /** Most frequent value of a list; ties broken by first occurrence order in `prefer` then list order. */

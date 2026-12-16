@@ -49,7 +49,10 @@ export function VideoPlayerPanel() {
     store.media.attach(null);
     store.addVideo(f, 0);
   };
-  const onRelink = (f: File | undefined) => { if (f && video) store.attachVideoFile(video.id, f); };
+  const onRelinkFiles = (files: FileList | null) => {
+    if (files?.length) store.relinkVideoFiles(files, video?.id);
+  };
+  const unlinkedCount = realVideos.filter(v => !v.isSyntheticDemo && !ui.videoUrls[v.id]).length;
 
   const popWinRef = useRef<Window | null>(null);
   const [popoutHost, setPopoutHost] = useState<HTMLElement | null>(null);
@@ -159,13 +162,13 @@ export function VideoPlayerPanel() {
         ) : synthetic ? (
           <SyntheticStage project={project} time={m.time} videoId={video.id} />
         ) : url ? (
-          <video ref={vref} src={url} id="video-el" playsInline preload="auto" onClick={() => store.media.toggle()}
+          <video key={video.id} ref={vref} src={url} id="video-el" playsInline preload="auto" onClick={() => store.media.toggle()}
             onLoadedMetadata={e => store.setVideoDuration(video.id, e.currentTarget.duration)} />
         ) : (
           <div className="empty" style={{ color: 'var(--transport-text)' }} id="relink-prompt">
             <p>Video file <b>{video.fileName}</b> is not linked in this browser session.</p>
-            <button className="btn primary" id="btn-relink" onClick={() => relinkRef.current?.click()}><Icon name="link" size={14} /> Relink Video</button>
-            <p className="small" style={{ color: 'var(--transport-muted)' }}>All observations remain available without the video.</p>
+            <button className="btn primary" id="btn-relink" onClick={() => relinkRef.current?.click()}><Icon name="link" size={14} /> Relink Video{unlinkedCount > 1 ? `s (${unlinkedCount})` : ''}</button>
+            <p className="small" style={{ color: 'var(--transport-muted)' }}>Select 1 or multiple MP4 files — filenames are matched automatically.</p>
           </div>
         )}
 
@@ -177,7 +180,7 @@ export function VideoPlayerPanel() {
             {cmpVideo.isSyntheticDemo ? (
               <SyntheticStage project={project} time={cmpTime} videoId={cmpVideo.id} />
             ) : cmpUrl ? (
-              <video ref={cmpRef} src={cmpUrl} muted playsInline style={{ maxWidth: '100%', maxHeight: '100%' }} />
+              <video key={cmpVideo.id} ref={cmpRef} src={cmpUrl} muted playsInline style={{ maxWidth: '100%', maxHeight: '100%' }} />
             ) : (
               <span className="small" style={{ color: 'var(--transport-muted)', padding: 12, textAlign: 'center' }}>
                 Relink "{cmpVideo.fileName}" to preview side-by-side.
@@ -192,6 +195,11 @@ export function VideoPlayerPanel() {
           {realVideos.length === 0 ? <option value="">(no video)</option> : null}
         </select>
         <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} data-tip="Add a video file">＋ Video</button>
+        {unlinkedCount > 0 ? (
+          <button type="button" className="btn sm" id="btn-relink-batch" onClick={() => relinkRef.current?.click()} data-tip="Select multiple video files to relink matching filenames in one click">
+            <Icon name="link" size={13} /> Relink ({unlinkedCount})
+          </button>
+        ) : null}
         <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch()} data-tip="Switch to Live Stopwatch mode (no video needed)"><Icon name="stopwatch" size={13} /> Live</button>
         {otherVideos.length > 0 ? (
           <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip="Side-by-side synchronized comparison">
@@ -274,7 +282,7 @@ export function VideoPlayerPanel() {
       {ui.videoPopout === 'window' && popoutHost ? createPortal(stageAndTransport(true), popoutHost) : null}
 
       <input ref={addRef} type="file" accept="video/*" hidden data-testid="input-add-video" onChange={e => { onAdd(e.target.files?.[0]); e.target.value = ''; }} />
-      <input ref={relinkRef} type="file" accept="video/*" hidden data-testid="input-relink" onChange={e => { onRelink(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={relinkRef} type="file" accept="video/*" multiple hidden data-testid="input-relink" onChange={e => { onRelinkFiles(e.target.files); e.target.value = ''; }} />
     </>
   );
 }

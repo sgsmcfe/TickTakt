@@ -1035,4 +1035,96 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(chkLiveFilter.disabled).toBe(true);
     expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
   });
+
+  it('keeps #obs-take-code immutable, links/unlinks grouped Muda presets, triggers 1 unified PDCA, and opens 4-take Grid 2x2 PiP from Yamazumi', () => {
+    const { store, container } = mountApp();
+    const targetOp = store.state.project.operations[0]!;
+    const tag0 = store.state.project.mudaTags[0]!;
+
+    // Seed an exact 4-take LRT cluster + 1 explained Muda spike on targetOp (while retaining a clean observation to link)
+    act(() => {
+      store.commit(p => {
+        const rest = p.observations.filter(o => o.operationId !== targetOp.id);
+        const opr = targetOp.defaultOperatorId || p.operators[0]!.id;
+        const vid = p.videos[0]!.id;
+        return {
+          ...p,
+          observations: [
+            ...rest,
+            { id: 'lt1', videoId: vid, operationId: targetOp.id, operatorId: opr, startSec: 2, endSec: 12, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [], kaizenNote: '', excluded: false, takeSeq: 901, takeCode: 'Dem-T0901' },
+            { id: 'lt2', videoId: vid, operationId: targetOp.id, operatorId: opr, startSec: 15, endSec: 25, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [], kaizenNote: '', excluded: false, takeSeq: 902, takeCode: 'Dem-T0902' },
+            { id: 'lt3', videoId: vid, operationId: targetOp.id, operatorId: opr, startSec: 28, endSec: 38, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [], kaizenNote: '', excluded: false, takeSeq: 903, takeCode: 'Dem-T0903' },
+            { id: 'lt4', videoId: vid, operationId: targetOp.id, operatorId: opr, startSec: 41, endSec: 51, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [], kaizenNote: '', excluded: false, takeSeq: 904, takeCode: 'Dem-T0904' },
+            { id: 'sp1', videoId: vid, operationId: targetOp.id, operatorId: opr, startSec: 55, endSec: 71, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [tag0.id], mudaNotes: { [tag0.id]: 'Wait container' }, kaizenNote: 'Wait container', excluded: false, takeSeq: 905, takeCode: 'Dem-T0905' },
+          ],
+          nextTakeSeq: 906,
+        };
+      });
+    });
+
+    // 1. Inspect lt1 in Phase 1: check #obs-take-code immutability across start/end edits
+    act(() => store.setUiFlag({ selectedObsId: 'lt1' }));
+    fireEvent.click(container.querySelector('#tab-inspector')!);
+    const takeBadge = container.querySelector('#obs-take-code')!;
+    expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
+
+    fireEvent.change(container.querySelector('#obs-start')!, { target: { value: '2.5' } });
+    fireEvent.change(container.querySelector('#obs-end')!, { target: { value: '12.5' } });
+    expect(container.querySelector('#obs-take-code')?.textContent?.trim()).toBe('Dem-T0901');
+    const updatedLt1 = store.state.project.observations.find(o => o.id === 'lt1')!;
+    expect(updatedLt1.takeSeq).toBe(901);
+    expect(updatedLt1.takeCode).toBe('Dem-T0901');
+
+    // 2. Link & unlink a declared (Muda + Note) preset in 1 click on lt4 without changing takeCode
+    act(() => store.setUiFlag({ selectedObsId: 'lt4' }));
+    const reuseBtns = Array.from(container.querySelectorAll('#obs-reuse-mudas [data-muda-preset]')) as HTMLButtonElement[];
+    const waitPreset = reuseBtns.find(b => b.textContent?.includes('Wait container'))!;
+    expect(waitPreset).toBeDefined();
+    expect(waitPreset.classList.contains('on')).toBe(false);
+    fireEvent.click(waitPreset);
+    expect(store.state.project.observations.find(o => o.id === 'lt4')!.mudaTagIds).toContain(tag0.id);
+    expect(store.state.project.observations.find(o => o.id === 'lt4')!.mudaNotes?.[tag0.id]).toBe('Wait container');
+    // Click again to unlink so lt4 returns to the 4-take LRT cluster clean state
+    const waitPresetOn = Array.from(container.querySelectorAll('#obs-reuse-mudas [data-muda-preset]')).find(b => b.textContent?.includes('Wait container')) as HTMLButtonElement;
+    expect(waitPresetOn.classList.contains('on')).toBe(true);
+    fireEvent.click(waitPresetOn);
+    expect(store.state.project.observations.find(o => o.id === 'lt4')!.mudaTagIds).not.toContain(tag0.id);
+
+    // 3. Variations & Mudas grouped causes table + 1-click unified PDCA creation (no duplicates)
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    expect(container.querySelector('#muda-groups-panel')).not.toBeNull();
+    const pdcaBtn = container.querySelector('#table-muda-groups [data-muda-group-pdca]') as HTMLButtonElement;
+    expect(pdcaBtn).not.toBeNull();
+    const grpKey = pdcaBtn.getAttribute('data-muda-group-pdca')!;
+    const pdcaBefore = (store.state.project.kaizen.pdca ?? []).filter(a => a.simLink?.kind === 'muda_note').length;
+    fireEvent.click(pdcaBtn);
+    const pdcaAfterFirst = (store.state.project.kaizen.pdca ?? []).filter(a => a.simLink?.kind === 'muda_note').length;
+    expect(pdcaAfterFirst).toBe(pdcaBefore + 1);
+    expect(container.querySelector(`#table-muda-groups [data-muda-group-pdca="${CSS.escape(grpKey)}"]`)).toBeNull();
+    const rowEl = Array.from(container.querySelectorAll('#table-muda-groups [data-muda-group-row]')).find(r => r.getAttribute('data-muda-group-row') === grpKey)!;
+    const pctInput = rowEl.querySelector('input[type="number"]') as HTMLInputElement;
+    expect(pctInput).not.toBeNull();
+    fireEvent.change(pctInput, { target: { value: '80' } });
+    const linkedCards = (store.state.project.kaizen.pdca ?? []).filter(a => a.simLink?.kind === 'muda_note');
+    expect(linkedCards.length).toBe(pdcaAfterFirst);
+    expect(linkedCards.at(-1)?.reductionValue).toBe(80);
+
+    // 4. Open 4-take LRT cluster from Yamazumi bar click, toggle Grid 2x2, and Open in timeline
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    const seg = container.querySelector(`#chart-yamazumi [data-op="${targetOp.id}"]`) as SVGElement;
+    expect(seg).not.toBeNull();
+    fireEvent.click(seg);
+    expect(container.querySelector('#pip-modal')).not.toBeNull();
+    expect(container.querySelector('#pip-take-code')?.textContent?.trim()).toBe('Dem-T0901');
+    expect(container.querySelectorAll('#pip-take-list [data-pip-take]').length).toBe(4);
+
+    fireEvent.click(container.querySelector('#btn-pip-grid')!);
+    expect(container.querySelector('#pip-grid-stage')).not.toBeNull();
+    expect(container.querySelectorAll('[data-pip-stage-cell]').length).toBe(4);
+
+    fireEvent.click(container.querySelector('#pip-open-timeline')!);
+    expect(store.state.ui.view).toBe('phase1');
+    expect(store.media.state.time).toBeCloseTo(2.5, 1);
+    expect(container.querySelector('#pip-modal')).toBeNull();
+  });
 });

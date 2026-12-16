@@ -227,6 +227,10 @@ export function SmedView() {
       label: it.op.name,
       color: l.kind === 'external' ? CAT_COLOR.VA! : CAT_COLOR.NNVA!,
       dashed: l.kind === 'external',
+      onClick: () => {
+        const ids = project.observations.filter(o => o.operationId === it.op.id && !o.excluded).map(o => o.id);
+        if (ids.length) store.openObsClips(ids, it.op.name);
+      },
     })),
   }));
   const maxSpan = Math.max(10, ...smed.lanes.map(l => l.totalSec)) * 1.08;
@@ -362,6 +366,12 @@ export function SmedView() {
                         <td className="num mono" style={{ fontWeight: 700, color: t.afterSec < t.beforeSec || t.smedType === 'external' ? 'var(--ok)' : undefined }}>{fmt(t.afterSec)}</td>
                         <td>
                           <div className="row" style={{ gap: 4 }}>
+                            {t.obsCount > 0 ? (
+                              <button type="button" className="btn sm ghost" data-smed-clips={t.op.id} title={`Watch ${t.obsCount} SMED take(s)`}
+                                onClick={() => store.openObsClips(project.observations.filter(o => o.operationId === t.op.id && !o.excluded).map(o => o.id), t.op.name)}>
+                                ▶ ({t.obsCount})
+                              </button>
+                            ) : null}
                             <button type="button" className="btn sm ghost" data-smed-del={t.op.id} aria-label={`Delete SMED task ${t.op.name}`}
                               onClick={() => store.commit(p => deleteOperation(p, t.op.id))}>✕</button>
                           </div>

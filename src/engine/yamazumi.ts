@@ -1,5 +1,5 @@
-import type { Category, KaizenState, Operation, Project, StaffingScenario } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, type Analysis } from './statistics';
+import type { Category, KaizenState, Operation, PdcaAction, Project, StaffingScenario } from '../types/domain';
+import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, type Analysis, type MudaNoteGroup } from './statistics';
 import { computeCapacity, computeTakt } from './capacity';
 import { isDecoupledByBuffer, topologicalSortOps } from './pert';
 import { clamp, EPS } from './timeFormat';
@@ -68,6 +68,18 @@ export interface OpKaizenPreview {
 const emptyBar = (key: string, label: string, kind: YamBar['kind']): YamBar =>
   ({ key, label, kind, segments: [], va: 0, nnva: 0, muda: 0, machine: 0, machineWait: 0, maskedManual: 0, offCycle: 0, variation: 0, total: 0, manual: 0 });
 
+/** True when a PDCA action dynamically targets a linked (Muda Tag + Cause Note) group. */
+export function isMudaNotePdca(act: PdcaAction): boolean {
+  return !!act.mudaTagId && (act.simLink?.kind === 'muda_note' || act.mudaNote !== undefined);
+}
+
+/** Resolve the live MudaNoteGroup targeted by a muda_note PDCA card. */
+export function findMudaGroupForPdca(act: PdcaAction, analysis: Analysis): MudaNoteGroup | undefined {
+  if (!isMudaNotePdca(act) || !act.mudaTagId) return undefined;
+  const target = (act.mudaNote ?? '').trim().toLowerCase();
+  return analysis.mudaGroups.find(g => g.mudaTagId === act.mudaTagId && g.note.trim().toLowerCase() === target);
+}
+
 /** Compute Before / NVA / PDCA gain / After times for a single operation under the given Yamazumi metric & Kaizen state. */
 export function computeOpKaizen(project: Project, op: Operation, metric: YamMetric, analysis: Analysis, applyKaizen: boolean): OpKaizenPreview {
   const isOff = op.scope === 'off_cycle';
@@ -105,8 +117,11 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
     return { beforeBase, beforeVariation, beforeSec, nvaSec, pdcaGainSec: 0, afterBase: 0, afterVariation: 0, afterSec: 0, gainSec: beforeSec };
   }
 
-  // 1. Enabled PDCA actions linked to this operation (or globally to a Muda tag present on this op)
-  let pdcaGainSec = 0;
+  // 1. Enabled PDCA actions linked to this operation (standard op/category cards vs dynamic muda_note cards)
+  let stdPdcaGainSec = 0;
+  let mudaNoteBaseCut = 0;
+  let mudaNoteVarCut = 0;
+  let mudaNoteMeanSpikeCut = 0;
   const opMudaSet = new Set<string>(op.defaultMudaTagIds);
   opStat?.obs.forEach(o => o.mudaTagIds.forEach(m => opMudaSet.add(m)));
 
@@ -115,6 +130,26 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
 
   for (const act of k.pdca ?? []) {
     if (!act.enabled) continue;
+    if (isMudaNotePdca(act)) {
+      const grp = findMudaGroupForPdca(act, analysis);
+      const opLoss = grp?.byOp[op.id];
+      if (!grp || !opLoss || opLoss.totalPerPieceSec <= EPS) continue;
+      const embStd = standardizeManualSec(opLoss.embeddedBasePerPieceSec, op.category, project.methodology, op);
+      const spkStd = standardizeManualSec(opLoss.spikeExcessPerPieceSec, op.category, project.methodology, op);
+      const f = act.reductionMode === 'pct'
+        ? clamp(act.reductionValue, 0, 100) / 100
+        : clamp(act.reductionValue / Math.max(EPS, grp.impactPerPieceSec), 0, 1);
+      if (isOff || metric === 'lrt') {
+        mudaNoteBaseCut += f * embStd;
+      } else if (metric === 'lrt_var') {
+        mudaNoteBaseCut += f * embStd;
+        mudaNoteVarCut += f * spkStd;
+      } else {
+        mudaNoteBaseCut += f * embStd;
+        mudaNoteMeanSpikeCut += f * spkStd;
+      }
+      continue;
+    }
     const direct = act.operationIds.includes(op.id);
     const byTag = !act.operationIds.length && !!act.mudaTagId && opMudaSet.has(act.mudaTagId);
     if (!direct && !byTag) continue;
@@ -122,9 +157,9 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
     const refSec = isVa ? nvaSec : beforeBase;
     if (act.reductionMode === 'sec') {
       const vEff = isOff ? v * occScale : v;
-      pdcaGainSec += direct ? vEff : Math.min(refSec, vEff);
+      stdPdcaGainSec += direct ? vEff : Math.min(refSec, vEff);
     } else {
-      pdcaGainSec += refSec * (clamp(v, 0, 100) / 100);
+      stdPdcaGainSec += refSec * (clamp(v, 0, 100) / 100);
     }
   }
 
@@ -141,32 +176,37 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
   let afterBase = beforeBase;
   let afterVariation = beforeVariation;
 
-  // Apply PDCA + Muda tag gains
-  const totalAutoGain = pdcaGainSec + mudaTagGainSec;
+  // Apply dynamic muda_note cuts first
+  if (mudaNoteVarCut > 0) afterVariation = Math.max(0, afterVariation - mudaNoteVarCut);
+  if (mudaNoteBaseCut > 0) afterBase = Math.max(0, afterBase - Math.min(afterBase, mudaNoteBaseCut));
+  if (mudaNoteMeanSpikeCut > 0) {
+    const lrtFloor = isVa && opStat ? Math.max(0, referenceBaseSec(opStat, op, project.methodology) - mudaNoteBaseCut) : 0;
+    const maxCut = Math.max(0, afterBase - lrtFloor);
+    afterBase = Math.max(lrtFloor, afterBase - Math.min(maxCut, mudaNoteMeanSpikeCut));
+  }
+
+  // Apply standard PDCA + Muda tag gains
+  const totalAutoGain = stdPdcaGainSec + mudaTagGainSec;
   if (isVa) {
-    // For VA ops, PDCA direct sec can reduce base if specified, otherwise variation first
     const varCut = Math.min(afterVariation, totalAutoGain);
     afterVariation -= varCut;
     const rem = totalAutoGain - varCut;
-    // Allow direct-op PDCA seconds to also improve VA base (e.g. jig/tool improvement), capped at beforeBase
     const directPdcaSec = (k.pdca ?? [])
-      .filter(a => a.enabled && a.operationIds.includes(op.id))
+      .filter(a => a.enabled && !isMudaNotePdca(a) && a.operationIds.includes(op.id))
       .reduce((s, a) => s + (a.reductionMode === 'sec' ? Math.max(0, a.reductionValue) : beforeBase * (clamp(a.reductionValue, 0, 100) / 100)), 0);
     if (directPdcaSec > 0 && rem > 0) afterBase = Math.max(0, afterBase - Math.min(rem, directPdcaSec));
   } else {
     afterBase = Math.max(0, afterBase - Math.min(afterBase, totalAutoGain));
   }
-  pdcaGainSec = Math.min(beforeSec, pdcaGainSec);
+  const pdcaGainSec = Math.min(beforeSec, stdPdcaGainSec + mudaNoteBaseCut + mudaNoteVarCut + mudaNoteMeanSpikeCut);
 
   // 3. Per-operation % reduction: applies STRICTLY to the Muda/NVA portion!
   const pct = k.reductionPct?.[op.id];
   if (typeof pct === 'number' && Number.isFinite(pct) && pct > 0) {
     const f = clamp(pct, 0, 100) / 100;
     if (isVa) {
-      // Pure VA base is untouched; only variation/Muda part is reduced!
       afterVariation = Math.max(0, afterVariation * (1 - f));
     } else if (!isMachine) {
-      // NNVA / MUDA / Off-cycle: entire non-VA duration is reducible
       afterBase = Math.max(0, afterBase * (1 - f));
       afterVariation = Math.max(0, afterVariation * (1 - f));
     }
@@ -180,7 +220,7 @@ export function computeOpKaizen(project: Project, op: Operation, metric: YamMetr
   } else if (k.eliminateVariation && !isOff) {
     const lrtBase = opStat?.lrt ?? beforeBase;
     if (metric === 'mean' || metric === 'max') {
-      let b = Math.max(0, lrtBase - Math.min(lrtBase, pdcaGainSec));
+      let b = Math.max(0, lrtBase - Math.min(lrtBase, stdPdcaGainSec + mudaNoteBaseCut));
       if (!isVa && !isMachine && typeof pct === 'number' && Number.isFinite(pct) && pct > 0) b = Math.max(0, b * (1 - clamp(pct, 0, 100) / 100));
       afterBase = b;
     }
@@ -531,15 +571,26 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
 
 export interface SimulatedMudaRow { key: string; name: string; beforeSec: number; afterSec: number; gainSec: number; reductionPct: number; unexplained: boolean; }
 
-/** Compute Before vs Simulated After lost time per Muda category (using kaizen.mudaReductionPct + enabled PDCA actions). */
+/** Compute Before vs Simulated After lost time per Muda category (using muda_note PDCA links, kaizen.mudaReductionPct & enabled PDCA actions). */
 export function computeSimulatedPareto(project: Project, analysis: Analysis = analyze(project)): SimulatedMudaRow[] {
   const k = project.kaizen;
   return analysis.pareto.map(r => {
     if (r.unexplained) return { key: r.key, name: r.name, beforeSec: r.lostSec, afterSec: r.lostSec, gainSec: 0, reductionPct: 0, unexplained: true };
-    const sliderPct = clamp(k.mudaReductionPct?.[r.key] ?? 0, 0, 100);
-    let after = r.lostSec * (1 - sliderPct / 100);
+    let remaining = r.lostSec;
     for (const act of k.pdca ?? []) {
-      if (!act.enabled || act.mudaTagId !== r.key) continue;
+      if (!act.enabled || !isMudaNotePdca(act) || act.mudaTagId !== r.key) continue;
+      const grp = findMudaGroupForPdca(act, analysis);
+      if (!grp || grp.paretoLostSec <= EPS) continue;
+      const targetSec = Math.min(remaining, grp.paretoLostSec);
+      const cut = act.reductionMode === 'pct'
+        ? targetSec * (clamp(act.reductionValue, 0, 100) / 100)
+        : Math.min(targetSec, Math.max(0, act.reductionValue));
+      remaining = Math.max(0, remaining - cut);
+    }
+    const sliderPct = clamp(k.mudaReductionPct?.[r.key] ?? 0, 0, 100);
+    let after = remaining * (1 - sliderPct / 100);
+    for (const act of k.pdca ?? []) {
+      if (!act.enabled || isMudaNotePdca(act) || act.mudaTagId !== r.key) continue;
       if (act.reductionMode === 'pct') after = Math.max(0, after * (1 - clamp(act.reductionValue, 0, 100) / 100));
       else after = Math.max(0, after - Math.max(0, act.reductionValue));
     }

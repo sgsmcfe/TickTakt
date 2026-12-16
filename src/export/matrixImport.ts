@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { Observation, Operation, Project } from '../types/domain';
 import { uid } from '../data/defaults';
+import { assignMissingTakeAnchors } from '../engine/timeFormat';
 import { touch } from '../state/actions';
 
 export type MatrixLayoutMode = 'sequential' | 'raw';
@@ -192,7 +193,9 @@ export function applyMatrixToProject(
     fileName: opts.label ?? 'imported-table.xlsx',
     isSyntheticDemo: false,
   });
-  p.observations.push(...newObs);
+  const anchored = assignMissingTakeAnchors([...p.observations, ...newObs], p.videos, p.nextTakeSeq);
+  p.observations = anchored.observations;
+  p.nextTakeSeq = anchored.nextTakeSeq;
   p = touch(p);
 
   return { project: p, videoId, addedOps, addedObs: newObs.length, cycleCount: parsed.cycleCount, warnings: parsed.warnings };

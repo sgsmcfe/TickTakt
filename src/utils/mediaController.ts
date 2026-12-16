@@ -10,6 +10,7 @@ export class MediaController {
   private s: MediaState = { time: 0, duration: 0, playing: false, rate: 1, ready: false };
   private subs = new Set<() => void>();
   private el: HTMLVideoElement | null = null;
+  private pendingSeekSec: number | null = null;
   private raf = 0;
   private last = 0;
   private live = false;
@@ -38,13 +39,26 @@ export class MediaController {
     this.el = el;
     if (el) {
       el.playbackRate = this.s.rate;
+      const applyPending = () => {
+        if (!this.el || this.pendingSeekSec === null) return false;
+        const dur = Number.isFinite(this.el.duration) && this.el.duration > 0 ? this.el.duration : (this.s.duration > 0 ? this.s.duration : Infinity);
+        const target = Math.min(dur, Math.max(0, this.pendingSeekSec));
+        this.pendingSeekSec = null;
+        try { this.el.currentTime = target; } catch { /* ignore */ }
+        this.s.time = target;
+        if (Number.isFinite(this.el.duration) && this.el.duration > 0) this.s.duration = this.el.duration;
+        this.s.ready = true;
+        this.emit();
+        return true;
+      };
       const sync = () => { if (this.el) { this.s.time = this.el.currentTime || 0; if (Number.isFinite(this.el.duration) && this.el.duration > 0) this.s.duration = this.el.duration; this.s.ready = true; this.emit(); } };
+      const onMeta = () => { if (!applyPending()) sync(); };
       const onPlay = () => { this.s.playing = true; this.loop(); this.emit(); };
       const onPause = () => { this.s.playing = false; sync(); };
-      el.addEventListener('loadedmetadata', sync); el.addEventListener('timeupdate', sync);
+      el.addEventListener('loadedmetadata', onMeta); el.addEventListener('timeupdate', sync);
       el.addEventListener('seeked', sync); el.addEventListener('play', onPlay); el.addEventListener('pause', onPause); el.addEventListener('ended', onPause);
-      this.cleanup = () => { el.removeEventListener('loadedmetadata', sync); el.removeEventListener('timeupdate', sync); el.removeEventListener('seeked', sync); el.removeEventListener('play', onPlay); el.removeEventListener('pause', onPause); el.removeEventListener('ended', onPause); };
-      if (el.readyState >= 1) sync();
+      this.cleanup = () => { el.removeEventListener('loadedmetadata', onMeta); el.removeEventListener('timeupdate', sync); el.removeEventListener('seeked', sync); el.removeEventListener('play', onPlay); el.removeEventListener('pause', onPause); el.removeEventListener('ended', onPause); };
+      if (el.readyState >= 1) onMeta();
     }
   }
   private cleanup: (() => void) | null = null;
@@ -84,7 +98,12 @@ export class MediaController {
     const max = this.s.duration > 0 ? this.s.duration : Infinity;
     const v = Math.min(max, Math.max(0, Number.isFinite(t) ? t : 0));
     this.s.time = v;
-    if (this.el) { try { this.el.currentTime = v; } catch { /* not ready */ } }
+    if (this.el && this.el.readyState >= 1) {
+      this.pendingSeekSec = null;
+      try { this.el.currentTime = v; } catch { this.pendingSeekSec = v; }
+    } else {
+      this.pendingSeekSec = v;
+    }
     this.emit();
   }
   skip(delta: number) { this.seek(this.s.time + delta); }

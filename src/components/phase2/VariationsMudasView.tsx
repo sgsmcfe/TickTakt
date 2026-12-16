@@ -3,7 +3,7 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Check, Kpi, Legend, pageTitle, Empty } from '../common';
 import { DispersionChart, ParetoChart } from './charts';
-import { computeSimulatedPareto } from '../../engine/yamazumi';
+import { computeSimulatedPareto, findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
 import { parseBasicMost } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
@@ -38,10 +38,6 @@ export function VariationsMudasView() {
       return { key: r.key, name: r.name, lostSec: r.afterSec, pct: (r.afterSec / total) * 100, cumPct: (acc / total) * 100, unexplained: r.unexplained };
     });
   }, [sim, totalSimGain, a.pareto, simPareto]);
-  const open = (obsId: string) => {
-    const o = project.observations.find(x => x.id === obsId); if (!o) return;
-    store.setPip({ videoId: o.videoId, startSec: o.startSec, endSec: o.endSec, obsId });
-  };
   const setMudaSimPct = (mudaKey: string, pct: number) => {
     store.commit(p => {
       const m = { ...(p.kaizen.mudaReductionPct ?? {}) };
@@ -59,10 +55,11 @@ export function VariationsMudasView() {
     store.toast(`Excluded ${ids.length} statistical outlier(s)`);
   };
   const cyclicOpsList = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic'), [project]);
+  const pdcaList = project.kaizen.pdca ?? [];
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
   return (
     <div id="view-variations">
-      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & PDCA links')}
+      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & linked causes')}
       <div className="kpis">
         <Kpi id="kpi-total-lost" label={sim ? 'Total lost time vs LRT (Sim)' : 'Total lost time vs LRT'} value={fmt(effectiveLostSec)} tone={effectiveLostSec > 0 ? 'warn' : 'good'} sub={sim && totalSimGain > 0 ? `Measured ${fmt(a.totalLostSec)} (−${fmt(totalSimGain)} saved)` : totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
@@ -77,13 +74,13 @@ export function VariationsMudasView() {
           {spikes.length ? (
             <div className="tablewrap"><table className="t" id="table-spikes"><thead><tr><th>Operation</th><th className="num">Time</th><th className="num">Δ vs LRT</th><th /></tr></thead><tbody>
               {spikes.map(s => <tr key={s.id}><td>{opName(s.opId)}</td><td className="num">{fmt(s.unitSec)}</td><td className="num" style={{ color: 'var(--bad)' }}>+{fmt(s.delta)}</td>
-                <td><button className="btn sm" onClick={() => open(s.id)}>▶ Watch &amp; tag</button></td></tr>)}
+                <td><button className="btn sm" onClick={() => store.openOpClips(s.opId, { filter: 'muda', initialObsId: s.id })}>▶ Watch &amp; tag</button></td></tr>)}
             </tbody></table></div>
           ) : <Empty>✔ Every significant variation is explained by a Muda tag.</Empty>}
         </Card>
       </div>
       <div style={{ height: 14 }} />
-      <Card title="Muda Reduction Simulator (Simulation only — base measurements untouched)" id="muda-sim-panel" actions={<button className="btn sm" onClick={() => store.setView('pdca')}>Open PDCA ({(project.kaizen.pdca ?? []).length}) →</button>} flush>
+      <Card title="Muda Reduction Simulator (Simulation only — base measurements untouched)" id="muda-sim-panel" actions={<button className="btn sm" onClick={() => store.setView('pdca')}>Open PDCA ({pdcaList.length}) →</button>} flush>
         {simPareto.length ? (
           <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-muda-sim">
             <thead><tr><th>Muda category</th><th className="num">Measured lost</th><th className="num">Simulate −%</th><th className="num">Simulated after</th><th className="num">Saved</th><th>Action Plan</th></tr></thead>
@@ -121,8 +118,73 @@ export function VariationsMudasView() {
         ) : <Empty>No Muda lost time recorded yet.</Empty>}
       </Card>
       <div style={{ height: 14 }} />
+      <Card title={`Causes Muda liées — Fréquence, Temps moyen & Somme (${a.mudaGroups.length})`} id="muda-groups-panel" flush>
+        {a.mudaGroups.length ? (
+          <div className="tablewrap" style={{ border: 0 }}>
+            <table className="t" id="table-muda-groups">
+              <thead>
+                <tr>
+                  <th>Type Muda</th>
+                  <th>Note / Cause liée</th>
+                  <th>Opérations</th>
+                  <th className="num">Fréquence</th>
+                  <th className="num">Temps moy. / app.</th>
+                  <th className="num">Somme totale</th>
+                  <th className="num">Impact / pièce</th>
+                  <th>Prises vidéo</th>
+                  <th>Action PDCA (multi-prises)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a.mudaGroups.map(g => {
+                  const linkedPdca = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
+                  return (
+                    <tr key={g.key} data-muda-group-row={g.key}>
+                      <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
+                      <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{g.note || <span className="faint">(sans note)</span>}</td>
+                      <td style={{ whiteSpace: 'normal' }}>{g.operationIds.map(opName).join(', ')}</td>
+                      <td className="num" title={`${g.occurrences} apparition(s) sur ${g.refPieces} pièce(s)`}>
+                        <b>{g.occurrences}</b> / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)
+                      </td>
+                      <td className="num">{fmt(g.meanPerOccurrenceSec)}</td>
+                      <td className="num"><b>{fmt(g.totalLostSec)}</b></td>
+                      <td className="num" style={{ color: 'var(--warn)', fontWeight: 700 }}>{fmt(g.impactPerPieceSec)}/pc</td>
+                      <td>
+                        <button type="button" className="btn sm" data-muda-group-clips={g.key}
+                          onClick={() => store.openObsClips(g.observationIds, `${g.tagName}${g.note ? ` · ${g.note}` : ''} (${g.occurrences} prises)`)}>
+                          ▶ Prises ({g.occurrences})
+                        </button>
+                      </td>
+                      <td>
+                        {linkedPdca ? (
+                          <div className="row wrap" style={{ gap: 4 }}>
+                            <Check checked={linkedPdca.enabled}
+                              onChange={b => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: b ? true : p.kaizen.active, pdca: (p.kaizen.pdca ?? []).map(x => (x.id === linkedPdca.id ? { ...x, enabled: b } : x)) } }))}
+                              label="Sim" />
+                            <input type="number" min={0} max={100} style={{ width: 54 }} aria-label={`PDCA reduction % for ${g.tagName} ${g.note}`}
+                              value={linkedPdca.reductionValue}
+                              onChange={e => store.upsertMudaNotePdca(g, e.target.value === '' ? 0 : Number(e.target.value))} />
+                            <span className="small muted">%</span>
+                            <button type="button" className="btn sm ghost" aria-label="Open PDCA view" onClick={() => store.setView('pdca')}>↗</button>
+                          </div>
+                        ) : (
+                          <button type="button" className="btn sm primary" data-muda-group-pdca={g.key}
+                            onClick={() => store.upsertMudaNotePdca(g, 100)}>
+                            + PDCA (×{g.occurrences})
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <Empty>Taguez plusieurs prises avec la même cause Muda (via l'inspecteur ou Live) pour regrouper leur fréquence et les éliminer ensemble en PDCA.</Empty>}
+      </Card>
+      <div style={{ height: 14 }} />
       <Card title="Dispersion per operation" actions={<label className="check small"><input type="checkbox" checked={onlyUnexplained} onChange={e => setOnly(e.target.checked)} />Only with spikes</label>}>
-        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={id => open(id)} /></ChartFrame>
+        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={(id, opId) => store.openOpClips(opId, { filter: 'all', initialObsId: id })} /></ChartFrame>
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
@@ -192,10 +254,13 @@ export function VariationsMudasView() {
               <td><input type="number" min={10} max={250} disabled={isMachine} style={{ width: 58 }} aria-label={`Rating % for ${op.name}`} value={op.ratingPctOverride ?? ''} placeholder={isMachine ? '100' : String(project.methodology?.performanceRatingPct ?? 100)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, ratingPctOverride: e.target.value === '' ? undefined : Math.max(10, Number(e.target.value) || 100) } : x)) }), `rating:${op.id}`)} /></td>
               <td><input type="number" min={0} max={50} disabled={isMachine} style={{ width: 54 }} aria-label={`PFD % for ${op.name}`} value={op.pfdPctOverride ?? ''} placeholder={isMachine ? '0' : String(project.methodology?.pfdAllowancePct ?? 0)} onChange={e => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, pfdPctOverride: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) } : x)) }), `pfd:${op.id}`)} /></td>
               <td>{s && s.outlierIds.length ? <button type="button" className="btn sm" data-exclude-outliers={op.id} onClick={() => excludeOutliers(s.outlierIds)}>Exclude ({s.outlierIds.length})</button> : <span className="faint small">—</span>}</td>
-              <td><button type="button" className="btn sm ghost" data-op-pdca={op.id} onClick={() => {
-                const red = Math.max(0.5, +(s?.meanExcess ?? 1).toFixed(1));
-                store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: red, simLink: { kind: 'op_reduction', refId: op.id, meta: `-${red}s var` } });
-              }}>+ PDCA</button></td></tr>;
+              <td><div className="row" style={{ gap: 4 }}>
+                {s && s.obsCount > 0 ? <button type="button" className="btn sm ghost" data-op-clips={op.id} title={`Voir les ${s.obsCount} prises vidéo`} onClick={() => store.openOpClips(op.id, { filter: 'lrt' })}>▶ ({s.obsCount})</button> : null}
+                <button type="button" className="btn sm ghost" data-op-pdca={op.id} onClick={() => {
+                  const red = Math.max(0.5, +(s?.meanExcess ?? 1).toFixed(1));
+                  store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: red, simLink: { kind: 'op_reduction', refId: op.id, meta: `-${red}s var` } });
+                }}>+ PDCA</button>
+              </div></td></tr>;
           })}
         </tbody></table></div>
       </Card>
@@ -209,9 +274,9 @@ export function VariationsMudasView() {
       </Card>
       <div style={{ height: 14 }} />
       <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>
-        {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen"><thead><tr><th>Operation</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
-          {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
-            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => open(k.observationId!)}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
+        {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen"><thead><tr><th>Operation</th><th>Take</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
+          {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
+            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => store.openOpClips(k.operationId, { filter: 'all', initialObsId: k.observationId })}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
         </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
       </Card>
     </div>

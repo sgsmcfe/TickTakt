@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { computeLrt, offCycleUnitSec, unitTime, analyze, rawDuration, mean, median, stdDev } from '../statistics';
+import { computeLrt, offCycleUnitSec, unitTime, analyze, rawDuration, mean, median, stdDev, getDeclaredMudaPresets, resolveObsMudaNote } from '../statistics';
 import { defaultLrt } from '../../data/defaults';
-import { formatTime, round, secToCmin, cminToSec, safe, timecode } from '../timeFormat';
+import { formatTime, round, secToCmin, cminToSec, safe, timecode, videoAnchorPrefix, formatTakeCode, assignMissingTakeAnchors } from '../timeFormat';
+import { sanitizeProject } from '../sanitizer';
+import { allocateTakeAnchor, deleteObservation, splitObservation, shiftObservations, updateObservation } from '../../state/actions';
 import { obs, op, proj } from './helpers';
 
 const cfg = defaultLrt();
@@ -356,5 +358,197 @@ describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-O
     expect(rawOnly.ops['rare']!.mean).toBeCloseTo(20.0, 6);
     expect(rawOnly.ops['pack']!.n).toBe(10);
     expect(rawOnly.ops['pack']!.lrt).toBeCloseTo(7.0, 6);
+  });
+});
+
+describe('Unique Take Anchors, LRT Cluster Flags & Grouped (Muda + Note) Analytics', () => {
+  it('assigns unique collision-free take prefixes across >10 videos and never reuses deleted takeSeq', () => {
+    let p = proj();
+    p.videos = Array.from({ length: 12 }, (_, i) => ({
+      id: `v${i + 1}`,
+      name: `AssemblyLine_Camera_${i + 1}.mp4`,
+      fileName: `AssemblyLine_Camera_${i + 1}.mp4`,
+      durationSec: 300,
+      isSyntheticDemo: false,
+      isLiveStopwatch: false,
+    }));
+    const prefixes = p.videos.map((v, i) => videoAnchorPrefix(v, i + 1));
+    expect(new Set(prefixes).size).toBe(12);
+    expect(prefixes[9]).not.toBe(prefixes[10]);
+    expect(prefixes[10]).not.toBe(prefixes[11]);
+
+    p.operations = [op('o1', 1)];
+    for (let i = 0; i < 12; i++) {
+      p = addObsSequential(p, `v${i + 1}`, i * 10, i * 10 + 5);
+    }
+    expect(p.observations.map(o => o.takeSeq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(new Set(p.observations.map(o => o.takeCode)).size).toBe(12);
+    expect(p.observations[11]!.takeCode).toBe(formatTakeCode(prefixes[11]!, 12));
+
+    const deletedId = p.observations[11]!.id;
+    p = deleteObservation(p, deletedId);
+    const nextAlloc = allocateTakeAnchor(p, 'v12');
+    expect(nextAlloc.takeSeq).toBe(13);
+    p = addObsSequential(p, 'v12', 120, 125);
+    expect(p.observations[p.observations.length - 1]!.takeSeq).toBe(13);
+
+    function addObsSequential(cur: typeof p, vid: string, s: number, e: number) {
+      const a = allocateTakeAnchor(cur, vid);
+      return {
+        ...cur,
+        nextTakeSeq: a.nextTakeSeq,
+        observations: [
+          ...cur.observations,
+          obs(`id_${a.takeSeq}`, 'o1', cur.operators[0]?.id ?? 'op1', s, e, {
+            videoId: vid,
+            takeSeq: a.takeSeq,
+            takeCode: a.takeCode,
+          }),
+        ],
+      };
+    }
+  });
+
+  it('preserves immutable takeSeq, takeCode, kaizenNote, mudaNotes, mudaTagIds, and mudaDurations across edits, shifts, splits, and sanitization', () => {
+    let p = proj();
+    const tagA = p.mudaTags[0]!.id;
+    const tagB = p.mudaTags[1]!.id;
+    p.videos = [{ id: 'v1', name: 'Cell Cam 1.mp4', fileName: 'Cell Cam 1.mp4', durationSec: 200, isSyntheticDemo: false, isLiveStopwatch: false }];
+    p.operators = [{ id: 'opr1', name: 'Op 1', code: 'O1', color: '#2563eb', role: 'line' }];
+    p.operations = [op('o1', 1)];
+    const a1 = allocateTakeAnchor(p, 'v1');
+    p = {
+      ...p,
+      nextTakeSeq: a1.nextTakeSeq,
+      observations: [
+        obs('ob1', 'o1', 'opr1', 10, 20, {
+          videoId: 'v1',
+          takeSeq: a1.takeSeq,
+          takeCode: a1.takeCode,
+          kaizenNote: 'Reach behind jig',
+          mudaTagIds: [tagA, tagB],
+          mudaDurations: { [tagA]: 3.5, [tagB]: 1.5 },
+          mudaNotes: { [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' },
+        }),
+      ],
+    };
+
+    const origCode = p.observations[0]!.takeCode;
+    const origSeq = p.observations[0]!.takeSeq;
+    expect(origCode).toBeTruthy();
+    expect(origSeq).toBe(1);
+
+    p = updateObservation(p, 'ob1', { startSec: 12, endSec: 25 });
+    let cur = p.observations[0]!;
+    expect(cur.takeSeq).toBe(origSeq);
+    expect(cur.takeCode).toBe(origCode);
+    expect(cur.kaizenNote).toBe('Reach behind jig');
+    expect(cur.mudaTagIds).toEqual([tagA, tagB]);
+    expect(cur.mudaDurations).toEqual({ [tagA]: 3.5, [tagB]: 1.5 });
+    expect(cur.mudaNotes).toEqual({ [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' });
+
+    p = shiftObservations(p, ['ob1'], 4.5);
+    cur = p.observations[0]!;
+    expect(cur.startSec).toBeCloseTo(16.5, 3);
+    expect(cur.takeSeq).toBe(origSeq);
+    expect(cur.takeCode).toBe(origCode);
+    expect(cur.mudaNotes).toEqual({ [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' });
+
+    p = splitObservation(p, 'ob1', 21);
+    expect(p.observations).toHaveLength(2);
+    const [partA, partB] = p.observations;
+    expect(partA!.takeSeq).toBe(origSeq);
+    expect(partA!.takeCode).toBe(origCode);
+    expect(partA!.mudaNotes).toEqual({ [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' });
+    expect(partB!.takeSeq).toBe(2);
+    expect(partB!.takeCode).not.toBe(origCode);
+    expect(partB!.mudaNotes).toEqual({ [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' });
+
+    const s1 = sanitizeProject(p).project!;
+    const s2 = sanitizeProject(s1).project!;
+    expect(s1).not.toBeNull();
+    expect(s2).not.toBeNull();
+    expect(s1.observations.map(o => [o.takeSeq, o.takeCode])).toEqual(s2.observations.map(o => [o.takeSeq, o.takeCode]));
+    expect(s2.observations[0]!.mudaNotes).toEqual({ [tagA]: 'Walk 2m to bin', [tagB]: 'Wait press cycle' });
+
+    // Legacy snapshot without takeSeq/takeCode gets deterministic non-colliding anchors
+    const legacyInput: Array<{ id: string; videoId: string; takeSeq?: number; takeCode?: string }> = [
+      { id: 'x1', videoId: 'v1' },
+      { id: 'x2', videoId: 'v1' },
+    ];
+    const legacy = assignMissingTakeAnchors(legacyInput, p.videos);
+    expect(legacy.observations.map(o => o.takeSeq)).toEqual([1, 2]);
+    expect(new Set(legacy.observations.map(o => o.takeCode)).size).toBe(2);
+  });
+
+  it('flags inLrtCluster observations accurately against LRT tolerance', () => {
+    const p = proj();
+    p.operations = [op('o1', 1)];
+    p.lrt = { tolerancePct: 5, toleranceSec: 0.5, minRepeats: 3, variationThresholdPct: 10 };
+    // Cluster: 10.0, 10.2, 10.4, 10.5 (all within 10.0 + 0.5); spike at 15.0 outside
+    p.observations = [
+      obs('c1', 'o1', 'opr1', 0, 10.0),
+      obs('c2', 'o1', 'opr1', 10, 20.2),
+      obs('c3', 'o1', 'opr1', 25, 35.4),
+      obs('c4', 'o1', 'opr1', 40, 50.5),
+      obs('sp', 'o1', 'opr1', 60, 75.0),
+    ];
+    const res = analyze(p).ops['o1']!;
+    expect(res.lrt).toBeCloseTo(10.0, 6);
+    const byId = Object.fromEntries(res.obs.map(x => [x.id, x]));
+    expect(byId['c1']!.inLrtCluster).toBe(true);
+    expect(byId['c2']!.inLrtCluster).toBe(true);
+    expect(byId['c3']!.inLrtCluster).toBe(true);
+    expect(byId['c4']!.inLrtCluster).toBe(true);
+    expect(byId['sp']!.inLrtCluster).toBe(false);
+  });
+
+  it('groups declared Muda presets & MudaNoteGroup metrics strictly by (mudaTagId + note) with isolated multi-tag notes', () => {
+    const p = proj();
+    const tagA = p.mudaTags[0]!.id;
+    const tagB = p.mudaTags[1]!.id;
+    p.operations = [op('o1', 1, { category: 'VA' })];
+    p.lrt = { tolerancePct: 5, toleranceSec: 0.5, minRepeats: 2, variationThresholdPct: 10 };
+    // 4 pieces on video v1: LRT = 10s
+    // ob3 & ob4 share (tagA + "Missing fixture") with different durations (14s & 18s -> +4s & +8s excess)
+    // ob4 also has isolated per-tag note on tagB with explicit 2s duration
+    p.observations = [
+      obs('ob1', 'o1', 'opr1', 0, 10),
+      obs('ob2', 'o1', 'opr1', 10, 20),
+      obs('ob3', 'o1', 'opr1', 20, 34, { mudaTagIds: [tagA], kaizenNote: 'Missing fixture' }),
+      obs('ob4', 'o1', 'opr1', 35, 55, {
+        mudaTagIds: [tagA, tagB],
+        mudaDurations: { [tagB]: 2 },
+        mudaNotes: { [tagA]: '  missing fixture ', [tagB]: 'Wait crane' },
+        kaizenNote: 'fallback',
+      }),
+    ];
+
+    expect(resolveObsMudaNote(p.observations[3]!, tagA)).toBe('missing fixture');
+    expect(resolveObsMudaNote(p.observations[3]!, tagB)).toBe('Wait crane');
+
+    // Presets group by (tag + trimmed lower note) and never split by duration
+    const presets = getDeclaredMudaPresets(p);
+    const groupA = presets.find(g => g.mudaTagId === tagA && g.note.toLowerCase() === 'missing fixture')!;
+    expect(groupA).toBeTruthy();
+    expect(groupA.count).toBe(2);
+    expect(groupA.observationIds).toEqual(['ob3', 'ob4']);
+
+    const an = analyze(p);
+    const mgA = an.mudaGroups.find(g => g.mudaTagId === tagA && g.note.toLowerCase() === 'missing fixture')!;
+    const mgB = an.mudaGroups.find(g => g.mudaTagId === tagB && g.note === 'Wait crane')!;
+    expect(mgA.occurrences).toBe(2);
+    expect(mgA.refPieces).toBe(4);
+    expect(mgA.frequencyPct).toBeCloseTo(50, 6);
+    // ob3 excess = 4s; ob4 excess = 10s minus 2s explicit tagB = 8s -> total = 12s, mean = 6s, per piece = 3s/pc
+    expect(mgA.totalLostSec).toBeCloseTo(12, 6);
+    expect(mgA.meanPerOccurrenceSec).toBeCloseTo(6, 6);
+    expect(mgA.impactPerPieceSec).toBeCloseTo(3, 6);
+
+    expect(mgB.occurrences).toBe(1);
+    expect(mgB.frequencyPct).toBeCloseTo(25, 6);
+    expect(mgB.totalLostSec).toBeCloseTo(2, 6);
+    expect(mgB.meanPerOccurrenceSec).toBeCloseTo(2, 6);
+    expect(mgB.impactPerPieceSec).toBeCloseTo(0.5, 6);
   });
 });

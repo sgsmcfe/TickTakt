@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
-import { analyze, getDeclaredMudaPresets, type Analysis } from '../../engine/statistics';
-import type { Project } from '../../types/domain';
+import { analyze, resolveObsMudaNote, type Analysis } from '../../engine/statistics';
+import type { Observation, Project } from '../../types/domain';
+import type { PipClip, PipFilterMode } from '../../state/StudyStore';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from '../phase1/SyntheticStage';
+import { DeclaredMudaPicker } from '../phase1/SmartInspectorPanel';
 import { Icon } from '../Icons';
 
 const cache = new WeakMap<Project, Analysis>();
@@ -20,108 +22,361 @@ export function useFmt() {
 }
 export const unitLabel = (u: Project['timeUnit']) => (u === 'cmin' ? 'cmin' : u === 'tmu' ? 'TMU' : u === 'mmss' ? 'mm:ss' : 's');
 
-/** Floating Picture-in-Picture clip player with quick Muda tagging. */
-export function PipVideoModal() {
-  const { project, ui, store } = useStudy();
-  const pip = ui.pip;
-  const [t, setT] = useState(0);
+function PipClipStage({
+  project,
+  videoUrls,
+  obs,
+  fallbackClip,
+  padContext,
+  inLrtCluster,
+  active,
+  compact,
+  onSelect,
+}: {
+  project: Project;
+  videoUrls: Record<string, string>;
+  obs?: Observation;
+  fallbackClip?: PipClip;
+  padContext: boolean;
+  inLrtCluster?: boolean;
+  active?: boolean;
+  compact?: boolean;
+  onSelect?: () => void;
+}) {
+  const videoId = obs?.videoId ?? fallbackClip?.videoId ?? '';
+  const rawStart = obs ? obs.startSec : (fallbackClip?.startSec ?? 0);
+  const rawEnd = obs ? obs.endSec : (fallbackClip?.endSec ?? 0);
+  const video = project.videos.find(v => v.id === videoId);
+  const url = video ? videoUrls[video.id] : undefined;
+  const start = Math.max(0, rawStart - (padContext ? 1 : 0));
+  const end = Math.max(start + 0.05, rawEnd + (padContext ? 1 : 0));
+  const [t, setT] = useState(start);
   const vref = useRef<HTMLVideoElement>(null);
-  const video = pip ? project.videos.find(v => v.id === pip.videoId) : undefined;
-  const url = video ? ui.videoUrls[video.id] : undefined;
-  const start = pip ? Math.max(0, pip.startSec - 1) : 0; const end = pip ? pip.endSec + 1 : 0;
 
   useEffect(() => {
-    if (!pip) return;
     setT(start);
-    if (video?.isSyntheticDemo || !url) {
+    if (!video || video.isLiveStopwatch) return;
+    if (video.isSyntheticDemo || !url) {
       const id = setInterval(() => setT(x => (x + 0.1 > end ? start : x + 0.1)), 100);
       return () => clearInterval(id);
     }
-    const v = vref.current; if (!v) return;
-    const onTime = () => { if (v.currentTime >= end) v.currentTime = start; setT(v.currentTime); };
-    const onMeta = () => { v.currentTime = start; void v.play().catch(() => {}); };
-    v.addEventListener('timeupdate', onTime); v.addEventListener('loadedmetadata', onMeta);
-    if (v.readyState >= 1) onMeta();
-    return () => { v.removeEventListener('timeupdate', onTime); v.removeEventListener('loadedmetadata', onMeta); };
-  }, [pip, url, video?.isSyntheticDemo, start, end]);
+    const v = vref.current;
+    if (!v) return;
+    let soughtInitial = false;
+    const seekToStart = () => {
+      try { v.currentTime = start; } catch { /* ignore */ }
+      setT(start);
+    };
+    const onTime = () => {
+      if (v.currentTime >= end - 0.02 || v.currentTime < start - 0.05) {
+        seekToStart();
+      } else {
+        setT(v.currentTime);
+      }
+    };
+    const onReady = () => {
+      if (!soughtInitial) {
+        soughtInitial = true;
+        seekToStart();
+      }
+      void v.play().catch(() => {});
+    };
+    v.addEventListener('timeupdate', onTime);
+    v.addEventListener('loadedmetadata', onReady);
+    v.addEventListener('canplay', onReady);
+    if (v.readyState >= 1) onReady();
+    // Tight interval loop check so crisp < 1 s clips never overrun into adjacent ops
+    const guardId = setInterval(() => {
+      if (!v.paused && v.currentTime >= end - 0.02) seekToStart();
+    }, 65);
+    return () => {
+      clearInterval(guardId);
+      v.removeEventListener('timeupdate', onTime);
+      v.removeEventListener('loadedmetadata', onReady);
+      v.removeEventListener('canplay', onReady);
+    };
+  }, [obs?.id, video?.id, url, video?.isSyntheticDemo, video?.isLiveStopwatch, start, end]);
 
-  const declaredMudas = useMemo(() => getDeclaredMudaPresets(project), [project]);
-  if (!pip) return null;
-  const obs = pip.obsId ? project.observations.find(o => o.id === pip.obsId) : undefined;
-  const op = obs ? project.operations.find(o => o.id === obs.operationId) : undefined;
+  const badgeLabel = `${obs?.takeCode ?? obs?.id ?? 'Clip'} · ${video?.name ?? 'Video'} · ${timecode(rawStart)}→${timecode(rawEnd)} (${Math.max(0, rawEnd - rawStart).toFixed(1)}s)${inLrtCluster ? ' ★LRT' : ''}`;
+
   return (
-    <div className="pip" id="pip-modal" role="dialog" aria-label="Video clip">
-      <header>
-        <b className="grow small">{op?.name ?? 'Clip'} · {timecode(pip.startSec)} → {timecode(pip.endSec)}</b>
-        <button className="btn sm" title={video?.isLiveStopwatch ? 'Open in Live Stopwatch' : 'Open in Video Timing'} onClick={() => {
-          store.setActive({ activeVideoId: pip.videoId });
-          store.setView(video?.isLiveStopwatch ? 'live' : 'phase1');
-          if (!video?.isLiveStopwatch) store.media.seek(pip.startSec);
-          if (pip.obsId) store.setUiFlag({ selectedObsId: pip.obsId });
-          store.setPip(null);
-        }}>{video?.isLiveStopwatch ? 'Open in Live' : 'Open in timeline'}</button>
+    <div
+      className={compact ? `pip-cell ${active ? 'active' : ''}` : undefined}
+      data-pip-stage-cell={obs?.id ?? 'single'}
+      onClick={onSelect}
+      style={compact ? undefined : { position: 'relative', background: 'var(--stage-bg)', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}
+    >
+      {!video ? <span style={{ color: 'var(--transport-muted)' }}>Video removed</span>
+        : video.isLiveStopwatch ? (
+          <div style={{ color: 'var(--transport-text)', padding: compact ? 8 : 16, textAlign: 'center', display: 'grid', gap: 4 }}>
+            <span className="badge" style={{ justifySelf: 'center', background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}><Icon name="stopwatch" size={11} /> Live</span>
+            <b style={{ fontSize: compact ? 12 : 14 }}>{video.name}</b>
+            <span className="small" style={{ color: 'var(--transport-muted)' }}>
+              {(rawEnd - rawStart).toFixed(1)} s ({timecode(rawStart)} → {timecode(rawEnd)})
+            </span>
+          </div>
+        )
+        : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />
+          : url ? <video key={`${video.id}:${obs?.id ?? rawStart}`} ref={vref} src={url} muted playsInline preload="auto" style={{ width: '100%', height: '100%' }} />
+            : <span style={{ color: '#e5e5e5', padding: compact ? 8 : 12, textAlign: 'center', fontSize: compact ? 11 : 12.5 }}>Video "{video.fileName}" not linked — relink in Video Timing.</span>}
+      <div className="pip-cell-badge" title={badgeLabel}>{badgeLabel}</div>
+    </div>
+  );
+}
+
+/** Floating multi-clip Picture-in-Picture player with Solo / 2x2 Grid, LRT cluster filter, unique take anchors & Muda+Note reuse. */
+export function PipVideoModal() {
+  const { project, ui, store } = useStudy();
+  const a = useAnalysis();
+  const pip = ui.pip;
+  const [viewMode, setViewMode] = useState<'solo' | 'grid'>('solo');
+  const [gridPage, setGridPage] = useState(0);
+  const [padContext, setPadContext] = useState(false);
+
+  const vidOrder = useMemo(() => new Map(project.videos.map((v, i) => [v.id, i])), [project.videos]);
+  const statMap = useMemo(() => {
+    const m = new Map<string, { inLrtCluster: boolean; unexplained: boolean; delta: number; takeCode: string }>();
+    for (const opStat of Object.values(a.ops)) {
+      for (const s of opStat.obs) m.set(s.id, { inLrtCluster: s.inLrtCluster, unexplained: s.unexplained, delta: s.delta, takeCode: s.takeCode });
+    }
+    return m;
+  }, [a.ops]);
+
+  const opContext = useMemo(() => {
+    if (!pip?.operationId) return undefined;
+    const allOpObs = project.observations
+      .filter(o => o.operationId === pip.operationId && !o.excluded && o.endSec >= o.startSec)
+      .sort((x, y) => ((vidOrder.get(x.videoId) ?? 999) - (vidOrder.get(y.videoId) ?? 999)) || (x.startSec - y.startSec));
+    const lrtTakes = allOpObs.filter(o => statMap.get(o.id)?.inLrtCluster);
+    const mudaTakes = allOpObs.filter(o => o.mudaTagIds.length > 0 || statMap.get(o.id)?.unexplained);
+    let filter: PipFilterMode = pip.filter ?? (lrtTakes.length ? 'lrt' : 'all');
+    if (filter === 'lrt' && lrtTakes.length === 0) filter = 'all';
+    if (filter === 'muda' && mudaTakes.length === 0) filter = 'all';
+    const takes = filter === 'lrt' ? lrtTakes : filter === 'muda' ? mudaTakes : allOpObs;
+    return { allOpObs, lrtTakes, mudaTakes, filter, takes };
+  }, [pip?.operationId, pip?.filter, project.observations, statMap, vidOrder]);
+
+  const visibleTakes = useMemo<Observation[]>(() => {
+    if (!pip) return [];
+    if (opContext) return opContext.takes;
+    if (pip.obsIds?.length) {
+      return pip.obsIds
+        .map(id => project.observations.find(o => o.id === id))
+        .filter((o): o is Observation => !!o && !o.excluded);
+    }
+    if (pip.obsId) {
+      const single = project.observations.find(o => o.id === pip.obsId);
+      return single ? [single] : [];
+    }
+    return [];
+  }, [pip, opContext, project.observations]);
+
+  useEffect(() => {
+    setGridPage(0);
+    if (visibleTakes.length <= 1) setViewMode('solo');
+  }, [pip?.operationId, pip?.obsIds?.length, pip?.filter, visibleTakes.length]);
+
+  if (!pip) return null;
+
+  const activeObs = (pip.obsId ? visibleTakes.find(o => o.id === pip.obsId) : undefined)
+    ?? visibleTakes[0]
+    ?? (pip.obsId ? project.observations.find(o => o.id === pip.obsId) : undefined);
+  const activeVideo = project.videos.find(v => v.id === (activeObs?.videoId ?? pip.videoId));
+  const op = activeObs ? project.operations.find(o => o.id === activeObs.operationId)
+    : (pip.operationId ? project.operations.find(o => o.id === pip.operationId) : undefined);
+  const siblingOpCount = activeObs
+    ? project.observations.filter(o => o.operationId === activeObs.operationId && !o.excluded).length
+    : 0;
+  const activeStat = activeObs ? statMap.get(activeObs.id) : undefined;
+  const multi = visibleTakes.length > 1;
+  const effectiveGrid = multi && viewMode === 'grid';
+  const totalPages = Math.max(1, Math.ceil(visibleTakes.length / 4));
+  const safePage = Math.min(gridPage, totalPages - 1);
+  const gridSlices = visibleTakes.slice(safePage * 4, safePage * 4 + 4);
+
+  const selectTake = (take: Observation) => {
+    store.setPip({
+      ...pip,
+      obsId: take.id,
+      videoId: take.videoId,
+      startSec: take.startSec,
+      endSec: take.endSec,
+    });
+  };
+  const setFilter = (f: PipFilterMode) => {
+    if (!pip.operationId || !opContext) return;
+    const nextList = f === 'lrt' ? opContext.lrtTakes : f === 'muda' ? opContext.mudaTakes : opContext.allOpObs;
+    const nextFirst = nextList[0] ?? opContext.allOpObs[0];
+    if (!nextFirst) return;
+    store.setPip({
+      ...pip,
+      filter: f,
+      obsId: nextFirst.id,
+      videoId: nextFirst.videoId,
+      startSec: nextFirst.startSec,
+      endSec: nextFirst.endSec,
+    });
+  };
+
+  return (
+    <div className={`pip ${effectiveGrid ? 'pip-grid' : ''}`} id="pip-modal" role="dialog" aria-label="Video clip viewer">
+      <header className="wrap">
+        <b className="grow small" style={{ minWidth: 140 }}>
+          {pip.title ? pip.title : `${op?.name ?? 'Clip'} · ${timecode(activeObs?.startSec ?? pip.startSec)} → ${timecode(activeObs?.endSec ?? pip.endSec)}`}
+        </b>
+        {activeObs ? (
+          <span className="badge mono" id="pip-take-code" title="Identifiant unique immuable de prise">{activeObs.takeCode ?? activeStat?.takeCode ?? activeObs.id}</span>
+        ) : null}
+        {multi ? (
+          <>
+            <button type="button" id="btn-pip-solo" className={`chip ${!effectiveGrid ? 'on' : ''}`} style={{ padding: '2px 7px', fontSize: 11 }}
+              onClick={() => setViewMode('solo')}>Solo</button>
+            <button type="button" id="btn-pip-grid" className={`chip ${effectiveGrid ? 'on' : ''}`} style={{ padding: '2px 7px', fontSize: 11 }}
+              onClick={() => setViewMode('grid')}>⊞ Grille 2×2 ({Math.min(4, visibleTakes.length)})</button>
+          </>
+        ) : null}
+        {!pip.operationId && !pip.obsIds && activeObs && siblingOpCount > 1 ? (
+          <button type="button" className="btn sm" id="btn-pip-expand-op" onClick={() => store.openOpClips(activeObs.operationId, { filter: 'all', initialObsId: activeObs.id })}>
+            Toutes ({siblingOpCount})
+          </button>
+        ) : null}
+        <label className="check small" title="Ajouter ±1s de contexte avant/après la prise">
+          <input type="checkbox" id="chk-pip-context" checked={padContext} onChange={e => setPadContext(e.target.checked)} />+1s
+        </label>
+        <button className="btn sm" id="pip-open-timeline" title={activeVideo?.isLiveStopwatch ? 'Open in Live Stopwatch' : 'Open in Video Timing'}
+          onClick={() => store.openObservationInTimeline(activeObs?.id, { videoId: activeObs?.videoId ?? pip.videoId, startSec: activeObs?.startSec ?? pip.startSec })}>
+          {activeVideo?.isLiveStopwatch ? 'Open in Live' : 'Open in timeline'}
+        </button>
         <button className="btn sm" id="pip-close" aria-label="Close clip" onClick={() => store.setPip(null)}>✕</button>
       </header>
-      <div style={{ background: 'var(--stage-bg)', aspectRatio: '16/9', display: 'grid', placeItems: 'center' }}>
-        {!video ? <span style={{ color: 'var(--transport-muted)' }}>Video removed</span>
-          : video.isLiveStopwatch ? (
-            <div style={{ color: 'var(--transport-text)', padding: 16, textAlign: 'center', display: 'grid', gap: 6 }}>
-              <span className="badge" style={{ justifySelf: 'center', background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}><Icon name="stopwatch" size={12} /> Live Stopwatch Observation</span>
-              <b style={{ fontSize: 14 }}>{video.name}</b>
-              <span className="small" style={{ color: 'var(--transport-muted)' }}>
-                {op?.name ?? 'Operation'} · {(pip.endSec - pip.startSec).toFixed(1)} s ({timecode(pip.startSec)} → {timecode(pip.endSec)})
-              </span>
-              <span className="small" style={{ color: 'var(--transport-text)', opacity: .8 }}>Captured in standalone Live Mode (no video file required).</span>
-            </div>
-          )
-          : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />
-            : url ? <video ref={vref} src={url} muted playsInline style={{ width: '100%', height: '100%' }} />
-              : <span style={{ color: '#ccc', padding: 12, textAlign: 'center' }}>Video file not linked — relink it in Video Timing to watch the clip.</span>}
-      </div>
-      {obs ? (
-        <div style={{ padding: 8 }} className="col">
-          <span className="small muted">Quick Muda tag ({(obs.endSec - obs.startSec).toFixed(1)} s)</span>
-          <div className="row wrap" id="pip-muda">
-            {project.mudaTags.map(m => <button key={m.id} className={`chip ${obs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(obs.id, m.id)}><span className="dot" style={{ background: m.color }} />{m.name}</button>)}
+
+      <div className="pip-body">
+        {effectiveGrid ? (
+          <div className="pip-stage-grid" id="pip-grid-stage">
+            {gridSlices.map(take => (
+              <PipClipStage
+                key={take.id}
+                project={project}
+                videoUrls={ui.videoUrls}
+                obs={take}
+                padContext={padContext}
+                inLrtCluster={statMap.get(take.id)?.inLrtCluster}
+                active={take.id === activeObs?.id}
+                compact
+                onSelect={() => selectTake(take)}
+              />
+            ))}
           </div>
-          {declaredMudas.length ? (
-            <div className="col" style={{ gap: 4 }}>
-              <span className="small faint">♻ Reuse declared Muda (this study):</span>
+        ) : (
+          <PipClipStage
+            project={project}
+            videoUrls={ui.videoUrls}
+            obs={activeObs}
+            fallbackClip={pip}
+            padContext={padContext}
+            inLrtCluster={activeStat?.inLrtCluster}
+          />
+        )}
+
+        {(opContext || multi) ? (
+          <div className="col" style={{ padding: '7px 8px', borderBottom: '1px solid var(--border)', gap: 5 }}>
+            {opContext ? (
               <div className="row wrap" style={{ gap: 4 }}>
-                {declaredMudas.slice(0, 6).map(pr => (
-                  <button key={pr.key} type="button" className="muda-chip" style={{ minHeight: 24 }}
-                    data-tip={pr.note ? `${pr.tagName}: ${pr.note}` : pr.tagName}
-                    onClick={() => store.applyDeclaredMuda([obs.id], pr)}>
-                    <span className="dot" style={{ background: pr.color }} />
-                    <span>{pr.tagName}{pr.note ? ` · ${pr.note.slice(0, 20)}` : ''}</span>
-                    {pr.durationSec ? <span className="mono">{pr.durationSec}s</span> : null}
-                  </button>
-                ))}
+                <button type="button" data-pip-filter="lrt" className={`chip ${opContext.filter === 'lrt' ? 'on' : ''}`}
+                  disabled={opContext.lrtTakes.length === 0}
+                  onClick={() => setFilter('lrt')}>★ Cluster LRT ({opContext.lrtTakes.length})</button>
+                <button type="button" data-pip-filter="all" className={`chip ${opContext.filter === 'all' ? 'on' : ''}`}
+                  onClick={() => setFilter('all')}>Toutes ({opContext.allOpObs.length})</button>
+                <button type="button" data-pip-filter="muda" className={`chip ${opContext.filter === 'muda' ? 'on' : ''}`}
+                  disabled={opContext.mudaTakes.length === 0}
+                  onClick={() => setFilter('muda')}>Mudas ({opContext.mudaTakes.length})</button>
+                <span className="spacer" />
+                {effectiveGrid && totalPages > 1 ? (
+                  <span className="row small" style={{ gap: 4 }}>
+                    <button type="button" className="btn sm ghost" aria-label="Previous clip page" disabled={safePage <= 0} onClick={() => setGridPage(p => Math.max(0, p - 1))}>◀</button>
+                    <span className="mono">{safePage + 1}/{totalPages}</span>
+                    <button type="button" className="btn sm ghost" aria-label="Next clip page" disabled={safePage >= totalPages - 1} onClick={() => setGridPage(p => Math.min(totalPages - 1, p + 1))}>▶</button>
+                  </span>
+                ) : null}
               </div>
-            </div>
-          ) : null}
-          {obs.mudaTagIds.length ? (
-            <div className="col" style={{ gap: 4 }}>
-              {obs.mudaTagIds.map(mid => {
-                const tag = project.mudaTags.find(x => x.id === mid);
-                const dur = Math.max(0, obs.endSec - obs.startSec);
+            ) : effectiveGrid && totalPages > 1 ? (
+              <div className="row small" style={{ gap: 4 }}>
+                <span className="muted grow">{visibleTakes.length} prises sélectionnées</span>
+                <button type="button" className="btn sm ghost" aria-label="Previous clip page" disabled={safePage <= 0} onClick={() => setGridPage(p => Math.max(0, p - 1))}>◀</button>
+                <span className="mono">{safePage + 1}/{totalPages}</span>
+                <button type="button" className="btn sm ghost" aria-label="Next clip page" disabled={safePage >= totalPages - 1} onClick={() => setGridPage(p => Math.min(totalPages - 1, p + 1))}>▶</button>
+              </div>
+            ) : null}
+
+            <div className="pip-take-list" id="pip-take-list">
+              {visibleTakes.map((take, idx) => {
+                const st = statMap.get(take.id);
+                const vName = project.videos.find(v => v.id === take.videoId)?.name ?? take.videoId;
+                const dur = Math.max(0, take.endSec - take.startSec);
+                const isSel = take.id === activeObs?.id;
+                const noteTxt = take.kaizenNote || take.mudaTagIds.map(id => resolveObsMudaNote(take, id)).filter(Boolean).join(' · ');
                 return (
-                  <div key={mid} className="row small">
-                    <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
-                    <span className="grow">{tag?.name ?? mid}</span>
-                    <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 68 }} placeholder="auto"
-                      aria-label={`PiP Muda duration ${tag?.name ?? mid}`}
-                      value={obs.mudaDurations?.[mid] ?? ''}
-                      onChange={e => store.setMudaDuration(obs.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
-                    <span className="muted">s</span>
-                  </div>
+                  <button key={take.id} type="button" data-pip-take={take.id} className={`pip-take-row ${isSel ? 'on' : ''}`}
+                    onClick={() => selectTake(take)}>
+                    <span className="mono" style={{ fontWeight: 700 }}>{take.takeCode ?? `#${idx + 1}`}</span>
+                    <span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 110 }}>{vName}</span>
+                    <span className="mono">{dur.toFixed(1)}s</span>
+                    {st?.inLrtCluster ? <span className="badge good">★LRT</span> : st && st.delta > 0.05 ? <span className="badge warn">+{st.delta.toFixed(1)}s</span> : null}
+                    {noteTxt ? <span className="faint" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{noteTxt}</span> : <span className="spacer" />}
+                  </button>
                 );
               })}
             </div>
-          ) : null}
-          <input type="text" placeholder="Kaizen note" value={obs.kaizenNote} onChange={e => store.editObs(obs.id, { kaizenNote: e.target.value })} />
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+
+        {activeObs ? (
+          <div style={{ padding: 8 }} className="col">
+            <div className="row">
+              <span className="small muted grow">Quick Muda tag ({(activeObs.endSec - activeObs.startSec).toFixed(1)} s)</span>
+              {activeStat?.inLrtCluster ? <span className="badge good">★ Cluster LRT</span> : null}
+            </div>
+            <div className="row wrap" id="pip-muda">
+              {project.mudaTags.map(m => (
+                <button key={m.id} className={`chip ${activeObs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(activeObs.id, m.id)}>
+                  <span className="dot" style={{ background: m.color }} />{m.name}
+                </button>
+              ))}
+            </div>
+            <DeclaredMudaPicker
+              id="pip-reuse-mudas"
+              project={project}
+              targetObs={[activeObs]}
+              onToggle={pr => store.toggleDeclaredMudaNote([activeObs.id], pr)}
+              label="♻ Mudas & notes déclarés :"
+            />
+            {activeObs.mudaTagIds.length ? (
+              <div className="col" style={{ gap: 4 }}>
+                {activeObs.mudaTagIds.map(mid => {
+                  const tag = project.mudaTags.find(x => x.id === mid);
+                  const dur = Math.max(0, activeObs.endSec - activeObs.startSec);
+                  return (
+                    <div key={mid} className="row wrap small" style={{ gap: 4 }}>
+                      <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
+                      <span style={{ fontWeight: 600, minWidth: 68 }}>{tag?.name ?? mid}</span>
+                      <input type="text" className="grow" style={{ minWidth: 96 }} placeholder="Note / cause…"
+                        aria-label={`PiP Muda note ${tag?.name ?? mid}`}
+                        value={resolveObsMudaNote(activeObs, mid)}
+                        onChange={e => store.setMudaNote(activeObs.id, mid, e.target.value)} />
+                      <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 62 }} placeholder="auto"
+                        aria-label={`PiP Muda duration ${tag?.name ?? mid}`}
+                        value={activeObs.mudaDurations?.[mid] ?? ''}
+                        onChange={e => store.setMudaDuration(activeObs.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
+                      <span className="muted">s</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+            <input type="text" aria-label="PiP Kaizen note" placeholder="Kaizen note" value={activeObs.kaizenNote} onChange={e => store.editObs(activeObs.id, { kaizenNote: e.target.value })} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { PdcaAction, PdcaSource, Project } from '../types/domain';
 import { defaultCosting } from '../data/defaults';
-import { analyze, type Analysis } from './statistics';
-import { computeYamazumi, type YamMetric } from './yamazumi';
+import { analyze, primaryStation, standardizeManualSec, type Analysis } from './statistics';
+import { computeYamazumi, findMudaGroupForPdca, isMudaNotePdca, type YamMetric } from './yamazumi';
 import { computeSmed } from './smed';
 import { computeVsm } from './vsm';
 import { demandPerWeek } from './capacity';
-import { EPS, safe } from './timeFormat';
+import { clamp, EPS, safe } from './timeFormat';
 
 export interface PdcaActionImpact {
   actionId: string;
@@ -137,13 +137,49 @@ function summarizeEffect(act: PdcaAction, project: Project, impact: {
   return parts.length ? parts.join(' · ') : 'Qualitative / pending quantification';
 }
 
+function computeEliminatedSpikeSecPerPc(project: Project, analysis: Analysis, metric: YamMetric): number {
+  if (metric !== 'lrt' || !project.kaizen.active) return 0;
+  const activeMudaNotes = (project.kaizen.pdca ?? []).filter(a => a.enabled && isMudaNotePdca(a));
+  if (!activeMudaNotes.length) return 0;
+
+  let total = 0;
+  for (const op of project.operations) {
+    if (op.scope !== 'cyclic' || op.category === 'MACHINE') continue;
+    if (project.kaizen.eliminateMuda && op.category === 'MUDA') continue;
+    if (project.kaizen.targetTimes[op.id] !== undefined) continue;
+    const opStat = analysis.ops[op.id];
+    if (!opStat) continue;
+
+    let rawSpikeCut = 0;
+    for (const act of activeMudaNotes) {
+      const grp = findMudaGroupForPdca(act, analysis);
+      const opLoss = grp?.byOp[op.id];
+      if (!grp || !opLoss || opLoss.spikeExcessPerPieceSec <= EPS) continue;
+      const spkStd = standardizeManualSec(opLoss.spikeExcessPerPieceSec, op.category, project.methodology, op);
+      const f = act.reductionMode === 'pct'
+        ? clamp(act.reductionValue, 0, 100) / 100
+        : clamp(act.reductionValue / Math.max(EPS, grp.impactPerPieceSec), 0, 1);
+      rawSpikeCut += f * spkStd;
+    }
+    if (rawSpikeCut <= EPS) continue;
+    const maxMeanExcess = standardizeManualSec(opStat.meanExcess, op.category, project.methodology, op);
+    const cappedCut = Math.min(rawSpikeCut, maxMeanExcess);
+    const stId = primaryStation(project, op);
+    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    total += cappedCut / par;
+  }
+  return total;
+}
+
 function evalSnapshots(project: Project, analysis: Analysis, metric: YamMetric) {
   const pace = project.methodology?.vsmDefaultPace ?? 'takt';
   const yam = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
-  const manualSec = yam.bars.reduce((s, b) => s + b.manual + b.variation, 0);
+  const rawManualSec = yam.bars.reduce((s, b) => s + b.manual + b.variation, 0);
+  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(project, analysis, metric);
+  const manualSec = Math.max(0, rawManualSec - eliminatedSpikeSec);
   const smed = computeSmed(project, analysis, { future: true });
   const vsm = computeVsm(project, pace, analysis, { future: true });
-  return { yam, manualSec, smed, vsm };
+  return { yam, manualSec, eliminatedSpikeSec, smed, vsm };
 }
 
 /**
@@ -229,7 +265,8 @@ export function evaluatePdcaPortfolio(
   const yamFut = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
   const manualSecBefore = yamCur.bars.reduce((s, b) => s + b.manual + b.variation, 0);
   const manualSecAfter = yamFut.bars.reduce((s, b) => s + b.manual + b.variation, 0);
-  const totalCycleSavedSecPerPc = Math.max(0, manualSecBefore - manualSecAfter);
+  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(project, analysis, metric);
+  const totalCycleSavedSecPerPc = Math.max(0, (manualSecBefore - manualSecAfter) + eliminatedSpikeSec);
   const bottleneckBeforeSec = yamCur.kpis.bottleneckSec;
   const bottleneckAfterSec = yamFut.kpis.bottleneckSec;
   const bottleneckSavedSec = Math.max(0, bottleneckBeforeSec - bottleneckAfterSec);
@@ -258,7 +295,13 @@ export function evaluatePdcaPortfolio(
   const totalAnnualSavings = laborSavingsPerYear + smedSavingsPerYear;
 
   const activeSimProject: Project = { ...project, kaizen: { ...project.kaizen, active: true } };
-  const simWithSnapshot = evalSnapshots(activeSimProject, analysis, metric);
+  const simWithSnapshot = {
+    yam: yamFut,
+    manualSec: Math.max(0, manualSecAfter - eliminatedSpikeSec),
+    eliminatedSpikeSec,
+    smed: smedFut,
+    vsm: vsmFut,
+  };
 
   const byAction: Record<string, PdcaActionImpact> = {};
   const sourceMap = new Map<PdcaSource, PdcaSourceSummary>();
