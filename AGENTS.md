@@ -39,7 +39,19 @@ npm run test:e2e:scenarios  # Simulation intégrale 10 Use Cases / 158 étapes /
 npm run test:crash          # Crash-Test industriel EV-Pack 400V, 32 balayages WCAG 2.2 AA, GOMS-KLM, XSS/Fuzz, Stress 1500 obs & Chaos Monkey
 ```
 
-### C. Synchronisation Intégrale sur GitHub
-1. Maintenir à jour `package.json`, `index.html` et les métadonnées GitHub (`description`, `homepage`, `topics` via `gh repo edit`).
-2. Vérifier `git status` (aucun artefact temporaire ou secret), commiter avec un message clair et pousser vers `origin/main` (ou via Pull Request utilisant [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)).
-3. Vérifier la réussite des workflows GitHub Actions (**CI** + **Deploy to GitHub Pages**) et confirmer l'URL déployée `https://sgsmcfe.github.io/TimeStudy/`.
+### C. Synchronisation Intégrale sur GitHub (Mode Travail en Équipe — Multi-Comptes Antigravity)
+Le dépôt est exploité en **mode travail en équipe** par plusieurs comptes GitHub / Antigravity connectés simultanément. Afin d'éviter tout conflit d'historique ou écrasement croisé :
+1. **Zéro push direct sur `main`** : chaque intervention s'effectue sur une **branche dédiée** synchronisée sur `origin/main` à jour (`git fetch origin && git checkout -b <type>/<sujet-court> origin/main`, ex. `feat/...`, `fix/...`, `docs/...`, `chore/...`). Ne jamais faire de `git push --force` sur `main`.
+2. **Pull Request systématique** : vérifier `git status` (aucun artefact temporaire ou secret), commiter avec un message clair, pousser la branche dédiée (`git push -u origin <branche>`) et ouvrir une Pull Request vers `main` en suivant [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (`gh pr create --base main --head <branche> ...`). Si le compte connecté travaille via un fork rattaché au projet, pousser sur le fork et cibler `sgsmcfe/TimeStudy:main`.
+3. **Fusion autonome après CI verte** : aucune approbation croisée bloquante n'est requise entre les comptes de l'équipe — dès que le check requis **CI (`verify`)** est `success` et que la branche est sans conflit avec `main`, l'auteur (ou tout compte collaborateur) fusionne la PR (`gh pr merge --squash --delete-branch`, ou `--auto --squash --delete-branch`). Les branches fusionnées sont supprimées automatiquement sur GitHub.
+4. **Métadonnées & Déploiement continu** : maintenir à jour `package.json` et `index.html` dans la PR ; synchroniser les métadonnées GitHub (`description`, `homepage`, `topics` via `gh repo edit`) lorsque le périmètre évolue (si le compte connecté dispose des droits `admin`, sinon le signaler dans la PR). Après fusion sur `main`, vérifier jusqu'à complétion la réussite des workflows GitHub Actions (**CI** + **Deploy to GitHub Pages**) et confirmer l'URL déployée `https://sgsmcfe.github.io/TimeStudy/`.
+
+---
+
+## 3. Prérequis d'Accès Multi-Comptes (GitHub & Antigravity)
+
+Pour qu'un second compte Antigravity / GitHub opère sans friction sur `sgsmcfe/TimeStudy` :
+- **Accès collaborateur GitHub** : ajouter le second compte GitHub dans `Settings → Collaborators` avec le rôle **Write** (ou **Maintain**) afin d'autoriser la création de branches et la fusion des PR dès que la CI est verte (à défaut de rôle Write, utiliser `fork_github_repository` + PR).
+- **Application Antigravity for GitHub** : chaque compte connecte son plugin GitHub dans Antigravity et autorise l'application `antigravity-for-github` sur le dépôt attaché à son projet.
+- **Coordination anti-conflit** : avant de démarrer un lot, consulter les branches et PR ouvertes (`gh pr list -R sgsmcfe/TimeStudy --state open`) pour répartir les fichiers/modules entre comptes ou rebaser sa branche sur `origin/main` avant fusion.
+
