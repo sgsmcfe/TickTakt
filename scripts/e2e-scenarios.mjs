@@ -55,7 +55,7 @@ const report = {
 try {
   await waitForServer(BASE_URL);
   browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome',
+    executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
     headless: true,
     args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
   });
@@ -98,7 +98,13 @@ try {
     return Buffer.from(b64, 'base64');
   }
 
+  const ucFilter = (process.env.UC_FILTER ?? '')
+    .split(',')
+    .map(s => s.trim().toUpperCase())
+    .filter(Boolean);
+
   async function runUseCase(ucCode, title, fn) {
+    if (ucFilter.length > 0 && !ucFilter.includes(ucCode.toUpperCase())) return;
     const ucDir = path.join(SHOTS_ROOT, ucCode);
     fs.mkdirSync(ucDir, { recursive: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
@@ -1402,6 +1408,10 @@ try {
       await page.waitForSelector('#view-pdca');
     });
   });
+
+  if (report.useCases.length === 0) {
+    throw new Error(`UC_FILTER="${process.env.UC_FILTER}" matched 0 Use Cases (valid: UC01..UC10).`);
+  }
 
   if (report.externalRequests.length > 0) {
     throw new Error(`External network calls detected:\n${report.externalRequests.join('\n')}`);

@@ -125,8 +125,8 @@ npm run verify:quiet        # Low-noise agent check: typecheck + silent Vitest +
 npm run verify:impact       # Auto-graduated verification based on git diff against origin/main
 npm run verify:all          # Verbose typecheck + test + build
 npm run test:e2e            # Smoke E2E across all 16 views, 3 pillars & 12-sheet .xlsx download
-npm run test:e2e:scenarios  # 10 complete Use Cases (end-to-end screenshots, 0 network calls, 0 errors)
-npm run test:crash          # EV-Pack 400V scenario, 32 WCAG 2.2 AA sweeps (Light+Dark), GOMS-KLM/Fitts, XSS/Fuzz, 1500-obs Perf & Chaos Monkey
+npm run test:e2e:scenarios  # 10 complete Use Cases (or targeted slice via UC_FILTER=UC06)
+npm run test:crash          # EV-Pack 400V, 32 WCAG 2.2 AA sweeps, GOMS-KLM, XSS/Fuzz, Stress & Chaos (or CRASH_PHASE=wcag)
 ```
 
 ---

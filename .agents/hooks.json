@@ -1,0 +1,25 @@
+{
+  "team-session-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/session-start-sync.sh",
+        "timeout": 8
+      }
+    ]
+  },
+  "token-and-branch-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/pre-command-guard.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
