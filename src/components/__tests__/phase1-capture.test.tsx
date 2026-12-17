@@ -1,28 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
-import { App } from '../../App';
-import { StudyProvider } from '../../state/StudyContext';
-import { StudyStore } from '../../state/StudyStore';
-import { MemoryKV, ProjectStore } from '../../storage/persistence';
-import { buildDemoProject } from '../../data/demoProject';
+import { screen, fireEvent, within, act } from '@testing-library/react';
 import { handleHotkey } from '../phase1/Phase1Workspace';
-import * as imageExport from '../../export/imageExport';
-
-function mountApp() {
-  const store = new StudyStore(new ProjectStore(new MemoryKV()), buildDemoProject());
-  const utils = render(
-    <StudyProvider store={store}>
-      <App />
-    </StudyProvider>,
-  );
-  return { store, ...utils };
-}
+import { mountApp } from './testUtils';
 
 beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Phase 1 capture & workspace workflows', () => {
+describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () => {
   it('switches between all 3 layouts and opens the cinema inspector drawer', () => {
     const { container } = mountApp();
     const p1 = container.querySelector('#phase1')!;
@@ -38,7 +23,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     fireEvent.click(container.querySelector('#btn-drawer')!);
     expect(container.querySelector('#cinema-drawer')).not.toBeNull();
   });
-
   it('defaults Video Timing to no Auto-Chain + Auto-Pause on Stop, supports explicit Auto-Chain, edits in Inspector, and undo/redo', () => {
     const { store, container } = mountApp();
     const initialCount = store.state.project.observations.length;
@@ -92,7 +76,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     const secondOp = store.state.project.operations[1]!;
     expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
   });
-
   it('handles keyboard shortcuts (Space, Arrows, A-Z, Alt+M, Esc, Delete, Ctrl+Z/Y)', () => {
     const { store } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
@@ -130,7 +113,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(key('y', { ctrlKey: true })).toBe(true);
     expect(store.state.project.observations[0]!.mudaTagIds).toContain('muda-motion');
   });
-
   it('adds cyclic/off-cycle operations at bottom, bulk pastes lines, imports CSV, and edits line setup', () => {
     const { store, container } = mountApp();
     const opCount0 = store.state.project.operations.length;
@@ -166,7 +148,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(store.state.project.operators.length).toBe(opr0 + 1);
     expect(store.state.project.stations.length).toBe(st0 + 1);
   });
-
   it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with Shift+Enter / Alt+S, switches operators via Alt+0/Alt+1-9/Alt+O, jumps via /, reuses Mudas, and sets Muda duration', () => {
     const { store, container } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
@@ -232,7 +213,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(container.querySelector('#jump-palette')).toBeNull();
     expect(store.state.ui.openCaptures['pack']).toBeDefined();
   });
-
   it('shifts an observation in time, links/unlinks split segments in Inspector, and imports a time matrix', () => {
     const { store, container } = mountApp();
     const first = store.state.project.observations[0]!;
@@ -269,7 +249,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(stepAObs[0]!.startSec).toBe(0);
     expect(stepAObs[1]!.startSec).toBe(15); // chained right after Step B (10 + 5)
   });
-
   it('adds operators, stations, and operations inline on-the-fly from ContextBar, Timeline, and / palette', () => {
     const { store, container } = mountApp();
     // Inline + Operator
@@ -311,212 +290,6 @@ describe('Phase 1 capture & workspace workflows', () => {
     expect(created2).toBeDefined();
     expect(store.state.ui.openCaptures[created2.id]).toBeDefined();
   });
-});
-
-describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
-  it('navigates all 16 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
-    const { store, container } = mountApp();
-    const views = ['phase1', 'live', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
-    for (const v of views) {
-      fireEvent.click(container.querySelector(`#nav-${v}`)!);
-      const expectedSel = v === 'phase1' ? '#phase1' : `#view-${v}`;
-      expect(container.querySelector(expectedSel)).not.toBeNull();
-    }
-
-    // PERT auto-chain test
-    fireEvent.click(container.querySelector('#nav-pert')!);
-    fireEvent.click(container.querySelector('#btn-pert-autochain')!);
-    expect(store.state.project.operations.some(o => (o.predecessorIds?.length ?? 0) > 0)).toBe(true);
-    fireEvent.click(container.querySelector('#btn-pert-clear')!);
-    expect(store.state.project.operations.every(o => !o.predecessorIds?.length)).toBe(true);
-
-    // Methodology Settings preset test
-    fireEvent.click(container.querySelector('#nav-settings')!);
-    fireEvent.click(container.querySelector('[data-preset="classic-bte"]')!);
-    expect(store.state.project.methodology?.referenceBasis).toBe('mean');
-    expect(store.state.project.methodology?.pfdAllowancePct).toBe(12);
-    expect(container.querySelector('#kpi-meth-factor .v')?.textContent).toContain('1.120');
-    fireEvent.click(container.querySelector('#btn-meth-reset')!);
-    expect(store.state.project.methodology?.referenceBasis).toBe('lrt');
-    expect(store.state.project.methodology?.pfdAllowancePct).toBe(0);
-
-    // Global Measured vs Simulation mode banner (on Analyse/PDCA view)
-    fireEvent.click(container.querySelector('#nav-overview')!);
-    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
-    expect(store.state.project.kaizen.active).toBe(true);
-    expect(container.querySelector('#sim-banner')).not.toBeNull();
-    fireEvent.click(container.querySelector('#btn-mode-measured')!);
-    expect(store.state.project.kaizen.active).toBe(false);
-    expect(container.querySelector('#sim-banner')).toBeNull();
-
-    // A3 presentation mode
-    fireEvent.click(container.querySelector('#btn-a3')!);
-    expect(store.state.ui.a3).toBe(true);
-
-    // Theme toggle
-    fireEvent.click(container.querySelector('#btn-theme')!);
-    expect(document.documentElement.dataset.theme).toBe('dark');
-
-    // Time unit toggle
-    fireEvent.click(container.querySelector('#unit-cmin')!);
-    expect(store.state.project.timeUnit).toBe('cmin');
-    fireEvent.click(container.querySelector('#unit-mmss')!);
-    expect(store.state.project.timeUnit).toBe('mmss');
-
-    // Sidebar collapse
-    fireEvent.click(container.querySelector('#btn-collapse')!);
-    expect(store.state.ui.prefs.sidebarCollapsed).toBe(true);
-  });
-
-  it('opens PiP from Variations unexplained spikes and tagging a Muda removes the spike', () => {
-    const { container } = mountApp();
-    fireEvent.click(container.querySelector('#nav-variations')!);
-    const spikesBefore = Number(container.querySelector('#kpi-spikes .v')!.textContent);
-    expect(spikesBefore).toBeGreaterThan(0);
-
-    const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
-    fireEvent.click(watchBtn);
-    expect(container.querySelector('#pip-modal')).not.toBeNull();
-
-    // Tag Motion muda inside PiP
-    const motionChip = within(container.querySelector('#pip-muda')!).getByText('Motion');
-    fireEvent.click(motionChip);
-    const spikesAfter = Number(container.querySelector('#kpi-spikes .v')!.textContent);
-    expect(spikesAfter).toBe(spikesBefore - 1);
-
-    fireEvent.click(container.querySelector('#pip-close')!);
-    expect(container.querySelector('#pip-modal')).toBeNull();
-  });
-
-  it('runs Yamazumi Future State simulation with Water Spider, % reduction, 2-operator split, and interactive PDCA', () => {
-    const { store, container } = mountApp();
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(screen.getByText('Kaizen Future State'));
-    expect(container.querySelector('#kaizen-panel')).not.toBeNull();
-    expect(container.querySelector('#pdca-panel')).not.toBeNull();
-
-    fireEvent.click(container.querySelector('#btn-water-spider')!);
-    expect(store.state.project.kaizen.virtualBars.length).toBe(1);
-    expect(Object.keys(store.state.project.kaizen.moves).length).toBeGreaterThan(0);
-
-    fireEvent.click(container.querySelector('#chk-eliminate-muda')!);
-    expect(store.state.project.kaizen.eliminateMuda).toBe(true);
-
-    // Per-operation % reduction on "torque"
-    const pctInput = container.querySelector('[data-kaizen-pct="torque"]') as HTMLInputElement;
-    fireEvent.change(pctInput, { target: { value: '20' } });
-    expect(store.state.project.kaizen.reductionPct?.['torque']).toBe(20);
-
-    // Split "torque" between 2 operators and create a PDCA action from it
-    fireEvent.click(container.querySelector('[data-split-op="torque"]')!);
-    expect(store.state.project.kaizen.splits?.['torque']).toBeDefined();
-    fireEvent.click(container.querySelector('[data-split-pdca="torque"]')!);
-    expect((store.state.project.kaizen.pdca ?? []).length).toBe(1);
-
-    // Add a standalone PDCA action
-    fireEvent.click(container.querySelector('#btn-add-pdca')!);
-    expect((store.state.project.kaizen.pdca ?? []).length).toBe(2);
-
-    // Auto-generate 1 -> 4 Flexible Staffing Scenarios (Shojinka)
-    fireEvent.click(container.querySelector('#btn-gen-scenarios')!);
-    expect((store.state.project.kaizen.scenarios ?? []).length).toBe(4);
-    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-1op');
-
-    // Select 2-operator scenario and edit its target Takt
-    fireEvent.click(container.querySelector('[data-scenario-row="sc-2op"]')!);
-    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-2op');
-    const taktIn = container.querySelector('[data-scenario-takt="sc-2op"]') as HTMLInputElement;
-    fireEvent.change(taktIn, { target: { value: '35' } });
-    expect(store.state.project.kaizen.scenarios?.find(s => s.id === 'sc-2op')?.taktSeconds).toBe(35);
-  });
-
-  it('edits Shopfloor Layout from Mesure (linked from Spaghetti), Mini-VSM buffers, and Capacity demand', () => {
-    const { store, container } = mountApp();
-
-    // Spaghetti -> Edit Layout jumps to #view-layout in 1. Mesure
-    fireEvent.click(container.querySelector('#nav-spaghetti')!);
-    const blocks0 = store.state.project.layout.blocks.length;
-    fireEvent.click(container.querySelector('#btn-edit-layout')!);
-    expect(container.querySelector('#view-layout')).not.toBeNull();
-    fireEvent.click(container.querySelector('#btn-add-obstacle')!);
-    expect(store.state.project.layout.blocks.length).toBe(blocks0 + 1);
-
-    // Mini-VSM + WIP PDCA link
-    fireEvent.click(container.querySelector('#nav-vsm')!);
-    const bufs0 = store.state.project.buffers.length;
-    fireEvent.click(container.querySelector('#btn-add-buffer')!);
-    expect(store.state.project.buffers.length).toBe(bufs0 + 1);
-
-    // Capacity
-    fireEvent.click(container.querySelector('#nav-capacity')!);
-    fireEvent.click(screen.getByText('Calculate from demand'));
-    expect(store.state.project.takt.mode).toBe('calculated');
-    const demand = container.querySelector('#in-demand') as HTMLInputElement;
-    fireEvent.change(demand, { target: { value: '20000' } });
-    expect(store.state.project.takt.customerDemand).toBe(20000);
-  });
-
-  it('imports valid JSON and gracefully rejects corrupted JSON', async () => {
-    const { store } = mountApp();
-    let ok = true;
-    await act(async () => { ok = await store.importText('{broken json'); });
-    expect(ok).toBe(false);
-    await waitFor(() => expect(store.state.ui.toast).toContain('Import failed'));
-
-    const valid = JSON.stringify(buildDemoProject());
-    await act(async () => { ok = await store.importText(valid); });
-    expect(ok).toBe(true);
-    expect(store.state.project.operations.length).toBeGreaterThan(10);
-  });
-
-  it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch + Live Gantt, SOP/SWS, SMED -> PDCA, RPW+REBA+Variants, and Study Diff', () => {
-    const { store, container } = mountApp();
-
-    // TMU time unit switch in sidebar
-    fireEvent.click(container.querySelector('#unit-tmu')!);
-    expect(store.state.project.timeUnit).toBe('tmu');
-
-    // Live Stopwatch Gemba mode with restored MultiTrackTimeline Gantt
-    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
-    expect(container.querySelector('#live-timeline-wrap')).not.toBeNull();
-    expect(container.querySelector('#timeline')).not.toBeNull();
-    expect(store.state.project.videos.some(v => v.isLiveStopwatch)).toBe(true);
-
-    // SOP & SWS view + Governance update
-    fireEvent.click(container.querySelector('#nav-sop')!);
-    expect(container.querySelector('#view-sop')).not.toBeNull();
-    fireEvent.change(container.querySelector('#sel-gov-status')!, { target: { value: 'approved' } });
-    expect(store.state.project.governance?.status).toBe('approved');
-    fireEvent.click(screen.getByRole('button', { name: /Standardized Work Sheet/ }));
-    expect(container.querySelector('#sws-sheet')).not.toBeNull();
-
-    // SMED Analysis (in 2. Analyse) + Add Changeover Task
-    fireEvent.click(container.querySelector('#nav-smed')!);
-    expect(container.querySelector('#view-smed')).not.toBeNull();
-    expect(container.querySelector('#roi-card')).toBeNull(); // ROI centralized in 3. PDCA!
-    const ops0 = store.state.project.operations.length;
-    fireEvent.click(container.querySelector('#btn-add-smed-task')!);
-    expect(store.state.project.operations.length).toBe(ops0 + 1);
-    expect(container.querySelector('#table-smed')).not.toBeNull();
-
-    // Yamazumi: REBA coloring, Variants, and Auto-balance RPW
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(container.querySelector('#chk-yam-ergo')!);
-    expect(container.querySelector('#table-ergo-exposure')).not.toBeNull();
-    fireEvent.click(container.querySelector('#btn-add-variant')!);
-    expect(container.querySelector('#sel-variant-mode')).not.toBeNull();
-    fireEvent.click(screen.getByText('Kaizen Future State'));
-    fireEvent.click(container.querySelector('#btn-autobalance-rpw')!);
-    expect(store.state.project.kaizen.active).toBe(true);
-
-    // Exports & Study Diff comparator
-    fireEvent.click(container.querySelector('#nav-exports')!);
-    fireEvent.click(container.querySelector('#btn-diff-sim')!);
-    expect(container.querySelector('#table-study-diff')).not.toBeNull();
-    expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
-  });
-
   it('runs standalone Live Stopwatch with zero videos (incl. Live Gantt & SMED steps) and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
     const { store, container } = mountApp();
     await act(async () => { await store.newProject('Blank Gemba Cell'); });
@@ -549,78 +322,6 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     fireEvent.click(container.querySelector('#btn-pdca-open-diff')!);
     expect(container.querySelector('#view-exports')).not.toBeNull();
   });
-
-  it('drives SMED gains & ROI through Master 3. PDCA hub, applies EPEI lot, scores REBA presets, and captures SOP snapshot', async () => {
-    const { store, container } = mountApp();
-
-    // SMED 4-step template + Externalize -> creates PDCA action inside 3. PDCA + EPEI lot
-    fireEvent.click(container.querySelector('#nav-smed')!);
-    expect(container.querySelector('#view-smed')).not.toBeNull();
-    fireEvent.click(container.querySelector('#btn-load-smed-template')!);
-    expect(container.querySelectorAll('#table-smed tbody tr').length).toBe(4);
-    fireEvent.click(container.querySelectorAll('[data-smed-toggle]')[1]!);
-    expect((store.state.project.kaizen.pdca ?? []).some(a => a.source === 'smed' && a.smedEffect?.kind === 'externalize')).toBe(true);
-    const epeiBtn = container.querySelector('#btn-apply-epei');
-    expect(epeiBtn).not.toBeNull();
-    fireEvent.click(epeiBtn!);
-    const smedTasks = store.state.project.operations.filter(o => o.frequencyConfig?.mode === 'per_changeover');
-    expect(smedTasks.length).toBe(4);
-    expect(smedTasks[0]!.frequencyConfig!.piecesInterval).toBeLessThan(200);
-
-    // Open 3. PDCA Hub & verify SMED gain & ROI consolidated
-    fireEvent.click(container.querySelector('#btn-smed-open-pdca')!);
-    expect(container.querySelector('#view-pdca')).not.toBeNull();
-    expect(container.querySelector('#table-pdca-consolidation')?.textContent).toContain('SMED');
-
-    // Yamazumi interactive REBA presets
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(container.querySelector('#chk-yam-ergo')!);
-    expect(container.querySelector('#table-ergo-ops')).not.toBeNull();
-    fireEvent.click(container.querySelector('[data-ergo-preset$=":heavy"]')!);
-    const ergoText = container.querySelector('#table-ergo-exposure')?.textContent ?? '';
-    expect(ergoText).toMatch(/High Risk/);
-
-    // Standard Work SOP diagram snapshot capture works directly from #view-sop
-    fireEvent.click(container.querySelector('#nav-sop')!);
-    await act(async () => {
-      fireEvent.click(container.querySelector('[data-sop-capture]')!);
-    });
-    const hasSnap = store.state.project.operations.some(o => Boolean(o.sop?.snapshotDataUrl));
-    expect(hasSnap).toBe(true);
-  });
-
-  it('loads Demo B (EV-Pack 400V Lyon-Vénissieux) via #btn-load-demo-b across Live SMED, Simulation, and 3. PDCA Hub, then switches back to Demo A', async () => {
-    const { store, container } = mountApp();
-    await act(async () => {
-      fireEvent.click(container.querySelector('#btn-load-demo-b')!);
-    });
-    expect(store.state.project.id).toBe('demo-ev-pack-400v');
-    expect(store.state.project.operations).toHaveLength(19);
-    expect(store.state.project.kaizen.active).toBe(false);
-
-    // Pre-recorded Live SMED session opens directly with 2 measured laps
-    fireEvent.click(container.querySelector('#nav-live')!);
-    expect(container.querySelector('#view-live')).not.toBeNull();
-    expect(container.querySelectorAll('[data-live-lap]').length).toBe(2);
-
-    // Master 3. PDCA Hub consolidates 11 active cards and 78,033 EUR/yr ROI
-    fireEvent.click(container.querySelector('#nav-pdca')!);
-    expect(container.querySelector('#table-pdca-consolidation')).not.toBeNull();
-    expect(container.querySelectorAll('[data-pdca-card]').length).toBe(11);
-    expect(container.querySelector('#kpi-pdca-roi-annual')?.textContent).toContain('78,033 EUR/yr');
-
-    // Activating Simulation switches Yamazumi to Takt-compliant Future State
-    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    expect(store.state.project.kaizen.active).toBe(true);
-
-    // Switching back to Demo A preserves exact Demo A baseline
-    await act(async () => {
-      fireEvent.click(container.querySelector('#btn-load-demo')!);
-    });
-    expect(store.state.project.id).toBe('demo-line-a');
-  });
-
   it('supports floating popups, intra-study Muda preset reuse, multi-card PDCA merge, and Gantt All Operations', () => {
     const { store, container } = mountApp();
     const obs0 = store.state.project.observations[0]!;
@@ -650,86 +351,6 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     act(() => { store.mergePdcaActions(ids.slice(-2)); });
     expect((store.state.project.kaizen.pdca ?? []).at(-1)?.operationIds).toEqual(expect.arrayContaining(['fetch', 'load']));
   });
-
-  it('exports the chart SVG (not the download button icon) when clicking ChartFrame PNG', () => {
-    const spy = vi.spyOn(imageExport, 'downloadSvgAsPng').mockResolvedValue(undefined);
-    const { container } = mountApp();
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    const btn = container.querySelector('#view-yamazumi .chart-frame button[title="Download PNG"]') as HTMLButtonElement;
-    expect(btn).not.toBeNull();
-    fireEvent.click(btn);
-    expect(spy).toHaveBeenCalledTimes(1);
-    const [passedSvg, passedName] = spy.mock.calls[0]!;
-    expect(passedSvg.id).toBe('chart-yamazumi');
-    expect(passedSvg.classList.contains('chart')).toBe(true);
-    expect(passedName).toContain('yamazumi');
-    const serialized = imageExport.svgToString(passedSvg);
-    expect(serialized.width).toBe(900);
-    expect(serialized.height).toBe(420);
-  });
-
-  it('svgToString normalizes absolute fragment URLs, strips root layout styles, and respects theme/explicit backgrounds', () => {
-    expect(imageExport.normalizeSvgCssUrl('url("https://sgsmcfe.github.io/TimeStudy/#hatch-machine")')).toBe('url(#hatch-machine)');
-    expect(imageExport.normalizeSvgCssUrl("url('#pert-arr-crit')")).toBe('url(#pert-arr-crit)');
-
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
-    svg.setAttribute('viewBox', '10 20 500 300');
-    svg.style.setProperty('max-height', '68vh');
-    svg.style.setProperty('width', '100%');
-    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    rect.setAttribute('x', '10');
-    rect.setAttribute('y', '20');
-    rect.setAttribute('width', '100');
-    rect.setAttribute('height', '80');
-    rect.setAttribute('fill', 'url(#hatch)');
-    svg.appendChild(rect);
-    document.body.appendChild(svg);
-    try {
-      const out = imageExport.svgToString(svg, '#1c1a17');
-      expect(out.width).toBe(500);
-      expect(out.height).toBe(300);
-      expect(out.background).toBe('#1c1a17');
-      expect(out.text).toContain('viewBox="10 20 500 300"');
-      expect(out.text).not.toContain('max-height');
-      expect(out.text).toMatch(/<rect[^>]*x="10"[^>]*y="20"[^>]*width="500"[^>]*height="300"[^>]*fill="#1c1a17"/);
-    } finally {
-      svg.remove();
-    }
-  });
-
-  it('activates Simulation mode cleanly on both Mini-VSM and Spaghetti without altering measured baselines', () => {
-    const { store, container } = mountApp();
-    const baseAvg0 = store.state.project.buffers[0]!.wipAvg;
-
-    // 1. Mini-VSM Simulation via What-If Apply WIP/2 and Sim WIP input
-    fireEvent.click(container.querySelector('#nav-vsm')!);
-    const leadCur = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
-    fireEvent.click(container.querySelector('#btn-vsm-sim-half')!);
-    expect(store.state.project.kaizen.active).toBe(true);
-    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseAvg0); // measured buffer preserved!
-    const leadSim = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
-    expect(leadSim).toBeLessThan(leadCur);
-    const simInput = container.querySelector(`[data-vsm-sim-wip="${store.state.project.buffers[0]!.id}"]`) as HTMLInputElement;
-    expect(simInput).not.toBeNull();
-    fireEvent.change(simInput, { target: { value: '1' } });
-    expect(parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0')).toBeLessThan(leadSim);
-    fireEvent.click(container.querySelector('#btn-vsm-sim-reset')!);
-    expect(parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0')).toBeCloseTo(leadCur, 1);
-
-    // 2. Spaghetti Simulation: layout sim bar active, corridor PDCA lowers walking in Simulation, Measured mode restores baseline
-    fireEvent.click(container.querySelector('#nav-spaghetti')!);
-    fireEvent.click(container.querySelector('#btn-mode-measured')!);
-    const walkMeasured = parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0');
-    expect(container.querySelector('#spaghetti-sim-bar')).toBeNull();
-    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
-    expect(container.querySelector('#spaghetti-sim-bar')).not.toBeNull();
-    fireEvent.click(container.querySelector('#table-corridors [data-corridor-pdca]')!);
-    const walkSim = parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0');
-    expect(walkSim).toBeLessThan(walkMeasured);
-    fireEvent.click(container.querySelector('#btn-mode-measured')!);
-    expect(parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0')).toBeCloseTo(walkMeasured, 1);
-  });
-
   it('keeps Video Timing and Live Stopwatch Auto-Chain defaults independent', () => {
     const { store, container } = mountApp();
 
@@ -770,158 +391,6 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(store.state.ui.autoChain).toBe(true);
     expect(store.state.ui.liveAutoChain).toBe(false);
   });
-
-  it('shows Browser Autosave status, Brave folder flag helper, and periodic JSON auto-backup selector', () => {
-    const { store, container } = mountApp();
-
-    const sideBtn = container.querySelector('#btn-autosave')!;
-    expect(sideBtn.textContent).toContain('Autosaved · Browser');
-    fireEvent.click(sideBtn);
-    expect(container.querySelector('#view-exports')).not.toBeNull();
-    expect(container.querySelector('#card-autosave')).not.toBeNull();
-    expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
-
-    const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;
-    expect(sel.value).toBe('0');
-    fireEvent.change(sel, { target: { value: '5' } });
-    expect(store.state.ui.prefs.autoBackupMin).toBe(5);
-    expect(container.querySelector('#btn-autosave')!.textContent).toContain('Autosaved · Browser + 5m');
-    fireEvent.change(sel, { target: { value: '0' } });
-  });
-
-  it('switches Variations & Mudas KPI and Pareto chart between Measured and Simulation modes', () => {
-    const { container } = mountApp();
-    fireEvent.click(container.querySelector('#nav-variations')!);
-    const lostMeasured = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
-    expect(lostMeasured).toBeGreaterThan(0);
-
-    const mudaInput = container.querySelector('#table-muda-sim input[data-muda-sim]') as HTMLInputElement;
-    expect(mudaInput).not.toBeNull();
-    fireEvent.change(mudaInput, { target: { value: '50' } });
-
-    const lostSim = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
-    expect(lostSim).toBeLessThan(lostMeasured);
-
-    fireEvent.click(container.querySelector('#btn-mode-measured')!);
-    expect(parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0')).toBeCloseTo(lostMeasured, 1);
-  });
-
-  it('supports adding Simulation Steps, Simulation Buffers on new steps, and Fixed Sim Takt without altering measured baselines', () => {
-    const { store, container } = mountApp();
-    const ops0 = store.state.project.operations.length;
-    const bufs0 = store.state.project.buffers.length;
-    const takt0 = store.state.project.takt.taktSeconds;
-
-    fireEvent.click(container.querySelector('#nav-vsm')!);
-    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
-
-    // 1. Add a new Simulation Step
-    fireEvent.click(container.querySelector('#btn-add-sim-step')!);
-    expect(store.state.project.kaizen.simSteps).toHaveLength(1);
-    expect(store.state.project.operations).toHaveLength(ops0); // baseline untouched
-
-    // 2. Add a new Simulation Buffer (defaults to after the new Sim Step)
-    fireEvent.click(container.querySelector('#btn-add-sim-buffer')!);
-    expect(store.state.project.kaizen.simBuffers).toHaveLength(1);
-    expect(store.state.project.buffers).toHaveLength(bufs0); // baseline untouched
-    expect(store.state.project.kaizen.simBuffers![0]!.afterOperationId).toBe(store.state.project.kaizen.simSteps![0]!.id);
-
-    // 3. Set Fixed Sim Takt in global Simulation banner
-    const leadBeforeTakt = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
-    const simTaktInput = container.querySelector('#in-sim-takt') as HTMLInputElement;
-    fireEvent.change(simTaktInput, { target: { value: '120' } });
-    expect(store.state.project.kaizen.simTaktSec).toBe(120);
-    expect(store.state.project.takt.taktSeconds).toBe(takt0); // baseline untouched
-    const leadAfterTakt = parseFloat(container.querySelector('#kpi-lead .v')!.textContent ?? '0');
-    expect(leadAfterTakt).not.toBeCloseTo(leadBeforeTakt, 1);
-
-    // Verify Capacity view reflects Fixed Sim Takt
-    fireEvent.click(container.querySelector('#nav-capacity')!);
-    expect(container.querySelector('#kpi-takt .v')!.textContent).toContain('120');
-  });
-
-  it('uses piece count N (sum of batchSize) and study-piece amortization toggle across Variations & Yamazumi', () => {
-    const { store, container } = mountApp();
-
-    // Variations & Mudas: Pack (3 batches x 4 pcs = 12 pcs) displays 12 pieces and #chk-var-piece-basis defaults ON
-    fireEvent.click(container.querySelector('#nav-variations')!);
-    const varChk = container.querySelector('#chk-var-piece-basis') as HTMLInputElement;
-    expect(varChk.checked).toBe(true);
-    const packStat = store.state.project.observations.filter(o => o.operationId === 'pack');
-    expect(packStat.length).toBe(3);
-    expect(container.querySelector('#table-opstats')!.textContent).toContain('12 /');
-
-    // Yamazumi: #chk-yam-piece-basis defaults ON, lists N (pcs) per op in Kaizen Future State (pack = 12/15 pcs), and toggles methodology flag
-    fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(screen.getByText('Kaizen Future State'));
-    const yamChk = container.querySelector('#chk-yam-piece-basis') as HTMLInputElement;
-    expect(yamChk.checked).toBe(true);
-    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12/15 pcs');
-    fireEvent.click(yamChk);
-    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(false);
-    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12 pcs');
-    fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
-    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(true);
-  });
-
-  it('isolates Mini-VSM buffer edits, moves, deletions, additions, What-If & PDCA from Current baseline and strips quick-insert on PNG export', () => {
-    const { store, container } = mountApp();
-    const baseCount = store.state.project.buffers.length;
-    const baseFirst = { ...store.state.project.buffers[0]! };
-    const baseSecond = { ...store.state.project.buffers[1]! };
-
-    fireEvent.click(container.querySelector('#nav-vsm')!);
-    expect(container.querySelector('#btn-add-buffer')).not.toBeNull();
-    expect(container.querySelector('#btn-add-sim-buffer')).toBeNull();
-
-    // Switch to Simulation directly from Mini-VSM header Seg
-    const vsmSimBtn = within(container.querySelector('#view-vsm')!).getByRole('button', { name: 'Simulation' });
-    fireEvent.click(vsmSimBtn);
-    expect(store.state.project.kaizen.active).toBe(true);
-    expect(container.querySelector('#btn-add-buffer')).toBeNull();
-    expect(container.querySelector('#btn-add-sim-buffer')).not.toBeNull();
-
-    // Edit measured buffer name & WIP Avg in Simulation -> Current buffer untouched + "Meas:" hints shown
-    const firstRow = container.querySelector(`[data-buffer-row="${baseFirst.id}"]`)!;
-    fireEvent.change(firstRow.querySelector('input[aria-label="Sim measured buffer name"]')!, { target: { value: 'Kanban Sim 1' } });
-    fireEvent.change(firstRow.querySelector(`[data-vsm-sim-wip="${baseFirst.id}"]`)!, { target: { value: '2' } });
-    expect(store.state.project.buffers[0]!.name).toBe(baseFirst.name);
-    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
-    expect(firstRow.textContent).toContain(`Meas: ${baseFirst.name}`);
-    expect(firstRow.textContent).toContain(`Meas: ${baseFirst.wipAvg}`);
-
-    // Remove second measured buffer in Simulation -> stays in project.buffers, shows "Removed in Sim" + restore button
-    fireEvent.click(container.querySelector(`[data-remove-sim-buf="${baseSecond.id}"]`)!);
-    expect(store.state.project.buffers.length).toBe(baseCount);
-    expect(container.querySelector(`[data-removed-sim-buf="${baseSecond.id}"]`)!.textContent).toContain('Removed in Sim');
-
-    // Quick-insert a Sim Buffer from the SVG chart & verify svgToString strips .svg-no-export
-    const quickBtn = container.querySelector('[data-vsm-quick-buf]')!;
-    expect(quickBtn).not.toBeNull();
-    const chartSvg = container.querySelector('#chart-vsm') as SVGSVGElement;
-    expect(imageExport.svgToString(chartSvg).text).not.toContain('data-vsm-quick-buf');
-    fireEvent.click(quickBtn);
-    expect(store.state.project.kaizen.simBuffers).toHaveLength(1);
-    const simBufId = store.state.project.kaizen.simBuffers![0]!.id;
-
-    // Create PDCA card on the new Sim Buffer & apply What-If WIP/2 covering both measured and Sim buffers
-    fireEvent.click(container.querySelector(`[data-sim-buffer-pdca="${simBufId}"]`)!);
-    expect(store.state.project.kaizen.pdca?.some(a => a.vsmEffect?.bufferId === simBufId)).toBe(true);
-    const simBufBeforeHalf = store.state.project.kaizen.simBuffers![0]!.wipAvg;
-    fireEvent.click(container.querySelector('#btn-vsm-sim-half')!);
-    expect(store.state.project.kaizen.simBuffers![0]!.wipAvg).toBeCloseTo(simBufBeforeHalf / 2, 1);
-    expect(store.state.project.buffers).toHaveLength(baseCount);
-
-    // Clicking + PDCA on a Removed-in-Sim buffer clears the virtual removal & hands control to the new Eliminate PDCA card; Current stays untouched
-    fireEvent.click(container.querySelector(`[data-buffer-pdca="${baseSecond.id}"]`)!);
-    expect(container.querySelector(`[data-removed-sim-buf="${baseSecond.id}"]`)).toBeNull();
-    expect(store.state.project.kaizen.pdca?.some(a => a.vsmEffect?.bufferId === baseSecond.id && a.vsmEffect.targetWipAvg === 0)).toBe(true);
-    fireEvent.click(container.querySelector('#btn-mode-measured')!);
-    expect(store.state.project.buffers[0]!.name).toBe(baseFirst.name);
-    expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
-    expect(store.state.project.buffers[1]!.wipAvg).toBe(baseSecond.wipAvg);
-  });
-
   it('supports A-Z hotkeys across 26 visible operations (#27+ unmapped), Auto vs Override operator routing, and unified Video/Live operator filter', () => {
     const { store, container } = mountApp();
     const key = (k: string, opts: Partial<KeyboardEventInit> = {}) => {
@@ -1035,7 +504,6 @@ describe('Phase 2 modules, PiP, Kaizen, and global controls', () => {
     expect(chkLiveFilter.disabled).toBe(true);
     expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
   });
-
   it('keeps #obs-take-code immutable, links/unlinks grouped Muda presets, triggers 1 unified PDCA, and opens 4-take Grid 2x2 PiP from Yamazumi', () => {
     const { store, container } = mountApp();
     const targetOp = store.state.project.operations[0]!;

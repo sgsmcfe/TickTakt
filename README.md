@@ -114,16 +114,18 @@ TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mes
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (`14` Vitest suites / `182` automated tests + `16`-view Chromium E2E + `10`-Use-Case `158`-step scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TimeStudy is continuously validated across **6 verification layers** (Vitest unit, metamorphic, Monte Carlo & React UI suites + `16`-view Chromium E2E + `10`-Use-Case scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
 
 ```bash
 npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # 14 suites / 182 tests (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run test                # Full Vitest suite (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
 npm run build               # Production bundle check (dist/)
-npm run verify:all          # typecheck + test + build
+npm run verify:quiet        # Low-noise agent check: typecheck + silent Vitest + production build
+npm run verify:impact       # Auto-graduated verification based on git diff against origin/main
+npm run verify:all          # Verbose typecheck + test + build
 npm run test:e2e            # Smoke E2E across all 16 views, 3 pillars & 12-sheet .xlsx download
-npm run test:e2e:scenarios  # 10 complete Use Cases (158 steps / 158 screenshots, 0 network calls, 0 errors)
+npm run test:e2e:scenarios  # 10 complete Use Cases (end-to-end screenshots, 0 network calls, 0 errors)
 npm run test:crash          # EV-Pack 400V scenario, 32 WCAG 2.2 AA sweeps (Light+Dark), GOMS-KLM/Fitts, XSS/Fuzz, 1500-obs Perf & Chaos Monkey
 ```
 
@@ -131,13 +133,13 @@ npm run test:crash          # EV-Pack 400V scenario, 32 WCAG 2.2 AA sweeps (Ligh
 
 ## Deep Documentation & Governance
 
-- [**Méthodologie Qualité IHM & Crash-Test Industriel (FR)**](docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) — Normes ergonomiques (ISO 9241-110, ISO 25010, Bastien & Scapin, Nielsen, Shneiderman), WCAG 2.2 AA (32 balayages, 0 écart), GOMS-KLM/Fitts, matrice 10 Use Cases (158 étapes) et résultats du Crash-Test **EV-Pack Module 400V — Usine Lyon-Vénissieux**.
+- [**Méthodologie Qualité IHM & Crash-Test Industriel (FR)**](docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) — Normes ergonomiques (ISO 9241-110, ISO 25010, Bastien & Scapin, Nielsen, Shneiderman), WCAG 2.2 AA (32 balayages, 0 écart), GOMS-KLM/Fitts, matrice 10 Use Cases E2E et résultats du Crash-Test **EV-Pack Module 400V — Usine Lyon-Vénissieux**.
 - [**Benchmark & Roadmap Kaizen (FR)**](docs/BENCHMARK_ET_ROADMAP.md) — Méthodologie de recherche documentaire, benchmark marché (AVIX, Timer Pro, TiCon, UMT Plus, Vision IA) et feuille de route RICE-Lean en 6 lots + unification `v1.2.0`.
 - [**Mémoire Technique (FR)**](docs/MEMOIRE_TECHNIQUE.md) — Référentiel complet des équations, hypothèses industrielles, limites, architecture et protocole de validation (`LRT`, `N_req` Student, Outliers IQR/Grubbs, Basic MOST, Allure/PFD, Yamazumi Mixed-Model & RPW, SMED, Master PDCA Hub `evaluatePdcaPortfolio`, REBA/RULA, PERT/CPM, Spaghetti A\*, Mini-VSM, Capacitaire).
 - [**Formulas & Lean Methodology (EN)**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Exact auditable mathematical formulas implemented in `src/engine/`.
 - [**User Guide (EN)**](docs/USER_GUIDE.md) — Complete operational handbook for `1. Mesure` (Video, Live + Gantt, Layout), `2. Analyse` diagnostics (including SMED), and `3. PDCA` (Master ROI Hub, SOP/SWS, Exports/Diff).
 - [**Architecture & Testing (EN)**](docs/ARCHITECTURE.md) — Codebase map, JSON sanitizer guarantees, 6-layer test strategy, and extension points.
-- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants, multi-account Antigravity team PR workflow (protected `main`, feature branches + CI-gated Pull Requests), and mandatory Definition of Done (always update `docs/*`, `README.md`, and sync GitHub on every change).
+- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants, domain skills (`.agents/skills/`), impact-targeted documentation policy, graduated verification, and multi-account Antigravity team PR workflow.
 
 ---
 

@@ -1,0 +1,252 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import * as imageExport from '../../export/imageExport';
+import { buildDemoProject } from '../../data/demoProject';
+import { mountApp } from './testUtils';
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => {
+  it('navigates all 16 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
+    const { store, container } = mountApp();
+    const views = ['phase1', 'live', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
+    for (const v of views) {
+      fireEvent.click(container.querySelector(`#nav-${v}`)!);
+      const expectedSel = v === 'phase1' ? '#phase1' : `#view-${v}`;
+      expect(container.querySelector(expectedSel)).not.toBeNull();
+    }
+
+    // PERT auto-chain test
+    fireEvent.click(container.querySelector('#nav-pert')!);
+    fireEvent.click(container.querySelector('#btn-pert-autochain')!);
+    expect(store.state.project.operations.some(o => (o.predecessorIds?.length ?? 0) > 0)).toBe(true);
+    fireEvent.click(container.querySelector('#btn-pert-clear')!);
+    expect(store.state.project.operations.every(o => !o.predecessorIds?.length)).toBe(true);
+
+    // Methodology Settings preset test
+    fireEvent.click(container.querySelector('#nav-settings')!);
+    fireEvent.click(container.querySelector('[data-preset="classic-bte"]')!);
+    expect(store.state.project.methodology?.referenceBasis).toBe('mean');
+    expect(store.state.project.methodology?.pfdAllowancePct).toBe(12);
+    expect(container.querySelector('#kpi-meth-factor .v')?.textContent).toContain('1.120');
+    fireEvent.click(container.querySelector('#btn-meth-reset')!);
+    expect(store.state.project.methodology?.referenceBasis).toBe('lrt');
+    expect(store.state.project.methodology?.pfdAllowancePct).toBe(0);
+
+    // Global Measured vs Simulation mode banner (on Analyse/PDCA view)
+    fireEvent.click(container.querySelector('#nav-overview')!);
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+    expect(container.querySelector('#sim-banner')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    expect(store.state.project.kaizen.active).toBe(false);
+    expect(container.querySelector('#sim-banner')).toBeNull();
+
+    // A3 presentation mode
+    fireEvent.click(container.querySelector('#btn-a3')!);
+    expect(store.state.ui.a3).toBe(true);
+
+    // Theme toggle
+    fireEvent.click(container.querySelector('#btn-theme')!);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    // Time unit toggle
+    fireEvent.click(container.querySelector('#unit-cmin')!);
+    expect(store.state.project.timeUnit).toBe('cmin');
+    fireEvent.click(container.querySelector('#unit-mmss')!);
+    expect(store.state.project.timeUnit).toBe('mmss');
+
+    // Sidebar collapse
+    fireEvent.click(container.querySelector('#btn-collapse')!);
+    expect(store.state.ui.prefs.sidebarCollapsed).toBe(true);
+  });
+  it('opens PiP from Variations unexplained spikes and tagging a Muda removes the spike', () => {
+    const { container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    const spikesBefore = Number(container.querySelector('#kpi-spikes .v')!.textContent);
+    expect(spikesBefore).toBeGreaterThan(0);
+
+    const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
+    fireEvent.click(watchBtn);
+    expect(container.querySelector('#pip-modal')).not.toBeNull();
+
+    // Tag Motion muda inside PiP
+    const motionChip = within(container.querySelector('#pip-muda')!).getByText('Motion');
+    fireEvent.click(motionChip);
+    const spikesAfter = Number(container.querySelector('#kpi-spikes .v')!.textContent);
+    expect(spikesAfter).toBe(spikesBefore - 1);
+
+    fireEvent.click(container.querySelector('#pip-close')!);
+    expect(container.querySelector('#pip-modal')).toBeNull();
+  });
+  it('edits Shopfloor Layout from Mesure (linked from Spaghetti), Mini-VSM buffers, and Capacity demand', () => {
+    const { store, container } = mountApp();
+
+    // Spaghetti -> Edit Layout jumps to #view-layout in 1. Mesure
+    fireEvent.click(container.querySelector('#nav-spaghetti')!);
+    const blocks0 = store.state.project.layout.blocks.length;
+    fireEvent.click(container.querySelector('#btn-edit-layout')!);
+    expect(container.querySelector('#view-layout')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-add-obstacle')!);
+    expect(store.state.project.layout.blocks.length).toBe(blocks0 + 1);
+
+    // Mini-VSM + WIP PDCA link
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    const bufs0 = store.state.project.buffers.length;
+    fireEvent.click(container.querySelector('#btn-add-buffer')!);
+    expect(store.state.project.buffers.length).toBe(bufs0 + 1);
+
+    // Capacity
+    fireEvent.click(container.querySelector('#nav-capacity')!);
+    fireEvent.click(screen.getByText('Calculate from demand'));
+    expect(store.state.project.takt.mode).toBe('calculated');
+    const demand = container.querySelector('#in-demand') as HTMLInputElement;
+    fireEvent.change(demand, { target: { value: '20000' } });
+    expect(store.state.project.takt.customerDemand).toBe(20000);
+  });
+  it('imports valid JSON and gracefully rejects corrupted JSON', async () => {
+    const { store } = mountApp();
+    let ok = true;
+    await act(async () => { ok = await store.importText('{broken json'); });
+    expect(ok).toBe(false);
+    await waitFor(() => expect(store.state.ui.toast).toContain('Import failed'));
+
+    const valid = JSON.stringify(buildDemoProject());
+    await act(async () => { ok = await store.importText(valid); });
+    expect(ok).toBe(true);
+    expect(store.state.project.operations.length).toBeGreaterThan(10);
+  });
+  it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch + Live Gantt, SOP/SWS, SMED -> PDCA, RPW+REBA+Variants, and Study Diff', () => {
+    const { store, container } = mountApp();
+
+    // TMU time unit switch in sidebar
+    fireEvent.click(container.querySelector('#unit-tmu')!);
+    expect(store.state.project.timeUnit).toBe('tmu');
+
+    // Live Stopwatch Gemba mode with restored MultiTrackTimeline Gantt
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
+    expect(container.querySelector('#live-timeline-wrap')).not.toBeNull();
+    expect(container.querySelector('#timeline')).not.toBeNull();
+    expect(store.state.project.videos.some(v => v.isLiveStopwatch)).toBe(true);
+
+    // SOP & SWS view + Governance update
+    fireEvent.click(container.querySelector('#nav-sop')!);
+    expect(container.querySelector('#view-sop')).not.toBeNull();
+    fireEvent.change(container.querySelector('#sel-gov-status')!, { target: { value: 'approved' } });
+    expect(store.state.project.governance?.status).toBe('approved');
+    fireEvent.click(screen.getByRole('button', { name: /Standardized Work Sheet/ }));
+    expect(container.querySelector('#sws-sheet')).not.toBeNull();
+
+    // SMED Analysis (in 2. Analyse) + Add Changeover Task
+    fireEvent.click(container.querySelector('#nav-smed')!);
+    expect(container.querySelector('#view-smed')).not.toBeNull();
+    expect(container.querySelector('#roi-card')).toBeNull(); // ROI centralized in 3. PDCA!
+    const ops0 = store.state.project.operations.length;
+    fireEvent.click(container.querySelector('#btn-add-smed-task')!);
+    expect(store.state.project.operations.length).toBe(ops0 + 1);
+    expect(container.querySelector('#table-smed')).not.toBeNull();
+
+    // Yamazumi: REBA coloring, Variants, and Auto-balance RPW
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(container.querySelector('#chk-yam-ergo')!);
+    expect(container.querySelector('#table-ergo-exposure')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-add-variant')!);
+    expect(container.querySelector('#sel-variant-mode')).not.toBeNull();
+    fireEvent.click(screen.getByText('Kaizen Future State'));
+    fireEvent.click(container.querySelector('#btn-autobalance-rpw')!);
+    expect(store.state.project.kaizen.active).toBe(true);
+
+    // Exports & Study Diff comparator
+    fireEvent.click(container.querySelector('#nav-exports')!);
+    fireEvent.click(container.querySelector('#btn-diff-sim')!);
+    expect(container.querySelector('#table-study-diff')).not.toBeNull();
+    expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
+  });
+  it('exports the chart SVG (not the download button icon) when clicking ChartFrame PNG', () => {
+    const spy = vi.spyOn(imageExport, 'downloadSvgAsPng').mockResolvedValue(undefined);
+    const { container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    const btn = container.querySelector('#view-yamazumi .chart-frame button[title="Download PNG"]') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    fireEvent.click(btn);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [passedSvg, passedName] = spy.mock.calls[0]!;
+    expect(passedSvg.id).toBe('chart-yamazumi');
+    expect(passedSvg.classList.contains('chart')).toBe(true);
+    expect(passedName).toContain('yamazumi');
+    const serialized = imageExport.svgToString(passedSvg);
+    expect(serialized.width).toBe(900);
+    expect(serialized.height).toBe(420);
+  });
+  it('svgToString normalizes absolute fragment URLs, strips root layout styles, and respects theme/explicit backgrounds', () => {
+    expect(imageExport.normalizeSvgCssUrl('url("https://sgsmcfe.github.io/TimeStudy/#hatch-machine")')).toBe('url(#hatch-machine)');
+    expect(imageExport.normalizeSvgCssUrl("url('#pert-arr-crit')")).toBe('url(#pert-arr-crit)');
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
+    svg.setAttribute('viewBox', '10 20 500 300');
+    svg.style.setProperty('max-height', '68vh');
+    svg.style.setProperty('width', '100%');
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', '10');
+    rect.setAttribute('y', '20');
+    rect.setAttribute('width', '100');
+    rect.setAttribute('height', '80');
+    rect.setAttribute('fill', 'url(#hatch)');
+    svg.appendChild(rect);
+    document.body.appendChild(svg);
+    try {
+      const out = imageExport.svgToString(svg, '#1c1a17');
+      expect(out.width).toBe(500);
+      expect(out.height).toBe(300);
+      expect(out.background).toBe('#1c1a17');
+      expect(out.text).toContain('viewBox="10 20 500 300"');
+      expect(out.text).not.toContain('max-height');
+      expect(out.text).toMatch(/<rect[^>]*x="10"[^>]*y="20"[^>]*width="500"[^>]*height="300"[^>]*fill="#1c1a17"/);
+    } finally {
+      svg.remove();
+    }
+  });
+  it('shows Browser Autosave status, Brave folder flag helper, and periodic JSON auto-backup selector', () => {
+    const { store, container } = mountApp();
+
+    const sideBtn = container.querySelector('#btn-autosave')!;
+    expect(sideBtn.textContent).toContain('Autosaved · Browser');
+    fireEvent.click(sideBtn);
+    expect(container.querySelector('#view-exports')).not.toBeNull();
+    expect(container.querySelector('#card-autosave')).not.toBeNull();
+    expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
+
+    const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;
+    expect(sel.value).toBe('0');
+    fireEvent.change(sel, { target: { value: '5' } });
+    expect(store.state.ui.prefs.autoBackupMin).toBe(5);
+    expect(container.querySelector('#btn-autosave')!.textContent).toContain('Autosaved · Browser + 5m');
+    fireEvent.change(sel, { target: { value: '0' } });
+  });
+  it('uses piece count N (sum of batchSize) and study-piece amortization toggle across Variations & Yamazumi', () => {
+    const { store, container } = mountApp();
+
+    // Variations & Mudas: Pack (3 batches x 4 pcs = 12 pcs) displays 12 pieces and #chk-var-piece-basis defaults ON
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    const varChk = container.querySelector('#chk-var-piece-basis') as HTMLInputElement;
+    expect(varChk.checked).toBe(true);
+    const packStat = store.state.project.observations.filter(o => o.operationId === 'pack');
+    expect(packStat.length).toBe(3);
+    expect(container.querySelector('#table-opstats')!.textContent).toContain('12 /');
+
+    // Yamazumi: #chk-yam-piece-basis defaults ON, lists N (pcs) per op in Kaizen Future State (pack = 12/15 pcs), and toggles methodology flag
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(screen.getByText('Kaizen Future State'));
+    const yamChk = container.querySelector('#chk-yam-piece-basis') as HTMLInputElement;
+    expect(yamChk.checked).toBe(true);
+    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12/15 pcs');
+    fireEvent.click(yamChk);
+    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(false);
+    expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12 pcs');
+    fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
+    expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(true);
+  });
+});
