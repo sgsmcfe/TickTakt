@@ -47,15 +47,29 @@ const server = spawn(viteBin, ['preview', '--port', String(PORT), '--strictPort'
   stdio: 'ignore',
 });
 
+function parseCrashPhases(raw) {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return new Set([1, 2, 3, 4, 5]);
+  const aliases = { '1': 1, evpack: 1, '2': 2, wcag: 2, '3': 3, fitts: 3, '4': 4, xss: 4, '5': 5, stress: 5 };
+  const out = new Set();
+  for (const tok of trimmed.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)) {
+    const n = aliases[tok];
+    if (!n) throw new Error(`Invalid CRASH_PHASE token "${tok}" (valid: 1..5 or evpack,wcag,fitts,xss,stress)`);
+    out.add(n);
+  }
+  return out;
+}
+const crashPhases = parseCrashPhases(process.env.CRASH_PHASE);
+
 let browser;
 const report = {
   startedAt: new Date().toISOString(),
-  scenario: {},
+  scenario: { name: 'EV-Pack Module 400V (Demo B)', status: 'SKIPPED' },
   wcagAudit: { sweeps: 0, contrastFailures: [], ariaFailures: [], targetFailures: [], overflowFailures: [] },
   gomsKlm: [],
-  adversarial: {},
-  performance: {},
-  chaosMonkey: {},
+  adversarial: { xssExecuted: false, corruptedPayloadTests: 0, allSafe: true },
+  performance: { maxLatencyMs: 0 },
+  chaosMonkey: { actionsAttempted: 0, actionsExecuted: 0, errors: 0 },
   privacy: { externalRequests: [], localOnly: true },
   errors: [],
 };
@@ -63,15 +77,11 @@ const report = {
 try {
   await waitForServer(BASE_URL);
   browser = await chromium.launch({
-    executablePath: '/usr/bin/google-chrome',
+    executablePath: fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined,
     headless: true,
     args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
   });
 
-  // =========================================================================
-  // PART 1: Industrial Scenario "EV-Pack Module 400V — Usine Lyon-Vénissieux"
-  // =========================================================================
-  console.log('1/5 Running Industrial Crash-Test: EV-Pack Module 400V — Usine Lyon-Vénissieux...');
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const page = await context.newPage();
@@ -89,6 +99,11 @@ try {
     await page.waitForSelector('#phase1');
     await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
 
+    // =========================================================================
+    // PART 1: Industrial Scenario "EV-Pack Module 400V — Usine Lyon-Vénissieux"
+    // =========================================================================
+    if (crashPhases.has(1)) {
+      console.log('1/5 Running Industrial Crash-Test: EV-Pack Module 400V — Usine Lyon-Vénissieux...');
     // Construct full industrial study programmatically via store with realistic Video + Live + Manual observations
     await page.evaluate(() => {
       const store = window.__timestudy;
@@ -351,10 +366,15 @@ try {
       xlsxSheets: wb.SheetNames.length,
     };
     console.log(`   ✔ EV-Pack 400V: ${evStats.pdcaCount} PDCAs across [${evStats.sources.join(', ')}], BN -> ${bnAfter}s (<192.9s), SMED -${smedSavedPct}%, ROI=${evStats.roiText}`);
+    } else if (crashPhases.has(2) || crashPhases.has(3)) {
+      await page.evaluate(() => window.__timestudy.loadDemoB());
+      await page.waitForTimeout(80);
+    }
 
     // =========================================================================
     // PART 2: Automated WCAG 2.2 AA & Ergonomics Audit (16 views x 2 themes = 32 sweeps)
     // =========================================================================
+    if (crashPhases.has(2)) {
     console.log('2/5 Running WCAG 2.2 AA Contrast, ARIA, Target Size & Overflow Audit (32 sweeps)...');
     for (const theme of ['light', 'dark']) {
       await page.evaluate(th => window.__timestudy.setPrefs({ theme: th }), theme);
@@ -499,10 +519,12 @@ try {
       }
     }
     await page.evaluate(() => window.__timestudy.setPrefs({ theme: 'light' }));
+    }
 
     // =========================================================================
     // PART 3: GOMS-KLM & Fitts's Law Benchmark (5 Core Workflows)
     // =========================================================================
+    if (crashPhases.has(3)) {
     console.log('3/5 Running GOMS-KLM & Fitts Law Empirical Benchmark...');
     const fittsCenter = async sel => {
       const box = await page.locator(sel).first().boundingBox();
@@ -561,10 +583,12 @@ try {
     const pd2 = await fittsCenter('#btn-pdca-open-diff');
     const f5 = computeFittsPath([{ x: 500, y: 300, w: 30 }, pd1, pd2]);
     report.gomsKlm.push({ workflow: '5. PDCA Toggle Sim -> Diff / Excel Export', clicks: 2, mentalActs: 1, ...f5, klmTotalSec: +(1.20 + f5.fittsMoveSec + 0.40).toFixed(2) });
+    }
 
     // =========================================================================
     // PART 4: Adversarial XSS, Boundary Fuzz & Corrupted JSON Recovery
     // =========================================================================
+    if (crashPhases.has(4)) {
     console.log('4/5 Running Adversarial XSS, Boundary Fuzz & Sanitizer Recovery...');
     await page.evaluate(() => {
       window.__xss = undefined;
@@ -606,10 +630,12 @@ try {
     });
     assert(sanRes.every(r => r.ok), `Sanitizer threw on corrupted payload: ${JSON.stringify(sanRes)}`);
     report.adversarial = { xssExecuted: xssTriggered, corruptedPayloadTests: sanRes.length, allSafe: true };
+    }
 
     // =========================================================================
     // PART 5: Heavy-Factory Stress (100 ops / 1,500 obs) + 80-Action Chaos Monkey
     // =========================================================================
+    if (crashPhases.has(5)) {
     console.log('5/5 Running Heavy-Factory Benchmark (100 ops / 1,500 obs) & 80-Action Chaos Monkey...');
     await page.evaluate(() => {
       const p = window.__timestudy.state.project;
@@ -684,6 +710,7 @@ try {
       }
     }
     report.chaosMonkey = { actionsAttempted: 80, actionsExecuted: executed, errors: report.errors.length };
+    }
 
     await context.close();
   }
