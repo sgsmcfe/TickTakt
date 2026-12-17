@@ -17,6 +17,8 @@
 - [ ] [`docs/USER_GUIDE.md`](../docs/USER_GUIDE.md) mis à jour si un écran ou parcours change
 - [ ] [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) & [`docs/BENCHMARK_ET_ROADMAP.md`](../docs/BENCHMARK_ET_ROADMAP.md) à jour
 
-### 3. Synchronisation GitHub
-- [ ] `package.json`, `index.html` et métadonnées dépôt cohérents
-- [ ] Workflows **CI** et **Deploy to GitHub Pages** vérifiés au vert après push
+### 3. Synchronisation GitHub (Mode Équipe Multi-Comptes)
+- [ ] Branche dédiée à jour avec `origin/main` (zéro push direct sur `main`, aucun conflit)
+- [ ] `package.json`, `index.html` et métadonnées dépôt cohérents (mise à jour `gh repo edit` si périmètre modifié et droits `admin`)
+- [ ] Check requis **CI (`verify`)** au vert avant fusion (`--squash --delete-branch`), puis workflows **CI** et **Deploy to GitHub Pages** vérifiés sur `main`
+

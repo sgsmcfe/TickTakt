@@ -137,7 +137,7 @@ npm run test:crash          # EV-Pack 400V scenario, 32 WCAG 2.2 AA sweeps (Ligh
 - [**Formulas & Lean Methodology (EN)**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Exact auditable mathematical formulas implemented in `src/engine/`.
 - [**User Guide (EN)**](docs/USER_GUIDE.md) — Complete operational handbook for `1. Mesure` (Video, Live + Gantt, Layout), `2. Analyse` diagnostics (including SMED), and `3. PDCA` (Master ROI Hub, SOP/SWS, Exports/Diff).
 - [**Architecture & Testing (EN)**](docs/ARCHITECTURE.md) — Codebase map, JSON sanitizer guarantees, 6-layer test strategy, and extension points.
-- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants and mandatory Definition of Done (always update `docs/*`, `README.md`, and sync GitHub on every change).
+- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants, multi-account Antigravity team PR workflow (protected `main`, feature branches + CI-gated Pull Requests), and mandatory Definition of Done (always update `docs/*`, `README.md`, and sync GitHub on every change).
 
 ---
 
