@@ -48,10 +48,14 @@ Le dépôt est exploité en **mode travail en équipe** par plusieurs comptes Gi
 
 ---
 
-## 3. Prérequis d'Accès Multi-Comptes (GitHub & Antigravity)
+## 3. Configuration Multi-Comptes Antigravity (Même Compte GitHub ou Comptes Distincts)
 
-Pour qu'un second compte Antigravity / GitHub opère sans friction sur `sgsmcfe/TimeStudy` :
-- **Accès collaborateur GitHub** : ajouter le second compte GitHub dans `Settings → Collaborators` avec le rôle **Write** (ou **Maintain**) afin d'autoriser la création de branches et la fusion des PR dès que la CI est verte (à défaut de rôle Write, utiliser `fork_github_repository` + PR).
-- **Application Antigravity for GitHub** : chaque compte connecte son plugin GitHub dans Antigravity et autorise l'application `antigravity-for-github` sur le dépôt attaché à son projet.
-- **Coordination anti-conflit** : avant de démarrer un lot, consulter les branches et PR ouvertes (`gh pr list -R sgsmcfe/TimeStudy --state open`) pour répartir les fichiers/modules entre comptes ou rebaser sa branche sur `origin/main` avant fusion.
+Deux configurations sont supportées pour opérer simultanément avec plusieurs sessions / comptes Antigravity sur `sgsmcfe/TimeStudy` :
+1. **2 comptes Antigravity connectés au même compte GitHub propriétaire (`sgsmcfe`)** *(configuration nominale)* :
+   - Aucune invitation collaborateur n'est nécessaire : les deux comptes Antigravity disposent nativement des droits `admin` / `Write` via l'application `antigravity-for-github` liée à `sgsmcfe` (il suffit d'attacher le dépôt `sgsmcfe/TimeStudy` au projet sur chaque compte Antigravity).
+   - Comme chaque session Antigravity tourne dans un clone/VM isolé, la protection `enforce_admins: true` sur `main` garantit qu'aucun des deux comptes Antigravity ne peut écraser le travail de l'autre par un push direct sur `main` : tout passe par une branche dédiée + Pull Request.
+2. **2 comptes GitHub distincts** :
+   - Ajouter le second compte GitHub dans `Settings → Collaborators` avec le rôle **Write** (ou **Maintain**), connecter son plugin GitHub dans Antigravity et autoriser `antigravity-for-github` (à défaut de rôle `Write`, utiliser `fork_github_repository` + PR).
+- **Coordination anti-conflit (dans les deux cas)** : avant de démarrer un lot, exécuter `git fetch origin` et consulter les branches et PR ouvertes (`gh pr list -R sgsmcfe/TimeStudy --state open`) pour répartir les fichiers/modules entre les 2 agents ou rebaser sa branche sur `origin/main` avant fusion.
+
 
