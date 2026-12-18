@@ -620,7 +620,12 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const secondId = ops0[1]!.id;
     const smedId = ops0[3]!.id;
 
-    // Add Kaizen note + PERT predecessor on second op, then verify + Avancé PERT chip data-tip
+    // Verify table format with no Move up/down buttons and no hotkey badges
+    expect(container.querySelector('#ops-inline-table')).not.toBeNull();
+    expect(container.querySelector('#ops-inline-table button[aria-label="Move up"]')).toBeNull();
+    expect(container.querySelector('#ops-inline-table button[aria-label="Move down"]')).toBeNull();
+
+    // Add Kaizen note + open + Avancé sub-row on second op, verify PERT chip data-tip
     act(() => {
       store.commit(p => ({
         ...p,
@@ -628,14 +633,26 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       }));
     });
     fireEvent.click(container.querySelector(`#btn-adv-op-${secondId}`)!);
-    const predChip = container.querySelector(`[data-op-row="${secondId}"] button.chip`);
+    const predChip = container.querySelector(`[data-op-adv="${secondId}"] button.chip`);
     expect(predChip?.getAttribute('data-tip')).toContain('OP1 — First step');
     expect(predChip?.getAttribute('data-tip')).toContain('Check fixture pin');
 
-    // Move second op up -> OP1 and OP2 swap codes!
-    fireEvent.click(container.querySelector(`[data-op-row="${secondId}"] button[aria-label="Move up"]`)!);
+    // Drag-and-drop second row onto first row -> OP1 and OP2 swap codes!
+    const row1 = container.querySelector(`tr[data-op-row="${firstId}"]`)!;
+    const row2 = container.querySelector(`tr[data-op-row="${secondId}"]`)!;
+    fireEvent.dragStart(row2, { dataTransfer: { effectAllowed: 'move', setData: () => {} } });
+    fireEvent.drop(row1, { dataTransfer: { getData: () => secondId } });
     expect(store.state.project.operations.find(o => o.id === secondId)!.code).toBe('OP1');
     expect(store.state.project.operations.find(o => o.id === firstId)!.code).toBe('OP2');
+
+    // Column filtering: filter by Type=smed and by Designation, then reset
+    fireEvent.change(container.querySelector('[data-op-filter="kind"]')!, { target: { value: 'smed' } });
+    expect(container.querySelectorAll('#ops-inline-table tbody tr[data-op-row]')).toHaveLength(1);
+    fireEvent.click(container.querySelector('#btn-reset-op-filters')!);
+    expect(container.querySelectorAll('#ops-inline-table tbody tr[data-op-row]')).toHaveLength(4);
+    fireEvent.change(container.querySelector('[data-op-filter="name"]')!, { target: { value: 'First' } });
+    expect(container.querySelectorAll('#ops-inline-table tbody tr[data-op-row]')).toHaveLength(1);
+    fireEvent.click(container.querySelector('#btn-reset-op-filters')!);
 
     // Non-destructive SMED -> OFF -> SMED conversion preserves smedType='external'
     fireEvent.change(container.querySelector(`[data-op-smed-type="${smedId}"]`)!, { target: { value: 'external' } });
