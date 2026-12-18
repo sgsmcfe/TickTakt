@@ -34,7 +34,7 @@ export function viewPillar(v: ViewId): PillarId {
   return 'analyse';
 }
 
-export type PipFilterMode = 'lrt' | 'all' | 'muda';
+export type PipFilterMode = 'lrt' | 'all' | 'muda' | 'nearby';
 export interface PipClip {
   videoId: string;
   startSec: number;
@@ -427,7 +427,7 @@ export class StudyStore {
       filter,
     });
   }
-  openObsClips(obsIds: string[], title?: string, initialObsId?: string) {
+  openObsClips(obsIds: string[], title?: string, initialObsId?: string, filter?: PipFilterMode) {
     const uniqIds = [...new Set(obsIds)];
     const valid = uniqIds
       .map(id => this.project.observations.find(o => o.id === id))
@@ -443,6 +443,7 @@ export class StudyStore {
       endSec: first.endSec,
       obsId: first.id,
       obsIds: valid.map(o => o.id),
+      ...(filter ? { filter } : {}),
       title,
     });
   }

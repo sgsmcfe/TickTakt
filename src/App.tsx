@@ -20,6 +20,8 @@ import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { ExportsReportView } from './components/phase2/ExportsReportView';
 import { PipVideoModal } from './components/phase2/shared';
+import { FloatingPopup } from './components/FloatingPopup';
+import { OperationEditor } from './components/phase1/SmartInspectorPanel';
 import { TooltipOverlay } from './components/TooltipOverlay';
 import { TableColumnResizer } from './components/TableColumnResizer';
 import { Icon } from './components/Icons';
@@ -142,6 +144,20 @@ export function App() {
         </div>
       </main>
       <PipVideoModal />
+      {ui.editingOpId ? (() => {
+        const editingOp = project.operations.find(o => o.id === ui.editingOpId);
+        return editingOp ? (
+          <FloatingPopup
+            id="op-editor-popup"
+            title={`⚙ Operation · ${editingOp.name}`}
+            onClose={() => store.setUiFlag({ editingOpId: undefined })}
+            defaultPos={{ x: 460, y: 100 }}
+            defaultSize={{ w: 480, h: 520 }}
+          >
+            <OperationEditor op={editingOp} />
+          </FloatingPopup>
+        ) : null;
+      })() : null}
       <TooltipOverlay />
       <TableColumnResizer />
       {ui.toast ? <div className="toast" role="status" id="toast">{ui.toast}</div> : null}

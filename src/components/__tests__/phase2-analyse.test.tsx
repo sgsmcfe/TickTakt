@@ -81,6 +81,34 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#pip-close')!);
     expect(container.querySelector('#pip-modal')).toBeNull();
   });
+  it('shows step codes, color dots, and wrench editor in Variations, and filters PiP to nearby (±30s) and current video', () => {
+    const { store, container } = mountApp();
+    const firstOp = store.state.project.operations.find(o => o.scope === 'cyclic')!;
+    fireEvent.click(container.querySelector('#nav-variations')!);
+
+    // Step code, color dot, and wrench button in #table-opstats
+    const opStats = container.querySelector('#table-opstats')!;
+    expect(opStats.textContent).toContain(firstOp.code!);
+    expect(opStats.querySelector('.dot')).not.toBeNull();
+    const wrenchBtn = opStats.querySelector(`[data-op-wrench="${firstOp.id}"]`)!;
+    expect(wrenchBtn).not.toBeNull();
+
+    // Clicking wrench opens #op-editor-popup right inside Variations
+    fireEvent.click(wrenchBtn);
+    expect(container.querySelector('#op-editor-popup')).not.toBeNull();
+    fireEvent.click(container.querySelector('#op-editor-popup button[aria-label="Close popup"]')!);
+    expect(container.querySelector('#op-editor-popup')).toBeNull();
+
+    // Clicking Watch & tag on a spike opens PiP in 'nearby' mode (±30s) with current-video filter toggle
+    const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
+    fireEvent.click(watchBtn);
+    expect(container.querySelector('[data-pip-filter="nearby"]')?.classList.contains('on')).toBe(true);
+    const curVidBtn = container.querySelector('#btn-pip-current-video')!;
+    expect(curVidBtn).not.toBeNull();
+    fireEvent.click(curVidBtn);
+    expect(curVidBtn.classList.contains('on')).toBe(true);
+    expect(container.querySelectorAll('#pip-take-list [data-pip-take]').length).toBeGreaterThan(0);
+  });
   it('edits Shopfloor Layout from Mesure (linked from Spaghetti), Mini-VSM buffers, and Capacity demand', () => {
     const { store, container } = mountApp();
 

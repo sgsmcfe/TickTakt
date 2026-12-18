@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Check, Kpi, Legend, pageTitle, Empty } from '../common';
+import { Card, CAT_COLOR, ChartFrame, Check, Kpi, Legend, pageTitle, Empty } from '../common';
+import { Icon } from '../Icons';
 import { DispersionChart, ParetoChart } from './charts';
 import { computeSimulatedPareto, findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
@@ -11,7 +12,7 @@ import { defaultMethodology } from '../../data/defaults';
 import type { Category } from '../../types/domain';
 
 export function VariationsMudasView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const sim = project.kaizen.active;
   const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
@@ -19,6 +20,31 @@ export function VariationsMudasView() {
   const [selOps, setSelOps] = useState<string[]>([]);
   const [newMuda, setNewMuda] = useState('');
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  const opBadge = (id: string) => {
+    const o = project.operations.find(x => x.id === id);
+    if (!o) return <span>{id}</span>;
+    const color = CAT_COLOR[o.scope === 'off_cycle' ? 'OFFCYCLE' : o.category] ?? '#888';
+    return (
+      <span className="row" style={{ gap: 5, display: 'inline-flex', alignItems: 'center' }}>
+        <span className="dot" style={{ background: color }} />
+        {o.code ? <span className="badge mono">{o.code}</span> : null}
+        <span>{o.name}</span>
+        <button
+          type="button"
+          className="btn sm ghost"
+          data-op-wrench={o.id}
+          aria-label={`Configure ${o.name}`}
+          title={`Paramètres ${o.code ? `${o.code} · ` : ''}${o.name}`}
+          onClick={e => {
+            e.stopPropagation();
+            store.setUiFlag({ editingOpId: ui.editingOpId === o.id ? undefined : o.id });
+          }}
+        >
+          <Icon name="wrench" size={12} />
+        </button>
+      </span>
+    );
+  };
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
   const allOutlierIds = useMemo(() => opsStats.flatMap(s => s.outlierIds), [opsStats]);
   const spikes = useMemo(() => opsStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [opsStats]);
@@ -74,8 +100,8 @@ export function VariationsMudasView() {
         <Card title={`Unexplained spikes (${spikes.length})`}>
           {spikes.length ? (
             <div className="tablewrap"><table className="t" id="table-spikes"><thead><tr><th>Operation</th><th className="num">Time</th><th className="num">Δ vs LRT</th><th /></tr></thead><tbody>
-              {spikes.map(s => <tr key={s.id}><td>{opName(s.opId)}</td><td className="num">{fmt(s.unitSec)}</td><td className="num" style={{ color: 'var(--bad)' }}>+{fmt(s.delta)}</td>
-                <td><button className="btn sm" onClick={() => store.openOpClips(s.opId, { filter: 'muda', initialObsId: s.id })}>▶ Watch &amp; tag</button></td></tr>)}
+              {spikes.map(s => <tr key={s.id}><td>{opBadge(s.opId)}</td><td className="num">{fmt(s.unitSec)}</td><td className="num" style={{ color: 'var(--bad)' }}>+{fmt(s.delta)}</td>
+                <td><button className="btn sm" onClick={() => store.openObsClips([s.id], `${opName(s.opId)} · Spike`, s.id, 'nearby')}>▶ Watch &amp; tag</button></td></tr>)}
             </tbody></table></div>
           ) : <Empty>✔ Every significant variation is explained by a Muda tag.</Empty>}
         </Card>
@@ -143,7 +169,7 @@ export function VariationsMudasView() {
                     <tr key={g.key} data-muda-group-row={g.key}>
                       <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
                       <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{g.note || <span className="faint">(sans note)</span>}</td>
-                      <td style={{ whiteSpace: 'normal' }}>{g.operationIds.map(opName).join(', ')}</td>
+                      <td style={{ whiteSpace: 'normal' }}><div className="row wrap" style={{ gap: 6 }}>{g.operationIds.map(id => <span key={id}>{opBadge(id)}</span>)}</div></td>
                       <td className="num" title={`${g.occurrences} apparition(s) sur ${g.refPieces} pièce(s)`}>
                         <b>{g.occurrences}</b> / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)
                       </td>
@@ -185,7 +211,7 @@ export function VariationsMudasView() {
       </Card>
       <div style={{ height: 14 }} />
       <Card title="Dispersion per operation" actions={<label className="check small"><input type="checkbox" checked={onlyUnexplained} onChange={e => setOnly(e.target.checked)} />Only with spikes</label>}>
-        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={(id, opId) => store.openOpClips(opId, { filter: 'all', initialObsId: id })} /></ChartFrame>
+        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={(id, opId) => store.openObsClips([id], opName(opId), id, 'nearby')} /></ChartFrame>
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
@@ -236,7 +262,7 @@ export function VariationsMudasView() {
               </td>
               <td>
                 <div className="row wrap" style={{ gap: 4 }}>
-                  <span>{op.name}</span>
+                  {opBadge(op.id)}
                   {!s || (s.n === 0 && !s.manualOverride) ? <span className="badge warn" title="Not yet measured in any video or live session">Untimed (0 pcs)</span> : null}
                   {hasPartial ? <span className="badge" title={`Amortized over study pieces: ${s.pieceCount} of ${s.refPieces} pcs (${Math.round(s.occurrenceRatio * 100)}% · ${s.obsCount} obs)`}>{s.pieceCount}/{s.refPieces} pcs</span> : null}
                   {s && s.maskedObsCount > 0 ? <span className="badge" title="Observations marked Masked behind machine">⚙ {s.maskedObsCount} masked</span> : null}
@@ -276,8 +302,8 @@ export function VariationsMudasView() {
       <div style={{ height: 14 }} />
       <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>
         {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen"><thead><tr><th>Operation</th><th>Take</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
-          {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
-            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => store.openOpClips(k.operationId, { filter: 'all', initialObsId: k.observationId })}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
+          {a.kaizen.map((k, i) => <tr key={i}><td>{opBadge(k.operationId)}</td><td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
+            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => store.openObsClips([k.observationId!], `${opName(k.operationId)} · Kaizen`, k.observationId, 'nearby')}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
         </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
       </Card>
       <div style={{ height: 14 }} />

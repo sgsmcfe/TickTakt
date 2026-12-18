@@ -132,6 +132,7 @@ export function PipVideoModal() {
   const [viewMode, setViewMode] = useState<'solo' | 'grid'>('solo');
   const [gridPage, setGridPage] = useState(0);
   const [padContext, setPadContext] = useState(false);
+  const [currentVideoOnly, setCurrentVideoOnly] = useState(false);
 
   const vidOrder = useMemo(() => new Map(project.videos.map((v, i) => [v.id, i])), [project.videos]);
   const statMap = useMemo(() => {
@@ -141,6 +142,22 @@ export function PipVideoModal() {
     }
     return m;
   }, [a.ops]);
+
+  const anchorObs = useMemo(
+    () => (pip?.obsId ? project.observations.find(o => o.id === pip.obsId) : undefined),
+    [pip?.obsId, project.observations],
+  );
+  const anchorVideoId = anchorObs?.videoId ?? pip?.videoId ?? ui.activeVideoId;
+  const anchorSec = anchorObs?.startSec ?? pip?.startSec ?? store.media.state.time;
+  const currentVideoId = ui.activeVideoId || anchorVideoId;
+  const currentVideoName = project.videos.find(v => v.id === currentVideoId)?.name ?? 'Vidéo courante';
+
+  const nearbyTakes = useMemo(() => {
+    if (!pip || !anchorVideoId) return [];
+    return project.observations
+      .filter(o => !o.excluded && o.endSec >= o.startSec && o.videoId === anchorVideoId && Math.abs(o.startSec - anchorSec) <= 30)
+      .sort((x, y) => x.startSec - y.startSec);
+  }, [pip, project.observations, anchorVideoId, anchorSec]);
 
   const opContext = useMemo(() => {
     if (!pip?.operationId) return undefined;
@@ -152,24 +169,38 @@ export function PipVideoModal() {
     let filter: PipFilterMode = pip.filter ?? (lrtTakes.length ? 'lrt' : 'all');
     if (filter === 'lrt' && lrtTakes.length === 0) filter = 'all';
     if (filter === 'muda' && mudaTakes.length === 0) filter = 'all';
-    const takes = filter === 'lrt' ? lrtTakes : filter === 'muda' ? mudaTakes : allOpObs;
+    const takes = filter === 'nearby'
+      ? nearbyTakes
+      : filter === 'lrt'
+        ? lrtTakes
+        : filter === 'muda'
+          ? mudaTakes
+          : allOpObs;
     return { allOpObs, lrtTakes, mudaTakes, filter, takes };
-  }, [pip?.operationId, pip?.filter, project.observations, statMap, vidOrder]);
+  }, [pip?.operationId, pip?.filter, project.observations, statMap, vidOrder, nearbyTakes]);
 
   const visibleTakes = useMemo<Observation[]>(() => {
     if (!pip) return [];
-    if (opContext) return opContext.takes;
-    if (pip.obsIds?.length) {
-      return pip.obsIds
+    let base: Observation[];
+    if (pip.filter === 'nearby') {
+      base = nearbyTakes;
+    } else if (opContext) {
+      base = opContext.takes;
+    } else if (pip.obsIds?.length) {
+      base = pip.obsIds
         .map(id => project.observations.find(o => o.id === id))
         .filter((o): o is Observation => !!o && !o.excluded);
-    }
-    if (pip.obsId) {
+    } else if (pip.obsId) {
       const single = project.observations.find(o => o.id === pip.obsId);
-      return single ? [single] : [];
+      base = single ? [single] : [];
+    } else {
+      base = [];
     }
-    return [];
-  }, [pip, opContext, project.observations]);
+    if (currentVideoOnly && currentVideoId) {
+      return base.filter(o => o.videoId === currentVideoId);
+    }
+    return base;
+  }, [pip, opContext, nearbyTakes, project.observations, currentVideoOnly, currentVideoId]);
 
   useEffect(() => {
     setGridPage(0);
@@ -204,17 +235,29 @@ export function PipVideoModal() {
     });
   };
   const setFilter = (f: PipFilterMode) => {
-    if (!pip.operationId || !opContext) return;
-    const nextList = f === 'lrt' ? opContext.lrtTakes : f === 'muda' ? opContext.mudaTakes : opContext.allOpObs;
-    const nextFirst = nextList[0] ?? opContext.allOpObs[0];
-    if (!nextFirst) return;
+    if (opContext) {
+      const nextList = f === 'nearby'
+        ? nearbyTakes
+        : f === 'lrt'
+          ? opContext.lrtTakes
+          : f === 'muda'
+            ? opContext.mudaTakes
+            : opContext.allOpObs;
+      const nextFirst = nextList[0] ?? opContext.allOpObs[0];
+      if (!nextFirst) return;
+      store.setPip({
+        ...pip,
+        filter: f,
+        obsId: nextFirst.id,
+        videoId: nextFirst.videoId,
+        startSec: nextFirst.startSec,
+        endSec: nextFirst.endSec,
+      });
+      return;
+    }
     store.setPip({
       ...pip,
-      filter: f,
-      obsId: nextFirst.id,
-      videoId: nextFirst.videoId,
-      startSec: nextFirst.startSec,
-      endSec: nextFirst.endSec,
+      filter: f === 'nearby' ? (pip.filter === 'nearby' ? 'all' : 'nearby') : f,
     });
   };
 
@@ -278,39 +321,42 @@ export function PipVideoModal() {
           />
         )}
 
-        {(opContext || multi) ? (
+        {(opContext || multi || nearbyTakes.length > 0 || project.videos.length > 1) ? (
           <div className="col" style={{ padding: '7px 8px', borderBottom: '1px solid var(--border)', gap: 5 }}>
-            {opContext ? (
-              <div className="row wrap" style={{ gap: 4 }}>
-                <button type="button" data-pip-filter="lrt" className={`chip ${opContext.filter === 'lrt' ? 'on' : ''}`}
-                  disabled={opContext.lrtTakes.length === 0}
-                  onClick={() => setFilter('lrt')}>★ Cluster LRT ({opContext.lrtTakes.length})</button>
-                <button type="button" data-pip-filter="all" className={`chip ${opContext.filter === 'all' ? 'on' : ''}`}
-                  onClick={() => setFilter('all')}>Toutes ({opContext.allOpObs.length})</button>
-                <button type="button" data-pip-filter="muda" className={`chip ${opContext.filter === 'muda' ? 'on' : ''}`}
-                  disabled={opContext.mudaTakes.length === 0}
-                  onClick={() => setFilter('muda')}>Mudas ({opContext.mudaTakes.length})</button>
-                <span className="spacer" />
-                {effectiveGrid && totalPages > 1 ? (
-                  <span className="row small" style={{ gap: 4 }}>
-                    <button type="button" className="btn sm ghost" aria-label="Previous clip page" disabled={safePage <= 0} onClick={() => setGridPage(p => Math.max(0, p - 1))}>◀</button>
-                    <span className="mono">{safePage + 1}/{totalPages}</span>
-                    <button type="button" className="btn sm ghost" aria-label="Next clip page" disabled={safePage >= totalPages - 1} onClick={() => setGridPage(p => Math.min(totalPages - 1, p + 1))}>▶</button>
-                  </span>
-                ) : null}
-              </div>
-            ) : effectiveGrid && totalPages > 1 ? (
-              <div className="row small" style={{ gap: 4 }}>
-                <span className="muted grow">{visibleTakes.length} prises sélectionnées</span>
-                <button type="button" className="btn sm ghost" aria-label="Previous clip page" disabled={safePage <= 0} onClick={() => setGridPage(p => Math.max(0, p - 1))}>◀</button>
-                <span className="mono">{safePage + 1}/{totalPages}</span>
-                <button type="button" className="btn sm ghost" aria-label="Next clip page" disabled={safePage >= totalPages - 1} onClick={() => setGridPage(p => Math.min(totalPages - 1, p + 1))}>▶</button>
-              </div>
-            ) : null}
+            <div className="row wrap" style={{ gap: 4 }}>
+              {opContext ? (
+                <>
+                  <button type="button" data-pip-filter="lrt" className={`chip ${opContext.filter === 'lrt' ? 'on' : ''}`}
+                    disabled={opContext.lrtTakes.length === 0}
+                    onClick={() => setFilter('lrt')}>★ Cluster LRT ({opContext.lrtTakes.length})</button>
+                  <button type="button" data-pip-filter="all" className={`chip ${opContext.filter === 'all' ? 'on' : ''}`}
+                    onClick={() => setFilter('all')}>Toutes ({opContext.allOpObs.length})</button>
+                  <button type="button" data-pip-filter="muda" className={`chip ${opContext.filter === 'muda' ? 'on' : ''}`}
+                    disabled={opContext.mudaTakes.length === 0}
+                    onClick={() => setFilter('muda')}>Mudas ({opContext.mudaTakes.length})</button>
+                </>
+              ) : null}
+              <button type="button" data-pip-filter="nearby" className={`chip ${pip.filter === 'nearby' ? 'on' : ''}`}
+                disabled={nearbyTakes.length === 0}
+                title="Afficher les points aux alentours (±30 s) sur cette vidéo"
+                onClick={() => setFilter('nearby')}>📍 Aux alentours ±30s ({nearbyTakes.length})</button>
+              <button type="button" id="btn-pip-current-video" className={`chip ${currentVideoOnly ? 'on' : ''}`}
+                title={`Filtrer sur la vidéo courante (${currentVideoName})`}
+                onClick={() => setCurrentVideoOnly(v => !v)}>🎬 Vidéo courante</button>
+              <span className="spacer" />
+              {effectiveGrid && totalPages > 1 ? (
+                <span className="row small" style={{ gap: 4 }}>
+                  <button type="button" className="btn sm ghost" aria-label="Previous clip page" disabled={safePage <= 0} onClick={() => setGridPage(p => Math.max(0, p - 1))}>◀</button>
+                  <span className="mono">{safePage + 1}/{totalPages}</span>
+                  <button type="button" className="btn sm ghost" aria-label="Next clip page" disabled={safePage >= totalPages - 1} onClick={() => setGridPage(p => Math.min(totalPages - 1, p + 1))}>▶</button>
+                </span>
+              ) : null}
+            </div>
 
             <div className="pip-take-list" id="pip-take-list">
               {visibleTakes.map((take, idx) => {
                 const st = statMap.get(take.id);
+                const takeOp = project.operations.find(o => o.id === take.operationId);
                 const vName = project.videos.find(v => v.id === take.videoId)?.name ?? take.videoId;
                 const dur = Math.max(0, take.endSec - take.startSec);
                 const isSel = take.id === activeObs?.id;
@@ -319,6 +365,7 @@ export function PipVideoModal() {
                   <button key={take.id} type="button" data-pip-take={take.id} className={`pip-take-row ${isSel ? 'on' : ''}`}
                     onClick={() => selectTake(take)}>
                     <span className="mono" style={{ fontWeight: 700 }}>{take.takeCode ?? `#${idx + 1}`}</span>
+                    {pip.filter === 'nearby' && takeOp ? <span className="badge mono" title={takeOp.name}>{takeOp.code ?? takeOp.name}</span> : null}
                     <span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 110 }}>{vName}</span>
                     <span className="mono">{dur.toFixed(1)}s</span>
                     {st?.inLrtCluster ? <span className="badge good">★LRT</span> : st && st.delta > 0.05 ? <span className="badge warn">+{st.delta.toFixed(1)}s</span> : null}

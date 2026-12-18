@@ -4,7 +4,7 @@ import type { StudyStore } from '../../state/StudyStore';
 import { VideoPlayerPanel } from './VideoPlayerPanel';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickCaptureBar } from './QuickCaptureBar';
-import { BatchObservationInspector, ObservationInspector, OperationEditor, SmartInspectorPanel } from './SmartInspectorPanel';
+import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } from './SmartInspectorPanel';
 import { FloatingPopup } from '../FloatingPopup';
 import { Seg } from '../common';
 import { Icon } from '../Icons';
@@ -93,7 +93,6 @@ export function Phase1Workspace() {
     : layout === 'cinema'
       ? { flex: 1 }
       : { flex: `0 0 ${ratio * 100}%` };
-  const editingOp = ui.editingOpId ? project.operations.find(o => o.id === ui.editingOpId) : undefined;
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
 
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
@@ -157,18 +156,6 @@ export function Phase1Workspace() {
           defaultSize={{ w: 460, h: 520 }}
         >
           {ui.selectedObsIds.length > 1 ? <BatchObservationInspector /> : <ObservationInspector />}
-        </FloatingPopup>
-      ) : null}
-
-      {editingOp ? (
-        <FloatingPopup
-          id="op-editor-popup"
-          title={`⚙ Operation · ${editingOp.name}`}
-          onClose={() => store.setUiFlag({ editingOpId: undefined })}
-          defaultPos={{ x: 460, y: 100 }}
-          defaultSize={{ w: 480, h: 520 }}
-        >
-          <OperationEditor op={editingOp} />
         </FloatingPopup>
       ) : null}
     </div>
