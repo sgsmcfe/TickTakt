@@ -350,19 +350,31 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     act(() => { store.mergePdcaActions(ids.slice(-2)); });
     expect((store.state.project.kaizen.pdca ?? []).at(-1)?.operationIds).toEqual(expect.arrayContaining(['fetch', 'load']));
   });
-  it('uses unified Auto-Chain across Video and Live modes while hiding Auto-Pause in Live', () => {
+  it('uses unified Auto-Chain and Auto-Pause across Video and Live modes', () => {
     const { store, container } = mountApp();
 
     // Video Timing defaults: Auto-Chain OFF, Auto-Pause on Stop ON
     expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(false);
     expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
 
-    // Switch to Live Stopwatch inside unified workspace: Auto-Chain stays unified (OFF), Auto-Pause hidden
+    // Switch to Live Stopwatch inside unified workspace: Auto-Chain and Auto-Pause stay unified
     fireEvent.click(container.querySelector('#btn-switch-live')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     const liveChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
+    const livePauseChk = container.querySelector('#chk-autopause') as HTMLInputElement;
     expect(liveChainChk.checked).toBe(false);
-    expect(container.querySelector('#chk-autopause')).toBeNull();
+    expect(livePauseChk).not.toBeNull();
+    expect(livePauseChk.checked).toBe(true);
+
+    // Stopping a capture in Live Mode pauses the stopwatch when Auto-Pause is ON
+    const opId = store.state.project.operations[0]!.id;
+    act(() => {
+      store.media.play();
+      store.toggleCapture(opId);
+      store.media.seek(4.2);
+      store.toggleCapture(opId);
+    });
+    expect(store.media.state.playing).toBe(false);
 
     // Toggle Auto-Chain ON in Live -> persists when switching back to Video
     fireEvent.click(liveChainChk);
