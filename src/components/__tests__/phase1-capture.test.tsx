@@ -576,6 +576,35 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.ui.view).toBe('phase1');
     expect(store.media.state.time).toBeCloseTo(2.5, 1);
     expect(container.querySelector('#pip-modal')).toBeNull();
+    const openedObsId = store.state.ui.selectedObsId!;
+    expect(container.querySelector(`#lane-${targetOp.id}`)?.classList.contains('sel')).toBe(true);
+    expect(container.querySelector(`[data-obs="${openedObsId}"]`)?.classList.contains('sel')).toBe(true);
+    expect(container.querySelector(`#live-laps-feed [data-live-lap="${openedObsId}"]`)?.classList.contains('sel')).toBe(true);
+
+    // 5. Open a Live Stopwatch observation from PiP -> switches to Live session, seeks to startSec, and highlights in timeline & Lap Feed
+    let liveSessionId = '';
+    let liveObsId = '';
+    act(() => {
+      liveSessionId = store.createNewLiveSession('Gemba Live Check');
+      store.commit(p => ({
+        ...p,
+        observations: [
+          ...p.observations,
+          { id: 'obs-live-pip', videoId: liveSessionId, operationId: targetOp.id, operatorId: p.operators[0]!.id, startSec: 18.4, endSec: 21.9, batchMode: 'one_piece', batchSize: 1, mudaTagIds: [], kaizenNote: '', excluded: false },
+        ],
+      }));
+      liveObsId = 'obs-live-pip';
+      store.setActive({ activeVideoId: pVideoId(store) });
+      store.openObsClips([liveObsId], 'Live Check');
+    });
+    function pVideoId(s: typeof store) {
+      return s.state.project.videos.find(v => !v.isLiveStopwatch)?.id ?? '';
+    }
+    fireEvent.click(container.querySelector('#pip-open-timeline')!);
+    expect(store.state.ui.activeVideoId).toBe(liveSessionId);
+    expect(store.media.state.time).toBeCloseTo(18.4, 1);
+    expect(container.querySelector(`#live-laps-feed [data-live-lap="${liveObsId}"]`)?.classList.contains('sel')).toBe(true);
+    expect(container.querySelector(`[data-obs="${liveObsId}"]`)?.classList.contains('sel')).toBe(true);
   });
 
   it('supports dedicated Operations & Line Setup tab, non-destructive type conversion, separate OP/OFF/SMED renumbering, PERT hover tooltips, and Live wrench popup', async () => {

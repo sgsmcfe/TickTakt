@@ -57,7 +57,7 @@ export interface UiState {
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
-  filterByOperator: boolean; jumpOpen: boolean;
+  filterByOperator: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number };
 }
 export interface Snapshot { project: Project; ui: UiState; }
@@ -293,7 +293,7 @@ export class StudyStore {
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen'
+        | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
       >
     >,
@@ -445,29 +445,26 @@ export class StudyStore {
     const videoId = obs?.videoId ?? fallback?.videoId ?? this.ui.activeVideoId;
     const startSec = obs?.startSec ?? fallback?.startSec ?? 0;
     const video = this.project.videos.find(v => v.id === videoId);
+    const switchingVideo = !!video && video.id !== this.ui.activeVideoId;
+    this.media.pause();
+    if (switchingVideo) this.media.attach(null);
     if (video?.isLiveStopwatch) {
       this.media.setLive(true);
-      this.setUi({
-        activeVideoId: video.id,
-        view: 'phase1',
-        ...(obs ? { selectedObsId: obs.id, selectedObsIds: [obs.id] } : {}),
-        pip: null,
-      });
-      return;
+      this.media.setDuration(0);
+    } else if (video) {
+      this.media.setLive(false);
+      this.media.setDuration(video.durationSec);
     }
+    this.media.seek(startSec);
     this.setUi({
       ...(video ? { activeVideoId: video.id } : {}),
       view: 'phase1',
       openCaptures: {},
       ...(obs ? { selectedObsId: obs.id, selectedObsIds: [obs.id] } : {}),
+      obsPopupOpen: false,
+      inspectorTab: 'laps',
       pip: null,
     });
-    this.media.pause();
-    if (this.media.isVirtual && video) {
-      this.media.setLive(false);
-      this.media.setDuration(video.durationSec);
-    }
-    this.media.seek(startSec);
   }
 
   /* ---------- video & live stopwatch sessions ---------- */

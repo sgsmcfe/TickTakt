@@ -160,6 +160,21 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     }
   }, [m.time, m.playing, ui.followPlayhead, video?.isLiveStopwatch, zoom, labelW]);
 
+  useEffect(() => {
+    if (!ui.selectedObsId) return;
+    const obs = project.observations.find(o => o.id === ui.selectedObsId && o.videoId === ui.activeVideoId);
+    const el = scrollRef.current;
+    if (!obs || !el) return;
+    const viewW = el.clientWidth - labelW;
+    if (viewW > 0) {
+      el.scrollLeft = Math.max(0, obs.startSec * zoom - viewW * 0.35);
+    }
+    const barEl = el.querySelector(`[data-obs="${obs.id}"]`) as HTMLElement | null;
+    if (barEl && typeof barEl.scrollIntoView === 'function') {
+      barEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [ui.selectedObsId, ui.activeVideoId, project.observations, zoom, labelW]);
+
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
     const countPcs = (list: Observation[]) => list.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
@@ -442,13 +457,15 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             const hasMultiVidDiff = showPcs ? l.totalStudyPieces > l.videoPieces : l.totalStudyObs > l.obs.length;
             const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
             const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
+            const hasSelected = l.obs.some(o => o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id));
             return (
               <div
                 key={l.key}
                 ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
+                className={hasSelected ? 'tl-lane-sel' : undefined}
                 style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : undefined }}
               >
-                <div className={`tl-label ${recording ? 'rec' : ''}`} style={{ width: labelW, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
+                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
                   data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: l.color }} />}
