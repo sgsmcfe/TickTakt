@@ -19,12 +19,13 @@ export function QuickCaptureBar() {
   const nextOp = store.getNextOpForActiveOperator();
   const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
+  const activeStation = project.stations.find(s => s.id === ui.activeStationId);
   const curOpr = cur ? project.operators.find(o => o.id === cur.operatorId) : undefined;
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
   );
   const visibleLetterMap = useMemo(
     () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
@@ -94,6 +95,10 @@ export function QuickCaptureBar() {
         title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator override above to filter operations'}
         onChange={b => store.setUiFlag({ filterByOperator: b })}
         label={`Filter ops (${activeOperator?.code ?? 'Auto'})`} />
+      <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
+        title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
+        onChange={b => store.setUiFlag({ filterByStation: b })}
+        label={`Filter station (${activeStation?.code ?? 'Auto'})`} />
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </div>
   );
@@ -108,9 +113,9 @@ export function QuickJumpPalette() {
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const visibleLetterMap = useMemo(() => {
-    const visible = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId);
+    const visible = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId);
     return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator]);
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation]);
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();

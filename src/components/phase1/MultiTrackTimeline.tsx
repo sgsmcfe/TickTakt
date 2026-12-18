@@ -142,8 +142,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const width = Math.ceil(duration * zoom) + 40;
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
   );
 
   useEffect(() => {

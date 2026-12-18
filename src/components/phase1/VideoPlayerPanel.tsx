@@ -166,8 +166,8 @@ export function VideoPlayerPanel() {
   const curCapOpr = curCap ? project.operators.find(o => o.id === curCap.operatorId) : undefined;
   const nextOp = store.getNextOpForActiveOperator();
   const ops = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
+    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
   );
   const nextIdx = nextOp ? ops.findIndex(o => o.id === nextOp.id) : -1;
   const nextLetter = nextIdx >= 0 ? opHotkeyLetter(nextIdx) : undefined;

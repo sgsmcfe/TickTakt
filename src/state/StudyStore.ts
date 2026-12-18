@@ -57,7 +57,7 @@ export interface UiState {
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
-  filterByOperator: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
+  filterByOperator: boolean; filterByStation: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number };
 }
 export interface Snapshot { project: Project; ui: UiState; }
@@ -104,7 +104,7 @@ export class StudyStore {
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
-      filterByOperator: false, jumpOpen: false,
+      filterByOperator: false, filterByStation: false, jumpOpen: false,
       autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0 },
     };
   }
@@ -159,6 +159,7 @@ export class StudyStore {
       activeStationId: st,
       activeLocationId: lc,
       ...(!activeOp ? { filterByOperator: false, loopOperatorOnly: false } : {}),
+      ...(!st ? { filterByStation: false } : {}),
     };
     if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch);
     if (video && this.media.state.duration !== video.durationSec && this.media.isVirtual) this.media.setDuration(video.durationSec);
@@ -293,7 +294,7 @@ export class StudyStore {
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
+        | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
       >
     >,
@@ -302,6 +303,9 @@ export class StudyStore {
     if (!this.ui.activeOperatorId) {
       if ('filterByOperator' in next) next.filterByOperator = false;
       if ('loopOperatorOnly' in next) next.loopOperatorOnly = false;
+    }
+    if (!this.ui.activeStationId) {
+      if ('filterByStation' in next) next.filterByStation = false;
     }
     if ('selectedObsId' in patch && !('selectedObsIds' in patch)) {
       next.selectedObsIds = patch.selectedObsId ? [patch.selectedObsId] : [];
@@ -343,10 +347,12 @@ export class StudyStore {
   setActive(patch: Partial<Pick<UiState, 'activeOperatorId' | 'activeStationId' | 'activeLocationId' | 'activeVideoId'>>) {
     const switchingVideo = patch.activeVideoId !== undefined && patch.activeVideoId !== this.ui.activeVideoId;
     const clearingOp = 'activeOperatorId' in patch && !patch.activeOperatorId;
+    const clearingSt = 'activeStationId' in patch && !patch.activeStationId;
     this.setUi({
       ...patch,
       ...(switchingVideo ? { openCaptures: {} } : {}),
       ...(clearingOp ? { filterByOperator: false, loopOperatorOnly: false } : {}),
+      ...(clearingSt ? { filterByStation: false } : {}),
     });
     if (patch.activeVideoId) {
       const v = this.project.videos.find(x => x.id === patch.activeVideoId);
@@ -725,9 +731,16 @@ export class StudyStore {
     if (this.ui.autoPause) this.media.pause();
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
-  /** Visible operations list in Phase 1 & Live (respects captureScope and operator filter). */
+  /** Visible operations list in Phase 1 & Live (respects captureScope, operator filter, and station filter). */
   visibleOps(): Operation[] {
-    return captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, this.ui.filterByOperator && !!this.ui.activeOperatorId);
+    return captureOps(
+      this.project,
+      this.ui.captureScope,
+      this.ui.activeOperatorId,
+      this.ui.filterByOperator && !!this.ui.activeOperatorId,
+      this.ui.activeStationId,
+      this.ui.filterByStation && !!this.ui.activeStationId,
+    );
   }
   /** Hotkey A–Z: toggle the visible operation at 0-based index (0..25). */
   toggleByIndex(index: number) { const op = this.visibleOps()[index]; if (op) this.toggleCapture(op.id); }
