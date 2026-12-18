@@ -42,18 +42,34 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
   return mine.length ? mine : all;
 }
 
-/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator filter. */
-export function captureOps(p: Project, scope: CaptureScope, operatorId?: string, filterByOp = false): Operation[] {
-  const activeFilter = filterByOp && !!operatorId;
-  const base = activeFilter ? opsForOperator(p, operatorId) : sortedOps(p);
+/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station filters. */
+export function captureOps(
+  p: Project,
+  scope: CaptureScope,
+  operatorId?: string,
+  filterByOp = false,
+  stationId?: string,
+  filterByStation = false,
+): Operation[] {
+  const activeOpFilter = filterByOp && !!operatorId;
+  const activeStFilter = filterByStation && !!stationId;
+  let list = activeOpFilter ? opsForOperator(p, operatorId) : sortedOps(p);
   if (scope === 'smed') {
     const allSmed = sortedOps(p).filter(isSmedOp);
-    if (!activeFilter) return allSmed;
-    const mine = allSmed.filter(o => o.defaultOperatorId === operatorId);
-    return mine.length ? mine : allSmed;
+    if (activeOpFilter) {
+      const mine = allSmed.filter(o => o.defaultOperatorId === operatorId);
+      list = mine.length ? mine : allSmed;
+    } else {
+      list = allSmed;
+    }
+  } else if (scope === 'time_study') {
+    list = list.filter(o => !isSmedOp(o));
   }
-  if (scope === 'time_study') return base.filter(o => !isSmedOp(o));
-  return base;
+  if (activeStFilter) {
+    const byStation = list.filter(o => o.defaultStationId === stationId);
+    if (byStation.length) list = byStation;
+  }
+  return list;
 }
 
 export function nextCyclicOp(p: Project, opId: string, operatorId?: string): { op: Operation; wrapped: boolean } | undefined {

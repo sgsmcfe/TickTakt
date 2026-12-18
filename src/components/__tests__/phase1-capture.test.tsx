@@ -498,6 +498,38 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(chkLiveFilter.disabled).toBe(true);
     expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
   });
+  it('supports Filter station on the same model as Filter ops across Video and Live modes', () => {
+    const { store, container } = mountApp();
+    const targetStation = store.state.project.stations[1] ?? store.state.project.stations[0]!;
+    const chkStation = container.querySelector('#chk-filter-station') as HTMLInputElement;
+    expect(chkStation).not.toBeNull();
+    expect(chkStation.disabled).toBe(true);
+    expect(chkStation.checked).toBe(false);
+
+    // Select a station -> Filter station becomes enabled
+    fireEvent.click(container.querySelector(`#chip-station-${targetStation.id}`)!);
+    expect(store.state.ui.activeStationId).toBe(targetStation.id);
+    expect(chkStation.disabled).toBe(false);
+
+    // Enable Filter station -> visibleOps filters to targetStation and re-maps letter A
+    fireEvent.click(chkStation);
+    expect(store.state.ui.filterByStation).toBe(true);
+    const filteredOps = store.visibleOps();
+    expect(filteredOps.length).toBeGreaterThan(0);
+    expect(filteredOps.every(o => o.defaultStationId === targetStation.id)).toBe(true);
+    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+
+    // Switch to Live Mode -> preserves filterByStation
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(true);
+    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+
+    // Clearing station back to Auto resets filterByStation to false and disables checkbox
+    act(() => { store.setActive({ activeStationId: undefined }); });
+    expect(store.state.ui.filterByStation).toBe(false);
+    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(false);
+    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).disabled).toBe(true);
+  });
   it('keeps #obs-take-code immutable, links/unlinks grouped Muda presets, triggers 1 unified PDCA, and opens 4-take Grid 2x2 PiP from Yamazumi', () => {
     const { store, container } = mountApp();
     const targetOp = store.state.project.operations[0]!;
