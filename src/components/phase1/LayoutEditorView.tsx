@@ -3,9 +3,12 @@ import { useStudy } from '../../state/StudyContext';
 import { Card, Kpi, NumField, Seg, pageTitle } from '../common';
 import { LayoutCanvas } from '../shared/LayoutCanvas';
 import { cellMeters } from '../../engine/spaghetti';
-import { addLocation, addStation, deleteBlock, touch, upsertBlock } from '../../state/actions';
+import {
+  addLocation, addOperator, addStation, deleteBlock,
+  removeLocation, removeOperator, removeStation, touch, upsertBlock,
+} from '../../state/actions';
 import { uid } from '../../data/defaults';
-import type { AccessSide, LayoutBlock } from '../../types/domain';
+import type { AccessSide, LayoutBlock, LocationKind } from '../../types/domain';
 
 export function LayoutEditorView() {
   const { project, store } = useStudy();
@@ -13,6 +16,10 @@ export function LayoutEditorView() {
   const [sel, setSel] = useState<string | null>(null);
   const [newStationName, setNewStationName] = useState('');
   const [newLocName, setNewLocName] = useState('');
+  const [newOpName, setNewOpName] = useState('');
+  const [newStSetupName, setNewStSetupName] = useState('');
+  const [newLocSetupName, setNewLocSetupName] = useState('');
+  const [newLocKind, setNewLocKind] = useState<LocationKind>('rack');
 
   const cm = cellMeters(L);
   const unit = L.unitSystem === 'metric_25cm' ? 'm' : 'ft';
@@ -212,6 +219,103 @@ export function LayoutEditorView() {
           <LayoutCanvas editable={true} selectedId={sel} onSelect={setSel} svgId="chart-layout" frameName="shopfloor-layout" />
         </div>
       </Card>
+
+      <div className="row wrap" style={{ gap: 12, alignItems: 'stretch' }}>
+        <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+          <Card title={`Operators (${project.operators.length})`} id="card-layout-operators">
+            <div className="col" style={{ gap: 6 }}>
+              {project.operators.map(o => (
+                <div key={o.id} className="row wrap" style={{ gap: 4 }}>
+                  <input type="color" value={o.color} aria-label="Operator color" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, color: e.target.value } : x)) }), `oc:${o.id}`)} />
+                  <input type="text" style={{ width: 66 }} className="mono" value={o.code} aria-label="Operator code" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, code: e.target.value } : x)) }), `ocd:${o.id}`)} />
+                  <input type="text" className="grow" aria-label="Operator name" value={o.name} onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
+                  <select value={o.role} aria-label="Role" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}>
+                    <option value="line">Line</option>
+                    <option value="support">Support / Water spider</option>
+                  </select>
+                  <button type="button" className="btn sm ghost" disabled={project.operators.length <= 1} title="Remove (observations are reassigned)" onClick={() => store.commit(p => removeOperator(p, o.id))}>✕</button>
+                </div>
+              ))}
+              <div className="row" style={{ marginTop: 4 }}>
+                <input type="text" id="new-operator" className="grow" placeholder="New operator" value={newOpName} onChange={e => setNewOpName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && newOpName.trim()) { store.commit(p => addOperator(p, newOpName).project); setNewOpName(''); } }} />
+                <button type="button" className="btn sm" id="btn-add-operator" aria-label="Add operator" onClick={() => { store.commit(p => addOperator(p, newOpName).project); setNewOpName(''); }}>＋</button>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+          <Card title={`Stations & Shared Baton Zones (${project.stations.length})`} id="card-layout-stations">
+            <div className="col" style={{ gap: 6 }}>
+              {project.stations.map(s => {
+                const shared = s.sharedOperatorIds ?? [];
+                return (
+                  <div key={s.id} className="col" style={{ gap: 4, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
+                    <div className="row" style={{ gap: 4 }}>
+                      <input type="color" value={s.color} aria-label="Station color" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
+                      <input type="text" style={{ width: 66 }} className="mono" value={s.code} aria-label="Station code" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
+                      <input type="text" className="grow" aria-label="Station name" value={s.name} onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
+                      <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>
+                    </div>
+                    <div className="row wrap" style={{ gap: 4, paddingLeft: 4 }}>
+                      <span className="small faint">{shared.length >= 2 ? '⇄ Shared Baton Zone:' : 'Share between ops:'}</span>
+                      {project.operators.map(o => {
+                        const on = shared.includes(o.id);
+                        return (
+                          <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} style={{ fontSize: 10.5, padding: '1px 6px' }}
+                            onClick={() => store.commit(p => touch({
+                              ...p,
+                              stations: p.stations.map(x => {
+                                if (x.id !== s.id) return x;
+                                const cur = x.sharedOperatorIds ?? [];
+                                const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
+                                return { ...x, sharedOperatorIds: next.length ? next : undefined };
+                              }),
+                            }))}>
+                            <span className="dot" style={{ background: o.color }} />{o.code || o.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="row" style={{ marginTop: 4 }}>
+                <input type="text" id="new-station" className="grow" placeholder="New station" value={newStSetupName} onChange={e => setNewStSetupName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && newStSetupName.trim()) { store.commit(p => addStation(p, newStSetupName).project); setNewStSetupName(''); } }} />
+                <button type="button" className="btn sm" id="btn-add-station" aria-label="Add station" onClick={() => { store.commit(p => addStation(p, newStSetupName).project); setNewStSetupName(''); }}>＋</button>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+          <Card title={`Locations (${project.locations.length})`} id="card-layout-locations">
+            <div className="col" style={{ gap: 6 }}>
+              {project.locations.map(l => (
+                <div key={l.id} className="row wrap" style={{ gap: 4 }}>
+                  <input type="text" style={{ width: 66 }} className="mono" value={l.code} aria-label="Location code" onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, code: e.target.value } : x)) }), `lcd:${l.id}`)} />
+                  <input type="text" className="grow" aria-label="Location name" value={l.name} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, name: e.target.value } : x)) }), `ln:${l.id}`)} />
+                  <label className="check small" title="Outside the process area">
+                    <input type="checkbox" checked={l.isOffProcess} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, isOffProcess: e.target.checked } : x)) }))} />
+                    off-process
+                  </label>
+                  <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeLocation(p, l.id))}>✕</button>
+                </div>
+              ))}
+              <div className="row" style={{ marginTop: 4 }}>
+                <input type="text" id="new-location" className="grow" placeholder="New location" value={newLocSetupName} onChange={e => setNewLocSetupName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && newLocSetupName.trim()) { store.commit(p => addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project); setNewLocSetupName(''); } }} />
+                <select value={newLocKind} aria-label="Location kind" onChange={e => setNewLocKind(e.target.value as LocationKind)}>
+                  {['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'].map(k => <option key={k} value={k}>{k}</option>)}
+                </select>
+                <button type="button" className="btn sm" id="btn-add-location" aria-label="Add location" onClick={() => { store.commit(p => addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project); setNewLocSetupName(''); }}>＋</button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

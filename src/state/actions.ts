@@ -379,16 +379,62 @@ export function reorderOperation(p: Project, fromId: string, toId: string): Proj
 const palette = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#4d7c0f', '#be185d'];
 export const pickColor = (i: number) => palette[((i % palette.length) + palette.length) % palette.length]!;
 
+/**
+ * Generates an intuitive short code from a name by keeping the 1st character + consonants/digits
+ * (removing vowels and spaces, collapsing consecutive duplicate consonants), max 4 chars.
+ * Example: "Alice" -> "ALC", "Cell Prep" -> "CLPR", "Rack Vis" -> "RCKV", "St 5 Ship" -> "ST5S".
+ */
+export function makeConsonantCode(
+  name: string,
+  fallbackPrefix: string,
+  existingCodes: Iterable<string>,
+  maxLen = 4,
+): string {
+  const used = new Set(Array.from(existingCodes, c => c.trim().toUpperCase()).filter(Boolean));
+  const clean = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '');
+  let base = '';
+  if (clean.length > 0) {
+    const chars: string[] = [clean[0]!];
+    for (let i = 1; i < clean.length; i++) {
+      const ch = clean[i]!;
+      if (!'AEIOUY'.includes(ch) && ch !== chars[chars.length - 1]) {
+        chars.push(ch);
+      }
+      if (chars.length >= maxLen) break;
+    }
+    base = chars.join('');
+  }
+  if (!base) {
+    let idx = 1;
+    while (used.has(`${fallbackPrefix}${idx}`)) idx += 1;
+    return `${fallbackPrefix}${idx}`;
+  }
+  if (!used.has(base)) return base;
+  let suffix = 2;
+  while (used.has(`${base}${suffix}`)) suffix += 1;
+  return `${base}${suffix}`;
+}
+
 export function addOperator(p: Project, name: string, role: Operator['role'] = 'line'): { project: Project; item: Operator } {
-  const item: Operator = { id: uid('opr'), name: name.trim() || `Operator ${p.operators.length + 1}`, code: `O${p.operators.length + 1}`, color: pickColor(p.operators.length), role };
+  const finalName = name.trim() || `Operator ${p.operators.length + 1}`;
+  const code = makeConsonantCode(finalName, 'OPR', p.operators.map(o => o.code));
+  const item: Operator = { id: uid('opr'), name: finalName, code, color: pickColor(p.operators.length), role };
   return { project: touch({ ...p, operators: [...p.operators, item] }), item };
 }
 export function addStation(p: Project, name: string): { project: Project; item: Station } {
-  const item: Station = { id: uid('st'), name: name.trim() || `Station ${p.stations.length + 1}`, code: `S${p.stations.length + 1}`, color: pickColor(p.stations.length + 3), order: p.stations.length + 1 };
+  const finalName = name.trim() || `Station ${p.stations.length + 1}`;
+  const code = makeConsonantCode(finalName, 'ST', p.stations.map(s => s.code));
+  const item: Station = { id: uid('st'), name: finalName, code, color: pickColor(p.stations.length + 3), order: p.stations.length + 1 };
   return { project: touch({ ...p, stations: [...p.stations, item] }), item };
 }
 export function addLocation(p: Project, name: string, kind: Location['kind'] = 'rack', isOffProcess = false): { project: Project; item: Location } {
-  const item: Location = { id: uid('loc'), name: name.trim() || `Location ${p.locations.length + 1}`, code: `L${p.locations.length + 1}`, kind, isOffProcess, color: '#7c3aed' };
+  const finalName = name.trim() || `Location ${p.locations.length + 1}`;
+  const code = makeConsonantCode(finalName, 'LOC', p.locations.map(l => l.code));
+  const item: Location = { id: uid('loc'), name: finalName, code, kind, isOffProcess, color: '#7c3aed' };
   return { project: touch({ ...p, locations: [...p.locations, item] }), item };
 }
 export function addMudaTag(p: Project, name: string): { project: Project; item: MudaTag } {

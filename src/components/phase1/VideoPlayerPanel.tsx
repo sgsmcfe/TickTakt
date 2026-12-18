@@ -195,6 +195,12 @@ export function VideoPlayerPanel() {
           {realVideos.length === 0 ? <option value="">(no video)</option> : null}
         </select>
         <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} data-tip="Add a video file">＋ Video</button>
+        {video ? (
+          <button type="button" className="btn sm ghost danger" id="btn-remove-video" aria-label="Remove active video" data-tip="Remove active video and its observations"
+            onClick={() => { if (confirm(`Remove video "${video.name}" and all its observations?`)) store.removeVideo(video.id); }}>
+            <Icon name="trash" size={13} />
+          </button>
+        ) : null}
         {unlinkedCount > 0 ? (
           <button type="button" className="btn sm" id="btn-relink-batch" onClick={() => relinkRef.current?.click()} data-tip="Select multiple video files to relink matching filenames in one click">
             <Icon name="link" size={13} /> Relink ({unlinkedCount})

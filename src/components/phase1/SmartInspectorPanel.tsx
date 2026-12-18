@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addOperator, addStation, addLocation, addMudaTag,
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
-  removeStation, removeLocation, removeOperator, sortedOps, touch, updateOperation,
-  type OperationKind,
+  sortedOps, updateOperation, type OperationKind,
 } from '../../state/actions';
 import { getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
 import { Check, NumField } from '../common';
@@ -13,7 +11,7 @@ import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import type { BatchMode, Category, ErgoAssessment, FrequencyMode, LocationKind, Observation, Operation, Project } from '../../types/domain';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, Observation, Operation, Project } from '../../types/domain';
 
 export function DeclaredMudaPicker({
   project,
@@ -372,6 +370,13 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
 
   return (
     <div className="col" style={{ gap: 8 }}>
+      <div className="row wrap">
+        <NumField label="Default batch (Size)" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
+        <label className="field">Manual LRT (s)
+          <input type="number" min={0} step="0.1" value={op.manualLrtOverrideSec ?? ''} placeholder="auto"
+            onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} />
+        </label>
+      </div>
       {op.category !== 'MACHINE' ? (
         <div className="row wrap">
           <label className="field">Rating % (override)
@@ -586,104 +591,9 @@ export function OperationEditor({ op }: { op: Operation }) {
       </div>
       <div className="row wrap">
         <label className="field">Batch mode<select value={op.batchMode} onChange={e => up({ batchMode: e.target.value as BatchMode })}><option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option></select></label>
-        <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
-        <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
       </div>
       <OperationAdvancedFields op={op} />
       <div className="row"><span className="spacer" /><button className="btn sm danger" onClick={() => { if (confirm(`Delete "${op.name}" and its observations?`)) store.commit(p => deleteOperation(p, op.id)); }}>Delete operation</button></div>
-    </div>
-  );
-}
-
-export function LineSetupTab() {
-  const { project, store } = useStudy();
-  const [n, setN] = useState({ operator: '', station: '', location: '', muda: '' });
-  const [kind, setKind] = useState<LocationKind>('rack');
-  const videoAssets = project.videos.filter(v => !v.isLiveStopwatch);
-  const liveAssets = project.videos.filter(v => v.isLiveStopwatch);
-  return (
-    <div className="col">
-      <label className="field">Study name<input type="text" id="project-name" value={project.name} onChange={e => store.commit(p => touch({ ...p, name: e.target.value }), 'name')} /></label>
-      <h4>Operators</h4>
-      {project.operators.map(o => (
-        <div key={o.id} className="row">
-          <input type="color" value={o.color} aria-label="Operator color" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, color: e.target.value } : x)) }), `oc:${o.id}`)} />
-          <input type="text" className="grow" aria-label="Operator name" value={o.name} onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
-          <select value={o.role} aria-label="Role" onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}><option value="line">Line</option><option value="support">Support / Water spider</option></select>
-          <button className="btn sm ghost" disabled={project.operators.length <= 1} title="Remove (observations are reassigned)" onClick={() => store.commit(p => removeOperator(p, o.id))}>✕</button>
-        </div>
-      ))}
-      <div className="row"><input type="text" id="new-operator" className="grow" placeholder="New operator" value={n.operator} onChange={e => setN({ ...n, operator: e.target.value })} /><button className="btn sm" id="btn-add-operator" aria-label="Add operator" onClick={() => { store.commit(p => addOperator(p, n.operator).project); setN({ ...n, operator: '' }); }}>＋</button></div>
-
-      <h4>Stations &amp; Shared Baton Zones</h4>
-      {project.stations.map(s => {
-        const shared = s.sharedOperatorIds ?? [];
-        return (
-          <div key={s.id} className="col" style={{ gap: 4, paddingBottom: 6, borderBottom: '1px solid var(--border)' }}>
-            <div className="row">
-              <input type="color" value={s.color} aria-label="Station color" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
-              <input type="text" style={{ width: 60 }} value={s.code} aria-label="Station code" onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
-              <input type="text" className="grow" aria-label="Station name" value={s.name} onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
-              <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>
-            </div>
-            <div className="row wrap" style={{ gap: 4, paddingLeft: 4 }}>
-              <span className="small faint">{shared.length >= 2 ? '⇄ Shared Baton Zone:' : 'Share between ops:'}</span>
-              {project.operators.map(o => {
-                const on = shared.includes(o.id);
-                return (
-                  <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} style={{ fontSize: 10.5, padding: '1px 6px' }}
-                    onClick={() => store.commit(p => touch({
-                      ...p,
-                      stations: p.stations.map(x => {
-                        if (x.id !== s.id) return x;
-                        const cur = x.sharedOperatorIds ?? [];
-                        const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
-                        return { ...x, sharedOperatorIds: next.length ? next : undefined };
-                      }),
-                    }))}>
-                    <span className="dot" style={{ background: o.color }} />{o.code || o.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
-      <div className="row"><input type="text" id="new-station" className="grow" placeholder="New station" value={n.station} onChange={e => setN({ ...n, station: e.target.value })} /><button className="btn sm" id="btn-add-station" aria-label="Add station" onClick={() => { store.commit(p => addStation(p, n.station).project); setN({ ...n, station: '' }); }}>＋</button></div>
-
-      <h4>Locations (racks, tools, QC, supermarket…)</h4>
-      {project.locations.map(s => (
-        <div key={s.id} className="row">
-          <input type="text" className="grow" aria-label="Location name" value={s.name} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `ln:${s.id}`)} />
-          <label className="check small" title="Outside the process area"><input type="checkbox" checked={s.isOffProcess} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === s.id ? { ...x, isOffProcess: e.target.checked } : x)) }))} />off-process</label>
-          <button className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeLocation(p, s.id))}>✕</button>
-        </div>
-      ))}
-      <div className="row">
-        <input type="text" id="new-location" className="grow" placeholder="New location" value={n.location} onChange={e => setN({ ...n, location: e.target.value })} />
-        <select value={kind} aria-label="Location kind" onChange={e => setKind(e.target.value as LocationKind)}>{['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'].map(k => <option key={k} value={k}>{k}</option>)}</select>
-        <button className="btn sm" id="btn-add-location" aria-label="Add location" onClick={() => { store.commit(p => addLocation(p, n.location, kind, kind === 'supermarket').project); setN({ ...n, location: '' }); }}>＋</button>
-      </div>
-
-      <h4>Muda tags</h4>
-      <div className="row wrap">{project.mudaTags.map(t => <span key={t.id} className="chip"><span className="dot" style={{ background: t.color }} />{t.name}</span>)}</div>
-      <div className="row"><input type="text" id="new-muda" className="grow" placeholder="Custom muda / optimization tag" value={n.muda} onChange={e => setN({ ...n, muda: e.target.value })} /><button className="btn sm" aria-label="Add custom muda tag" onClick={() => { store.commit(p => addMudaTag(p, n.muda).project); setN({ ...n, muda: '' }); }}>＋</button></div>
-
-      <h4>Videos ({videoAssets.length})</h4>
-      {videoAssets.length ? videoAssets.map(v => (
-        <div key={v.id} className="row small">
-          <span className="grow">{v.name} <span className="faint">({timecode(v.durationSec)}){v.isSyntheticDemo ? ' · demo' : ''}</span></span>
-          <button className="btn sm ghost" title="Remove video and its observations" onClick={() => { if (confirm('Remove this video and all its observations?')) store.removeVideo(v.id); }}>✕</button>
-        </div>
-      )) : <span className="small faint">No attached videos.</span>}
-
-      <h4>Live Stopwatch Sessions ({liveAssets.length})</h4>
-      {liveAssets.length ? liveAssets.map(v => (
-        <div key={v.id} className="row small">
-          <span className="grow">⏱ {v.name}</span>
-          <button className="btn sm ghost" title="Remove session and its observations" onClick={() => { if (confirm('Remove this live session and its laps?')) store.removeVideo(v.id); }}>✕</button>
-        </div>
-      )) : <span className="small faint">No live sessions yet.</span>}
     </div>
   );
 }
