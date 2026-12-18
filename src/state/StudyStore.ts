@@ -17,18 +17,19 @@ import {
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
 export type ViewId =
-  | 'phase1' | 'live' | 'layout' | 'settings'
+  | 'ops_setup' | 'phase1' | 'live' | 'layout' | 'settings'
   | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
   | 'pdca' | 'sop' | 'exports';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
+  ops_setup: 'Operations & Line Setup',
   phase1: 'Video Timing', live: 'Live Stopwatch', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
   yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
   pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
 };
 export function viewPillar(v: ViewId): PillarId {
-  if (v === 'phase1' || v === 'live' || v === 'layout' || v === 'settings') return 'mesure';
+  if (v === 'ops_setup' || v === 'phase1' || v === 'live' || v === 'layout' || v === 'settings') return 'mesure';
   if (v === 'pdca' || v === 'sop' || v === 'exports') return 'pdca';
   return 'analyse';
 }

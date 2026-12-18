@@ -160,7 +160,7 @@ export function QuickJumpPalette() {
             const opr = project.operators.find(x => x.id === op.defaultOperatorId);
             const rec = !!ui.openCaptures[op.id];
             const letter = visibleLetterMap.get(op.id);
-            const isSmed = op.scope === 'off_cycle' && (op.frequencyConfig?.mode === 'per_changeover' || op.smedType !== undefined);
+            const isSmed = isSmedOp(op);
             return (
               <button key={op.id} type="button" className={`jump-item ${i === safeIdx ? 'sel' : ''}`} data-jump-op={op.id}
                 onMouseEnter={() => setIdx(i)} onClick={() => pick(op.id)}>

@@ -4,12 +4,12 @@ import { supportsFolderAutosave } from '../storage/persistence';
 import { BrandMark, Icon, type IconName } from './Icons';
 
 const ICONS: Record<ViewId, IconName> = {
-  phase1: 'video', live: 'stopwatch', layout: 'map', settings: 'settings',
+  ops_setup: 'wrench', phase1: 'video', live: 'stopwatch', layout: 'map', settings: 'settings',
   overview: 'overview', variations: 'variations', gantt: 'gantt', pert: 'pert',
   yamazumi: 'yamazumi', smed: 'smed', spaghetti: 'spaghetti', vsm: 'vsm', capacity: 'capacity',
   pdca: 'pdca', sop: 'sop', exports: 'exports',
 };
-const MESURE: ViewId[] = ['phase1', 'live', 'layout', 'settings'];
+const MESURE: ViewId[] = ['ops_setup', 'phase1', 'live', 'layout', 'settings'];
 const ANALYSE: ViewId[] = ['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity'];
 const PDCA: ViewId[] = ['pdca', 'sop', 'exports'];
 

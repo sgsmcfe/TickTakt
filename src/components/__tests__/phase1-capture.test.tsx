@@ -117,7 +117,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const { store, container } = mountApp();
     const opCount0 = store.state.project.operations.length;
 
-    fireEvent.click(container.querySelector('#tab-operations')!);
+    fireEvent.click(container.querySelector('#nav-ops_setup')!);
     fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'De-burr edge' } });
     fireEvent.click(container.querySelector('#btn-add-op')!);
     expect(store.state.project.operations.length).toBe(opCount0 + 1);
@@ -138,7 +138,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.operations.length).toBe(opCount0 + 5);
 
     // Line Setup tab: add operator & station & location
-    fireEvent.click(container.querySelector('#tab-setup')!);
+    fireEvent.click(container.querySelector('#tab-ops-setup-line')!);
     const opr0 = store.state.project.operators.length;
     const st0 = store.state.project.stations.length;
     fireEvent.change(container.querySelector('#new-operator')!, { target: { value: 'Operator 4' } });
@@ -337,8 +337,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     act(() => store.applyDeclaredMuda([obs1.id], { tagName: 'Walking Tool', note: 'Rack far away', durationSec: 1.5 }));
     expect(store.state.project.observations.find(o => o.id === obs1.id)!.kaizenNote).toContain('Rack far away');
 
-    // Open operation editor popup (#op-editor-popup) & close with docked toggle
-    fireEvent.click(container.querySelector(`#btn-edit-op-${store.state.project.operations[0]!.id}`)!);
+    // Open operation editor popup (#op-editor-popup) via timeline wrench icon
+    fireEvent.click(container.querySelector(`[data-op-wrench="${store.state.project.operations[0]!.id}"]`)!);
     expect(container.querySelector('#op-editor-popup')).not.toBeNull();
 
     // Multi-card PDCA merge in #view-pdca
@@ -594,5 +594,65 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.ui.view).toBe('phase1');
     expect(store.media.state.time).toBeCloseTo(2.5, 1);
     expect(container.querySelector('#pip-modal')).toBeNull();
+  });
+
+  it('supports dedicated Operations & Line Setup tab, non-destructive type conversion, separate OP/OFF/SMED renumbering, PERT hover tooltips, and Live wrench popup', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Renumber & Convert'); });
+
+    // Open Operations & Line Setup
+    fireEvent.click(container.querySelector('#nav-ops_setup')!);
+    expect(container.querySelector('#view-ops_setup')).not.toBeNull();
+
+    // Create 2 cyclic, 1 off-cycle, 1 SMED
+    fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'First step' } });
+    fireEvent.click(container.querySelector('#btn-add-op')!);
+    fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'Second step' } });
+    fireEvent.click(container.querySelector('#btn-add-op')!);
+    fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'Restock' } });
+    fireEvent.click(container.querySelector('#btn-add-offcycle')!);
+    fireEvent.change(container.querySelector('#new-op-name')!, { target: { value: 'Die swap' } });
+    fireEvent.click(container.querySelector('#btn-add-smed-step')!);
+
+    const ops0 = store.state.project.operations;
+    expect(ops0.map(o => o.code)).toEqual(['OP1', 'OP2', 'OFF1', 'SMED1']);
+    const firstId = ops0[0]!.id;
+    const secondId = ops0[1]!.id;
+    const smedId = ops0[3]!.id;
+
+    // Add Kaizen note + PERT predecessor on second op, then verify + Avancé PERT chip data-tip
+    act(() => {
+      store.commit(p => ({
+        ...p,
+        operations: p.operations.map(o => (o.id === firstId ? { ...o, kaizenNote: 'Check fixture pin' } : o)),
+      }));
+    });
+    fireEvent.click(container.querySelector(`#btn-adv-op-${secondId}`)!);
+    const predChip = container.querySelector(`[data-op-row="${secondId}"] button.chip`);
+    expect(predChip?.getAttribute('data-tip')).toContain('OP1 — First step');
+    expect(predChip?.getAttribute('data-tip')).toContain('Check fixture pin');
+
+    // Move second op up -> OP1 and OP2 swap codes!
+    fireEvent.click(container.querySelector(`[data-op-row="${secondId}"] button[aria-label="Move up"]`)!);
+    expect(store.state.project.operations.find(o => o.id === secondId)!.code).toBe('OP1');
+    expect(store.state.project.operations.find(o => o.id === firstId)!.code).toBe('OP2');
+
+    // Non-destructive SMED -> OFF -> SMED conversion preserves smedType='external'
+    fireEvent.change(container.querySelector(`[data-op-smed-type="${smedId}"]`)!, { target: { value: 'external' } });
+    expect(store.state.project.operations.find(o => o.id === smedId)!.smedType).toBe('external');
+    fireEvent.change(container.querySelector(`[data-op-kind="${smedId}"]`)!, { target: { value: 'off_cycle' } });
+    expect(store.state.project.operations.find(o => o.id === smedId)!.code).toBe('OFF2');
+    expect(store.state.project.operations.find(o => o.id === smedId)!.smedType).toBe('external');
+    fireEvent.change(container.querySelector(`[data-op-kind="${smedId}"]`)!, { target: { value: 'smed' } });
+    expect(store.state.project.operations.find(o => o.id === smedId)!.code).toBe('SMED1');
+    expect(store.state.project.operations.find(o => o.id === smedId)!.smedType).toBe('external');
+
+    // Live Stopwatch: wrench button opens #op-editor-popup without starting capture
+    fireEvent.click(container.querySelector('#nav-live')!);
+    expect(container.querySelector('#tab-live-operations')).toBeNull();
+    expect(container.querySelector('#tab-live-setup')).toBeNull();
+    fireEvent.click(container.querySelector(`#live-op-grid [data-op-wrench="${secondId}"]`)!);
+    expect(container.querySelector('#op-editor-popup')).not.toBeNull();
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
   });
 });

@@ -8,8 +8,13 @@ export interface OpenCapture { operationId: string; startSec: number; operatorId
 
 export type CaptureScope = 'all' | 'time_study' | 'smed';
 
+export type OperationKind = 'cyclic' | 'off_cycle' | 'smed';
+
 export const isSmedOp = (o: Operation): boolean =>
-  o.scope === 'off_cycle' && (o.frequencyConfig?.mode === 'per_changeover' || o.smedType !== undefined);
+  o.scope === 'off_cycle' && o.frequencyConfig?.mode === 'per_changeover';
+
+export const getOperationKind = (o: Operation): OperationKind =>
+  o.scope === 'cyclic' ? 'cyclic' : isSmedOp(o) ? 'smed' : 'off_cycle';
 
 export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 
@@ -191,19 +196,85 @@ export function splitObservation(p: Project, id: string, at: number): Project {
 }
 export { resolveObsMudaNote };
 
+const AUTO_OP_CODE_RE = /^(?:OP|OFF|SMED)[1-9]\d*$/;
+
+export function renumberAutoOperationCodes(p: Project): Project {
+  const sorted = sortedOps(p);
+  let cyc = 0;
+  let off = 0;
+  let smed = 0;
+  const nextCodes = new Map<string, string>();
+  for (const o of sorted) {
+    const kind = getOperationKind(o);
+    const autoCode = kind === 'cyclic' ? `OP${++cyc}` : kind === 'smed' ? `SMED${++smed}` : `OFF${++off}`;
+    if (!o.code || AUTO_OP_CODE_RE.test(o.code)) {
+      if (o.code !== autoCode) nextCodes.set(o.id, autoCode);
+    }
+  }
+  if (!nextCodes.size) return p;
+  return {
+    ...p,
+    operations: p.operations.map(o => {
+      const c = nextCodes.get(o.id);
+      return c !== undefined ? { ...o, code: c } : o;
+    }),
+  };
+}
+
 export function addOperation(p: Project, partial: Partial<Operation> = {}): { project: Project; op: Operation } {
   const max = p.operations.reduce((m, o) => Math.max(m, o.sequenceOrder), 0);
   const op: Operation = {
-    id: uid('op'), sequenceOrder: max + 1, name: partial.name?.trim() || `Operation ${p.operations.length + 1}`, code: partial.code ?? `OP${p.operations.length + 1}`,
+    id: uid('op'), sequenceOrder: max + 1, name: partial.name?.trim() || `Operation ${p.operations.length + 1}`, code: partial.code ?? '',
     scope: 'cyclic', category: 'VA', batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '', ...partial,
   };
   if (op.scope === 'off_cycle' && !op.frequencyConfig) op.frequencyConfig = defaultFrequency();
-  return { project: touch({ ...p, operations: [...p.operations, op] }), op };
+  const next = renumberAutoOperationCodes(touch({ ...p, operations: [...p.operations, op] }));
+  const finalOp = next.operations.find(o => o.id === op.id) ?? op;
+  return { project: next, op: finalOp };
 }
 export const defaultFrequency = (): FrequencyConfig => ({ mode: 'every_x_pieces', piecesInterval: 50, timeIntervalSec: 600 });
 
-export const updateOperation = (p: Project, id: string, patch: Partial<Operation>): Project =>
-  touch({ ...p, operations: p.operations.map(o => (o.id === id ? { ...o, ...patch, id: o.id } : o)) });
+export const updateOperation = (p: Project, id: string, patch: Partial<Operation>): Project => {
+  const updated = touch({ ...p, operations: p.operations.map(o => (o.id === id ? { ...o, ...patch, id: o.id } : o)) });
+  return patch.scope !== undefined || patch.frequencyConfig !== undefined || patch.sequenceOrder !== undefined
+    ? renumberAutoOperationCodes(updated)
+    : updated;
+};
+
+/** Non-destructive conversion between Cyclic, Off-cycle, and SMED: preserves observations and hidden type-specific fields. */
+export function convertOperationKind(p: Project, id: string, target: OperationKind): Project {
+  const op = p.operations.find(o => o.id === id);
+  if (!op || getOperationKind(op) === target) return p;
+  let patch: Partial<Operation>;
+  if (target === 'cyclic') {
+    patch = {
+      scope: 'cyclic',
+      batchMode: op.batchMode === 'periodic' ? 'one_piece' : op.batchMode,
+    };
+  } else if (target === 'off_cycle') {
+    const prevFreq = op.frequencyConfig;
+    const freq: FrequencyConfig = prevFreq && prevFreq.mode !== 'per_changeover'
+      ? prevFreq
+      : { ...(prevFreq ?? defaultFrequency()), mode: 'every_x_pieces' };
+    patch = {
+      scope: 'off_cycle',
+      batchMode: 'periodic',
+      frequencyConfig: freq,
+    };
+  } else {
+    patch = {
+      scope: 'off_cycle',
+      batchMode: 'periodic',
+      smedType: op.smedType ?? 'internal',
+      smedCrewIndex: op.smedCrewIndex ?? 1,
+      frequencyConfig: { ...(op.frequencyConfig ?? defaultFrequency()), mode: 'per_changeover' },
+    };
+  }
+  return renumberAutoOperationCodes(touch({
+    ...p,
+    operations: p.operations.map(o => (o.id === id ? { ...o, ...patch, id: o.id } : o)),
+  }));
+}
 
 export function deleteOperation(p: Project, id: string): Project {
   const nextBufOv: NonNullable<Project['kaizen']['vsmBufferOverrides']> = { ...(p.kaizen.vsmBufferOverrides ?? {}) };
@@ -237,7 +308,7 @@ export function deleteOperation(p: Project, id: string): Project {
   delete k.reductionPct[id];
   delete k.splits[id];
   delete k.maskedOverrides[id];
-  return touch({
+  return renumberAutoOperationCodes(touch({
     ...p,
     operations: p.operations
       .filter(o => o.id !== id)
@@ -251,7 +322,7 @@ export function deleteOperation(p: Project, id: string): Project {
       .map(o => (o.maskedByMachineOpId === id ? { ...o, maskedByMachineOpId: undefined } : o)),
     buffers: p.buffers.map(b => (b.afterOperationId === id ? { ...b, afterOperationId: undefined } : b)),
     kaizen: k,
-  });
+  }));
 }
 
 export function batchUpdateObservations(p: Project, ids: string[], patch: Partial<Observation>): Project {
@@ -282,7 +353,27 @@ export function moveOperationOrder(p: Project, id: string, dir: -1 | 1): Project
   const ops = sortedOps(p); const i = ops.findIndex(o => o.id === id); const j = i + dir;
   if (i < 0 || j < 0 || j >= ops.length) return p;
   const a = ops[i]!; const b = ops[j]!;
-  return touch({ ...p, operations: p.operations.map(o => (o.id === a.id ? { ...o, sequenceOrder: b.sequenceOrder } : o.id === b.id ? { ...o, sequenceOrder: a.sequenceOrder } : o)) });
+  return renumberAutoOperationCodes(touch({
+    ...p,
+    operations: p.operations.map(o => (o.id === a.id ? { ...o, sequenceOrder: b.sequenceOrder } : o.id === b.id ? { ...o, sequenceOrder: a.sequenceOrder } : o)),
+  }));
+}
+
+/** Reorder an operation via drag-and-drop by moving `fromId` to the position of `toId` and renumbering auto codes. */
+export function reorderOperation(p: Project, fromId: string, toId: string): Project {
+  if (fromId === toId) return p;
+  const ops = sortedOps(p);
+  const fromIdx = ops.findIndex(o => o.id === fromId);
+  const toIdx = ops.findIndex(o => o.id === toId);
+  if (fromIdx < 0 || toIdx < 0) return p;
+  const reordered = [...ops];
+  const [moved] = reordered.splice(fromIdx, 1);
+  reordered.splice(toIdx, 0, moved!);
+  const orderMap = new Map(reordered.map((o, idx) => [o.id, idx + 1]));
+  return renumberAutoOperationCodes(touch({
+    ...p,
+    operations: p.operations.map(o => ({ ...o, sequenceOrder: orderMap.get(o.id) ?? o.sequenceOrder })),
+  }));
 }
 
 const palette = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#dc2626', '#4d7c0f', '#be185d'];

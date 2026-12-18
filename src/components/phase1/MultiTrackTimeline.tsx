@@ -459,6 +459,21 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                       ? `${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`
                       : (hasMultiVidDiff ? `${l.obs.length}/${l.totalStudyObs}` : l.obs.length)}
                   </span>
+                  {op ? (
+                    <button
+                      type="button"
+                      className="btn sm ghost tl-op-wrench"
+                      data-op-wrench={op.id}
+                      aria-label={`Configure ${op.name}`}
+                      data-tip={`Configure ${op.code ? `${op.code} · ` : ''}${op.name}`}
+                      onClick={e => {
+                        e.stopPropagation();
+                        store.setUiFlag({ editingOpId: ui.editingOpId === op.id ? undefined : op.id });
+                      }}
+                    >
+                      <Icon name="wrench" size={12} />
+                    </button>
+                  ) : null}
                 </div>
                 <div
                   style={{ position: 'relative', width }}

@@ -204,8 +204,9 @@ try {
       assert(vCount === 1, `Expected 1 uploaded video, got ${vCount}`);
     });
 
-    await step(3, 'Add 2 operators and 2 stations in Setup tab', async () => {
-      await page.click('#tab-setup');
+    await step(3, 'Add 2 operators and 2 stations in Operations & Line Setup', async () => {
+      await page.click('#nav-ops_setup');
+      await page.click('#tab-ops-setup-line');
       await page.fill('#new-operator', 'Op1 Alice');
       await page.click('#btn-add-operator');
       await page.fill('#new-operator', 'Op2 Karim');
@@ -216,14 +217,16 @@ try {
       await page.click('#btn-add-station');
     });
 
-    await step(4, 'Create 4 cyclic operations (VA / NNVA / MACHINE)', async () => {
-      await page.click('#tab-operations');
+    await step(4, 'Create 4 cyclic operations (VA / NNVA / MACHINE) and return to Video Timing', async () => {
+      await page.click('#tab-ops-setup-operations');
       for (const name of ['Load cell tray', 'Clamp jig', 'Laser weld (auto)', 'Unload pack']) {
         await page.fill('#new-op-name', name);
         await page.click('#btn-add-op');
       }
       const opsLen = await page.evaluate(() => window.__timestudy.state.project.operations.length);
       assert(opsLen >= 4, `Expected >=4 ops, got ${opsLen}`);
+      await page.click('#nav-phase1');
+      await page.waitForSelector('#phase1');
     });
 
     await step(5, 'Switch Phase 1 capture focus to Time Study', async () => {
@@ -350,14 +353,17 @@ try {
       await page.waitForSelector('#live-timeline-wrap');
     });
 
-    await step(3, 'Verify Live Setup has Line Setup & no Auto-Pause conflict', async () => {
-      await page.click('#tab-live-setup');
+    await step(3, 'Configure Line Setup via Operations & Line Setup & verify no Auto-Pause in Live', async () => {
+      const autoPauseCount = await page.locator('#chk-autopause').count();
+      assert(autoPauseCount === 0, 'Auto-Pause should be hidden in Live mode');
+      await page.click('#nav-ops_setup');
+      await page.click('#tab-ops-setup-line');
       await page.fill('#new-operator', 'Op Live 1');
       await page.click('#btn-add-operator');
       await page.fill('#new-station', 'ST-Live-A');
       await page.click('#btn-add-station');
-      const autoPauseCount = await page.locator('#chk-autopause').count();
-      assert(autoPauseCount === 0, 'Auto-Pause should be hidden in Live mode');
+      await page.click('#nav-live');
+      await page.waitForSelector('#view-live');
     });
 
     await step(4, 'Add 3 cycle operations right inside Live Stopwatch bar', async () => {
@@ -428,10 +434,11 @@ try {
       await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').first().click();
     });
 
-    await step(12, 'Inspect Live Operations tab (#tab-live-operations)', async () => {
-      await page.click('#tab-live-operations');
-      await page.waitForSelector('#btn-add-smed-step');
-      await page.click('#tab-live-laps');
+    await step(12, 'Open Live operation wrench popup (#op-editor-popup) without leaving Live Stopwatch', async () => {
+      const firstLiveOpId = await page.evaluate(() => window.__timestudy.state.project.operations[0].id);
+      await page.click(`#live-op-grid [data-op-wrench="${firstLiveOpId}"]`);
+      await page.waitForSelector('#op-editor-popup');
+      await page.click('#op-editor-popup .floating-popup-close');
     });
 
     await step(13, 'Create a 2nd independent Live session and Reset Clock to 0', async () => {
@@ -622,12 +629,14 @@ try {
       assert((await page.evaluate(() => window.__timestudy.state.ui.captureScope)) === 'smed', 'Scope not switched to smed');
     });
 
-    await step(2, 'Create SMED changeover step via Operations tab (#btn-add-smed-step)', async () => {
-      await page.click('#tab-operations');
+    await step(2, 'Create SMED changeover step via Operations & Line Setup (#btn-add-smed-step)', async () => {
+      await page.click('#nav-ops_setup');
       await page.fill('#new-op-name', 'Unbolt upper die plate');
       await page.click('#btn-add-smed-step');
       const smedOp = await page.evaluate(() => window.__timestudy.state.project.operations.find(o => o.name === 'Unbolt upper die plate'));
       assert(smedOp && smedOp.frequencyConfig?.mode === 'per_changeover', 'SMED step not created with per_changeover');
+      await page.click('#nav-phase1');
+      await page.waitForSelector('#phase1');
     });
 
     await step(3, 'Time the SMED step directly inside Video Timing (#view-phase1)', async () => {
@@ -757,13 +766,12 @@ try {
       assert(basis && basis.length > 0, 'Basis KPI empty');
     });
 
-    await step(4, 'Configure Basic MOST code on a zero-observation operation in Phase 1', async () => {
-      await page.click('#nav-phase1');
-      await page.click('#tab-operations');
+    await step(4, 'Configure Basic MOST code on a zero-observation operation in Operations & Line Setup', async () => {
+      await page.click('#nav-ops_setup');
       await page.fill('#new-op-name', 'Insert clip (MOST)');
       await page.click('#btn-add-op');
       const mostOpId = await page.evaluate(() => window.__timestudy.state.project.operations.find(o => o.name === 'Insert clip (MOST)').id);
-      await page.click(`#btn-edit-op-${mostOpId}`);
+      await page.click(`#btn-adv-op-${mostOpId}`);
       await page.fill('input[placeholder*="A1 B0 G1"]', 'A1 B0 G1 A1 B0 P3 A0');
       await page.click('button:has-text("Apply 60 TMU")');
     });
@@ -982,11 +990,10 @@ try {
     });
 
     await step(5, 'Verify PERT cycle prevention locks circular dependency', async () => {
-      await page.click('#nav-phase1');
-      await page.click('#tab-operations');
+      await page.click('#nav-ops_setup');
       const firstId = await page.evaluate(() => window.__timestudy.state.project.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder)[0].id);
-      await page.click(`#btn-edit-op-${firstId}`);
-      const disabledChips = await page.locator('#op-editor-popup button.chip[disabled], #inspector button.chip[disabled]').count();
+      await page.click(`#btn-adv-op-${firstId}`);
+      const disabledChips = await page.locator(`[data-op-row="${firstId}"] button.chip[disabled]`).count();
       assert(disabledChips >= 1, 'Expected cycle prevention to disable descendant predecessors');
     });
 
