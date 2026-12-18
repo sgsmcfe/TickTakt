@@ -96,12 +96,19 @@ export function Phase1Workspace() {
   const editingOp = ui.editingOpId ? project.operations.find(o => o.id === ui.editingOpId) : undefined;
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
 
+  const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
+  const isLive = !!activeSource?.isLiveStopwatch;
+  const firstVideo = project.videos.find(v => !v.isLiveStopwatch);
+
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
       <div className="row wrap" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
         <div className="seg" role="group" aria-label="Capture mode">
-          <button type="button" id="btn-mode-video" className="on"><Icon name="video" size={13} /> Video Mode</button>
-          <button type="button" id="btn-switch-live" onClick={() => store.setView('live')}><Icon name="stopwatch" size={13} /> Live Mode</button>
+          <button type="button" id="btn-mode-video" className={!isLive ? 'on' : ''} onClick={() => {
+            if (firstVideo) store.setActive({ activeVideoId: firstVideo.id });
+            else store.toast('No video yet — click ＋ Video below to add one');
+          }}><Icon name="video" size={13} /> Video Mode</button>
+          <button type="button" id="btn-switch-live" className={isLive ? 'on' : ''} onClick={() => store.startLiveStopwatch()}><Icon name="stopwatch" size={13} /> Live Mode</button>
         </div>
         <div id="capture-scope-switch" className="row" style={{ gap: 6 }}>
           <span className="small muted">Focus</span>

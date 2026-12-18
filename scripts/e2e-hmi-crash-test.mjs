@@ -21,7 +21,7 @@ fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const VIEWS = [
-  'phase1', 'live', 'layout', 'settings',
+  'ops_setup', 'phase1', 'layout', 'settings',
   'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity',
   'pdca', 'sop', 'exports',
 ];
@@ -546,8 +546,9 @@ try {
     };
 
     // Workflow 1: Live Stopwatch Capture Lap
-    await page.click('#nav-live');
-    await page.waitForSelector('#view-live');
+    await page.click('#nav-phase1');
+    await page.click('#btn-switch-live');
+    await page.waitForSelector('#live-stopwatch-stage');
     const p1 = await fittsCenter('#btn-live-next');
     const p2 = await fittsCenter('#btn-live-stop');
     const f1 = computeFittsPath([{ x: 720, y: 450, w: 40 }, p1, p2]);
@@ -691,7 +692,7 @@ try {
       '#pillar-mesure', '#pillar-analyse', '#pillar-pdca',
       '#unit-sec', '#unit-cmin', '#unit-tmu', '#unit-mmss',
       '#btn-theme', '#btn-mode-measured', '#btn-mode-simulation', '#btn-a3',
-      '#nav-phase1', '#nav-live', '#nav-layout', '#nav-settings',
+      '#nav-ops_setup', '#nav-phase1', '#nav-layout', '#nav-settings',
       '#nav-overview', '#nav-variations', '#nav-gantt', '#nav-pert',
       '#nav-yamazumi', '#nav-smed', '#nav-spaghetti', '#nav-vsm',
       '#nav-capacity', '#nav-pdca', '#nav-sop', '#nav-exports',

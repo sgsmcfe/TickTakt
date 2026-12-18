@@ -17,19 +17,19 @@ import {
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
 export type ViewId =
-  | 'ops_setup' | 'phase1' | 'live' | 'layout' | 'settings'
+  | 'ops_setup' | 'phase1' | 'layout' | 'settings'
   | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
   | 'pdca' | 'sop' | 'exports';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
   ops_setup: 'Operations',
-  phase1: 'Video Timing', live: 'Live Stopwatch', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
+  phase1: 'Time Study (Video & Live)', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
   yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
   pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
 };
 export function viewPillar(v: ViewId): PillarId {
-  if (v === 'ops_setup' || v === 'phase1' || v === 'live' || v === 'layout' || v === 'settings') return 'mesure';
+  if (v === 'ops_setup' || v === 'phase1' || v === 'layout' || v === 'settings') return 'mesure';
   if (v === 'pdca' || v === 'sop' || v === 'exports') return 'pdca';
   return 'analyse';
 }
@@ -50,7 +50,7 @@ export interface PipClip {
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; liveAutoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number;
@@ -100,7 +100,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, liveAutoChain: true, autoPause: true, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
@@ -143,14 +143,12 @@ export class StudyStore {
 
   get state() { return this.snap; }
 
-  /** Make UI-context fields consistent with the current project (view-appropriate video/live session, operator, media duration). */
+  /** Make UI-context fields consistent with the current project (active video/live session, operator, media duration). */
   private applyProjectToUi() {
     const p = this.project;
-    const video = this.ui.view === 'live'
-      ? (p.videos.find(v => v.id === this.ui.activeVideoId && v.isLiveStopwatch) ?? p.videos.find(v => v.isLiveStopwatch))
-      : this.ui.view === 'phase1'
-        ? (p.videos.find(v => v.id === this.ui.activeVideoId && !v.isLiveStopwatch) ?? p.videos.find(v => !v.isLiveStopwatch))
-        : (p.videos.find(v => v.id === this.ui.activeVideoId) ?? p.videos[0]);
+    const video = p.videos.find(v => v.id === this.ui.activeVideoId)
+      ?? p.videos.find(v => !v.isLiveStopwatch)
+      ?? p.videos[0];
     const activeOp = this.ui.activeOperatorId && p.operators.some(o => o.id === this.ui.activeOperatorId) ? this.ui.activeOperatorId : undefined;
     const st = this.ui.activeStationId && p.stations.some(s => s.id === this.ui.activeStationId) ? this.ui.activeStationId : undefined;
     const lc = this.ui.activeLocationId && p.locations.some(s => s.id === this.ui.activeLocationId) ? this.ui.activeLocationId : undefined;
@@ -162,7 +160,7 @@ export class StudyStore {
       activeLocationId: lc,
       ...(!activeOp ? { filterByOperator: false, loopOperatorOnly: false } : {}),
     };
-    if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch || this.ui.view === 'live');
+    if (this.media.isVirtual) this.media.setLive(!!video?.isLiveStopwatch);
     if (video && this.media.state.duration !== video.durationSec && this.media.isVirtual) this.media.setDuration(video.durationSec);
     else if (!video && this.media.isVirtual && this.media.state.duration !== 0) this.media.setDuration(0);
     this.emit();
@@ -274,22 +272,11 @@ export class StudyStore {
   rename(name: string) { this.commit(p => ({ ...p, name: name.trim() || p.name })); }
 
   /* ---------- ui ---------- */
-  setView(view: ViewId) {
+  setView(view: ViewId | 'live') {
     if (view === 'live') {
       this.ensureLiveSession();
-      this.setUi({ view, drawerOpen: false, obsPopupOpen: false, editingOpId: undefined });
+      this.setUi({ view: 'phase1', drawerOpen: false, obsPopupOpen: false, editingOpId: undefined });
       return;
-    }
-    if (view === 'phase1') {
-      const cur = this.project.videos.find(v => v.id === this.ui.activeVideoId);
-      if (cur?.isLiveStopwatch) {
-        this.media.pause();
-        this.media.setLive(false);
-        const vid = this.project.videos.find(v => !v.isLiveStopwatch);
-        this.setUi({ view, drawerOpen: false, openCaptures: {}, activeVideoId: vid?.id ?? '' });
-        this.media.setDuration(vid?.durationSec ?? 0);
-        return;
-      }
     }
     this.setUi({ view, drawerOpen: false });
   }
@@ -304,7 +291,7 @@ export class StudyStore {
     patch: Partial<
       Pick<
         UiState,
-        | 'a3' | 'drawerOpen' | 'autoChain' | 'liveAutoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
+        | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'loopOperatorOnly' | 'jumpOpen'
         | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
@@ -364,8 +351,17 @@ export class StudyStore {
     if (patch.activeVideoId) {
       const v = this.project.videos.find(x => x.id === patch.activeVideoId);
       if (v) {
+        this.media.pause();
+        if (v.isLiveStopwatch) {
+          this.media.attach(null);
+          this.media.setRate(1);
+          this.media.setLive(true);
+          this.media.setDuration(0);
+        } else {
+          this.media.setLive(false);
+          if (this.media.isVirtual) this.media.setDuration(v.durationSec);
+        }
         this.media.seek(0);
-        if (this.media.isVirtual) { this.media.setLive(!!v.isLiveStopwatch); this.media.setDuration(v.durationSec); }
       }
     }
   }
@@ -450,9 +446,10 @@ export class StudyStore {
     const startSec = obs?.startSec ?? fallback?.startSec ?? 0;
     const video = this.project.videos.find(v => v.id === videoId);
     if (video?.isLiveStopwatch) {
+      this.media.setLive(true);
       this.setUi({
         activeVideoId: video.id,
-        view: 'live',
+        view: 'phase1',
         ...(obs ? { selectedObsId: obs.id, selectedObsIds: [obs.id] } : {}),
         pip: null,
       });
@@ -566,7 +563,7 @@ export class StudyStore {
   }
   startLiveStopwatch(name?: string): string {
     const id = name ? this.createNewLiveSession(name) : this.ensureLiveSession();
-    this.setUi({ view: 'live', drawerOpen: false });
+    this.setUi({ view: 'phase1', drawerOpen: false });
     this.media.attach(null);
     this.media.setRate(1);
     this.media.setLive(true);
@@ -612,7 +609,7 @@ export class StudyStore {
   }
   private ensureCaptureContext(): { isLive: boolean; ready: boolean } {
     const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
-    const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
+    const isLive = !!activeAsset?.isLiveStopwatch;
     if (isLive && (!activeAsset || !activeAsset.isLiveStopwatch)) {
       this.ensureLiveSession();
     }
@@ -696,9 +693,7 @@ export class StudyStore {
     if (!obs) { this.setUi({ openCaptures: rest }); this.toast('Ignored: stop time must be after start time'); return; }
     const recordedOp = this.project.operations.find(o => o.id === operationId);
     const clearedManualSmed = !!(recordedOp && isSmedOp(recordedOp) && recordedOp.frequencyConfig?.manualDurationSec !== undefined);
-    const activeAsset = this.project.videos.find(v => v.id === this.ui.activeVideoId);
-    const isLive = this.ui.view === 'live' || !!activeAsset?.isLiveStopwatch;
-    const effectiveAutoChain = isLive ? this.ui.liveAutoChain : this.ui.autoChain;
+    const effectiveAutoChain = this.ui.autoChain;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : effectiveAutoChain;
     const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
     const filterLoop = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
@@ -730,6 +725,7 @@ export class StudyStore {
       return updated;
     });
     if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
+    const isLive = !!this.project.videos.find(v => v.id === this.ui.activeVideoId)?.isLiveStopwatch;
     if (this.ui.autoPause && !isLive) this.media.pause();
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }

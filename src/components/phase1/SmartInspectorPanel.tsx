@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
@@ -80,15 +80,80 @@ export function DeclaredMudaPicker({
 }
 
 export function SmartInspectorPanel() {
-  const { ui, store } = useStudy();
+  const { project, ui, store } = useStudy();
+  const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
+  const isLive = !!activeSource?.isLiveStopwatch;
+  const [tab, setTab] = useState<'laps' | 'inspector'>(isLive ? 'laps' : 'inspector');
+  useEffect(() => {
+    setTab(isLive ? 'laps' : 'inspector');
+  }, [isLive]);
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
+  const sessionObs = useMemo(
+    () => project.observations.filter(o => activeSource && o.videoId === activeSource.id).slice().reverse(),
+    [project.observations, activeSource],
+  );
+
   return (
     <div id="inspector">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected="true" id="tab-inspector" className="on">Inspector</button>
+        <button role="tab" aria-selected={tab === 'laps'} type="button" id="tab-live-laps" className={tab === 'laps' ? 'on' : ''} onClick={() => setTab('laps')}>
+          Lap Feed ({sessionObs.length})
+        </button>
+        <button role="tab" aria-selected={tab === 'inspector'} type="button" id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => setTab('inspector')}>
+          Inspector
+        </button>
       </div>
       <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-        {ui.obsPopupOpen && obsCount > 0 ? (
+        {tab === 'laps' ? (
+          <div className="col" style={{ gap: 8 }} id="live-laps-feed">
+            {sessionObs.length === 0 ? (
+              <p className="muted small" style={{ padding: 8 }}>
+                No observations recorded in <b>{activeSource?.name ?? 'this source'}</b> yet. Press <b>▶ Start</b>, <b>Enter</b>, or click a timeline lane.
+              </p>
+            ) : sessionObs.map(o => {
+              const op = project.operations.find(x => x.id === o.operationId);
+              const dur = Math.max(0, o.endSec - o.startSec);
+              const opr = project.operators.find(x => x.id === o.operatorId);
+              return (
+                <div key={o.id} data-live-lap={o.id} className="card" style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
+                  <div className="row wrap">
+                    <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
+                    {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
+                    <b className="grow">{op?.name ?? o.operationId}</b>
+                    <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
+                    <button type="button" className="btn sm ghost" title="Inspect & adjust timestamps"
+                      onClick={() => { store.setUiFlag({ selectedObsId: o.id }); setTab('inspector'); }}>✎</button>
+                    <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => store.editObs(o.id, { excluded: !o.excluded })}>
+                      {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
+                    </button>
+                    <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => store.removeObs(o.id)}>✕</button>
+                  </div>
+                  <div className="row wrap small muted" style={{ marginTop: 4 }}>
+                    <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
+                  </div>
+                  <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
+                    {project.mudaTags.map(t => (
+                      <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
+                        style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => store.toggleMuda(o.id, t.id)}>
+                        <span className="dot" style={{ background: t.color }} />{t.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 5 }}>
+                    <DeclaredMudaPicker
+                      project={project}
+                      targetObs={[o]}
+                      onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
+                      label="♻ Mudas & notes déclarés :"
+                    />
+                  </div>
+                  <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
+                    onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} />
+                </div>
+              );
+            })}
+          </div>
+        ) : ui.obsPopupOpen && obsCount > 0 ? (
           <div className="col" style={{ gap: 8 }}>
             <p className="muted">Editing {obsCount > 1 ? `${obsCount} observations` : 'selected observation'} in the floating pop-up window.</p>
             <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={() => store.setUiFlag({ obsPopupOpen: false })}>↙ Dock inspector here</button>

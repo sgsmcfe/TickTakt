@@ -5,7 +5,6 @@ import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { setSimTakt } from './state/actions';
 import { OperationsSetupView } from './components/phase1/OperationsSetupView';
-import { LiveStopwatchWorkspace } from './components/phase1/LiveStopwatchWorkspace';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
 import { VariationsMudasView } from './components/phase2/VariationsMudasView';
@@ -59,7 +58,7 @@ export function App() {
     store.setView(pillar === target ? PILLAR_HOME[target] : lastByPillar.current[target]);
   };
 
-  const isCapture = view === 'phase1' || view === 'live';
+  const isCapture = view === 'phase1';
   const isMesure = pillar === 'mesure';
   const sim = project.kaizen.active;
   const pdcaCount = (project.kaizen.pdca ?? []).length;
@@ -67,7 +66,6 @@ export function App() {
     switch (view) {
       case 'ops_setup': return <OperationsSetupView />;
       case 'phase1': return <Phase1Workspace />;
-      case 'live': return <LiveStopwatchWorkspace />;
       case 'layout': return <LayoutEditorView />;
       case 'overview': return <ExecutiveOverview />;
       case 'variations': return <VariationsMudasView />;
