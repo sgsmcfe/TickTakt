@@ -49,8 +49,9 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
     expect(store.media.state.playing).toBe(false);
 
-    // Switch to docked Inspector tab to verify the newly created observation
-    fireEvent.click(container.querySelector('#tab-inspector')!);
+    // Unified Lap Feed auto-expands Détails (#obs-inspector) for the newly created observation
+    const newObsId = store.state.ui.selectedObsId!;
+    expect(container.querySelector(`[data-lap-details="${newObsId}"]`)).not.toBeNull();
     expect(container.querySelector('#obs-inspector')).not.toBeNull();
     const note = container.querySelector('#obs-note') as HTMLTextAreaElement;
     fireEvent.change(note, { target: { value: 'Tool misplaced' } });
@@ -182,8 +183,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(key('s', { altKey: true })).toBe(true);
     expect(store.getActiveOperatorCapture()).toBeUndefined();
 
-    // Switch to docked Inspector, tag Motion and set real Muda duration (3.5s)
-    fireEvent.click(container.querySelector('#tab-inspector')!);
+    // Unified Lap Feed auto-expands #obs-inspector for the selected observation
     const selId = store.state.ui.selectedObsId!;
     expect(selId).toBeDefined();
     const motionBtn = within(container.querySelector('#obs-muda')!).getByText('Motion');
@@ -220,7 +220,6 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const peer = store.state.project.observations.find(o => o.operationId === first.operationId && o.id !== first.id)!;
     const origStart = first.startSec;
 
-    fireEvent.click(container.querySelector('#tab-inspector')!);
     act(() => store.setUiFlag({ selectedObsId: first.id }));
     fireEvent.click(screen.getByText('+1s →'));
     expect(store.state.project.observations[0]!.startSec).toBeCloseTo(origStart + 1, 2);
@@ -558,7 +557,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     // 1. Inspect lt1 in Phase 1: check #obs-take-code immutability across start/end edits
     act(() => store.setUiFlag({ selectedObsId: 'lt1' }));
-    fireEvent.click(container.querySelector('#tab-inspector')!);
+    const lt1DetailsBtn = container.querySelector('[data-lap-details="lt1"]')!;
+    expect(lt1DetailsBtn.getAttribute('aria-expanded')).toBe('true');
     const takeBadge = container.querySelector('#obs-take-code')!;
     expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
 

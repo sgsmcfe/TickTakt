@@ -729,7 +729,7 @@ export class StudyStore {
       return updated;
     });
     if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
-    if (this.ui.autoPause) this.media.pause();
+    if (this.ui.autoPause && !next) this.media.pause();
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
   /** Visible operations list in Phase 1 & Live (respects captureScope, operator filter, and station filter). */
