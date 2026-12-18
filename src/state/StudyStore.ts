@@ -22,7 +22,7 @@ export type ViewId =
   | 'pdca' | 'sop' | 'exports';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  ops_setup: 'Operations & Line Setup',
+  ops_setup: 'Operations',
   phase1: 'Video Timing', live: 'Live Stopwatch', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
   yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',

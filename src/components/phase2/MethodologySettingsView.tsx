@@ -10,6 +10,7 @@ import { computeVsm } from '../../engine/vsm';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeKaizenRoi } from '../../engine/smed';
 import { fmtInt } from '../../engine/timeFormat';
+import { touch } from '../../state/actions';
 import type { CostingConfig, LrtConfig, MethodologyConfig, ReferenceTimeBasis, TaktConfig, TimeUnit, UnitSystem } from '../../types/domain';
 
 interface Preset {
@@ -138,6 +139,12 @@ export function MethodologySettingsView() {
         <Kpi label="Capacity bands" value={`≤${m.capacityMeetsPct}% / ≤${m.capacityNearPct}%`} sub={`Target cycle ${project.takt.targetCyclePct}% of Takt`} />
         <Kpi label="Walking speed & VSM" value={`${m.walkingSpeedMps.toFixed(2)} m/s`} sub={`VSM default pace: ${m.vsmDefaultPace}`} />
       </div>
+
+      <Card title="Study Identity" id="card-study-identity">
+        <label className="field">Study / Project Name
+          <input type="text" id="project-name" value={project.name} onChange={e => store.commit(p => touch({ ...p, name: e.target.value }), 'name')} />
+        </label>
+      </Card>
 
       <Card
         title="Quick Methodology Presets"

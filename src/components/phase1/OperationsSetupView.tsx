@@ -1,15 +1,15 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addOperation, convertOperationKind, defaultFrequency, deleteOperation,
-  getOperationKind, parseOffCycleCsv, reorderOperation, sortedOps, updateOperation,
+  addOperation, addSimStep, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
+  getOperationKind, parseOffCycleCsv, reorderOperation, sortedOps, updateOperation, updateSimStep,
   type OperationKind,
 } from '../../state/actions';
 import { Icon } from '../Icons';
-import { LineSetupTab, OperationAdvancedFields } from './SmartInspectorPanel';
+import { OperationAdvancedFields } from './SmartInspectorPanel';
 import type { BatchMode, Category, Operation } from '../../types/domain';
 
-type SubTab = 'operations' | 'setup';
+type OpsMode = 'measured' | 'simulation';
 
 interface ColumnFilters {
   code: string;
@@ -20,8 +20,7 @@ interface ColumnFilters {
   operatorId: string;
   locationId: string;
   batchMode: string;
-  batchSize: string;
-  lrt: string;
+  masked: string;
   pcs: string;
 }
 
@@ -34,8 +33,7 @@ const EMPTY_FILTERS: ColumnFilters = {
   operatorId: '',
   locationId: '',
   batchMode: '',
-  batchSize: '',
-  lrt: '',
+  masked: '',
   pcs: '',
 };
 
@@ -52,7 +50,7 @@ function matchesNumExpr(val: number, expr: string): boolean {
 
 export function OperationsSetupView() {
   const { project, ui, store } = useStudy();
-  const [subTab, setSubTab] = useState<SubTab>('operations');
+  const [opsMode, setOpsMode] = useState<OpsMode>('measured');
   const [name, setName] = useState('');
   const [csv, setCsv] = useState('');
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -64,6 +62,8 @@ export function OperationsSetupView() {
   const [dragArmedId, setDragArmedId] = useState<string | null>(null);
 
   const ops = useMemo(() => sortedOps(project), [project]);
+  const machineOps = useMemo(() => ops.filter(o => o.category === 'MACHINE'), [ops]);
+  const simSteps = project.kaizen.simSteps ?? [];
 
   const obsStatsByOp = useMemo(() => {
     const map = new Map<string, { totalObs: number; vidObs: number; totalPieces: number; vidPieces: number }>();
@@ -91,7 +91,6 @@ export function OperationsSetupView() {
     if (!hasActiveFilters) return ops;
     const codeQ = filters.code.trim().toLowerCase();
     const nameQ = filters.name.trim().toLowerCase();
-    const lrtQ = filters.lrt.trim().toLowerCase();
     return ops.filter(op => {
       const kind = getOperationKind(op);
       const smed = kind === 'smed';
@@ -106,14 +105,7 @@ export function OperationsSetupView() {
       if (filters.operatorId === '__none__' ? !!op.defaultOperatorId : filters.operatorId && op.defaultOperatorId !== filters.operatorId) return false;
       if (filters.locationId === '__none__' ? !!op.defaultLocationId : filters.locationId && op.defaultLocationId !== filters.locationId) return false;
       if (filters.batchMode && op.batchMode !== filters.batchMode) return false;
-      if (filters.batchSize && !matchesNumExpr(op.defaultBatchSize, filters.batchSize)) return false;
-      if (lrtQ) {
-        if (lrtQ === 'auto') {
-          if (op.manualLrtOverrideSec !== undefined) return false;
-        } else if (op.manualLrtOverrideSec === undefined || !matchesNumExpr(op.manualLrtOverrideSec, lrtQ)) {
-          return false;
-        }
-      }
+      if (filters.masked === '__any__' ? !op.maskedByMachineOpId : filters.masked === '__none__' ? !!op.maskedByMachineOpId : filters.masked && op.maskedByMachineOpId !== filters.masked) return false;
       if (filters.pcs && !matchesNumExpr(stats.totalPieces, filters.pcs)) return false;
       return true;
     });
@@ -143,50 +135,205 @@ export function OperationsSetupView() {
   const toggleAdv = (id: string) => setExpandedAdv(prev => ({ ...prev, [id]: !prev[id] }));
 
   const hasAdvancedData = (op: Operation) =>
-    !!(op.predecessorIds?.length || op.maskedByMachineOpId || op.mostCode || op.ergo || op.sop?.snapshotDataUrl
+    !!(op.defaultBatchSize > 1 || op.manualLrtOverrideSec !== undefined
+      || op.predecessorIds?.length || op.mostCode || op.ergo || op.sop?.snapshotDataUrl
       || op.ratingPctOverride !== undefined || op.pfdPctOverride !== undefined || op.fixedStation || op.kaizenNote.trim());
 
   return (
     <div className="col" id="view-ops_setup" style={{ gap: 12 }}>
       <div className="card">
-        <div className="tabs" role="tablist" aria-label="Operations and Line Setup sections">
-          <button
-            role="tab"
-            type="button"
-            id="tab-ops-setup-operations"
-            aria-selected={subTab === 'operations'}
-            className={subTab === 'operations' ? 'on' : ''}
-            onClick={() => setSubTab('operations')}
-          >
-            Operations ({ops.length})
-          </button>
-          <button
-            role="tab"
-            type="button"
-            id="tab-ops-setup-line"
-            aria-selected={subTab === 'setup'}
-            className={subTab === 'setup' ? 'on' : ''}
-            onClick={() => setSubTab('setup')}
-          >
-            Line Setup ({project.operators.length} ops · {project.stations.length} stations)
-          </button>
-        </div>
+        <header>
+          <b>Operations ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
+          <div className="seg" role="group" aria-label="Operations mode" style={{ marginLeft: 8 }}>
+            <button
+              type="button"
+              id="btn-ops-mode-measured"
+              className={opsMode === 'measured' ? 'on' : ''}
+              onClick={() => setOpsMode('measured')}
+            >
+              <Icon name="ruler" size={12} /> Mesuré ({ops.length})
+            </button>
+            <button
+              type="button"
+              id="btn-ops-mode-sim"
+              className={opsMode === 'simulation' ? 'on' : ''}
+              onClick={() => setOpsMode('simulation')}
+            >
+              <Icon name="flask" size={12} /> Simulation ({simSteps.length})
+            </button>
+          </div>
+          <span className="spacer" />
+          {opsMode === 'measured' && hasActiveFilters ? (
+            <>
+              <span className="badge mono">{filteredOps.length} / {ops.length} shown</span>
+              <button type="button" className="btn sm" id="btn-reset-op-filters" onClick={() => setFilters(EMPTY_FILTERS)}>
+                ✕ Reset filters
+              </button>
+            </>
+          ) : null}
+        </header>
 
-        {subTab === 'operations' ? (
+        {opsMode === 'simulation' ? (
+          <div className="body col" style={{ gap: 12 }} id="ops-sim-panel">
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <span className="small muted">
+                Add virtual Kaizen operations (<b>Sim Steps</b>) without modifying your measured baseline. Reflected live in <b>Yamazumi</b> and <b>Mini-VSM</b>.
+              </span>
+              <span className="spacer" />
+              <button
+                type="button"
+                className="btn sm primary"
+                id="btn-ops-add-sim-step"
+                onClick={() => store.commit(p => addSimStep(p).project)}
+              >
+                ＋ Add Sim Operation
+              </button>
+            </div>
+
+            {simSteps.length > 0 ? (
+              <div className="tablewrap">
+                <table className="t" id="sim-ops-table">
+                  <thead>
+                    <tr>
+                      <th>Sim Operation Name</th>
+                      <th>Station</th>
+                      <th>Operator</th>
+                      <th>Category</th>
+                      <th>Duration (s)</th>
+                      <th>Insert After</th>
+                      <th style={{ width: 52 }}>Del</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {simSteps.map(s => (
+                      <tr key={s.id} data-sim-step={s.id}>
+                        <td>
+                          <input
+                            type="text"
+                            className="inline-input"
+                            aria-label="Sim step name"
+                            value={s.name}
+                            onChange={e => store.commit(p => updateSimStep(p, s.id, { name: e.target.value }), `simstep:${s.id}`)}
+                          />
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Sim step station"
+                            value={s.stationId ?? ''}
+                            onChange={e => store.commit(p => updateSimStep(p, s.id, { stationId: e.target.value || undefined, stationName: e.target.value ? undefined : (s.stationName || s.name) }))}
+                          >
+                            <option value="">New virtual station</option>
+                            {project.stations.map(st => <option key={st.id} value={st.id}>{st.code || st.name}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Sim step operator"
+                            value={s.operatorId ?? ''}
+                            onChange={e => store.commit(p => updateSimStep(p, s.id, { operatorId: e.target.value || undefined }))}
+                          >
+                            <option value="">Unassigned</option>
+                            {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Sim step category"
+                            value={s.category}
+                            onChange={e => store.commit(p => updateSimStep(p, s.id, { category: e.target.value as Category }))}
+                          >
+                            <option value="VA">VA</option>
+                            <option value="NNVA">NNVA</option>
+                            <option value="MUDA">MUDA</option>
+                            <option value="MACHINE">MACH</option>
+                          </select>
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0.1}
+                            step="0.5"
+                            style={{ width: 80 }}
+                            aria-label="Sim step duration"
+                            value={s.durationSec}
+                            onChange={e => {
+                              const n = Number(e.target.value);
+                              if (Number.isFinite(n) && n > 0) store.commit(p => updateSimStep(p, s.id, { durationSec: n }), `simstep:dur:${s.id}`);
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <select
+                            aria-label="Insert after step"
+                            value={s.insertAfterOpId ?? ''}
+                            onChange={e => store.commit(p => updateSimStep(p, s.id, { insertAfterOpId: e.target.value || undefined }))}
+                          >
+                            <option value="">End of line</option>
+                            {ops.filter(o => o.scope === 'cyclic').map(o => <option key={o.id} value={o.id}>{o.code} — {o.name}</option>)}
+                            {simSteps.filter(x => x.id !== s.id).map(x => <option key={x.id} value={x.id}>[Sim] {x.name}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn sm ghost danger"
+                            aria-label="Delete sim step"
+                            onClick={() => store.commit(p => deleteSimStep(p, s.id))}
+                          >
+                            <Icon name="trash" size={13} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="empty">No simulated operations yet — click <b>＋ Add Sim Operation</b> above to add a future-state step without altering your measured baseline.</p>
+            )}
+
+            <details>
+              <summary className="small muted" style={{ cursor: 'pointer' }}>
+                Measured baseline reference ({ops.length} operations · read-only in Simulation)
+              </summary>
+              <div className="tablewrap" style={{ marginTop: 8 }}>
+                <table className="t">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Type</th>
+                      <th>Cat</th>
+                      <th>Designation</th>
+                      <th>Station</th>
+                      <th>Operator</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ops.map(op => {
+                      const st = project.stations.find(s => s.id === op.defaultStationId);
+                      const opr = project.operators.find(o => o.id === op.defaultOperatorId);
+                      return (
+                        <tr key={op.id}>
+                          <td className="mono">{op.code}</td>
+                          <td>{getOperationKind(op).toUpperCase()}</td>
+                          <td>{op.category}</td>
+                          <td>{op.name}</td>
+                          <td>{st?.code || st?.name || '—'}</td>
+                          <td>{opr?.code || opr?.name || '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+        ) : (
           <div className="body col" style={{ gap: 10 }}>
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small muted">
-                Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">OP1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically.
+                Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">OP1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Avancé</b>.
               </span>
-              <span className="spacer" />
-              {hasActiveFilters ? (
-                <>
-                  <span className="badge mono">{filteredOps.length} / {ops.length} shown</span>
-                  <button type="button" className="btn sm" id="btn-reset-op-filters" onClick={() => setFilters(EMPTY_FILTERS)}>
-                    ✕ Reset filters
-                  </button>
-                </>
-              ) : null}
             </div>
 
             <div className="tablewrap ops-table-wrap">
@@ -194,17 +341,16 @@ export function OperationsSetupView() {
                 <thead>
                   <tr>
                     <th style={{ width: 34 }} aria-label="Reorder">⋮⋮</th>
-                    <th style={{ width: 78 }}>Code</th>
-                    <th style={{ width: 82 }}>Type</th>
-                    <th style={{ width: 84 }}>Cat / SMED</th>
-                    <th style={{ minWidth: 180 }}>Designation</th>
-                    <th style={{ width: 120 }}>Station</th>
-                    <th style={{ width: 120 }}>Operator</th>
-                    <th style={{ width: 120 }}>Location</th>
-                    <th style={{ width: 96 }}>Batch</th>
-                    <th style={{ width: 64 }}>Size</th>
-                    <th style={{ width: 78 }}>LRT (s)</th>
-                    <th style={{ width: 72 }}>Pcs</th>
+                    <th style={{ width: 76 }}>Code</th>
+                    <th style={{ width: 80 }}>Type</th>
+                    <th style={{ width: 82 }}>Cat / SMED</th>
+                    <th style={{ minWidth: 175 }}>Designation</th>
+                    <th style={{ width: 112 }}>Station</th>
+                    <th style={{ width: 112 }}>Operator</th>
+                    <th style={{ width: 112 }}>Location</th>
+                    <th style={{ width: 92 }}>Batch</th>
+                    <th style={{ width: 132 }}>Masked</th>
+                    <th style={{ width: 64 }}>Pcs</th>
                     <th style={{ width: 132 }}>Actions</th>
                   </tr>
                   <tr className="ops-filter-row">
@@ -256,7 +402,7 @@ export function OperationsSetupView() {
                       <select aria-label="Filter by location" data-op-filter="locationId" value={filters.locationId} onChange={e => setFilter('locationId', e.target.value)}>
                         <option value="">All</option>
                         <option value="__none__">—</option>
-                        {project.locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        {project.locations.map(l => <option key={l.id} value={l.id}>{l.code || l.name}</option>)}
                       </select>
                     </th>
                     <th>
@@ -268,10 +414,12 @@ export function OperationsSetupView() {
                       </select>
                     </th>
                     <th>
-                      <input type="text" aria-label="Filter by batch size" data-op-filter="batchSize" placeholder="≥ / =" value={filters.batchSize} onChange={e => setFilter('batchSize', e.target.value)} />
-                    </th>
-                    <th>
-                      <input type="text" aria-label="Filter by manual LRT" data-op-filter="lrt" placeholder="auto / s" value={filters.lrt} onChange={e => setFilter('lrt', e.target.value)} />
+                      <select aria-label="Filter by masked time" data-op-filter="masked" value={filters.masked} onChange={e => setFilter('masked', e.target.value)}>
+                        <option value="">All</option>
+                        <option value="__any__">Masked (any)</option>
+                        <option value="__none__">Not masked</option>
+                        {machineOps.map(m => <option key={m.id} value={m.id}>{m.code || m.name}</option>)}
+                      </select>
                     </th>
                     <th>
                       <input type="text" aria-label="Filter by pieces" data-op-filter="pcs" placeholder="0 / >0" value={filters.pcs} onChange={e => setFilter('pcs', e.target.value)} />
@@ -289,6 +437,10 @@ export function OperationsSetupView() {
                     const advOpen = !!expandedAdv[op.id];
                     const isDragging = dragId === op.id;
                     const isDropTarget = dragOverId === op.id && dragId !== op.id;
+                    const canMask = op.scope === 'cyclic' && op.category !== 'MACHINE';
+                    const ratioPct = op.maskedFrequencyRatio !== undefined
+                      ? Math.round(op.maskedFrequencyRatio * 100)
+                      : (op.maskedEveryK && op.maskedEveryK > 1 ? Math.round(100 / op.maskedEveryK) : 100);
 
                     return (
                       <Fragment key={op.id}>
@@ -433,7 +585,7 @@ export function OperationsSetupView() {
                               onChange={e => store.commit(p => updateOperation(p, op.id, { defaultLocationId: e.target.value || undefined }), `op:${op.id}:loc`)}
                             >
                               <option value="">—</option>
-                              {project.locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                              {project.locations.map(l => <option key={l.id} value={l.id}>{l.code || l.name}</option>)}
                             </select>
                           </td>
                           <td>
@@ -450,28 +602,28 @@ export function OperationsSetupView() {
                             </select>
                           </td>
                           <td>
-                            <input
-                              type="number"
-                              min={1}
-                              aria-label={`Default batch size ${op.name}`}
-                              value={op.defaultBatchSize}
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Default batch size (pieces)"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { defaultBatchSize: Math.max(1, Math.floor(Number(e.target.value) || 1)) }), `op:${op.id}:bs`)}
-                            />
-                          </td>
-                          <td>
-                            <input
-                              type="number"
-                              min={0}
-                              step="0.1"
-                              aria-label={`Manual LRT (s) ${op.name}`}
-                              value={op.manualLrtOverrideSec ?? ''}
-                              placeholder="auto"
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Manual LRT override (seconds)"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) }), `op:${op.id}:lrt`)}
-                            />
+                            {canMask ? (
+                              <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+                                <select
+                                  aria-label={`Masked during machine op ${op.name}`}
+                                  data-op-masked={op.id}
+                                  value={op.maskedByMachineOpId ?? ''}
+                                  style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
+                                  data-tip={op.maskedByMachineOpId ? `Masked (${ratioPct}%) during machine op — edit frequency in + Avancé` : 'Not masked (sequential)'}
+                                  onChange={e => store.commit(p => updateOperation(p, op.id, { maskedByMachineOpId: e.target.value || undefined }), `op:${op.id}:mask`)}
+                                >
+                                  <option value="">—</option>
+                                  {machineOps.filter(m => m.id !== op.id).map(m => (
+                                    <option key={m.id} value={m.id}>{m.code ? `${m.code} · ${m.name}` : m.name}</option>
+                                  ))}
+                                </select>
+                                {op.maskedByMachineOpId && ratioPct < 100 ? (
+                                  <span className="badge mono small" style={{ flexShrink: 0 }}>{ratioPct}%</span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span className="small faint">—</span>
+                            )}
                           </td>
                           <td>
                             <span
@@ -488,7 +640,7 @@ export function OperationsSetupView() {
                                 id={`btn-adv-op-${op.id}`}
                                 className={`btn sm ${advOpen ? 'primary' : ''}`}
                                 aria-expanded={advOpen}
-                                data-tip="Show / hide advanced parameters (PERT, Masking, Frequency, MOST, REBA/SOP, Kaizen note)"
+                                data-tip="Show / hide advanced parameters (Size, LRT, PERT, Masking %, Frequency, MOST, REBA/SOP, Kaizen note)"
                                 onClick={() => toggleAdv(op.id)}
                               >
                                 {advOpen ? '▾ Avancé' : `+ Avancé${hasAdvancedData(op) ? ' •' : ''}`}
@@ -507,7 +659,7 @@ export function OperationsSetupView() {
                         </tr>
                         {advOpen ? (
                           <tr className="op-adv-subrow" data-op-adv={op.id}>
-                            <td colSpan={13}>
+                            <td colSpan={12}>
                               <OperationAdvancedFields op={op} />
                             </td>
                           </tr>
@@ -517,7 +669,7 @@ export function OperationsSetupView() {
                   })}
                   {filteredOps.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="empty">
+                      <td colSpan={12} className="empty">
                         {ops.length === 0 ? 'No operations defined yet — add one below.' : 'No operations match the active column filters.'}
                       </td>
                     </tr>
@@ -599,10 +751,6 @@ export function OperationsSetupView() {
                 </div>
               </details>
             </div>
-          </div>
-        ) : (
-          <div className="body">
-            <LineSetupTab />
           </div>
         )}
       </div>

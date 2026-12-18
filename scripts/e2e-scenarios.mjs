@@ -204,9 +204,8 @@ try {
       assert(vCount === 1, `Expected 1 uploaded video, got ${vCount}`);
     });
 
-    await step(3, 'Add 2 operators and 2 stations in Operations & Line Setup', async () => {
-      await page.click('#nav-ops_setup');
-      await page.click('#tab-ops-setup-line');
+    await step(3, 'Add 2 operators and 2 stations in Shopfloor Layout', async () => {
+      await page.click('#nav-layout');
       await page.fill('#new-operator', 'Op1 Alice');
       await page.click('#btn-add-operator');
       await page.fill('#new-operator', 'Op2 Karim');
@@ -218,7 +217,7 @@ try {
     });
 
     await step(4, 'Create 4 cyclic operations (VA / NNVA / MACHINE) and return to Video Timing', async () => {
-      await page.click('#tab-ops-setup-operations');
+      await page.click('#nav-ops_setup');
       for (const name of ['Load cell tray', 'Clamp jig', 'Laser weld (auto)', 'Unload pack']) {
         await page.fill('#new-op-name', name);
         await page.click('#btn-add-op');
@@ -353,11 +352,10 @@ try {
       await page.waitForSelector('#live-timeline-wrap');
     });
 
-    await step(3, 'Configure Line Setup via Operations & Line Setup & verify no Auto-Pause in Live', async () => {
+    await step(3, 'Configure Operator & Station via Shopfloor Layout & verify no Auto-Pause in Live', async () => {
       const autoPauseCount = await page.locator('#chk-autopause').count();
       assert(autoPauseCount === 0, 'Auto-Pause should be hidden in Live mode');
-      await page.click('#nav-ops_setup');
-      await page.click('#tab-ops-setup-line');
+      await page.click('#nav-layout');
       await page.fill('#new-operator', 'Op Live 1');
       await page.click('#btn-add-operator');
       await page.fill('#new-station', 'ST-Live-A');

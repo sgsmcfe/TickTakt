@@ -137,8 +137,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-import-csv')!);
     expect(store.state.project.operations.length).toBe(opCount0 + 5);
 
-    // Line Setup tab: add operator & station & location
-    fireEvent.click(container.querySelector('#tab-ops-setup-line')!);
+    // Shopfloor Layout: add operator & station & location
+    fireEvent.click(container.querySelector('#nav-layout')!);
     const opr0 = store.state.project.operators.length;
     const st0 = store.state.project.stations.length;
     fireEvent.change(container.querySelector('#new-operator')!, { target: { value: 'Operator 4' } });
@@ -147,6 +147,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-add-station')!);
     expect(store.state.project.operators.length).toBe(opr0 + 1);
     expect(store.state.project.stations.length).toBe(st0 + 1);
+    expect(store.state.project.operators.at(-1)?.code).toBe('OPRT');
+    expect(store.state.project.stations.at(-1)?.code).toBe('ST5S');
   });
   it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with Shift+Enter / Alt+S, switches operators via Alt+0/Alt+1-9/Alt+O, jumps via /, reuses Mudas, and sets Muda duration', () => {
     const { store, container } = mountApp();
@@ -663,6 +665,26 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.change(container.querySelector(`[data-op-kind="${smedId}"]`)!, { target: { value: 'smed' } });
     expect(store.state.project.operations.find(o => o.id === smedId)!.code).toBe('SMED1');
     expect(store.state.project.operations.find(o => o.id === smedId)!.smedType).toBe('external');
+
+    // Simulation mode in Operations adds SimSteps without mutating measured project.operations
+    const measuredCountBefore = store.state.project.operations.length;
+    fireEvent.click(container.querySelector('#btn-ops-mode-sim')!);
+    expect(container.querySelector('#ops-sim-panel')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-ops-add-sim-step')!);
+    expect(store.state.project.kaizen.simSteps).toHaveLength(1);
+    expect(store.state.project.operations).toHaveLength(measuredCountBefore);
+
+    // Consonant auto-codes on Layout (Operators, Stations, Locations)
+    fireEvent.click(container.querySelector('#nav-layout')!);
+    fireEvent.change(container.querySelector('#new-operator')!, { target: { value: 'Alice' } });
+    fireEvent.click(container.querySelector('#btn-add-operator')!);
+    fireEvent.change(container.querySelector('#new-station')!, { target: { value: 'Cell Prep' } });
+    fireEvent.click(container.querySelector('#btn-add-station')!);
+    fireEvent.change(container.querySelector('#new-location')!, { target: { value: 'Rack Vis' } });
+    fireEvent.click(container.querySelector('#btn-add-location')!);
+    expect(store.state.project.operators.at(-1)?.code).toBe('ALC');
+    expect(store.state.project.stations.at(-1)?.code).toBe('CLPR');
+    expect(store.state.project.locations.at(-1)?.code).toBe('RCKV');
 
     // Live Stopwatch: wrench button opens #op-editor-popup without starting capture
     fireEvent.click(container.querySelector('#nav-live')!);

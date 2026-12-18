@@ -6,7 +6,7 @@ import { DispersionChart, ParetoChart } from './charts';
 import { computeSimulatedPareto, findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
 import { parseBasicMost } from '../../engine/timeFormat';
-import { sortedOps } from '../../state/actions';
+import { addMudaTag, sortedOps } from '../../state/actions';
 import { defaultMethodology } from '../../data/defaults';
 import type { Category } from '../../types/domain';
 
@@ -17,6 +17,7 @@ export function VariationsMudasView() {
   const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
   const [onlyUnexplained, setOnly] = useState(false);
   const [selOps, setSelOps] = useState<string[]>([]);
+  const [newMuda, setNewMuda] = useState('');
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
   const allOutlierIds = useMemo(() => opsStats.flatMap(s => s.outlierIds), [opsStats]);
@@ -278,6 +279,23 @@ export function VariationsMudasView() {
           {a.kaizen.map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
             <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => store.openOpClips(k.operationId, { filter: 'all', initialObsId: k.observationId })}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
         </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
+      </Card>
+      <div style={{ height: 14 }} />
+      <Card title={`Muda Tags (${project.mudaTags.length})`} id="card-muda-tags">
+        <div className="col" style={{ gap: 8 }}>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {project.mudaTags.map(t => (
+              <span key={t.id} className="chip"><span className="dot" style={{ background: t.color }} />{t.name}</span>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 6, maxWidth: 420 }}>
+            <input type="text" id="new-muda" className="grow" placeholder="Custom muda / optimization tag" value={newMuda}
+              onChange={e => setNewMuda(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && newMuda.trim()) { store.commit(p => addMudaTag(p, newMuda).project); setNewMuda(''); } }} />
+            <button type="button" className="btn sm" id="btn-add-muda" aria-label="Add custom muda tag"
+              onClick={() => { store.commit(p => addMudaTag(p, newMuda).project); setNewMuda(''); }}>＋ Add tag</button>
+          </div>
+        </div>
       </Card>
     </div>
   );

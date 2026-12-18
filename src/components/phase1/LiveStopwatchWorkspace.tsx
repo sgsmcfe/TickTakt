@@ -108,6 +108,12 @@ export function LiveStopwatchWorkspace() {
           </select>
         </label>
         <button type="button" className="btn sm" id="btn-new-live-session" onClick={() => store.createNewLiveSession()}>＋ New Session</button>
+        {activeSession ? (
+          <button type="button" className="btn sm ghost danger" id="btn-remove-live-session" aria-label="Remove active live session" title="Remove active live session and its laps"
+            onClick={() => { if (confirm(`Remove live session "${activeSession.name}" and its laps?`)) store.removeVideo(activeSession.id); }}>
+            <Icon name="trash" size={13} />
+          </button>
+        ) : null}
         <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock}>↺ Reset Clock</button>
         <span className="spacer" />
         <button type="button" className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)">↶ Undo</button>
