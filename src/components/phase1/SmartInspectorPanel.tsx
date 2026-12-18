@@ -83,23 +83,37 @@ export function SmartInspectorPanel() {
   const { project, ui, store } = useStudy();
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const isLive = !!activeSource?.isLiveStopwatch;
-  const [tab, setTab] = useState<'laps' | 'inspector'>(isLive ? 'laps' : 'inspector');
+  const [tab, setTab] = useState<'laps' | 'inspector'>(ui.inspectorTab ?? (isLive ? 'laps' : 'inspector'));
   useEffect(() => {
     setTab(isLive ? 'laps' : 'inspector');
   }, [isLive]);
+  useEffect(() => {
+    if (ui.inspectorTab) setTab(ui.inspectorTab);
+  }, [ui.inspectorTab]);
+  const switchTab = (next: 'laps' | 'inspector') => {
+    setTab(next);
+    store.setUiFlag({ inspectorTab: next });
+  };
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
   const sessionObs = useMemo(
     () => project.observations.filter(o => activeSource && o.videoId === activeSource.id).slice().reverse(),
     [project.observations, activeSource],
   );
+  useEffect(() => {
+    if (tab !== 'laps' || !ui.selectedObsId) return;
+    const card = document.querySelector(`#live-laps-feed [data-live-lap="${ui.selectedObsId}"]`) as HTMLElement | null;
+    if (card && typeof card.scrollIntoView === 'function') {
+      card.scrollIntoView({ block: 'nearest' });
+    }
+  }, [tab, ui.selectedObsId, ui.activeVideoId]);
 
   return (
     <div id="inspector">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'laps'} type="button" id="tab-live-laps" className={tab === 'laps' ? 'on' : ''} onClick={() => setTab('laps')}>
+        <button role="tab" aria-selected={tab === 'laps'} type="button" id="tab-live-laps" className={tab === 'laps' ? 'on' : ''} onClick={() => switchTab('laps')}>
           Lap Feed ({sessionObs.length})
         </button>
-        <button role="tab" aria-selected={tab === 'inspector'} type="button" id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => setTab('inspector')}>
+        <button role="tab" aria-selected={tab === 'inspector'} type="button" id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => switchTab('inspector')}>
           Inspector
         </button>
       </div>
@@ -114,15 +128,16 @@ export function SmartInspectorPanel() {
               const op = project.operations.find(x => x.id === o.operationId);
               const dur = Math.max(0, o.endSec - o.startSec);
               const opr = project.operators.find(x => x.id === o.operatorId);
+              const isSel = o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id);
               return (
-                <div key={o.id} data-live-lap={o.id} className="card" style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
+                <div key={o.id} data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
                   <div className="row wrap">
                     <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
                     {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
                     <b className="grow">{op?.name ?? o.operationId}</b>
                     <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
                     <button type="button" className="btn sm ghost" title="Inspect & adjust timestamps"
-                      onClick={() => { store.setUiFlag({ selectedObsId: o.id }); setTab('inspector'); }}>✎</button>
+                      onClick={() => { store.setUiFlag({ selectedObsId: o.id }); switchTab('inspector'); }}>✎</button>
                     <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => store.editObs(o.id, { excluded: !o.excluded })}>
                       {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
                     </button>
