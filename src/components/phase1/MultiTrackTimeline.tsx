@@ -55,8 +55,6 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
-  const activeAsset = project.videos.find(v => v.id === ui.activeVideoId);
-  const isLive = !!activeAsset?.isLiveStopwatch;
   return (
     <div className="ctx-bar" id="context-bar">
       <div className="row wrap" role="group" aria-label="Active operator">
@@ -94,7 +92,7 @@ export function ContextBar() {
       </div>
       <span className="spacer" />
       <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
-      {!isLive ? <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" /> : null}
+      <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
       {open ? <span className="row small" id="rec-indicator"><span className="rec-dot" />{open} recording <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
     </div>
   );
