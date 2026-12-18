@@ -97,8 +97,8 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     expect(store.state.project.kaizen.active).toBe(false);
 
     // Pre-recorded Live SMED session opens directly with 2 measured laps
-    fireEvent.click(container.querySelector('#nav-live')!);
-    expect(container.querySelector('#view-live')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     expect(container.querySelectorAll('[data-live-lap]').length).toBe(2);
 
     // Master 3. PDCA Hub consolidates 11 active cards and 78,033 EUR/yr ROI

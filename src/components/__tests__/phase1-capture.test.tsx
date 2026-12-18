@@ -33,7 +33,6 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(chkPause.checked).toBe(true);
     expect(store.state.ui.autoChain).toBe(false);
     expect(store.state.ui.autoPause).toBe(true);
-    expect(store.state.ui.liveAutoChain).toBe(true);
 
     // Play video, seek to 10s, click first operation lane to start capture
     act(() => { store.media.play(); store.media.seek(10); });
@@ -298,13 +297,11 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
 
     fireEvent.click(container.querySelector('#pillar-mesure')!);
-    fireEvent.click(container.querySelector('#nav-live')!);
-    expect(container.querySelector('#view-live')).not.toBeNull();
-    expect(container.querySelector('#live-timeline-wrap')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
+    expect(container.querySelector('#timeline')).not.toBeNull();
 
-    const opInput = container.querySelector('#live-new-op-input') as HTMLInputElement;
-    fireEvent.change(opInput, { target: { value: 'Live Torque Step' } });
-    fireEvent.click(container.querySelector('#btn-live-add-op')!);
+    act(() => { store.quickAddOperation('Live Torque Step'); });
 
     fireEvent.click(container.querySelector('#btn-live-next')!);
     act(() => { store.media.tick(4.5); });
@@ -353,45 +350,28 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     act(() => { store.mergePdcaActions(ids.slice(-2)); });
     expect((store.state.project.kaizen.pdca ?? []).at(-1)?.operationIds).toEqual(expect.arrayContaining(['fetch', 'load']));
   });
-  it('keeps Video Timing and Live Stopwatch Auto-Chain defaults independent', () => {
+  it('uses unified Auto-Chain across Video and Live modes while hiding Auto-Pause in Live', () => {
     const { store, container } = mountApp();
 
     // Video Timing defaults: Auto-Chain OFF, Auto-Pause on Stop ON
     expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(false);
     expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
 
-    // Switch to Live Stopwatch: Auto-Chain ON by default, Auto-Pause hidden
-    fireEvent.click(container.querySelector('#nav-live')!);
-    expect(container.querySelector('#view-live')).not.toBeNull();
+    // Switch to Live Stopwatch inside unified workspace: Auto-Chain stays unified (OFF), Auto-Pause hidden
+    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     const liveChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
-    expect(liveChainChk.checked).toBe(true);
+    expect(liveChainChk.checked).toBe(false);
     expect(container.querySelector('#chk-autopause')).toBeNull();
 
-    // Start & stop first live op card: auto-chains to next cyclic op without pausing clock
-    const liveOps = container.querySelectorAll('#live-op-grid [data-live-op]');
-    const firstId = liveOps[0]!.getAttribute('data-live-op')!;
-    const secondOp = store.state.project.operations.filter(o => o.scope === 'cyclic')[1]!;
-    fireEvent.click(liveOps[0]!);
-    act(() => { store.media.tick(3); });
-    fireEvent.click(container.querySelector(`[data-live-op="${firstId}"]`)!);
-    expect(store.media.state.playing).toBe(true);
-    expect(Object.keys(store.state.ui.openCaptures)).toContain(secondOp.id);
-
-    // Toggling Auto-Chain OFF in Live leaves Video Auto-Chain untouched (still false), and vice versa
-    fireEvent.click(container.querySelector('#chk-autochain')!);
-    expect(store.state.ui.liveAutoChain).toBe(false);
-    expect(store.state.ui.autoChain).toBe(false);
-
-    fireEvent.click(container.querySelector('#btn-switch-video')!);
-    expect(container.querySelector('#phase1')).not.toBeNull();
-    const videoChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
-    const videoPauseChk = container.querySelector('#chk-autopause') as HTMLInputElement;
-    expect(videoChainChk.checked).toBe(false);
-    expect(videoPauseChk.checked).toBe(true);
-
-    fireEvent.click(videoChainChk);
+    // Toggle Auto-Chain ON in Live -> persists when switching back to Video
+    fireEvent.click(liveChainChk);
     expect(store.state.ui.autoChain).toBe(true);
-    expect(store.state.ui.liveAutoChain).toBe(false);
+
+    fireEvent.click(container.querySelector('#btn-mode-video')!);
+    expect(container.querySelector('#phase1')).not.toBeNull();
+    expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(true);
+    expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
   });
   it('supports A-Z hotkeys across 26 visible operations (#27+ unmapped), Auto vs Override operator routing, and unified Video/Live operator filter', () => {
     const { store, container } = mountApp();
@@ -491,12 +471,12 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(filteredOps.every(o => o.defaultOperatorId === 'op2')).toBe(true);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
 
-    // 5. Switch to Live Stopwatch -> #chk-live-filter-op mirrors ui.filterByOperator and Pad cards show A..Z
+    // 5. Switch to Live Stopwatch -> unified #chk-filter-op preserves ui.filterByOperator and Timeline lanes show A..Z
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    const chkLiveFilter = container.querySelector('#chk-live-filter-op') as HTMLInputElement;
+    const chkLiveFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
     expect(chkLiveFilter.checked).toBe(true);
     expect(chkLiveFilter.disabled).toBe(false);
-    expect(container.querySelector(`[data-live-op="${filteredOps[0]!.id}"] .badge`)?.textContent).toBe('A');
+    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
 
     // Switching back to Auto (Alt+0) resets filterByOperator to false & disables checkbox
     expect(key('0', { altKey: true })).toBe(true);
@@ -686,11 +666,11 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.stations.at(-1)?.code).toBe('CLPR');
     expect(store.state.project.locations.at(-1)?.code).toBe('RCKV');
 
-    // Live Stopwatch: wrench button opens #op-editor-popup without starting capture
-    fireEvent.click(container.querySelector('#nav-live')!);
-    expect(container.querySelector('#tab-live-operations')).toBeNull();
-    expect(container.querySelector('#tab-live-setup')).toBeNull();
-    fireEvent.click(container.querySelector(`#live-op-grid [data-op-wrench="${secondId}"]`)!);
+    // Unified Time Study (Live mode): timeline wrench button opens #op-editor-popup without starting capture
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
+    fireEvent.click(container.querySelector(`[data-op-wrench="${secondId}"]`)!);
     expect(container.querySelector('#op-editor-popup')).not.toBeNull();
     expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
   });

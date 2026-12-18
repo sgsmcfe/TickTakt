@@ -316,17 +316,13 @@ try {
   await page.waitForSelector('#view-gantt');
   await page.click('#pillar-analyse');
   await page.waitForSelector('#view-overview');
-  await page.click('#pillar-mesure');
-  await page.click('#nav-live');
-  await page.waitForSelector('#view-live');
+  await page.click('#nav-phase1');
+  await page.click('#btn-switch-live');
   await page.waitForSelector('#live-stopwatch-stage');
-  await page.waitForSelector('#live-timeline-wrap #timeline');
-  const liveInit = await page.evaluate(() => ({
-    filterDisabled: document.querySelector('#chk-live-filter-op')?.disabled,
-    firstPadBadge: document.querySelector('#live-op-grid [data-live-op] .badge')?.textContent,
-  }));
-  if (liveInit.filterDisabled !== true || liveInit.firstPadBadge !== 'A') {
-    throw new Error(`Expected Live unified filter disabled in Auto & first card badge A, got ${JSON.stringify(liveInit)}`);
+  await page.waitForSelector('#timeline');
+  const liveFilterDisabled = await page.evaluate(() => document.querySelector('#chk-filter-op')?.disabled);
+  if (liveFilterDisabled !== true) {
+    throw new Error(`Expected unified operator filter disabled in Auto, got ${liveFilterDisabled}`);
   }
   const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.click('#btn-live-next');
@@ -334,8 +330,8 @@ try {
   await page.click('#btn-live-stop');
   const obsAfterLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   if (obsAfterLive !== obsBeforeLive + 1) throw new Error(`Expected Live observation count ${obsBeforeLive + 1}, got ${obsAfterLive}`);
-  const liveBars = await page.locator('#live-timeline-wrap #timeline .tl-bar').count();
-  if (liveBars < 1) throw new Error('Expected Live Multi-Track Gantt (#live-timeline-wrap) to render at least 1 .tl-bar');
+  const liveBars = await page.locator('#timeline .tl-bar').count();
+  if (liveBars < 1) throw new Error('Expected Live Multi-Track Gantt (#timeline) to render at least 1 .tl-bar');
   await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
@@ -357,7 +353,7 @@ try {
   // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('#btn-theme');
-  for (const v of ['live', 'layout', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
+  for (const v of ['ops_setup', 'layout', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
     await page.click(`#nav-${v}`);
     await page.waitForSelector(`#view-${v}`);
   }

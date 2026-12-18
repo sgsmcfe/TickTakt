@@ -345,11 +345,10 @@ try {
       assert(vLen === 0, `Expected 0 videos initially, got ${vLen}`);
     });
 
-    await step(2, 'Switch directly to Live Stopwatch via 1. Mesure nav', async () => {
-      await page.click('#nav-live');
-      await page.waitForSelector('#view-live');
+    await step(2, 'Switch directly to Live Stopwatch mode inside Time Study', async () => {
+      await page.click('#btn-switch-live');
       await page.waitForSelector('#live-stopwatch-stage');
-      await page.waitForSelector('#live-timeline-wrap');
+      await page.waitForSelector('#timeline');
     });
 
     await step(3, 'Configure Operator & Station via Shopfloor Layout & verify no Auto-Pause in Live', async () => {
@@ -360,21 +359,22 @@ try {
       await page.click('#btn-add-operator');
       await page.fill('#new-station', 'ST-Live-A');
       await page.click('#btn-add-station');
-      await page.click('#nav-live');
-      await page.waitForSelector('#view-live');
+      await page.click('#nav-phase1');
+      await page.waitForSelector('#live-stopwatch-stage');
     });
 
-    await step(4, 'Add 3 cycle operations right inside Live Stopwatch bar', async () => {
-      await page.click('#tab-live-laps');
+    await step(4, 'Add 3 cycle operations in Operations tab and return to Live Stopwatch', async () => {
+      await page.click('#nav-ops_setup');
       for (const opName of ['Pick bracket', 'Fasten 4 screws', 'Scan barcode']) {
-        await page.fill('#live-new-op-input', opName);
-        await page.click('#btn-live-add-op');
+        await page.fill('#new-op-name', opName);
+        await page.click('#btn-add-op');
       }
-      const gridBtns = await page.locator('#live-op-grid [data-live-op]').count();
-      assert(gridBtns >= 3, `Expected >=3 tactile op buttons, got ${gridBtns}`);
+      await page.click('#nav-phase1');
+      await page.waitForSelector('#live-stopwatch-stage');
     });
 
-    await step(5, 'Start Live clock and record 4 continuous Auto-Chain laps', async () => {
+    await step(5, 'Enable Auto-Chain and record 4 continuous Live laps', async () => {
+      await page.click('#chk-autochain');
       await page.click('#btn-live-next');
       await page.evaluate(() => window.__timestudy.media.tick(4.1));
       await page.click('#btn-live-next');
@@ -395,20 +395,20 @@ try {
     });
 
     await step(6, 'Confirm Live Multi-Track Gantt renders all 4 bars immediately', async () => {
-      const bars = await page.locator('#live-timeline-wrap #timeline .tl-bar').count();
+      const bars = await page.locator('#timeline .tl-bar').count();
       assert(bars === 4, `Expected 4 .tl-bar elements in Live Gantt, got ${bars}`);
     });
 
     await step(7, 'Group Live Multi-Track Gantt by Operator and Station', async () => {
-      await page.locator('#live-timeline-wrap [aria-label="Group timeline by"] button:has-text("By Operator")').click();
-      await page.locator('#live-timeline-wrap [aria-label="Group timeline by"] button:has-text("By Station")').click();
-      await page.locator('#live-timeline-wrap [aria-label="Group timeline by"] button:has-text("By Operation")').click();
+      await page.locator('[aria-label="Group timeline by"] button:has-text("By Operator")').click();
+      await page.locator('[aria-label="Group timeline by"] button:has-text("By Station")').click();
+      await page.locator('[aria-label="Group timeline by"] button:has-text("By Operation")').click();
     });
 
     await step(8, 'Toggle Follow Playhead and adjust Live Gantt zoom slider', async () => {
       await page.click('#chk-follow-playhead');
       await page.click('#chk-follow-playhead');
-      const slider = page.locator('#live-timeline-wrap input[type="range"]');
+      const slider = page.locator('#phase1 input[type="range"]');
       await slider.fill('20');
       await slider.dispatchEvent('change');
     });
@@ -419,10 +419,12 @@ try {
       assert(lapsVisible === 4, `Expected 4 lap cards, got ${lapsVisible}`);
     });
 
-    await step(10, 'Click bar in Live Multi-Track Gantt and verify Inspector tab opens', async () => {
-      await page.locator('#live-timeline-wrap #timeline .tl-bar').first().click({ force: true });
+    await step(10, 'Click bar in Live Multi-Track Gantt and verify Inspector opens', async () => {
+      await page.locator('#timeline .tl-bar').first().click({ force: true });
       await page.waitForSelector('#obs-inspector');
       await page.fill('#obs-note', 'Inspected from Live Gantt');
+      const closePop = page.locator('#obs-popup .floating-popup-close');
+      if (await closePop.count()) await closePop.click();
     });
 
     await step(11, 'Switch to Live Laps feed and check all 8 Muda tags render & toggle', async () => {
@@ -432,15 +434,15 @@ try {
       await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').first().click();
     });
 
-    await step(12, 'Open Live operation wrench popup (#op-editor-popup) without leaving Live Stopwatch', async () => {
+    await step(12, 'Open Live operation wrench popup (#op-editor-popup) from timeline lane', async () => {
       const firstLiveOpId = await page.evaluate(() => window.__timestudy.state.project.operations[0].id);
-      await page.click(`#live-op-grid [data-op-wrench="${firstLiveOpId}"]`);
+      await page.click(`[data-op-wrench="${firstLiveOpId}"]`);
       await page.waitForSelector('#op-editor-popup');
       await page.click('#op-editor-popup .floating-popup-close');
     });
 
     await step(13, 'Create a 2nd independent Live session and Reset Clock to 0', async () => {
-      await page.click('#btn-new-live-session');
+      await page.click('#btn-live-stopwatch');
       await page.click('#btn-reset-live-clock');
       await page.click('#btn-live-next');
       await page.evaluate(() => window.__timestudy.media.tick(2.4));
@@ -647,17 +649,16 @@ try {
       assert(smedOpAfter.frequencyConfig?.manualDurationSec === undefined, 'B3 regression: manualDurationSec should auto-clear on measurement');
     });
 
-    await step(4, 'Switch to Live Stopwatch with SMED focus enabled (#live-capture-scope)', async () => {
-      await page.click('#nav-live');
-      await page.waitForSelector('#view-live');
-      await page.locator('#live-capture-scope button:has-text("SMED")').click();
+    await step(4, 'Switch to Live Stopwatch mode with SMED focus enabled (#capture-scope-switch)', async () => {
+      await page.click('#btn-switch-live');
+      await page.waitForSelector('#live-stopwatch-stage');
+      await page.locator('#capture-scope-switch button:has-text("SMED")').click();
     });
 
-    await step(5, 'Create 2nd SMED changeover step inside Live Stopwatch and record live lap', async () => {
-      await page.fill('#live-new-op-input', 'Pre-heat spare die');
-      await page.click('#btn-live-add-op');
+    await step(5, 'Create 2nd SMED changeover step and record live lap', async () => {
+      await page.evaluate(() => window.__timestudy.quickAddSmedOperation('Pre-heat spare die', { startNow: false }));
       const liveSmedId = await page.evaluate(() => window.__timestudy.state.project.operations.find(o => o.name === 'Pre-heat spare die').id);
-      await page.click(`[data-live-op="${liveSmedId}"]`);
+      await page.click(`#lane-${liveSmedId}`);
       await page.evaluate(() => window.__timestudy.media.tick(22.5));
       await page.click('#btn-live-stop');
       const liveObs = await page.evaluate(id => window.__timestudy.state.project.observations.filter(o => o.operationId === id).length, liveSmedId);
@@ -1384,7 +1385,7 @@ try {
     await step(13, 'Verify 1. Mesure 4 views render at 1280x720 Dark Mode', async () => {
       await page.setViewportSize({ width: 1280, height: 720 });
       await page.click('#btn-theme');
-      for (const v of ['phase1', 'live', 'layout', 'settings']) {
+      for (const v of ['ops_setup', 'phase1', 'layout', 'settings']) {
         await page.click(`#nav-${v}`);
         await page.waitForSelector(`#view-${v}, #phase1`);
       }
