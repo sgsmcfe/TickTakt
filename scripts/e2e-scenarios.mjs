@@ -351,9 +351,9 @@ try {
       await page.waitForSelector('#timeline');
     });
 
-    await step(3, 'Configure Operator & Station via Shopfloor Layout & verify no Auto-Pause in Live', async () => {
+    await step(3, 'Configure Operator & Station via Shopfloor Layout & verify Auto-Pause in Live', async () => {
       const autoPauseCount = await page.locator('#chk-autopause').count();
-      assert(autoPauseCount === 0, 'Auto-Pause should be hidden in Live mode');
+      assert(autoPauseCount === 1, 'Auto-Pause should be visible in Live mode');
       await page.click('#nav-layout');
       await page.fill('#new-operator', 'Op Live 1');
       await page.click('#btn-add-operator');
@@ -427,8 +427,8 @@ try {
       if (await closePop.count()) await closePop.click();
     });
 
-    await step(11, 'Switch to Live Laps feed and check all 8 Muda tags render & toggle', async () => {
-      await page.click('#tab-live-laps');
+    await step(11, 'Check Live Laps feed renders all 8 Muda tags & toggles', async () => {
+      await page.waitForSelector('#live-laps-feed [data-live-lap]');
       const mudaChips = await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').count();
       assert(mudaChips >= 8, `Expected >=8 Muda chips in Live feed, got ${mudaChips}`);
       await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').first().click();

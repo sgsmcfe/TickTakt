@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
@@ -11,7 +11,7 @@ import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import type { BatchMode, Category, ErgoAssessment, FrequencyMode, Observation, Operation, Project } from '../../types/domain';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, MudaTag, Observation, Operation, Operator, Project } from '../../types/domain';
 
 export function DeclaredMudaPicker({
   project,
@@ -19,14 +19,16 @@ export function DeclaredMudaPicker({
   onToggle,
   id,
   label = '♻ Mudas & notes déclarés (cliquer pour lier) :',
+  precomputedPresets,
 }: {
-  project: Project;
+  project?: Project;
   targetObs: Observation[];
   onToggle: (preset: DeclaredMudaPreset) => void;
   id?: string;
   label?: string;
+  precomputedPresets?: DeclaredMudaPreset[];
 }) {
-  const presets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const presets = useMemo(() => precomputedPresets ?? (project ? getDeclaredMudaPresets(project) : []), [precomputedPresets, project]);
   const grouped = useMemo(() => {
     const m = new Map<string, { mudaTagId: string; tagName: string; color: string; items: DeclaredMudaPreset[] }>();
     for (const pr of presets) {
@@ -79,103 +81,224 @@ export function DeclaredMudaPicker({
   );
 }
 
+const SHORTCUT_ROWS: [string, string][] = [
+  ['A – Z', 'Start / stop visible op #1–#26'],
+  ['Enter', 'Next step (loops 1 → N → 1)'],
+  ['Shift+Enter / Alt+S', 'Stop current step (no chain)'],
+  ['/', 'Jump to any operation (search)'],
+  ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (routing) / override operator / cycle'],
+  ['Space', 'Play / pause'],
+  ['← / →', 'Previous / next frame'],
+  ['Shift + ← / →', 'Back / forward 5 s'],
+  ['Alt+M', 'Tag selected bar(s) as Muda'],
+  ['Esc', 'Close pop-up / cancel capture'],
+  ['Delete', 'Delete selected bar(s)'],
+  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+];
+
+const LapCard = memo(function LapCard({
+  o,
+  op,
+  opr,
+  mudaTags,
+  declaredPresets,
+  isSel,
+  isExpanded,
+  obsPopupOpen,
+  onToggleDetails,
+  onToggleExclude,
+  onRemove,
+  onToggleMuda,
+  onToggleDeclaredMuda,
+  onChangeNote,
+  onDockInspector,
+}: {
+  o: Observation;
+  op: Operation | undefined;
+  opr: Operator | undefined;
+  mudaTags: MudaTag[];
+  declaredPresets: DeclaredMudaPreset[];
+  isSel: boolean;
+  isExpanded: boolean;
+  obsPopupOpen: boolean;
+  onToggleDetails: (id: string, currentlyExpanded: boolean) => void;
+  onToggleExclude: (id: string, excluded: boolean) => void;
+  onRemove: (id: string) => void;
+  onToggleMuda: (obsId: string, tagId: string) => void;
+  onToggleDeclaredMuda: (obsId: string, preset: DeclaredMudaPreset) => void;
+  onChangeNote: (obsId: string, note: string) => void;
+  onDockInspector: () => void;
+}) {
+  const dur = Math.max(0, o.endSec - o.startSec);
+  return (
+    <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
+      <div className="row wrap">
+        <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
+        {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
+        <b className="grow">{op?.name ?? o.operationId}</b>
+        <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
+        <button
+          type="button"
+          className={`btn sm ${isExpanded ? 'primary' : 'ghost'}`}
+          data-lap-details={o.id}
+          aria-expanded={isExpanded}
+          title="Inspect & adjust timestamps, Split, Operator, Station, Masked"
+          onClick={() => onToggleDetails(o.id, isExpanded)}
+        >
+          {isExpanded ? '▴ Détails' : '▾ Détails'}
+        </button>
+        <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => onToggleExclude(o.id, !o.excluded)}>
+          {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
+        </button>
+        <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => onRemove(o.id)}>✕</button>
+      </div>
+      <div className="row wrap small muted" style={{ marginTop: 4 }}>
+        <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
+      </div>
+      <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
+        {mudaTags.map(t => (
+          <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
+            style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => onToggleMuda(o.id, t.id)}>
+            <span className="dot" style={{ background: t.color }} />{t.name}
+          </button>
+        ))}
+      </div>
+      {(isSel || isExpanded) && declaredPresets.length > 0 ? (
+        <div style={{ marginTop: 5 }}>
+          <DeclaredMudaPicker
+            targetObs={[o]}
+            precomputedPresets={declaredPresets}
+            onToggle={pr => onToggleDeclaredMuda(o.id, pr)}
+            label="♻ Mudas & notes déclarés :"
+          />
+        </div>
+      ) : null}
+      <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
+        onChange={e => onChangeNote(o.id, e.target.value)} />
+      {isExpanded ? (
+        obsPopupOpen ? (
+          <div className="col" style={{ gap: 6, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+            <p className="muted small">Editing in the floating pop-up window.</p>
+            <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={onDockInspector}>↙ Dock inspector here</button>
+          </div>
+        ) : (
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+            <ObservationInspector />
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+});
+
 export function SmartInspectorPanel() {
   const { project, ui, store } = useStudy();
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
-  const isLive = !!activeSource?.isLiveStopwatch;
-  const [tab, setTab] = useState<'laps' | 'inspector'>(ui.inspectorTab ?? (isLive ? 'laps' : 'inspector'));
+  const [expandedId, setExpandedId] = useState<string | undefined>(ui.selectedObsId);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+
   useEffect(() => {
-    setTab(isLive ? 'laps' : 'inspector');
-  }, [isLive]);
-  useEffect(() => {
-    if (ui.inspectorTab) setTab(ui.inspectorTab);
-  }, [ui.inspectorTab]);
-  const switchTab = (next: 'laps' | 'inspector') => {
-    setTab(next);
-    store.setUiFlag({ inspectorTab: next });
-  };
+    if (ui.selectedObsId && ui.selectedObsIds.length <= 1) {
+      setExpandedId(ui.selectedObsId);
+    }
+  }, [ui.selectedObsId, ui.selectedObsIds.length]);
+
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
   const sessionObs = useMemo(
     () => project.observations.filter(o => activeSource && o.videoId === activeSource.id).slice().reverse(),
     [project.observations, activeSource],
   );
+  const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const opById = useMemo(() => new Map(project.operations.map(o => [o.id, o])), [project.operations]);
+  const oprById = useMemo(() => new Map(project.operators.map(o => [o.id, o])), [project.operators]);
+
+  const handleToggleDetails = useCallback((id: string, currentlyExpanded: boolean) => {
+    if (currentlyExpanded) {
+      setExpandedId(undefined);
+    } else {
+      store.setUiFlag({ selectedObsId: id, obsPopupOpen: false });
+      setExpandedId(id);
+    }
+  }, [store]);
+  const handleToggleExclude = useCallback((id: string, excluded: boolean) => store.editObs(id, { excluded }), [store]);
+  const handleRemove = useCallback((id: string) => store.removeObs(id), [store]);
+  const handleToggleMuda = useCallback((obsId: string, tagId: string) => store.toggleMuda(obsId, tagId), [store]);
+  const handleToggleDeclaredMuda = useCallback((obsId: string, pr: DeclaredMudaPreset) => store.toggleDeclaredMudaNote([obsId], pr), [store]);
+  const handleChangeNote = useCallback((obsId: string, kaizenNote: string) => store.editObs(obsId, { kaizenNote }), [store]);
+  const handleDockInspector = useCallback(() => store.setUiFlag({ obsPopupOpen: false }), [store]);
+
   useEffect(() => {
-    if (tab !== 'laps' || !ui.selectedObsId) return;
+    if (!ui.selectedObsId) return;
     const card = document.querySelector(`#live-laps-feed [data-live-lap="${ui.selectedObsId}"]`) as HTMLElement | null;
     if (card && typeof card.scrollIntoView === 'function') {
       card.scrollIntoView({ block: 'nearest' });
     }
-  }, [tab, ui.selectedObsId, ui.activeVideoId]);
+  }, [ui.selectedObsId, ui.activeVideoId]);
 
   return (
     <div id="inspector">
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'laps'} type="button" id="tab-live-laps" className={tab === 'laps' ? 'on' : ''} onClick={() => switchTab('laps')}>
-          Lap Feed ({sessionObs.length})
-        </button>
-        <button role="tab" aria-selected={tab === 'inspector'} type="button" id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => switchTab('inspector')}>
-          Inspector
-        </button>
+      <div className="row" style={{ padding: '7px 12px', borderBottom: '1px solid var(--border)', background: 'var(--panel)' }}>
+        <b className="grow small" id="lap-feed-header">Lap Feed &amp; Inspector ({sessionObs.length})</b>
+        {obsCount > 1 ? <span className="badge mono">{obsCount} selected</span> : null}
+        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts"
+          title="Keyboard shortcuts" onClick={() => setShowShortcuts(v => !v)}>?</button>
       </div>
-      <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-        {tab === 'laps' ? (
-          <div className="col" style={{ gap: 8 }} id="live-laps-feed">
-            {sessionObs.length === 0 ? (
-              <p className="muted small" style={{ padding: 8 }}>
+      <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
+        {showShortcuts ? (
+          <div className="card" style={{ boxShadow: 'none', padding: 8 }}>
+            <h4 style={{ margin: '0 0 6px 0' }}>Keyboard shortcuts</h4>
+            <table className="t small"><tbody>
+              {SHORTCUT_ROWS.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+            </tbody></table>
+          </div>
+        ) : null}
+
+        {ui.selectedObsIds.length > 1 ? (
+          ui.obsPopupOpen ? (
+            <div className="card col" style={{ boxShadow: 'none', padding: 8, gap: 6 }}>
+              <p className="muted small">Editing {obsCount} observations in the floating pop-up window.</p>
+              <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={handleDockInspector}>↙ Dock inspector here</button>
+            </div>
+          ) : (
+            <div className="card" style={{ boxShadow: 'none', padding: 10 }}>
+              <BatchObservationInspector />
+            </div>
+          )
+        ) : null}
+
+        <div className="col" style={{ gap: 8 }} id="live-laps-feed">
+          {sessionObs.length === 0 ? (
+            <div className="col" style={{ gap: 8, padding: 8 }}>
+              <p className="muted small">
                 No observations recorded in <b>{activeSource?.name ?? 'this source'}</b> yet. Press <b>▶ Start</b>, <b>Enter</b>, or click a timeline lane.
               </p>
-            ) : sessionObs.map(o => {
-              const op = project.operations.find(x => x.id === o.operationId);
-              const dur = Math.max(0, o.endSec - o.startSec);
-              const opr = project.operators.find(x => x.id === o.operatorId);
-              const isSel = o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id);
-              return (
-                <div key={o.id} data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
-                  <div className="row wrap">
-                    <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
-                    {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
-                    <b className="grow">{op?.name ?? o.operationId}</b>
-                    <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
-                    <button type="button" className="btn sm ghost" title="Inspect & adjust timestamps"
-                      onClick={() => { store.setUiFlag({ selectedObsId: o.id }); switchTab('inspector'); }}>✎</button>
-                    <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => store.editObs(o.id, { excluded: !o.excluded })}>
-                      {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
-                    </button>
-                    <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => store.removeObs(o.id)}>✕</button>
-                  </div>
-                  <div className="row wrap small muted" style={{ marginTop: 4 }}>
-                    <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
-                  </div>
-                  <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
-                    {project.mudaTags.map(t => (
-                      <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
-                        style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => store.toggleMuda(o.id, t.id)}>
-                        <span className="dot" style={{ background: t.color }} />{t.name}
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ marginTop: 5 }}>
-                    <DeclaredMudaPicker
-                      project={project}
-                      targetObs={[o]}
-                      onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
-                      label="♻ Mudas & notes déclarés :"
-                    />
-                  </div>
-                  <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
-                    onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} />
-                </div>
-              );
-            })}
-          </div>
-        ) : ui.obsPopupOpen && obsCount > 0 ? (
-          <div className="col" style={{ gap: 8 }}>
-            <p className="muted">Editing {obsCount > 1 ? `${obsCount} observations` : 'selected observation'} in the floating pop-up window.</p>
-            <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={() => store.setUiFlag({ obsPopupOpen: false })}>↙ Dock inspector here</button>
-          </div>
-        ) : (
-          ui.selectedObsIds.length > 1 ? <BatchObservationInspector /> : <ObservationInspector />
-        )}
+              <p className="small faint">Select a bar in the timeline or click <b>▾ Détails</b> on a lap card to edit timestamps, Split, Operator, Station, or Masked.</p>
+            </div>
+          ) : sessionObs.map(o => {
+            const isSel = o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id);
+            const isExpanded = expandedId === o.id && ui.selectedObsIds.length <= 1;
+            return (
+              <LapCard
+                key={o.id}
+                o={o}
+                op={opById.get(o.operationId)}
+                opr={oprById.get(o.operatorId)}
+                mudaTags={project.mudaTags}
+                declaredPresets={declaredPresets}
+                isSel={isSel}
+                isExpanded={isExpanded}
+                obsPopupOpen={ui.obsPopupOpen}
+                onToggleDetails={handleToggleDetails}
+                onToggleExclude={handleToggleExclude}
+                onRemove={handleRemove}
+                onToggleMuda={handleToggleMuda}
+                onToggleDeclaredMuda={handleToggleDeclaredMuda}
+                onChangeNote={handleChangeNote}
+                onDockInspector={handleDockInspector}
+              />
+            );
+          })}
+        </div>
       </div>
     </div>
   );
