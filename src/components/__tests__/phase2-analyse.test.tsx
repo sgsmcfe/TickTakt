@@ -11,7 +11,7 @@ beforeEach(() => {
 describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => {
   it('navigates all 16 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['phase1', 'live', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
+    const views = ['ops_setup', 'phase1', 'live', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
       const expectedSel = v === 'phase1' ? '#phase1' : `#view-${v}`;

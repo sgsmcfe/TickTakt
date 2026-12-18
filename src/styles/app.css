@@ -540,3 +540,14 @@ table.t th, table.t td { overflow: hidden; text-overflow: ellipsis; }
 .p1-ops-add-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); background: var(--panel); }
 label.check { min-height: 24px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 label.check.disabled { color: var(--disabled-text); cursor: not-allowed; }
+.drag-handle {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  cursor: grab; color: var(--text-3); user-select: none; border-radius: var(--radius-sm);
+}
+.drag-handle:hover { color: var(--text); background: var(--panel-2); }
+.drag-handle:active { cursor: grabbing; }
+.op-inline-row { transition: border-color .12s, opacity .12s; }
+.op-inline-row.dragging { opacity: 0.45; }
+.op-inline-row.drop-target { border-top: 2.5px solid var(--accent); background: var(--accent-soft); }
+.tl-op-wrench { padding: 2px 4px; min-height: 22px; min-width: 22px; flex-shrink: 0; opacity: 0.72; }
+.tl-label:hover .tl-op-wrench, .tl-op-wrench:focus-visible { opacity: 1; }

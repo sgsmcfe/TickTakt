@@ -4,6 +4,7 @@ import { VIEW_LABELS, viewPillar, type PillarId, type ViewId } from './state/Stu
 import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { setSimTakt } from './state/actions';
+import { OperationsSetupView } from './components/phase1/OperationsSetupView';
 import { LiveStopwatchWorkspace } from './components/phase1/LiveStopwatchWorkspace';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
@@ -64,6 +65,7 @@ export function App() {
   const pdcaCount = (project.kaizen.pdca ?? []).length;
   const content = (() => {
     switch (view) {
+      case 'ops_setup': return <OperationsSetupView />;
       case 'phase1': return <Phase1Workspace />;
       case 'live': return <LiveStopwatchWorkspace />;
       case 'layout': return <LayoutEditorView />;

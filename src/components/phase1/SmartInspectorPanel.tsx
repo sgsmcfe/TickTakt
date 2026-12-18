@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addOperation, updateOperation, deleteOperation, moveOperationOrder, sortedOps, captureOps, opHotkeyLetter,
   addOperator, addStation, addLocation, addMudaTag,
-  removeStation, removeLocation, removeOperator, parseOffCycleCsv, defaultFrequency, touch, isSmedOp,
+  convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
+  removeStation, removeLocation, removeOperator, sortedOps, touch, updateOperation,
+  type OperationKind,
 } from '../../state/actions';
 import { getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
 import { Check, NumField } from '../common';
@@ -13,8 +14,6 @@ import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
 import type { BatchMode, Category, ErgoAssessment, FrequencyMode, LocationKind, Observation, Operation, Project } from '../../types/domain';
-
-type Tab = 'inspector' | 'operations' | 'setup';
 
 export function DeclaredMudaPicker({
   project,
@@ -82,28 +81,23 @@ export function DeclaredMudaPicker({
   );
 }
 
-export function SmartInspectorPanel({ initialTab = 'operations' }: { initialTab?: Tab } = {}) {
+export function SmartInspectorPanel() {
   const { ui, store } = useStudy();
-  const [tab, setTab] = useState<Tab>(initialTab);
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
   return (
     <div id="inspector">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'inspector'} id="tab-inspector" className={tab === 'inspector' ? 'on' : ''} onClick={() => setTab('inspector')}>Inspector</button>
-        <button role="tab" aria-selected={tab === 'operations'} id="tab-operations" className={tab === 'operations' ? 'on' : ''} onClick={() => setTab('operations')}>Operations</button>
-        <button role="tab" aria-selected={tab === 'setup'} id="tab-setup" className={tab === 'setup' ? 'on' : ''} onClick={() => setTab('setup')}>Line Setup</button>
+        <button role="tab" aria-selected="true" id="tab-inspector" className="on">Inspector</button>
       </div>
       <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
-        {tab === 'inspector' ? (
-          ui.obsPopupOpen && obsCount > 0 ? (
-            <div className="col" style={{ gap: 8 }}>
-              <p className="muted">Editing {obsCount > 1 ? `${obsCount} observations` : 'selected observation'} in the floating pop-up window.</p>
-              <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={() => store.setUiFlag({ obsPopupOpen: false })}>↙ Dock inspector here</button>
-            </div>
-          ) : (
-            ui.selectedObsIds.length > 1 ? <BatchObservationInspector /> : <ObservationInspector />
-          )
-        ) : tab === 'operations' ? <OperationsTab /> : <LineSetupTab />}
+        {ui.obsPopupOpen && obsCount > 0 ? (
+          <div className="col" style={{ gap: 8 }}>
+            <p className="muted">Editing {obsCount > 1 ? `${obsCount} observations` : 'selected observation'} in the floating pop-up window.</p>
+            <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={() => store.setUiFlag({ obsPopupOpen: false })}>↙ Dock inspector here</button>
+          </div>
+        ) : (
+          ui.selectedObsIds.length > 1 ? <BatchObservationInspector /> : <ObservationInspector />
+        )}
       </div>
     </div>
   );
@@ -360,132 +354,7 @@ export function BatchObservationInspector() {
   );
 }
 
-export function OperationsTab() {
-  const { project, ui, store } = useStudy();
-  const [name, setName] = useState('');
-  const [csv, setCsv] = useState('');
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [bulkText, setBulkText] = useState('');
-  const [inlineEditId, setInlineEditId] = useState<string | null>(null);
-  const ops = sortedOps(project);
-  const visibleIdx = useMemo(
-    () => new Map(captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId).map((o, idx) => [o.id, idx])),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator],
-  );
-  const add = (scope: Operation['scope']) => {
-    store.commit(p => addOperation(p, {
-      name,
-      scope,
-      category: scope === 'off_cycle' ? 'NNVA' : 'VA',
-      batchMode: scope === 'off_cycle' ? 'periodic' : 'one_piece',
-      defaultOperatorId: ui.activeOperatorId || undefined,
-      defaultStationId: ui.activeStationId,
-      defaultLocationId: ui.activeLocationId,
-    }).project);
-    setName('');
-  };
-  const addSmed = () => {
-    store.quickAddSmedOperation(name || `Changeover step ${project.operations.filter(isSmedOp).length + 1}`);
-    setName('');
-  };
-
-  return (
-    <div className="col" style={{ flex: 1, minHeight: 0, gap: 8 }}>
-      <div className="col" style={{ gap: 4, flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 2 }}>
-        {ops.map((op, i) => {
-          const smed = isSmedOp(op);
-          const allOpObs = project.observations.filter(x => x.operationId === op.id);
-          const totalObs = allOpObs.length;
-          const vidOpObs = allOpObs.filter(x => x.videoId === ui.activeVideoId);
-          const vidObs = vidOpObs.length;
-          const totalPieces = allOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
-          const vidPieces = vidOpObs.filter(x => !x.excluded).reduce((s, x) => s + Math.max(1, Math.round(x.batchSize || 1)), 0);
-          const isEditingHere = ui.view === 'live' ? inlineEditId === op.id : ui.editingOpId === op.id;
-          const vIdx = visibleIdx.get(op.id);
-          const hotkey = vIdx !== undefined ? opHotkeyLetter(vIdx) : undefined;
-          return (
-            <div key={op.id} className="card" style={{ boxShadow: 'none' }}>
-              <div className="row" style={{ padding: '4px 6px', gap: 4 }}>
-                <span className="badge mono" data-tip={hotkey ? `Hotkey: ${hotkey}` : `Order #${i + 1}`}>{hotkey ?? `#${i + 1}`}</span>
-                {smed ? (
-                  <span className="badge nnva" data-tip={`SMED ${(op.smedType ?? 'internal') === 'external' ? 'OED' : 'IED'}`}>
-                    SMED {(op.smedType ?? 'internal') === 'external' ? 'OED' : 'IED'}
-                  </span>
-                ) : op.scope === 'off_cycle' ? (
-                  <span className="badge" data-tip="Off-cycle operation">OFF</span>
-                ) : (
-                  <select aria-label={`Category ${op.name}`} value={op.category}
-                    style={{ width: 68, fontSize: 11, padding: '2px 4px' }}
-                    onChange={e => store.commit(p => updateOperation(p, op.id, { category: e.target.value as Category }), `op:${op.id}:cat`)}>
-                    <option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">MUDA</option><option value="MACHINE">MACH</option>
-                  </select>
-                )}
-                <input type="text" className="inline-input grow" aria-label={`Operation name ${op.name}`}
-                  value={op.name} data-tip={op.name}
-                  onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)} />
-                <span className={`badge mono ${totalPieces === 0 ? 'warn' : ''}`} data-tip={`${vidPieces} pcs (${vidObs} obs) on active video · ${totalPieces} pcs (${totalObs} obs) total in study`}>
-                  {totalPieces === 0 ? '0 pcs' : totalPieces > vidPieces ? `${vidPieces}/${totalPieces} pcs` : `${totalPieces} pcs`}
-                </span>
-                <button className="btn sm ghost" aria-label="Move up" data-tip="Move operation up" onClick={() => store.commit(p => moveOperationOrder(p, op.id, -1))}>↑</button>
-                <button className="btn sm ghost" aria-label="Move down" data-tip="Move operation down" onClick={() => store.commit(p => moveOperationOrder(p, op.id, 1))}>↓</button>
-                <button className={`btn sm ${isEditingHere ? 'primary' : ''}`} id={`btn-edit-op-${op.id}`}
-                  data-tip="Open operation details editor"
-                  onClick={() => {
-                    if (ui.view === 'live') setInlineEditId(inlineEditId === op.id ? null : op.id);
-                    else store.setUiFlag({ editingOpId: ui.editingOpId === op.id ? undefined : op.id });
-                  }}>✎ Edit</button>
-              </div>
-              {ui.view === 'live' && inlineEditId === op.id ? <div style={{ padding: 8, borderTop: '1px solid var(--border)' }}><OperationEditor op={op} /></div> : null}
-            </div>
-          );
-        })}
-        <details style={{ marginTop: 8 }}>
-          <summary className="small muted" style={{ cursor: 'pointer' }}>📊 Matrix / CSV imports</summary>
-          <div className="col" style={{ marginTop: 6, gap: 6 }}>
-            <label className="btn sm"><Icon name="table" size={13} /> Import matrix (.xlsx / .csv)
-              <input type="file" accept=".xlsx,.xls,.csv,.tsv" hidden onChange={async e => {
-                const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-                const isText = /\.(csv|tsv|txt)$/i.test(f.name);
-                store.importMatrix(isText ? await f.text() : await f.arrayBuffer(), { mode: 'sequential', label: f.name.replace(/\.[^.]+$/, '') });
-              }} />
-            </label>
-            <textarea rows={2} id="csv-offcycle" placeholder={'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />
-            <button className="btn sm" id="btn-import-csv" onClick={() => {
-              const rows = parseOffCycleCsv(csv);
-              if (!rows.length) { store.toast('No valid row (expected: name;every;duration)'); return; }
-              store.commit(p => rows.reduce((acc, r) => addOperation(acc, { name: r.name, scope: 'off_cycle', category: 'NNVA', batchMode: 'periodic', frequencyConfig: { ...defaultFrequency(), piecesInterval: r.every, manualDurationSec: r.durationSec } }).project, p));
-              store.toast(`${rows.length} off-cycle task(s) imported`); setCsv('');
-            }}>Import CSV</button>
-          </div>
-        </details>
-      </div>
-
-      <div className="col p1-ops-add-foot" style={{ gap: 6 }}>
-        {bulkOpen ? (
-          <div className="col" style={{ gap: 4 }}>
-            <textarea rows={3} id="bulk-ops-textarea" aria-label="Paste multiple operations" placeholder={'Paste one operation per line (optional | VA/NNVA/MUDA/MACHINE)\nPick housing | VA\nLoad fixture | NNVA'}
-              value={bulkText} onChange={e => setBulkText(e.target.value)} />
-            <div className="row wrap">
-              <button type="button" className="btn sm primary" id="btn-bulk-ops-add" onClick={() => { if (store.bulkAddOperations(bulkText) > 0) { setBulkText(''); setBulkOpen(false); } }}>＋ Add list</button>
-              <button type="button" className="btn sm ghost" onClick={() => setBulkOpen(false)}>Cancel</button>
-            </div>
-          </div>
-        ) : null}
-        <div className="row" style={{ gap: 6 }}>
-          <input type="text" id="new-op-name" className="grow" aria-label="New operation name" placeholder="New operation / SMED step name…" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add('cyclic'); }} />
-        </div>
-        <div className="row wrap" style={{ gap: 6 }}>
-          <button className="btn primary sm" id="btn-add-op" onClick={() => add('cyclic')}>＋ Cyclic</button>
-          <button className="btn sm" id="btn-add-offcycle" onClick={() => add('off_cycle')}>＋ Off-cycle</button>
-          <button className="btn sm" id="btn-add-smed-step" onClick={addSmed}>⚡＋ SMED Step</button>
-          <button type="button" className="btn sm ghost" id="btn-toggle-bulk-ops" onClick={() => setBulkOpen(x => !x)} data-tip="Paste multiple lines to create many operations at once">📋 Bulk</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function OperationEditor({ op }: { op: Operation }) {
+export function OperationAdvancedFields({ op }: { op: Operation }) {
   const { project, ui, store } = useStudy();
   const [showErgo, setShowErgo] = useState(false);
   const up = (patch: Partial<Operation>) => store.commit(p => updateOperation(p, op.id, patch), `op:${op.id}:${Object.keys(patch).join()}`);
@@ -495,24 +364,14 @@ export function OperationEditor({ op }: { op: Operation }) {
   const reba = computeReba(op.ergo);
   const rula = computeRula(op.ergo);
   const upErgo = (patch: Partial<ErgoAssessment>) => up({ ergo: { ...(op.ergo ?? defaultErgoAssessment()), ...patch } });
+  const kind = getOperationKind(op);
+  const cyclicPreds = useMemo(
+    () => sortedOps(project).filter(x => x.scope === 'cyclic' && x.id !== op.id),
+    [project, op.id],
+  );
 
   return (
-    <div className="col" style={{ padding: 8, borderTop: '1px solid var(--border)' }}>
-      <label className="field">Name<input type="text" value={op.name} onChange={e => up({ name: e.target.value })} /></label>
-      <div className="row wrap">
-        <label className="field">Scope<select value={op.scope} onChange={e => up({ scope: e.target.value as Operation['scope'], frequencyConfig: e.target.value === 'off_cycle' ? f : op.frequencyConfig })}><option value="cyclic">Cyclic (every piece)</option><option value="off_cycle">Off-cycle (periodic)</option></select></label>
-        <label className="field">Category<select value={op.category} onChange={e => up({ category: e.target.value as Category })}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">Muda</option><option value="MACHINE">Machine</option></select></label>
-      </div>
-      <div className="row wrap">
-        <label className="field">Default station<select value={op.defaultStationId ?? ''} onChange={e => up({ defaultStationId: e.target.value || undefined })}><option value="">—</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label className="field">Default operator<select value={op.defaultOperatorId ?? ''} onChange={e => up({ defaultOperatorId: e.target.value || undefined })}><option value="">—</option>{project.operators.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label className="field">Default location<select value={op.defaultLocationId ?? ''} onChange={e => up({ defaultLocationId: e.target.value || undefined })}><option value="">—</option>{project.locations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      </div>
-      <div className="row wrap">
-        <label className="field">Batch mode<select value={op.batchMode} onChange={e => up({ batchMode: e.target.value as BatchMode })}><option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option></select></label>
-        <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
-        <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
-      </div>
+    <div className="col" style={{ gap: 8 }}>
       {op.category !== 'MACHINE' ? (
         <div className="row wrap">
           <label className="field">Rating % (override)
@@ -600,12 +459,16 @@ export function OperationEditor({ op }: { op: Operation }) {
         <div className="col" style={{ gap: 4 }}>
           <span className="small muted">PERT Predecessors (must finish before this op)</span>
           <div className="row wrap" style={{ gap: 4 }}>
-            {project.operations.filter(x => x.scope === 'cyclic' && x.id !== op.id).map(pred => {
+            {cyclicPreds.map(pred => {
               const on = (op.predecessorIds ?? []).includes(pred.id);
               const blocked = !on && wouldCreateCycle(project.operations, pred.id, op.id);
+              const baseLabel = `${pred.code ? `${pred.code} — ` : ''}${pred.name}`;
+              const tip = blocked
+                ? `Boucle circulaire bloquée · ${baseLabel}`
+                : `${baseLabel}${pred.kaizenNote.trim() ? ` · ${pred.kaizenNote.trim()}` : ''}`;
               return (
                 <button key={pred.id} type="button" disabled={blocked} className={`chip ${on ? 'on' : ''}`}
-                  title={blocked ? 'Would create a circular loop' : undefined}
+                  data-tip={tip}
                   style={{ fontSize: 11, padding: '2px 6px', opacity: blocked ? 0.35 : 1 }}
                   onClick={() => {
                     const cur = op.predecessorIds ?? [];
@@ -621,15 +484,17 @@ export function OperationEditor({ op }: { op: Operation }) {
         </div>
       ) : null}
       {op.scope === 'off_cycle' ? (
-        <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
-          <label className="field">Frequency<select value={f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
-            <option value="every_x_pieces">Every X pieces</option><option value="per_time_interval">Per time interval</option><option value="per_changeover">Per changeover (SMED)</option></select></label>
+        <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
+          {kind !== 'smed' ? (
+            <label className="field">Frequency<select value={f.mode === 'per_changeover' ? 'every_x_pieces' : f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
+              <option value="every_x_pieces">Every X pieces</option><option value="per_time_interval">Per time interval</option></select></label>
+          ) : null}
           <div className="row wrap">
             {f.mode !== 'per_time_interval' ? <NumField label="Every X pieces" min={1} value={f.piecesInterval} onChange={v => upF({ piecesInterval: v })} /> : <NumField label="Interval (s)" min={1} value={f.timeIntervalSec} onChange={v => upF({ timeIntervalSec: v })} />}
             <label className="field">Manual duration (s)<input type="number" min={0} value={f.manualDurationSec ?? ''} placeholder="from timer" onChange={e => upF({ manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
             <label className="field">Trip origin station<select value={f.originStationId ?? ''} onChange={e => upF({ originStationId: e.target.value || undefined })}><option value="">auto</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           </div>
-          {f.mode === 'per_changeover' ? (
+          {kind === 'smed' ? (
             <div className="row wrap">
               <label className="field">Baseline SMED type
                 <select value={op.smedType ?? 'internal'} onChange={e => up({ smedType: e.target.value as 'internal' | 'external' })}>
@@ -680,6 +545,51 @@ export function OperationEditor({ op }: { op: Operation }) {
         </div>
       ) : null}
       <label className="field">Kaizen note<textarea rows={2} value={op.kaizenNote} onChange={e => up({ kaizenNote: e.target.value })} /></label>
+    </div>
+  );
+}
+
+export function OperationEditor({ op }: { op: Operation }) {
+  const { project, store } = useStudy();
+  const up = (patch: Partial<Operation>) => store.commit(p => updateOperation(p, op.id, patch), `op:${op.id}:${Object.keys(patch).join()}`);
+  const kind = getOperationKind(op);
+
+  return (
+    <div className="col" style={{ padding: 8, borderTop: '1px solid var(--border)' }}>
+      <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+        <span className="badge mono">{op.code || '—'}</span>
+        <label className="field grow">Name<input type="text" value={op.name} onChange={e => up({ name: e.target.value })} /></label>
+      </div>
+      <div className="row wrap">
+        <label className="field">Type
+          <select aria-label="Operation type" value={kind} onChange={e => store.commit(p => convertOperationKind(p, op.id, e.target.value as OperationKind), `op:${op.id}:kind`)}>
+            <option value="cyclic">Cyclic (every piece)</option>
+            <option value="off_cycle">Off-cycle (periodic)</option>
+            <option value="smed">SMED (changeover)</option>
+          </select>
+        </label>
+        {kind === 'smed' ? (
+          <label className="field">SMED
+            <select value={op.smedType ?? 'internal'} onChange={e => up({ smedType: e.target.value as 'internal' | 'external' })}>
+              <option value="internal">Internal (IED)</option>
+              <option value="external">External (OED)</option>
+            </select>
+          </label>
+        ) : (
+          <label className="field">Category<select value={op.category} onChange={e => up({ category: e.target.value as Category })}><option value="VA">VA</option><option value="NNVA">NNVA</option><option value="MUDA">Muda</option><option value="MACHINE">Machine</option></select></label>
+        )}
+      </div>
+      <div className="row wrap">
+        <label className="field">Default station<select value={op.defaultStationId ?? ''} onChange={e => up({ defaultStationId: e.target.value || undefined })}><option value="">—</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="field">Default operator<select value={op.defaultOperatorId ?? ''} onChange={e => up({ defaultOperatorId: e.target.value || undefined })}><option value="">—</option>{project.operators.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label className="field">Default location<select value={op.defaultLocationId ?? ''} onChange={e => up({ defaultLocationId: e.target.value || undefined })}><option value="">—</option>{project.locations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      </div>
+      <div className="row wrap">
+        <label className="field">Batch mode<select value={op.batchMode} onChange={e => up({ batchMode: e.target.value as BatchMode })}><option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option></select></label>
+        <NumField label="Default batch" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
+        <label className="field">Manual LRT (s)<input type="number" min={0} value={op.manualLrtOverrideSec ?? ''} placeholder="auto" onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
+      </div>
+      <OperationAdvancedFields op={op} />
       <div className="row"><span className="spacer" /><button className="btn sm danger" onClick={() => { if (confirm(`Delete "${op.name}" and its observations?`)) store.commit(p => deleteOperation(p, op.id)); }}>Delete operation</button></div>
     </div>
   );

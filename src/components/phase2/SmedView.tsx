@@ -24,7 +24,7 @@ export function SmedView() {
 
   const addChangeoverTask = () => {
     store.commit(p => {
-      const idx = p.operations.filter(o => o.scope === 'off_cycle' && (o.frequencyConfig?.mode === 'per_changeover' || o.smedType)).length + 1;
+      const idx = p.operations.filter(o => o.scope === 'off_cycle' && o.frequencyConfig?.mode === 'per_changeover').length + 1;
       return addOperation(p, {
         name: `Changeover step ${idx}`,
         code: `SMED${idx}`,
@@ -98,7 +98,7 @@ export function SmedView() {
   };
 
   const convertibleOffCycle = useMemo(
-    () => project.operations.filter(o => o.scope === 'off_cycle' && o.frequencyConfig?.mode !== 'per_changeover' && o.smedType === undefined),
+    () => project.operations.filter(o => o.scope === 'off_cycle' && o.frequencyConfig?.mode !== 'per_changeover'),
     [project.operations],
   );
 

@@ -55,7 +55,7 @@ export function computeSmed(
 ): SmedResult {
   const future = opts?.future ?? project.kaizen.active;
   const changeoverOps = [...project.operations]
-    .filter(o => o.scope === 'off_cycle' && (o.frequencyConfig?.mode === 'per_changeover' || o.smedType !== undefined))
+    .filter(o => o.scope === 'off_cycle' && o.frequencyConfig?.mode === 'per_changeover')
     .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
   const enabledPdca = future ? (project.kaizen.pdca ?? []).filter(a => a.enabled) : [];

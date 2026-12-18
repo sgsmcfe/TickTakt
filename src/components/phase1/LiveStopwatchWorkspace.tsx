@@ -8,10 +8,11 @@ import { CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickJumpPalette } from './QuickCaptureBar';
-import { DeclaredMudaPicker, LineSetupTab, ObservationInspector, OperationsTab } from './SmartInspectorPanel';
+import { DeclaredMudaPicker, ObservationInspector, OperationEditor } from './SmartInspectorPanel';
+import { FloatingPopup } from '../FloatingPopup';
 import { handleHotkey } from './Phase1Workspace';
 
-type LiveSideTab = 'laps' | 'inspector' | 'operations' | 'setup';
+type LiveSideTab = 'laps' | 'inspector';
 
 export function LiveStopwatchWorkspace() {
   const { project, ui, store } = useStudy();
@@ -206,9 +207,10 @@ export function LiveStopwatchWorkspace() {
                     const defOpr = project.operators.find(o => o.id === op.defaultOperatorId);
                     const hotkey = opHotkeyLetter(idx);
                     return (
-                      <button key={op.id} type="button" data-live-op={op.id}
+                      <div key={op.id} role="button" tabIndex={0} data-live-op={op.id}
                         className={`live-op-card ${rec ? 'rec' : ''}`}
                         style={{ borderLeft: `4px solid ${CAT_COLOR[catKey] ?? '#57534e'}` }}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); store.toggleCapture(op.id); } }}
                         onClick={() => store.toggleCapture(op.id)}>
                         <div className="row" style={{ width: '100%' }}>
                           <span className="badge mono" title={hotkey ? `Hotkey: ${hotkey}` : `Operation #${idx + 1}`}>
@@ -233,6 +235,20 @@ export function LiveStopwatchWorkspace() {
                           ) : (
                             <span className="badge">0 pcs</span>
                           )}
+                          <button
+                            type="button"
+                            className="btn sm ghost"
+                            data-op-wrench={op.id}
+                            aria-label={`Configure ${op.name}`}
+                            data-tip={`Configure ${op.code ? `${op.code} · ` : ''}${op.name}`}
+                            style={{ padding: '2px 5px', minHeight: 24, minWidth: 24 }}
+                            onClick={e => {
+                              e.stopPropagation();
+                              store.setUiFlag({ editingOpId: ui.editingOpId === op.id ? undefined : op.id });
+                            }}
+                          >
+                            <Icon name="wrench" size={12} />
+                          </button>
                         </div>
                         <div style={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                           {op.name}
@@ -242,7 +258,7 @@ export function LiveStopwatchWorkspace() {
                           <span className="spacer" />
                           {st && st.obsCount >= 2 ? <span>Mean {fmt(st.mean)}</span> : null}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -251,13 +267,11 @@ export function LiveStopwatchWorkspace() {
             </div>
           </div>
 
-          {/* Right Panel: Live Lap Feed + Inspector + Operations + Setup */}
+          {/* Right Panel: Live Lap Feed + Inspector */}
           <div className="live-side card">
             <div className="tabs" role="tablist">
               <button role="tab" aria-selected={sideTab === 'laps'} type="button" id="tab-live-laps" className={sideTab === 'laps' ? 'on' : ''} onClick={() => setSideTab('laps')}>Lap Feed ({sessionObs.length})</button>
               <button role="tab" aria-selected={sideTab === 'inspector'} type="button" id="tab-live-inspector" className={sideTab === 'inspector' ? 'on' : ''} onClick={() => setSideTab('inspector')}>Inspector</button>
-              <button role="tab" aria-selected={sideTab === 'operations'} type="button" id="tab-live-operations" className={sideTab === 'operations' ? 'on' : ''} onClick={() => setSideTab('operations')}>Ops</button>
-              <button role="tab" aria-selected={sideTab === 'setup'} type="button" id="tab-live-setup" className={sideTab === 'setup' ? 'on' : ''} onClick={() => setSideTab('setup')}>Setup</button>
             </div>
             {sideTab === 'laps' ? (
               <div className="col" style={{ padding: 10, overflow: 'auto', flex: 1, gap: 8 }} id="live-laps-feed">
@@ -310,7 +324,7 @@ export function LiveStopwatchWorkspace() {
               </div>
             ) : (
               <div style={{ padding: 12, overflow: 'auto', flex: 1 }}>
-                {sideTab === 'inspector' ? <ObservationInspector /> : sideTab === 'operations' ? <OperationsTab /> : <LineSetupTab />}
+                <ObservationInspector />
               </div>
             )}
           </div>
@@ -323,6 +337,20 @@ export function LiveStopwatchWorkspace() {
       </div>
 
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
+      {ui.editingOpId ? (() => {
+        const editingOp = project.operations.find(o => o.id === ui.editingOpId);
+        return editingOp ? (
+          <FloatingPopup
+            id="op-editor-popup"
+            title={`⚙ Operation · ${editingOp.name}`}
+            onClose={() => store.setUiFlag({ editingOpId: undefined })}
+            defaultPos={{ x: 460, y: 100 }}
+            defaultSize={{ w: 480, h: 520 }}
+          >
+            <OperationEditor op={editingOp} />
+          </FloatingPopup>
+        ) : null;
+      })() : null}
     </div>
   );
 }

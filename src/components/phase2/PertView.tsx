@@ -340,6 +340,10 @@ export function PertView() {
                         {cyclicOps.filter(c => c.id !== n.op.id).map(c => {
                           const active = preds.includes(c.id);
                           const blocked = !active && wouldCreateCycle(project.operations, c.id, n.op.id);
+                          const baseLabel = `${c.code ? `${c.code} — ` : ''}${c.name}`;
+                          const tip = blocked
+                            ? `Boucle circulaire bloquée · ${baseLabel}`
+                            : `${baseLabel}${c.kaizenNote.trim() ? ` · ${c.kaizenNote.trim()}` : ''}`;
                           return (
                             <button
                               key={c.id}
@@ -347,7 +351,7 @@ export function PertView() {
                               disabled={blocked}
                               className={`chip ${active ? 'on' : ''}`}
                               data-pert-pred={`${n.op.id}:${c.id}`}
-                              title={blocked ? 'Would create a circular loop' : active ? `Remove prerequisite ${c.name}` : `Require ${c.name} before ${n.op.name}`}
+                              data-tip={tip}
                               onClick={() => togglePredecessor(n.op.id, c.id)}
                               style={{ fontSize: 11, padding: '2px 7px', opacity: blocked ? 0.35 : 1 }}
                             >

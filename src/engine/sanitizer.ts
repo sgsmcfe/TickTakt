@@ -127,7 +127,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(ergo ? { ergo } : {}),
     };
     if (f || scope === 'off_cycle') {
-      op.frequencyConfig = { mode: oneOf(f?.mode, ['every_x_pieces', 'per_time_interval', 'per_changeover'] as const, 'every_x_pieces'), piecesInterval: Math.max(1, num(f?.piecesInterval, 1)), timeIntervalSec: Math.max(1, num(f?.timeIntervalSec, 28800)), manualDurationSec: manual, originStationId: optStr(f?.originStationId) };
+      const defaultFreqMode = scope === 'off_cycle' && smedType ? 'per_changeover' : 'every_x_pieces';
+      op.frequencyConfig = { mode: oneOf(f?.mode, ['every_x_pieces', 'per_time_interval', 'per_changeover'] as const, defaultFreqMode), piecesInterval: Math.max(1, num(f?.piecesInterval, 1)), timeIntervalSec: Math.max(1, num(f?.timeIntervalSec, 28800)), manualDurationSec: manual, originStationId: optStr(f?.originStationId) };
     }
     if (op.defaultStationId && !stationIds.has(op.defaultStationId)) { w(`Operation "${op.name}" referenced a missing station; cleared.`); op.defaultStationId = undefined; }
     if (op.defaultOperatorId && !opIds.has(op.defaultOperatorId)) { w(`Operation "${op.name}" referenced a missing operator; cleared.`); op.defaultOperatorId = undefined; }
