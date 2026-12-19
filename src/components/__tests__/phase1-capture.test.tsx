@@ -16,10 +16,27 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-layout-menu')!);
     fireEvent.click(container.querySelector('[data-layout-preset="left_v_tf"]')!);
     expect(p1.getAttribute('data-layout')).toBe('split_h');
+    expect(container.querySelector('#phase1 .p1-col-left #pane-video')).not.toBeNull();
+    expect(container.querySelector('#phase1 .p1-stack #pane-timeline')).not.toBeNull();
+    expect(container.querySelector('#phase1 .p1-stack #pane-feed')).not.toBeNull();
+
+    // Drag-swapping Timeline and Feed inside split_h preserves split_h layout
+    const dt = { data: {} as Record<string, string>, setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k] ?? ''; }, types: ['text/timestudy-pane'], effectAllowed: 'move' };
+    fireEvent.dragStart(container.querySelector('[data-pane-drag="timeline"]')!, { dataTransfer: dt });
+    fireEvent.drop(container.querySelector('#pane-feed')!, { dataTransfer: dt });
+    expect(p1.getAttribute('data-layout')).toBe('split_h');
+
+    fireEvent.click(container.querySelector('#btn-layout-menu')!);
+    fireEvent.click(container.querySelector('[data-layout-preset="right_v_tf"]')!);
+    expect(p1.getAttribute('data-layout')).toBe('split_h');
+    expect(container.querySelector('#phase1 .p1-stack #pane-timeline')).not.toBeNull();
+    expect(container.querySelector('#phase1 .p1-stack #pane-feed')).not.toBeNull();
+    expect(container.querySelector('#phase1 .p1-col-right #pane-video')).not.toBeNull();
 
     fireEvent.click(container.querySelector('#btn-layout-menu')!);
     fireEvent.click(container.querySelector('[data-layout-preset="cinema"]')!);
     expect(p1.getAttribute('data-layout')).toBe('cinema');
+    expect(container.querySelector('#phase1 .splitter.h')).not.toBeNull();
     expect(container.querySelector('#cinema-drawer')).toBeNull();
 
     fireEvent.click(container.querySelector('#btn-drawer')!);
@@ -38,16 +55,17 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.drop(container.querySelector('#pane-timeline')!, { dataTransfer: fakeDt });
     expect(store.state.ui.prefs.panePositions).toEqual({ video: 'bottom', timeline: 'top', feed: 'right' });
 
-    // Float Video -> #pane-video leaves #phase1, #video-float-popup opens, #btn-dock-video appears
+    // Float Video -> #pane-video leaves #phase1, #video-float-popup opens, #btn-dock-video is unique
     fireEvent.click(container.querySelector('#btn-float-video')!);
     expect(container.querySelector('#phase1 #pane-video')).toBeNull();
     expect(document.querySelector('#video-float-popup')).not.toBeNull();
-    expect(container.querySelector('#btn-dock-video')).not.toBeNull();
+    expect(document.querySelectorAll('#btn-dock-video')).toHaveLength(1);
 
-    // Float Feed -> #pane-feed leaves #phase1, #feed-float-popup opens, #pane-timeline takes 100% of #phase1
+    // Float Feed -> #pane-feed leaves #phase1, #feed-float-popup opens, #btn-dock-feed is unique, #pane-timeline takes 100% of #phase1
     fireEvent.click(container.querySelector('#btn-float-feed')!);
     expect(container.querySelector('#phase1 #pane-feed')).toBeNull();
     expect(document.querySelector('#feed-float-popup')).not.toBeNull();
+    expect(document.querySelectorAll('#btn-dock-feed')).toHaveLength(1);
     expect(container.querySelectorAll('#phase1 .p1-pane')).toHaveLength(1);
     expect(container.querySelector('#phase1 #pane-timeline')).not.toBeNull();
 

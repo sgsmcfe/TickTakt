@@ -15,7 +15,7 @@ function readableFg(color: string): string {
   const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#0b0b0b';
 }
-const DEFAULT_LABEL_W = 500; const ROW_H = 40; const LANE_PAD = 4;
+const DEFAULT_LABEL_W = 260; const ROW_H = 40; const LANE_PAD = 4;
 
 interface Lane {
   key: string;
@@ -255,8 +255,20 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const [hoverLaneKey, setHoverLaneKey] = useState<string | null>(null);
   const [lassoBox, setLassoBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
 
-  const labelW = ui.tlLabelWidth || DEFAULT_LABEL_W;
+  const rawLabelW = ui.tlLabelWidth || DEFAULT_LABEL_W;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [tlContainerW, setTlContainerW] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setTlContainerW(el.clientWidth || 0);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const labelW = tlContainerW > 0 ? Math.min(rawLabelW, Math.max(130, Math.round(tlContainerW * 0.46))) : rawLabelW;
   const gridRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragState | null>(null);
   const lasso = useRef<LassoState | null>(null);
