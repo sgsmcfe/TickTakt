@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FloatingPopup } from '../FloatingPopup';
 import { useStudy } from '../../state/StudyContext';
 import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
@@ -193,7 +195,7 @@ const LapCard = memo(function LapCard({
   );
 });
 
-export function SmartInspectorPanel() {
+export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean } = {}) {
   const { project, ui, store } = useStudy();
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const [expandedId, setExpandedId] = useState<string | undefined>(ui.selectedObsId);
@@ -237,11 +239,30 @@ export function SmartInspectorPanel() {
     }
   }, [ui.selectedObsId, ui.activeVideoId]);
 
-  return (
-    <div id="inspector">
-      <div className="row" style={{ padding: '7px 12px', borderBottom: '1px solid var(--border)', background: 'var(--panel)' }}>
+  const isFloating = ui.feedPopout === 'floating' && !inDrawer;
+  const panelContent = (
+    <div id="inspector" style={isFloating ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
+      <div className="row wrap" style={{ padding: '7px 10px', borderBottom: '1px solid var(--border)', background: 'var(--panel)', gap: 6 }}>
         <b className="grow small" id="lap-feed-header">Lap Feed &amp; Inspector ({sessionObs.length})</b>
         {obsCount > 1 ? <span className="badge mono">{obsCount} selected</span> : null}
+        {!inDrawer ? (
+          <>
+            <select id="sel-pos-feed" aria-label="Feed panel position" title="Position du bloc Feed"
+              value={isFloating ? 'float' : (ui.prefs.panePositions?.feed ?? 'right')}
+              onChange={e => store.setPanePosition('feed', e.target.value as 'top' | 'bottom' | 'left' | 'right' | 'float')}>
+              <option value="top">⬆ Haut</option>
+              <option value="bottom">⬇ Bas</option>
+              <option value="left">⬅ Gauche</option>
+              <option value="right">➡ Droite</option>
+              <option value="float">▣ Float</option>
+            </select>
+            {isFloating ? (
+              <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
+            ) : (
+              <button type="button" className="btn sm ghost" id="btn-float-feed" onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
+            )}
+          </>
+        ) : null}
         <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts"
           title="Keyboard shortcuts" onClick={() => setShowShortcuts(v => !v)}>?</button>
       </div>
@@ -304,6 +325,23 @@ export function SmartInspectorPanel() {
       </div>
     </div>
   );
+
+  if (isFloating) {
+    return createPortal(
+      <FloatingPopup
+        id="feed-float-popup"
+        title={`📋 Lap Feed & Inspector (${sessionObs.length})`}
+        onClose={() => store.setUiFlag({ feedPopout: 'docked' })}
+        defaultPos={{ x: 760, y: 110 }}
+        defaultSize={{ w: 400, h: 540 }}
+        minSize={{ w: 300, h: 320 }}
+      >
+        {panelContent}
+      </FloatingPopup>,
+      document.body,
+    );
+  }
+  return panelContent;
 }
 
 export function ObservationInspector({ embedded = false }: { embedded?: boolean }) {

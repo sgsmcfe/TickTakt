@@ -53,8 +53,11 @@ const ACTIVE_KEY = 'activeProjectId';
 const DIR_KEY = 'autosaveDirHandle';
 const PREFS_KEY = 'prefs';
 
-export interface Prefs { theme: 'light' | 'dark'; sidebarCollapsed: boolean; layout: 'split_v' | 'split_h' | 'cinema'; unit: 'sec' | 'cmin' | 'mmss'; autoBackupMin?: number; }
-export const defaultPrefs = (): Prefs => ({ theme: 'light', sidebarCollapsed: false, layout: 'split_v', unit: 'sec', autoBackupMin: 0 });
+export type PanePosition = 'top' | 'bottom' | 'left' | 'right';
+export interface PanePositions { video: PanePosition; timeline: PanePosition; feed: PanePosition; }
+export const defaultPanePositions = (): PanePositions => ({ video: 'top', timeline: 'bottom', feed: 'right' });
+export interface Prefs { theme: 'light' | 'dark'; sidebarCollapsed: boolean; layout: 'split_v' | 'split_h' | 'cinema'; panePositions?: PanePositions; unit: 'sec' | 'cmin' | 'mmss'; autoBackupMin?: number; }
+export const defaultPrefs = (): Prefs => ({ theme: 'light', sidebarCollapsed: false, layout: 'split_v', panePositions: defaultPanePositions(), unit: 'sec', autoBackupMin: 0 });
 
 export class ProjectStore {
   constructor(public kv: KV) {}

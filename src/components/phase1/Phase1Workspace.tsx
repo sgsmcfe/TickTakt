@@ -8,7 +8,7 @@ import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } 
 import { FloatingPopup } from '../FloatingPopup';
 import { Seg } from '../common';
 import { Icon } from '../Icons';
-import type { Prefs } from '../../storage/persistence';
+import { defaultPanePositions, type Prefs } from '../../storage/persistence';
 import { opIndexFromKey, type CaptureScope } from '../../state/actions';
 
 const isTyping = (t: EventTarget | null) => {
@@ -70,7 +70,9 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
 export function Phase1Workspace() {
   const { project, ui, store } = useStudy();
   const layout = ui.prefs.layout;
+  const pos = ui.prefs.panePositions ?? defaultPanePositions();
   const [ratio, setRatio] = useState(0.5);
+  const [dragAxis, setDragAxis] = useState<'h' | 'v'>('v');
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
@@ -83,21 +85,34 @@ export function Phase1Workspace() {
   const onMove = (e: React.PointerEvent) => {
     if (!dragging.current || !box.current) return;
     const r = box.current.getBoundingClientRect();
-    const v = layout === 'split_h' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+    const v = dragAxis === 'v' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
     setRatio(Math.min(0.85, Math.max(0.15, v)));
   };
 
-  const detached = ui.videoPopout !== 'docked';
-  const videoStyle = detached
-    ? { flex: '0 0 auto' }
-    : layout === 'cinema'
-      ? { flex: 1 }
-      : { flex: `0 0 ${ratio * 100}%` };
+  const videoDocked = ui.videoPopout === 'docked';
+  const feedDocked = layout !== 'cinema' && !ui.sidePanelHidden && ui.feedPopout === 'docked';
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
 
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const isLive = !!activeSource?.isLiveStopwatch;
   const firstVideo = project.videos.find(v => !v.isLiveStopwatch);
+
+  const dockedEntries: { key: 'video' | 'timeline' | 'feed'; p: 'top' | 'bottom' | 'left' | 'right' }[] = [
+    ...(videoDocked ? [{ key: 'video' as const, p: pos.video }] : []),
+    { key: 'timeline' as const, p: pos.timeline },
+    ...(feedDocked ? [{ key: 'feed' as const, p: pos.feed }] : []),
+  ];
+  const topBlocks = dockedEntries.filter(x => x.p === 'top');
+  const leftBlocks = dockedEntries.filter(x => x.p === 'left');
+  const bottomBlocks = dockedEntries.filter(x => x.p === 'bottom');
+  const rightBlocks = dockedEntries.filter(x => x.p === 'right');
+  const hasLower = leftBlocks.length + bottomBlocks.length + rightBlocks.length > 0;
+
+  const renderPane = (k: 'video' | 'timeline' | 'feed') => {
+    if (k === 'video') return <div key="video" id="pane-video" className="p1-pane"><VideoPlayerPanel /></div>;
+    if (k === 'timeline') return <div key="timeline" id="pane-timeline" className="p1-pane"><MultiTrackTimeline /></div>;
+    return <div key="feed" id="pane-feed" className="p1-pane"><SmartInspectorPanel /></div>;
+  };
 
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
@@ -126,10 +141,20 @@ export function Phase1Workspace() {
         <Seg<Prefs['layout']> label="Workspace layout" value={layout} onChange={v => store.setPrefs({ layout: v })}
           options={[{ v: 'split_v', l: '⬒ Top / Bottom' }, { v: 'split_h', l: '◧ Left / Right' }, { v: 'cinema', l: '▣ Cinema' }]} />
         <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : ''}`} id="btn-toggle-side"
-          data-tip="Show / hide the right Operations & Inspector panel to widen the Timeline"
+          data-tip="Show / hide the Feed & Inspector panel to widen the Timeline"
           onClick={() => store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden })}>
-          {ui.sidePanelHidden ? '◨ Show panel' : '◨ Hide panel'}
+          {ui.sidePanelHidden ? '◨ Show Feed' : '◨ Hide Feed'}
         </button>
+        {!videoDocked ? (
+          <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
+            ↙ Dock Video
+          </button>
+        ) : null}
+        {ui.feedPopout === 'floating' && layout !== 'cinema' ? (
+          <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
+            ↙ Dock Feed
+          </button>
+        ) : null}
         <span className="spacer" />
         {layout === 'cinema' ? <button className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>{ui.drawerOpen ? 'Close panel' : 'Open inspector'}</button> : null}
         <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} data-tip="Undo (Ctrl+Z)">↶ Undo</button>
@@ -138,14 +163,60 @@ export function Phase1Workspace() {
       <ContextBar />
       <QuickCaptureBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragging.current = false; }}>
-        <div style={{ ...videoStyle, display: 'flex', minHeight: 0, minWidth: 0 }}><div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div></div>
-        {layout !== 'cinema' && !detached ? <div className={`splitter ${layout === 'split_h' ? 'v' : 'h'}`} role="separator" aria-label="Resize panels" onPointerDown={e => { dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} /> : null}
-        <div className="p1-bottom" style={layout === 'cinema' && !detached ? { flex: '0 0 34%' } : { flex: 1, minHeight: 0 }}>
-          <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
-          {layout !== 'cinema' && !ui.sidePanelHidden ? <div className="p1-side"><SmartInspectorPanel /></div> : null}
-        </div>
-        {layout === 'cinema' && ui.drawerOpen ? <div className="drawer" id="cinema-drawer"><SmartInspectorPanel /></div> : null}
+        {layout === 'cinema' ? (
+          <>
+            {videoDocked ? (
+              <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div>
+              </div>
+            ) : null}
+            <div className="p1-bottom" style={videoDocked ? { flex: '0 0 34%' } : { flex: 1, minHeight: 0 }}>
+              <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
+            </div>
+            {ui.drawerOpen ? <div className="drawer" id="cinema-drawer"><SmartInspectorPanel inDrawer /></div> : null}
+          </>
+        ) : (
+          <>
+            {topBlocks.length > 0 ? (
+              <div className="p1-band" style={hasLower ? { flex: `0 0 ${ratio * 100}%` } : { flex: 1 }}>
+                {topBlocks.map(b => renderPane(b.key))}
+              </div>
+            ) : null}
+            {topBlocks.length > 0 && hasLower ? (
+              <div className="splitter h" role="separator" aria-label="Resize top and bottom panels"
+                onPointerDown={e => { setDragAxis('h'); dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+            ) : null}
+            {hasLower ? (
+              <div className="p1-mid">
+                {leftBlocks.length > 0 ? (
+                  <>
+                    <div className="p1-col-side p1-col-left" style={(bottomBlocks.length || rightBlocks.length) ? { flex: `0 0 ${ratio * 100}%` } : { flex: 1 }}>
+                      {leftBlocks.map(b => renderPane(b.key))}
+                    </div>
+                    {(bottomBlocks.length || rightBlocks.length) ? (
+                      <div className="splitter v" role="separator" aria-label="Resize left and right panels"
+                        onPointerDown={e => { setDragAxis('v'); dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                    ) : null}
+                  </>
+                ) : null}
+                {bottomBlocks.length > 0 ? (
+                  <div className="p1-center-band">
+                    {bottomBlocks.map(b => renderPane(b.key))}
+                  </div>
+                ) : null}
+                {rightBlocks.length > 0 ? (
+                  <div className="p1-col-side p1-col-right" style={(leftBlocks.length || bottomBlocks.length) ? { flex: '0 0 360px' } : { flex: 1 }}>
+                    {rightBlocks.map(b => renderPane(b.key))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
+
+      {!videoDocked ? <VideoPlayerPanel /> : null}
+      {layout !== 'cinema' && ui.feedPopout === 'floating' ? <SmartInspectorPanel /> : null}
 
       {ui.obsPopupOpen && obsCount > 0 ? (
         <FloatingPopup

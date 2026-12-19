@@ -429,7 +429,17 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           </button>
         ) : null}
         <span className="spacer" />
-        <span className="small faint">Click bar for popup · Drag across lanes to reassign · Ctrl/Shift or drag empty to multi-select</span>
+        <span className="small faint">Click bar to inspect · Drag across lanes to reassign · Ctrl/Shift or drag empty to multi-select</span>
+        {!onSelectObs ? (
+          <select id="sel-pos-timeline" aria-label="Timeline panel position" title="Position du bloc Timeline"
+            value={ui.prefs.panePositions?.timeline ?? 'bottom'}
+            onChange={e => store.setPanePosition('timeline', e.target.value as 'top' | 'bottom' | 'left' | 'right')}>
+            <option value="top">⬆ Haut</option>
+            <option value="bottom">⬇ Bas</option>
+            <option value="left">⬅ Gauche</option>
+            <option value="right">➡ Droite</option>
+          </select>
+        ) : null}
       </div>
       <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>

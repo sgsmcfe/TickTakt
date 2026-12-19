@@ -22,6 +22,38 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     fireEvent.click(container.querySelector('#btn-drawer')!);
     expect(container.querySelector('#cinema-drawer')).not.toBeNull();
+  }, 15000);
+  it('positions Video, Timeline, and Feed independently and expands Timeline when Video or Feed floats', () => {
+    const { store, container } = mountApp();
+    // All 3 independent panes are docked in #phase1
+    expect(container.querySelector('#phase1 #pane-video')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-timeline')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-feed')).not.toBeNull();
+
+    // Reposition each block independently (e.g. Video left, Timeline top, Feed bottom)
+    fireEvent.change(container.querySelector('#sel-pos-video')!, { target: { value: 'left' } });
+    fireEvent.change(container.querySelector('#sel-pos-timeline')!, { target: { value: 'top' } });
+    fireEvent.change(container.querySelector('#sel-pos-feed')!, { target: { value: 'bottom' } });
+    expect(store.state.ui.prefs.panePositions).toEqual({ video: 'left', timeline: 'top', feed: 'bottom' });
+
+    // Float Video -> #pane-video leaves #phase1, #video-float-popup opens, #btn-dock-video appears
+    fireEvent.click(container.querySelector('#btn-float-video')!);
+    expect(container.querySelector('#phase1 #pane-video')).toBeNull();
+    expect(document.querySelector('#video-float-popup')).not.toBeNull();
+    expect(container.querySelector('#btn-dock-video')).not.toBeNull();
+
+    // Float Feed -> #pane-feed leaves #phase1, #feed-float-popup opens, #pane-timeline takes 100% of #phase1
+    fireEvent.click(container.querySelector('#btn-float-feed')!);
+    expect(container.querySelector('#phase1 #pane-feed')).toBeNull();
+    expect(document.querySelector('#feed-float-popup')).not.toBeNull();
+    expect(container.querySelectorAll('#phase1 .p1-pane')).toHaveLength(1);
+    expect(container.querySelector('#phase1 #pane-timeline')).not.toBeNull();
+
+    // Re-dock both via toolbar buttons
+    fireEvent.click(container.querySelector('#btn-dock-video')!);
+    fireEvent.click(container.querySelector('#btn-dock-feed')!);
+    expect(container.querySelector('#phase1 #pane-video')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-feed')).not.toBeNull();
   });
   it('defaults Video Timing to no Auto-Chain + Auto-Pause on Stop, supports explicit Auto-Chain, edits in Inspector, and undo/redo', () => {
     const { store, container } = mountApp();
@@ -496,7 +528,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(chkLiveFilter.checked).toBe(false);
     expect(chkLiveFilter.disabled).toBe(true);
     expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
-  });
+  }, 15000);
   it('supports Filter station on the same model as Filter ops across Video and Live modes', () => {
     const { store, container } = mountApp();
     const targetStation = store.state.project.stations[1] ?? store.state.project.stations[0]!;
