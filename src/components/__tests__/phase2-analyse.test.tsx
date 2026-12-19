@@ -44,10 +44,11 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.project.kaizen.active).toBe(false);
     expect(container.querySelector('#sim-banner')).toBeNull();
 
-    // Redesigned topbar: inline study rename, Command Palette (Aller à…), Export menu, save status
+    // Redesigned topbar: inline study rename, wide search Command Palette, Export menu on far right (no pillar-nav or save-status)
     expect(container.querySelector('#btn-a3')).toBeNull();
     expect(container.querySelector('#btn-quick-pdca')).toBeNull();
-    expect(container.querySelector('#topbar-save-status')).not.toBeNull();
+    expect(container.querySelector('#topbar-save-status')).toBeNull();
+    expect(container.querySelector('#pillar-nav')).toBeNull();
     fireEvent.click(container.querySelector('#topbar-study-name')!);
     const renameIn = container.querySelector('#topbar-study-rename') as HTMLInputElement;
     expect(renameIn).not.toBeNull();
@@ -59,6 +60,9 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#btn-command-palette')!);
     const cmdInput = container.querySelector('#command-palette-input') as HTMLInputElement;
     expect(cmdInput).not.toBeNull();
+    // Searchable items include stations, operators, mudas, PDCA, observations, and views
+    fireEvent.change(cmdInput, { target: { value: 'poste' } });
+    expect(container.querySelector('[data-cmd-item^="station:"]')).not.toBeNull();
     fireEvent.change(cmdInput, { target: { value: 'Yamazumi' } });
     fireEvent.click(container.querySelector('[data-cmd-item="view:yamazumi"]')!);
     expect(store.state.ui.view).toBe('yamazumi');

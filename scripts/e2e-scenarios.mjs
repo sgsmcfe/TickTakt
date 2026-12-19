@@ -1371,8 +1371,7 @@ try {
       await page.waitForSelector('#view-yamazumi');
     });
 
-    await step(11, 'Navigate via Command Palette (#btn-command-palette) & verify save/export controls', async () => {
-      await page.waitForSelector('#topbar-save-status');
+    await step(11, 'Navigate via Command Palette (#btn-command-palette) & verify export menu', async () => {
       await page.click('#btn-topbar-export');
       await page.waitForSelector('#topbar-export-menu');
       await page.click('#btn-command-palette');
@@ -1415,12 +1414,11 @@ try {
       }
     });
 
-    await step(16, 'Test Topbar 3-pillar cycle buttons & verify 0 errors final overview', async () => {
+    await step(16, 'Test Topbar Command Palette search (stations & PDCA) & verify 0 errors final overview', async () => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.click('#pillar-analyse');
-      await page.click('#pillar-pdca');
-      await page.waitForSelector('#view-exports');
-      await page.click('#pillar-pdca');
+      await page.click('#btn-command-palette');
+      await page.fill('#command-palette-input', 'PDCA');
+      await page.click('[data-cmd-item="view:pdca"]');
       await page.waitForSelector('#view-pdca');
     });
   });
