@@ -7,7 +7,7 @@ import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/stati
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
-import { FolderAutosaver, ProjectStore, defaultPrefs, downloadProjectJson, makeDefaultKV, requestPersistentStorage, type Prefs, importProjectText } from '../storage/persistence';
+import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, requestPersistentStorage, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import {
   type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
@@ -52,7 +52,7 @@ export interface UiState {
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
-  sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window';
+  sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating';
   loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
@@ -101,7 +101,7 @@ export class StudyStore {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
-      selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked',
+      selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false, jumpOpen: false,
@@ -282,10 +282,34 @@ export class StudyStore {
     this.setUi({ view, drawerOpen: false });
   }
   setPrefs(patch: Partial<Prefs>) {
-    const prefs = { ...this.ui.prefs, ...patch };
+    const syncedPositions: PanePositions | undefined = patch.panePositions
+      ?? (patch.layout === 'split_v'
+        ? { video: 'top', timeline: 'bottom', feed: 'right' }
+        : patch.layout === 'split_h'
+          ? { video: 'left', timeline: 'top', feed: 'bottom' }
+          : patch.layout === 'cinema'
+            ? { video: 'top', timeline: 'bottom', feed: 'right' }
+            : undefined);
+    const prefs: Prefs = {
+      ...this.ui.prefs,
+      ...patch,
+      ...(syncedPositions ? { panePositions: syncedPositions } : {}),
+    };
     this.setUi({ prefs });
     if ('autoBackupMin' in patch) this.syncAutoBackupTimer();
     void this.persistence.setPrefs(prefs).catch(() => {});
+  }
+  setPanePosition(pane: 'video' | 'timeline' | 'feed', pos: PanePosition | 'float') {
+    if (pos === 'float') {
+      if (pane === 'video') this.setUiFlag({ videoPopout: 'floating' });
+      else if (pane === 'feed') this.setUiFlag({ feedPopout: 'floating' });
+      return;
+    }
+    const cur = this.ui.prefs.panePositions ?? defaultPanePositions();
+    const nextPositions: PanePositions = { ...cur, [pane]: pos };
+    if (pane === 'video' && this.ui.videoPopout !== 'docked') this.setUiFlag({ videoPopout: 'docked' });
+    if (pane === 'feed') this.setUiFlag({ feedPopout: 'docked', sidePanelHidden: false });
+    this.setPrefs({ panePositions: nextPositions });
   }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
   setUiFlag(
@@ -295,7 +319,7 @@ export class StudyStore {
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
-        | 'sidePanelHidden' | 'videoPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
+        | 'sidePanelHidden' | 'videoPopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
       >
     >,
   ) {

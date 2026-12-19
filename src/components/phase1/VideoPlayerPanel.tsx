@@ -378,6 +378,15 @@ export function VideoPlayerPanel() {
           </>
         ) : (
           <>
+            <select id="sel-pos-video" aria-label="Video panel position" title="Position du bloc Vidéo"
+              value={ui.prefs.panePositions?.video ?? 'top'}
+              onChange={e => store.setPanePosition('video', e.target.value as 'top' | 'bottom' | 'left' | 'right' | 'float')}>
+              <option value="top">⬆ Haut</option>
+              <option value="bottom">⬇ Bas</option>
+              <option value="left">⬅ Gauche</option>
+              <option value="right">➡ Droite</option>
+              <option value="float">▣ Float</option>
+            </select>
             <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
             <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
           </>
@@ -388,24 +397,7 @@ export function VideoPlayerPanel() {
 
   return (
     <>
-      {!detached ? stageAndTransport(false) : (
-        <div className="p1-detached-bar" id="video-panel">
-          <span className="row" style={{ gap: 6 }}>
-            <span className="badge good">{ui.videoPopout === 'window' ? '🗗 2nd Window' : '▣ Floating'}</span>
-            <b>{activeSource?.name ?? (isLive ? 'Live Stopwatch' : 'Video')}</b>
-            <span className="mono faint">{isLive ? timecode(m.time) : `${timecode(m.time)} / ${timecode(m.duration)}`}</span>
-          </span>
-          <span className="row" style={{ gap: 6 }}>
-            <button type="button" className="btn sm" onClick={() => store.media.toggle()} disabled={!activeSource}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
-            {ui.videoPopout !== 'floating' ? (
-              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Switch to in-page floating popup">▣ Float</button>
-            ) : (
-              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Move into separate browser window">🗗 2nd Window</button>
-            )}
-            <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock back into main layout">↙ Dock</button>
-          </span>
-        </div>
-      )}
+      {!detached ? stageAndTransport(false) : null}
 
       {ui.videoPopout === 'floating' && createPortal(
         <FloatingPopup
