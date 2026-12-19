@@ -555,8 +555,8 @@ try {
     await page.click('#nav-phase1');
     await page.click('#btn-live-stopwatch');
     await page.waitForSelector('#live-stopwatch-stage');
-    const p1 = await fittsCenter('#btn-live-next');
-    const p2 = await fittsCenter('#btn-live-stop');
+    const p1 = await fittsCenter('#btn-next-step');
+    const p2 = await fittsCenter('#btn-stop-step');
     const f1 = computeFittsPath([{ x: 720, y: 450, w: 40 }, p1, p2]);
     report.gomsKlm.push({ workflow: '1. Live Stopwatch Next + Stop Lap', clicks: 2, mentalActs: 1, ...f1, klmTotalSec: +(1.20 + f1.fittsMoveSec + 0.40).toFixed(2) });
 

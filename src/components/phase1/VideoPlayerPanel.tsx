@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FloatingPopup } from '../FloatingPopup';
+import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { RATES } from '../../utils/mediaController';
-import { captureOps, opHotkeyLetter } from '../../state/actions';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from './SyntheticStage';
@@ -72,105 +71,24 @@ export function VideoPlayerPanel() {
   };
   const unlinkedCount = realVideos.filter(v => !v.isSyntheticDemo && !ui.videoUrls[v.id]).length;
 
-  const popWinRef = useRef<Window | null>(null);
-  const [popoutHost, setPopoutHost] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (ui.videoPopout !== 'window') {
-      if (popWinRef.current && !popWinRef.current.closed) {
-        try { popWinRef.current.close(); } catch { /* noop */ }
-      }
-      popWinRef.current = null;
-      setPopoutHost(null);
-      return;
-    }
-
-    let cancelled = false;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-    const mountIntoWindow = (win: Window) => {
-      if (cancelled) { try { win.close(); } catch { /* noop */ } return; }
-      popWinRef.current = win;
-      win.document.title = `${isLive ? 'Live' : 'Video'} · ${activeSource?.name ?? project.name}`;
-      win.document.documentElement.dataset.theme = ui.prefs.theme;
-
-      const head = win.document.head;
-      document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
-        head.appendChild(node.cloneNode(true));
-      });
-      win.document.body.style.margin = '0';
-      win.document.body.style.height = '100vh';
-      win.document.body.style.display = 'flex';
-      win.document.body.style.flexDirection = 'column';
-      win.document.body.style.overflow = 'hidden';
-
-      const container = win.document.createElement('div');
-      container.id = 'video-popout-root';
-      container.style.flex = '1';
-      container.style.display = 'flex';
-      container.style.flexDirection = 'column';
-      container.style.minHeight = '0';
-      win.document.body.innerHTML = '';
-      win.document.body.appendChild(container);
-      setPopoutHost(container);
-
-      const handleBeforeUnload = () => {
-        popWinRef.current = null;
-        setPopoutHost(null);
-        store.setUiFlag({ videoPopout: 'docked' });
-      };
-      win.addEventListener('beforeunload', handleBeforeUnload);
-      pollTimer = setInterval(() => {
-        if (win.closed) {
-          if (pollTimer) clearInterval(pollTimer);
-          handleBeforeUnload();
-        }
-      }, 450);
-    };
-
-    const openWindow = async () => {
-      try {
-        const dpi = (window as unknown as { documentPictureInPicture?: { requestWindow: (o?: { width?: number; height?: number }) => Promise<Window> } }).documentPictureInPicture;
-        if (dpi?.requestWindow) {
-          const w = await dpi.requestWindow({ width: 780, height: 480 });
-          mountIntoWindow(w);
-          return;
-        }
-      } catch { /* fallback to window.open */ }
-
-      const w = typeof window.open === 'function'
-        ? window.open('', 'TimeStudyVideoWindow', 'popup=yes,width=780,height=480,resizable=yes')
-        : null;
-      if (w) {
-        mountIntoWindow(w);
-      } else {
-        store.toast('Popup window blocked by browser — opened floating popup instead');
-        store.setUiFlag({ videoPopout: 'floating' });
-      }
-    };
-
-    void openWindow();
-    return () => {
-      cancelled = true;
-      if (pollTimer) clearInterval(pollTimer);
-      if (popWinRef.current && !popWinRef.current.closed) {
-        try { popWinRef.current.close(); } catch { /* noop */ }
-      }
-      popWinRef.current = null;
-      setPopoutHost(null);
-    };
-  }, [ui.videoPopout]); // eslint-disable-line react-hooks/exhaustive-deps
+  const popoutHost = useDetachedWindow({
+    active: ui.videoPopout === 'window',
+    title: `${isLive ? 'Live' : 'Video'} · ${activeSource?.name ?? project.name}`,
+    rootId: 'video-popout-root',
+    windowName: 'TimeStudyVideoWindow',
+    theme: ui.prefs.theme,
+    width: 780,
+    height: 480,
+    onFallbackFloat: () => {
+      store.toast('Popup window blocked by browser — opened floating popup instead');
+      store.setUiFlag({ videoPopout: 'floating' });
+    },
+    onClose: () => store.setUiFlag({ videoPopout: 'docked' }),
+  });
 
   const curCap = store.getActiveOperatorCapture();
   const curCapOp = curCap ? project.operations.find(o => o.id === curCap.operationId) : undefined;
   const curCapOpr = curCap ? project.operators.find(o => o.id === curCap.operatorId) : undefined;
-  const nextOp = store.getNextOpForActiveOperator();
-  const ops = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
-  );
-  const nextIdx = nextOp ? ops.findIndex(o => o.id === nextOp.id) : -1;
-  const nextLetter = nextIdx >= 0 ? opHotkeyLetter(nextIdx) : undefined;
   const activeOp = project.operators.find(o => o.id === ui.activeOperatorId);
   const takt = useMemo(() => computeTakt(project.takt), [project.takt]);
   const sessionObs = useMemo(
@@ -194,9 +112,27 @@ export function VideoPlayerPanel() {
 
   const stageAndTransport = (inPopout: boolean) => (
     <div className="p1-video" id={inPopout ? 'video-panel-detached' : 'video-panel'} style={inPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
-      <div className="stage" style={!isLive && comparing && cmpVideo ? { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6, ...(inPopout ? { flex: 1, minHeight: 220 } : {}) } : (inPopout ? { flex: 1, minHeight: 220 } : undefined)}>
+      <div className="stage" style={!isLive && comparing && cmpVideo ? { position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6, ...(inPopout ? { flex: 1, minHeight: 220 } : {}) } : { position: 'relative', ...(inPopout ? { flex: 1, minHeight: 220 } : {}) }}>
+        <div className="pane-overlay-controls">
+          {inPopout ? (
+            <button type="button" className="btn sm" id="btn-dock-video-popup" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
+          ) : (
+            <>
+              <span
+                className="btn sm"
+                data-pane-drag="video"
+                draggable
+                title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
+                style={{ cursor: 'grab', userSelect: 'none' }}
+                onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
+              >⋮⋮</span>
+              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
+              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
+            </>
+          )}
+        </div>
         {isLive ? (
-          <div className="live-stage" id="live-stopwatch-stage" style={{ width: '100%', height: '100%', justifyContent: 'center' }}>
+          <div className="live-stage" id="live-stopwatch-stage" style={{ width: '100%', height: '100%', justifyContent: 'center', paddingTop: 34 }}>
             <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <span className="badge" style={{ background: m.playing ? 'rgba(34,181,115,.22)' : 'rgba(194,186,176,.16)', color: m.playing ? '#8ef0bd' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
@@ -205,7 +141,7 @@ export function VideoPlayerPanel() {
                 <div className="mono" id="live-clock-display" style={{ fontSize: 38, fontWeight: 700, letterSpacing: 1, marginTop: 2 }}>{timecode(m.time)}</div>
               </div>
               <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
-                <div className="row wrap" style={{ gap: 6 }}>
+                <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
                     Operator: <b>{activeOp ? `${activeOp.name} (override)` : 'Auto (routing)'}</b>
                   </span>
@@ -225,28 +161,9 @@ export function VideoPlayerPanel() {
                     <span className="mono" style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
                   </div>
                 ) : (
-                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>Ready — press A–Z, Enter, click Start, or click any Timeline lane</span>
+                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>Ready — use Timeline capture bar, A–Z, or Enter</span>
                 )}
               </div>
-            </div>
-
-            <div className="row wrap" style={{ marginTop: 6 }}>
-              <button type="button" className="btn primary" id="btn-live-next" onClick={() => store.advanceOperatorStep()}>
-                {curCapOp
-                  ? `→ Next: ${nextLetter ? `${nextLetter}. ` : ''}${nextOp?.name ?? 'Loop'} (Enter)`
-                  : `▶ Start: ${nextLetter ? `${nextLetter}. ` : ''}${nextOp?.name ?? 'First Step'} (Enter)`}
-              </button>
-              <button type="button" className="btn" id="btn-live-stop" disabled={!curCap}
-                title="Stop current step without chaining (Shift+Enter or Alt+S)"
-                onClick={() => store.stopActiveOperatorCapture()}>
-                ■ Stop Step (Shift+Enter)
-              </button>
-              <button type="button" className="btn" id="btn-live-pause" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
-                {m.playing ? '❚❚ Pause Clock (Space)' : '▶ Resume Clock (Space)'}
-              </button>
-              <button type="button" className="btn" id="btn-live-jump" onClick={() => store.setUiFlag({ jumpOpen: true })}>
-                <Icon name="search" size={13} /> Jump Op (/)
-              </button>
             </div>
           </div>
         ) : !video ? (
@@ -272,7 +189,7 @@ export function VideoPlayerPanel() {
         )}
 
         {!isLive && video ? (
-          <div id="video-chrono-hud" style={{ position: 'absolute', top: 8, right: 8, zIndex: 2, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(22,21,18,.82)', color: '#fff', padding: '4px 9px', borderRadius: 6, border: '1px solid var(--transport-border)', pointerEvents: 'none' }}>
+          <div id="video-chrono-hud" style={{ position: 'absolute', top: 8, left: 8, zIndex: 2, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(22,21,18,.82)', color: '#fff', padding: '4px 9px', borderRadius: 6, border: '1px solid var(--transport-border)', pointerEvents: 'none' }}>
             {curCapOp ? (
               <>
                 <span className="rec-dot" />
@@ -287,7 +204,7 @@ export function VideoPlayerPanel() {
 
         {!isLive && comparing && cmpVideo ? (
           <div id="compare-stage" style={{ position: 'relative', width: '100%', height: '100%', display: 'grid', placeItems: 'center', border: '1px solid var(--transport-border)', borderRadius: 4, overflow: 'hidden', background: 'var(--stage-bg)' }}>
-            <span className="badge" style={{ position: 'absolute', top: 6, left: 6, zIndex: 2, background: 'rgba(22,21,18,.88)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
+            <span className="badge" style={{ position: 'absolute', bottom: 6, left: 6, zIndex: 2, background: 'rgba(22,21,18,.88)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
               Compare: {cmpVideo.name} ({timecode(cmpTime)})
             </span>
             {cmpVideo.isSyntheticDemo ? (
@@ -374,22 +291,8 @@ export function VideoPlayerPanel() {
               {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
             </button>
             <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
-            <button type="button" className="btn sm" id="btn-dock-video-popup" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
           </>
-        ) : (
-          <>
-            <span
-              className="btn sm"
-              data-pane-drag="video"
-              draggable
-              title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
-              style={{ cursor: 'grab', userSelect: 'none' }}
-              onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
-            >⋮⋮</span>
-            <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
-            <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
-          </>
-        )}
+        ) : null}
       </div>
     </div>
   );

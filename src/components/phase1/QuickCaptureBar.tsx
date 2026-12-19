@@ -12,13 +12,12 @@ import { Icon } from '../Icons';
  * - Shift+Enter or Alt+S stops without chaining
  * - / opens the instant-search Quick-Jump palette for out-of-sequence ops
  */
-export function QuickCaptureBar() {
+export function CaptureControlsInline() {
   const { project, ui, store } = useStudy();
   const m = useMedia();
   const cur = store.getActiveOperatorCapture();
   const nextOp = store.getNextOpForActiveOperator();
   const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
-  const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const curOpr = cur ? project.operators.find(o => o.id === cur.operatorId) : undefined;
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
@@ -43,33 +42,27 @@ export function QuickCaptureBar() {
   const nextPrefix = nextOp ? stepPrefix(nextOp.id, nextIdx) : '';
 
   return (
-    <div className="quick-bar" id="quick-capture-bar">
-      <div className="row" style={{ gap: 6 }}>
-        {cur && curOp ? (
-          <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '3px 9px', borderRadius: 'var(--radius-sm)' }}
-            data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
-            <span className="rec-dot" />
-            {curLetter ? <span className="badge mono">{curLetter}</span> : null}
-            {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
-            {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
-            {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
-            <b className="qbar-step-name">{curOp.name}</b>
-            <span className="mono">{elapsed.toFixed(1)}s</span>
-          </span>
-        ) : (
-          <span className="small muted" id="active-step-pill" data-tip="Press A–Z to start/stop an operation or Enter to run sequence">
-            {activeOperator ? `${activeOperator.name} (override): ready` : 'Auto (routing): ready'}
-          </span>
-        )}
-      </div>
-      <button className="btn primary sm" id="btn-next-step" onClick={() => store.advanceOperatorStep()}
+    <>
+      {cur && curOp ? (
+        <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '2px 7px', borderRadius: 'var(--radius-sm)', flexShrink: 0 }}
+          data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
+          <span className="rec-dot" />
+          {curLetter ? <span className="badge mono">{curLetter}</span> : null}
+          {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
+          {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
+          {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
+          <b className="qbar-step-name">{curOp.name}</b>
+          <span className="mono">{elapsed.toFixed(1)}s</span>
+        </span>
+      ) : null}
+      <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} onClick={() => store.advanceOperatorStep()}
         data-tip={`Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
-        {cur ? '→ Next: ' : '▶ Start: '}
+        {cur ? '→ ' : '▶ '}
         <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
         <span className="kbd">Enter</span>
       </button>
       <select id="sel-next-step" aria-label="Next step override" value={ui.nextStepOverrideOpId ?? ''}
-        style={{ maxWidth: 170 }}
+        style={{ maxWidth: 98, flexShrink: 0 }}
         data-tip="Pick which step starts on next Enter (otherwise loops 1 → N → 1 automatically)"
         onChange={e => store.setUiFlag({ nextStepOverrideOpId: e.target.value || undefined })}>
         <option value="">Auto ({nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'})</option>
@@ -77,15 +70,23 @@ export function QuickCaptureBar() {
           <option key={op.id} value={op.id}>{stepPrefix(op.id, i)}. {op.name}</option>
         ))}
       </select>
-      <button className="btn sm" id="btn-stop-step" disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
+      <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
         data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
         ■ Stop <span className="kbd">⇧↵</span>
       </button>
-      <button className="btn sm" id="btn-jump-op" onClick={() => store.setUiFlag({ jumpOpen: true })} data-tip="Jump to any operation by name or code (/)">
-        <Icon name="search" size={13} /> Jump to Op… <span className="kbd">/</span>
+      <button type="button" className="btn sm" id="btn-jump-op" aria-label="Jump to operation" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ jumpOpen: true })} data-tip="Jump to any operation by name or code (/)">
+        <Icon name="search" size={13} /> <span className="kbd">/</span>
       </button>
-      {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
+      {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
+    </>
+  );
+}
+
+export function QuickCaptureBar() {
+  return (
+    <div className="quick-bar" id="quick-capture-bar">
+      <CaptureControlsInline />
     </div>
   );
 }

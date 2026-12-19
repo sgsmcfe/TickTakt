@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FloatingPopup } from '../FloatingPopup';
+import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
 import { useStudy } from '../../state/StudyContext';
 import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
@@ -240,30 +240,47 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   }, [ui.selectedObsId, ui.activeVideoId]);
 
   const isFloating = ui.feedPopout === 'floating' && !inDrawer;
+  const isWindow = ui.feedPopout === 'window' && !inDrawer;
+  const isPopout = isFloating || isWindow;
+  const popoutHost = useDetachedWindow({
+    active: isWindow,
+    title: `Lap Feed · ${project.name}`,
+    rootId: 'feed-popout-root',
+    windowName: 'TimeStudyFeedWindow',
+    theme: ui.prefs.theme,
+    width: 440,
+    height: 640,
+    onFallbackFloat: () => {
+      store.toast('Popup window blocked by browser — opened floating popup instead');
+      store.setUiFlag({ feedPopout: 'floating' });
+    },
+    onClose: () => store.setUiFlag({ feedPopout: 'docked' }),
+  });
   const panelContent = (
-    <div id="inspector" style={isFloating ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
-      <div className="row wrap" style={{ padding: '7px 10px', borderBottom: '1px solid var(--border)', background: 'var(--panel)', gap: 6 }}>
-        {!inDrawer && !isFloating ? (
-          <span
-            className="btn sm ghost"
-            data-pane-drag="feed"
-            draggable
-            title="Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements"
-            style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
-            onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
-          >⋮⋮</span>
-        ) : null}
-        <b className="grow small" id="lap-feed-header">Lap Feed &amp; Inspector ({sessionObs.length})</b>
-        {obsCount > 1 ? <span className="badge mono">{obsCount} selected</span> : null}
+    <div id="inspector" style={isPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
+      <div className="row" style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', background: 'var(--panel)', gap: 4, flexWrap: 'nowrap' }}>
+        <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lap Feed &amp; Inspector ({sessionObs.length})</b>
+        {obsCount > 1 ? <span className="badge mono" style={{ flexShrink: 0 }}>{obsCount}</span> : null}
+        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts" style={{ flexShrink: 0 }}
+          title="Keyboard shortcuts" onClick={() => setShowShortcuts(v => !v)}>?</button>
         {!inDrawer ? (
-          isFloating ? (
-            <button type="button" className="btn sm primary" id="btn-dock-feed-popup" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
+          isPopout ? (
+            <button type="button" className="btn sm primary" id="btn-dock-feed-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
           ) : (
-            <button type="button" className="btn sm ghost" id="btn-float-feed" onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
+            <>
+              <span
+                className="btn sm ghost"
+                data-pane-drag="feed"
+                draggable
+                title="Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements"
+                style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px', flexShrink: 0 }}
+                onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
+              >⋮⋮</span>
+              <button type="button" className="btn sm ghost" id="btn-float-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
+              <button type="button" className="btn sm ghost" id="btn-detach-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'window' })} title="Ouvrir le Feed dans une 2e fenêtre">🗗 Detach</button>
+            </>
           )
         ) : null}
-        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts"
-          title="Keyboard shortcuts" onClick={() => setShowShortcuts(v => !v)}>?</button>
       </div>
       <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
         {showShortcuts ? (
@@ -340,6 +357,9 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
       </FloatingPopup>,
       document.body,
     );
+  }
+  if (isWindow) {
+    return popoutHost ? createPortal(panelContent, popoutHost) : null;
   }
   return panelContent;
 }

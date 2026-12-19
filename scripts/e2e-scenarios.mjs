@@ -381,15 +381,15 @@ try {
       await page.click('#btn-ctx-options');
       await page.click('#chk-autochain');
       await page.click('#btn-ctx-options');
-      await page.click('#btn-live-next');
+      await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(4.1));
-      await page.click('#btn-live-next');
+      await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(6.3));
-      await page.click('#btn-live-next');
+      await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(2.8));
-      await page.click('#btn-live-next');
+      await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(3.5));
-      await page.click('#btn-live-stop');
+      await page.click('#btn-stop-step');
       const diag = await page.evaluate(() => ({
         obs: window.__timestudy.state.project.observations.length,
         open: Object.keys(window.__timestudy.state.ui.openCaptures),
@@ -412,15 +412,17 @@ try {
     });
 
     await step(8, 'Toggle Follow Playhead and adjust Live Gantt zoom slider', async () => {
+      await page.click('#btn-ctx-options');
       await page.click('#chk-follow-playhead');
       await page.click('#chk-follow-playhead');
-      const slider = page.locator('#phase1 input[type="range"]');
+      const slider = page.locator('#tl-zoom-slider');
       await slider.fill('20');
       await slider.dispatchEvent('change');
+      await page.click('#btn-ctx-options');
     });
 
     await step(9, 'Verify Pause button pauses Live clock without discarding laps', async () => {
-      await page.click('#btn-live-pause');
+      await page.click('#btn-play');
       const lapsVisible = await page.locator('#live-laps-feed [data-live-lap]').count();
       assert(lapsVisible === 4, `Expected 4 lap cards, got ${lapsVisible}`);
     });
@@ -451,9 +453,9 @@ try {
     await step(13, 'Create a 2nd independent Live session and Reset Clock to 0', async () => {
       await page.click('#btn-live-stopwatch');
       await page.click('#btn-reset-live-clock');
-      await page.click('#btn-live-next');
+      await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(2.4));
-      await page.click('#btn-live-stop');
+      await page.click('#btn-stop-step');
       const liveSessions = await page.evaluate(() => window.__timestudy.state.project.videos.filter(v => v.isLiveStopwatch).length);
       assert(liveSessions >= 2, `Expected >=2 Live sessions, got ${liveSessions}`);
     });
@@ -667,7 +669,7 @@ try {
       const liveSmedId = await page.evaluate(() => window.__timestudy.state.project.operations.find(o => o.name === 'Pre-heat spare die').id);
       await page.click(`#lane-${liveSmedId}`);
       await page.evaluate(() => window.__timestudy.media.tick(22.5));
-      await page.click('#btn-live-stop');
+      await page.click('#btn-stop-step');
       const liveObs = await page.evaluate(id => window.__timestudy.state.project.observations.filter(o => o.operationId === id).length, liveSmedId);
       assert(liveObs === 1, 'Expected 1 Live SMED observation');
     });
