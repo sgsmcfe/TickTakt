@@ -126,8 +126,9 @@ h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
   min-height: 48px;
 }
 .topbar .seg button { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
-#topbar-view-select { font-weight: 700; max-width: 245px; }
-#topbar-project-select { max-width: 230px; }
+.topbar-study-btn { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+#btn-command-palette { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap; }
+#btn-command-palette:hover { border-color: var(--accent); color: var(--text); }
 #topbar-save-status { white-space: nowrap; }
 #view-title {
   font-family: var(--font);

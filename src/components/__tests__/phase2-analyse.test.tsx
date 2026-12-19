@@ -44,12 +44,23 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.project.kaizen.active).toBe(false);
     expect(container.querySelector('#sim-banner')).toBeNull();
 
-    // Redesigned topbar: view breadcrumb select, study selector, save status, and no A3 / duplicate PDCA
+    // Redesigned topbar: inline study rename, Command Palette (Aller à…), Export menu, save status
     expect(container.querySelector('#btn-a3')).toBeNull();
     expect(container.querySelector('#btn-quick-pdca')).toBeNull();
-    expect(container.querySelector('#topbar-project-select')).not.toBeNull();
     expect(container.querySelector('#topbar-save-status')).not.toBeNull();
-    fireEvent.change(container.querySelector('#topbar-view-select')!, { target: { value: 'yamazumi' } });
+    fireEvent.click(container.querySelector('#topbar-study-name')!);
+    const renameIn = container.querySelector('#topbar-study-rename') as HTMLInputElement;
+    expect(renameIn).not.toBeNull();
+    fireEvent.change(renameIn, { target: { value: 'Line B Study' } });
+    fireEvent.keyDown(renameIn, { key: 'Enter' });
+    expect(store.state.project.name).toBe('Line B Study');
+    fireEvent.click(container.querySelector('#btn-topbar-export')!);
+    expect(container.querySelector('#topbar-export-menu')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-command-palette')!);
+    const cmdInput = container.querySelector('#command-palette-input') as HTMLInputElement;
+    expect(cmdInput).not.toBeNull();
+    fireEvent.change(cmdInput, { target: { value: 'Yamazumi' } });
+    fireEvent.click(container.querySelector('[data-cmd-item="view:yamazumi"]')!);
     expect(store.state.ui.view).toBe('yamazumi');
 
     // Theme toggle

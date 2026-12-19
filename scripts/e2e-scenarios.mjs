@@ -1371,11 +1371,17 @@ try {
       await page.waitForSelector('#view-yamazumi');
     });
 
-    await step(11, 'Switch view via Topbar Breadcrumb (#topbar-view-select) & verify save status', async () => {
+    await step(11, 'Navigate via Command Palette (#btn-command-palette) & verify save/export controls', async () => {
       await page.waitForSelector('#topbar-save-status');
-      await page.selectOption('#topbar-view-select', 'gantt');
+      await page.click('#btn-topbar-export');
+      await page.waitForSelector('#topbar-export-menu');
+      await page.click('#btn-command-palette');
+      await page.fill('#command-palette-input', 'Gantt');
+      await page.click('[data-cmd-item="view:gantt"]');
       await page.waitForSelector('#view-gantt');
-      await page.selectOption('#topbar-view-select', 'yamazumi');
+      await page.click('#btn-command-palette');
+      await page.fill('#command-palette-input', 'Yamazumi');
+      await page.click('[data-cmd-item="view:yamazumi"]');
       await page.waitForSelector('#view-yamazumi');
     });
 
