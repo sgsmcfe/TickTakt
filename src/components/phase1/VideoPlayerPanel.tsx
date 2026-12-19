@@ -378,15 +378,14 @@ export function VideoPlayerPanel() {
           </>
         ) : (
           <>
-            <select id="sel-pos-video" aria-label="Video panel position" title="Position du bloc Vidéo"
-              value={ui.prefs.panePositions?.video ?? 'top'}
-              onChange={e => store.setPanePosition('video', e.target.value as 'top' | 'bottom' | 'left' | 'right' | 'float')}>
-              <option value="top">⬆ Haut</option>
-              <option value="bottom">⬇ Bas</option>
-              <option value="left">⬅ Gauche</option>
-              <option value="right">➡ Droite</option>
-              <option value="float">▣ Float</option>
-            </select>
+            <span
+              className="btn sm"
+              data-pane-drag="video"
+              draggable
+              title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
+              style={{ cursor: 'grab', userSelect: 'none' }}
+              onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
+            >⋮⋮</span>
             <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
             <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
           </>

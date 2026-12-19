@@ -97,7 +97,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     expect(store.state.project.kaizen.active).toBe(false);
 
     // Pre-recorded Live SMED session opens directly with 2 measured laps
-    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     expect(container.querySelectorAll('[data-live-lap]').length).toBe(2);
 

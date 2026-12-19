@@ -311,6 +311,12 @@ export class StudyStore {
     if (pane === 'feed') this.setUiFlag({ feedPopout: 'docked', sidePanelHidden: false });
     this.setPrefs({ panePositions: nextPositions });
   }
+  swapPanePositions(a: 'video' | 'timeline' | 'feed', b: 'video' | 'timeline' | 'feed') {
+    if (a === b) return;
+    const cur = this.ui.prefs.panePositions ?? defaultPanePositions();
+    if (cur[a] === cur[b]) return;
+    this.setPrefs({ layout: 'split_v', panePositions: { ...cur, [a]: cur[b], [b]: cur[a] } });
+  }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
   setUiFlag(
     patch: Partial<

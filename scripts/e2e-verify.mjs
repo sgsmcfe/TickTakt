@@ -65,12 +65,15 @@ try {
 
   // 1. Phase 1 screenshot & layouts
   await page.screenshot({ path: path.join(SHOTS, '01-phase1.png') });
-  await page.getByText('Left / Right').click();
+  await page.click('#btn-layout-menu');
+  await page.click('[data-layout-preset="left_v_tf"]');
   if ((await page.getAttribute('#phase1', 'data-layout')) !== 'split_h') throw new Error('Expected split_h layout');
-  await page.getByText('Cinema').click();
+  await page.click('#btn-layout-menu');
+  await page.click('[data-layout-preset="cinema"]');
   await page.click('#btn-drawer');
   await page.waitForSelector('#cinema-drawer');
-  await page.getByText('Top / Bottom').click();
+  await page.click('#btn-layout-menu');
+  await page.click('[data-layout-preset="top_v_tf"]');
 
   // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, disabled filter, A-Z hotkey)
   const videoDefaults = await page.evaluate(() => ({
@@ -133,10 +136,12 @@ try {
   if ((await page.locator('#obs-popup').count()) !== 0) {
     throw new Error('Expected #obs-popup to stay closed when right panel is visible');
   }
+  await page.click('#btn-layout-menu');
   await page.click('#btn-toggle-side');
   await page.locator('#timeline .tl-bar').first().click();
   await page.waitForSelector('#obs-popup');
   await page.click('#obs-popup .floating-popup-close');
+  await page.click('#btn-layout-menu');
   await page.click('#btn-toggle-side');
 
   // Verify sidebar collapse & expand (#btn-collapse stays inside 58px collapsed sidebar)
@@ -322,7 +327,7 @@ try {
   await page.click('#pillar-analyse');
   await page.waitForSelector('#view-overview');
   await page.click('#nav-phase1');
-  await page.click('#btn-switch-live');
+  await page.click('#btn-live-stopwatch');
   await page.waitForSelector('#live-stopwatch-stage');
   await page.waitForSelector('#timeline');
   const liveFilterDisabled = await page.evaluate(() => document.querySelector('#chk-filter-op')?.disabled);

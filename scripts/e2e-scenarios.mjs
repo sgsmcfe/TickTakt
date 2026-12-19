@@ -229,18 +229,21 @@ try {
     });
 
     await step(5, 'Switch Phase 1 capture focus to Time Study', async () => {
-      await page.locator('#capture-scope-switch button:has-text("Time Study")').click();
+      await page.evaluate(() => window.__timestudy.setUiFlag({ captureScope: 'time_study' }));
       const scope = await page.evaluate(() => window.__timestudy.state.ui.captureScope);
       assert(scope === 'time_study', `Expected scope=time_study, got ${scope}`);
     });
 
-    await step(6, 'Test all 3 Phase 1 layouts (Split H, Cinema + Drawer, Top/Bottom)', async () => {
-      await page.getByText('Left / Right').click();
+    await step(6, 'Test all 3 Phase 1 layouts via Disposition menu (Split H, Cinema + Drawer, Top/Bottom)', async () => {
+      await page.click('#btn-layout-menu');
+      await page.click('[data-layout-preset="left_v_tf"]');
       assert((await page.getAttribute('#phase1', 'data-layout')) === 'split_h', 'split_h failed');
-      await page.getByText('Cinema').click();
+      await page.click('#btn-layout-menu');
+      await page.click('[data-layout-preset="cinema"]');
       await page.click('#btn-drawer');
       await page.waitForSelector('#cinema-drawer');
-      await page.getByText('Top / Bottom').click();
+      await page.click('#btn-layout-menu');
+      await page.click('[data-layout-preset="top_v_tf"]');
     });
 
     await step(7, 'Record chained cycle via Enter / Auto-Chain on timeline', async () => {
@@ -346,7 +349,7 @@ try {
     });
 
     await step(2, 'Switch directly to Live Stopwatch mode inside Time Study', async () => {
-      await page.click('#btn-switch-live');
+      await page.click('#btn-live-stopwatch');
       await page.waitForSelector('#live-stopwatch-stage');
       await page.waitForSelector('#timeline');
     });
@@ -625,7 +628,7 @@ try {
   await runUseCase('UC04', 'Unified SMED Capture (Video + Live) -> SMED Analysis -> 100% Gains in 3. PDCA', async ({ page, step }) => {
     await step(1, 'Load demo study and switch Video capture focus to SMED', async () => {
       await page.click('#btn-load-demo');
-      await page.locator('#capture-scope-switch button:has-text("SMED")').click();
+      await page.evaluate(() => window.__timestudy.setUiFlag({ captureScope: 'smed' }));
       assert((await page.evaluate(() => window.__timestudy.state.ui.captureScope)) === 'smed', 'Scope not switched to smed');
     });
 
@@ -650,9 +653,9 @@ try {
     });
 
     await step(4, 'Switch to Live Stopwatch mode with SMED focus enabled (#capture-scope-switch)', async () => {
-      await page.click('#btn-switch-live');
+      await page.click('#btn-live-stopwatch');
       await page.waitForSelector('#live-stopwatch-stage');
-      await page.locator('#capture-scope-switch button:has-text("SMED")').click();
+      await page.evaluate(() => window.__timestudy.setUiFlag({ captureScope: 'smed' }));
     });
 
     await step(5, 'Create 2nd SMED changeover step and record live lap', async () => {

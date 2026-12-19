@@ -52,9 +52,36 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   );
 }
 
+const LAYOUT_PRESETS: { id: string; label: string; layout: 'split_v' | 'split_h' | 'cinema'; positions: { video: 'top' | 'bottom' | 'left' | 'right'; timeline: 'top' | 'bottom' | 'left' | 'right'; feed: 'top' | 'bottom' | 'left' | 'right' } }[] = [
+  { id: 'top_v_tf', label: '⬒ Top / Bottom (V haut · T | F)', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' } },
+  { id: 'top_v_ft', label: '⬒ V haut · Feed gauche | Timeline', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' } },
+  { id: 'left_v_tf', label: '◧ Left / Right (V gauche · T / F)', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' } },
+  { id: 'right_v_tf', label: '◨ V droite · Timeline / Feed', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' } },
+  { id: 'top_t_vf', label: '⬆ Timeline haut · V | F', layout: 'split_v', positions: { video: 'bottom', timeline: 'top', feed: 'right' } },
+  { id: 'cols_3', label: '▥ 3 Colonnes (V | T | F)', layout: 'split_v', positions: { video: 'left', timeline: 'bottom', feed: 'right' } },
+  { id: 'top_v_bot_tf', label: '▤ V haut · T | F côte à côte', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'bottom' } },
+  { id: 'cinema', label: '▣ Cinema (Vidéo plein écran)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' } },
+];
+
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
+  const activeStation = project.stations.find(s => s.id === ui.activeStationId);
+  const layout = ui.prefs.layout;
+  const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const h = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', h);
+    return () => window.removeEventListener('mousedown', h);
+  }, [menuOpen]);
+
   return (
     <div className="ctx-bar" id="context-bar">
       <div className="row wrap" role="group" aria-label="Active operator">
@@ -90,9 +117,64 @@ export function ContextBar() {
         ))}
         <InlineQuickAdd id="btn-quick-add-location" placeholder="Location name…" title="Add a new location (rack, tools, QC…)" onAdd={n => store.quickAddLocation(n)} />
       </div>
+      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
+        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator override above to loop one operator only'}
+        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+        label={`Loop ${activeOperator?.code ?? 'op'} only`} />
+      <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
+        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator override above to filter operations'}
+        onChange={b => store.setUiFlag({ filterByOperator: b })}
+        label={`Filter ops (${activeOperator?.code ?? 'Auto'})`} />
+      <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
+        title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
+        onChange={b => store.setUiFlag({ filterByStation: b })}
+        label={`Filter station (${activeStation?.code ?? 'Auto'})`} />
       <span className="spacer" />
       <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
       <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
+      {ui.videoPopout !== 'docked' ? (
+        <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
+          ↙ Dock Video
+        </button>
+      ) : null}
+      {ui.feedPopout === 'floating' && layout !== 'cinema' ? (
+        <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
+          ↙ Dock Feed
+        </button>
+      ) : null}
+      {layout === 'cinema' ? (
+        <button type="button" className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>
+          {ui.drawerOpen ? 'Close panel' : 'Open inspector'}
+        </button>
+      ) : null}
+      <div ref={menuRef} style={{ position: 'relative' }}>
+        <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
+          title="Dispositions types des 3 blocs (ou glisser-déposer ⋮⋮ entre blocs)">
+          ⊞ Disposition ▾
+        </button>
+        {menuOpen ? (
+          <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 70, minWidth: 260, padding: 8, gap: 4 }}>
+            <div className="small muted" style={{ padding: '2px 4px' }}>Configurations types (ou glisser ⋮⋮ entre blocs)</div>
+            {LAYOUT_PRESETS.map(pr => {
+              const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && pos.feed === pr.positions.feed;
+              return (
+                <button key={pr.id} type="button" data-layout-preset={pr.id}
+                  className={`btn sm ${active ? 'primary' : 'ghost'}`}
+                  style={{ justifyContent: 'flex-start', textAlign: 'left' }}
+                  onClick={() => { store.setPrefs({ layout: pr.layout, panePositions: pr.positions }); setMenuOpen(false); }}>
+                  {pr.label}
+                </button>
+              );
+            })}
+            <hr style={{ margin: '4px 0', border: 0, borderTop: '1px solid var(--border)' }} />
+            <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : 'ghost'}`} id="btn-toggle-side"
+              style={{ justifyContent: 'flex-start' }}
+              onClick={() => { store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden }); setMenuOpen(false); }}>
+              {ui.sidePanelHidden ? '◨ Show Feed' : '◨ Hide Feed'}
+            </button>
+          </div>
+        ) : null}
+      </div>
       {open ? <span className="row small" id="rec-indicator"><span className="rec-dot" />{open} recording <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
     </div>
   );
@@ -431,14 +513,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         <span className="spacer" />
         <span className="small faint">Click bar to inspect · Drag across lanes to reassign · Ctrl/Shift or drag empty to multi-select</span>
         {!onSelectObs ? (
-          <select id="sel-pos-timeline" aria-label="Timeline panel position" title="Position du bloc Timeline"
-            value={ui.prefs.panePositions?.timeline ?? 'bottom'}
-            onChange={e => store.setPanePosition('timeline', e.target.value as 'top' | 'bottom' | 'left' | 'right')}>
-            <option value="top">⬆ Haut</option>
-            <option value="bottom">⬇ Bas</option>
-            <option value="left">⬅ Gauche</option>
-            <option value="right">➡ Droite</option>
-          </select>
+          <span
+            className="btn sm ghost"
+            data-pane-drag="timeline"
+            draggable
+            title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
+            style={{ cursor: 'grab', userSelect: 'none' }}
+            onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
+          >⋮⋮</span>
         ) : null}
       </div>
       <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>

@@ -8,33 +8,35 @@ beforeEach(() => {
 });
 
 describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () => {
-  it('switches between all 3 layouts and opens the cinema inspector drawer', () => {
+  it('switches between all 3 layouts via Disposition menu and opens the cinema inspector drawer', () => {
     const { container } = mountApp();
     const p1 = container.querySelector('#phase1')!;
     expect(p1.getAttribute('data-layout')).toBe('split_v');
 
-    fireEvent.click(screen.getByText(/Left \/ Right/i));
+    fireEvent.click(container.querySelector('#btn-layout-menu')!);
+    fireEvent.click(container.querySelector('[data-layout-preset="left_v_tf"]')!);
     expect(p1.getAttribute('data-layout')).toBe('split_h');
 
-    fireEvent.click(screen.getByText(/Cinema/i));
+    fireEvent.click(container.querySelector('#btn-layout-menu')!);
+    fireEvent.click(container.querySelector('[data-layout-preset="cinema"]')!);
     expect(p1.getAttribute('data-layout')).toBe('cinema');
     expect(container.querySelector('#cinema-drawer')).toBeNull();
 
     fireEvent.click(container.querySelector('#btn-drawer')!);
     expect(container.querySelector('#cinema-drawer')).not.toBeNull();
   }, 15000);
-  it('positions Video, Timeline, and Feed independently and expands Timeline when Video or Feed floats', () => {
+  it('swaps Video, Timeline, and Feed via drag-and-drop and expands Timeline when Video or Feed floats', () => {
     const { store, container } = mountApp();
-    // All 3 independent panes are docked in #phase1
-    expect(container.querySelector('#phase1 #pane-video')).not.toBeNull();
-    expect(container.querySelector('#phase1 #pane-timeline')).not.toBeNull();
-    expect(container.querySelector('#phase1 #pane-feed')).not.toBeNull();
+    // All 3 independent panes are docked in #phase1 with drag handles
+    expect(container.querySelector('#phase1 #pane-video [data-pane-drag="video"]')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-timeline [data-pane-drag="timeline"]')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-feed [data-pane-drag="feed"]')).not.toBeNull();
 
-    // Reposition each block independently (e.g. Video left, Timeline top, Feed bottom)
-    fireEvent.change(container.querySelector('#sel-pos-video')!, { target: { value: 'left' } });
-    fireEvent.change(container.querySelector('#sel-pos-timeline')!, { target: { value: 'top' } });
-    fireEvent.change(container.querySelector('#sel-pos-feed')!, { target: { value: 'bottom' } });
-    expect(store.state.ui.prefs.panePositions).toEqual({ video: 'left', timeline: 'top', feed: 'bottom' });
+    // Swap Video and Timeline via drag-and-drop
+    const fakeDt = { data: {} as Record<string, string>, setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k] ?? ''; }, types: ['text/timestudy-pane'], effectAllowed: 'move' };
+    fireEvent.dragStart(container.querySelector('[data-pane-drag="video"]')!, { dataTransfer: fakeDt });
+    fireEvent.drop(container.querySelector('#pane-timeline')!, { dataTransfer: fakeDt });
+    expect(store.state.ui.prefs.panePositions).toEqual({ video: 'bottom', timeline: 'top', feed: 'right' });
 
     // Float Video -> #pane-video leaves #phase1, #video-float-popup opens, #btn-dock-video appears
     fireEvent.click(container.querySelector('#btn-float-video')!);
@@ -335,7 +337,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
 
     fireEvent.click(container.querySelector('#pillar-mesure')!);
-    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     expect(container.querySelector('#timeline')).not.toBeNull();
 
@@ -396,7 +398,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
 
     // Switch to Live Stopwatch inside unified workspace: Auto-Chain and Auto-Pause stay unified
-    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     const liveChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
     const livePauseChk = container.querySelector('#chk-autopause') as HTMLInputElement;
@@ -418,7 +420,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(liveChainChk);
     expect(store.state.ui.autoChain).toBe(true);
 
-    fireEvent.click(container.querySelector('#btn-mode-video')!);
+    const firstVideo = store.state.project.videos.find(v => !v.isLiveStopwatch)!;
+    fireEvent.change(container.querySelector('#sel-video')!, { target: { value: firstVideo.id } });
     expect(container.querySelector('#phase1')).not.toBeNull();
     expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(true);
     expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
@@ -784,7 +787,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     // Unified Time Study (Live mode): timeline wrench button opens #op-editor-popup without starting capture
     fireEvent.click(container.querySelector('#nav-phase1')!);
-    fireEvent.click(container.querySelector('#btn-switch-live')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     fireEvent.click(container.querySelector(`[data-op-wrench="${secondId}"]`)!);
     expect(container.querySelector('#op-editor-popup')).not.toBeNull();
