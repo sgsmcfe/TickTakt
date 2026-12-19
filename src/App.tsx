@@ -84,8 +84,17 @@ export function App() {
       case 'exports': return <ExportsReportView />;
     }
   })();
+  const projectOptions = ui.projects.some(p => p.id === project.id)
+    ? ui.projects
+    : [{ id: project.id, name: project.name, updatedAt: project.updatedAt }, ...ui.projects];
+  const saveLabel = ui.autosave.status === 'saving'
+    ? 'Saving…'
+    : ui.autosave.folder
+      ? `📁 ${ui.autosave.folder} ✓`
+      : '● Saved';
+
   return (
-    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${ui.a3 ? 'a3' : ''} ${sim && !isMesure ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
+    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${sim && !isMesure ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
       <Sidebar />
       <main className="main">
         <div className="topbar">
@@ -94,9 +103,44 @@ export function App() {
             <button type="button" id="pillar-analyse" className={pillar === 'analyse' ? 'on' : ''} onClick={() => selectPillar('analyse')}><Icon name="overview" size={13} /> 2. Analyse</button>
             <button type="button" id="pillar-pdca" className={pillar === 'pdca' ? 'on' : ''} onClick={() => selectPillar('pdca')}><Icon name="pdca" size={13} /> 3. PDCA ({pdcaCount})</button>
           </div>
-          <b id="view-title">{VIEW_LABELS[view]}</b>
-          <span className="muted small">· {project.name}</span>
+          <span className="muted small" aria-hidden="true">›</span>
+          <select
+            id="topbar-view-select"
+            aria-label="Active view"
+            value={view}
+            onChange={e => store.setView(e.target.value as ViewId)}
+          >
+            <optgroup label="1. Mesure">
+              {(['ops_setup', 'phase1', 'layout', 'settings'] as ViewId[]).map(v => (
+                <option key={v} value={v}>{VIEW_LABELS[v]}</option>
+              ))}
+            </optgroup>
+            <optgroup label="2. Analyse">
+              {(['overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'sop'] as ViewId[]).map(v => (
+                <option key={v} value={v}>{VIEW_LABELS[v]}</option>
+              ))}
+            </optgroup>
+            <optgroup label="3. PDCA">
+              {(['pdca', 'exports'] as ViewId[]).map(v => (
+                <option key={v} value={v}>{VIEW_LABELS[v]}</option>
+              ))}
+            </optgroup>
+          </select>
           <span className="spacer" />
+          <select
+            id="topbar-project-select"
+            aria-label="Active study"
+            title="Switch active study"
+            value={project.id}
+            onChange={e => void store.openProject(e.target.value)}
+          >
+            {projectOptions.map(p => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <span className={`badge ${ui.autosave.status === 'saving' ? 'warn' : 'good'}`} id="topbar-save-status" title="Local persistence status">
+            {saveLabel}
+          </span>
           {!isMesure ? (
             <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
               <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
@@ -105,8 +149,6 @@ export function App() {
           ) : (
             <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations and baseline geometry"><Icon name="ruler" size={12} /> Measured baseline</span>
           )}
-          <button className="btn sm" id="btn-quick-pdca" onClick={() => store.setView('pdca')} title="Open PDCA & Kaizen ROI Hub"><Icon name="pdca" size={13} /> PDCA ({pdcaCount})</button>
-          {!isMesure ? <button className={`btn sm ${ui.a3 ? 'on' : ''}`} id="btn-a3" onClick={() => store.setUiFlag({ a3: !ui.a3 })} title="Presentation mode (A3)"><Icon name="present" size={13} /> {ui.a3 ? 'Exit presentation' : 'Presentation (A3)'}</button> : null}
           <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
           <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
         </div>

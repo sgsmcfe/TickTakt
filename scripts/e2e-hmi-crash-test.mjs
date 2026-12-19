@@ -691,7 +691,7 @@ try {
     const safeSelectors = [
       '#pillar-mesure', '#pillar-analyse', '#pillar-pdca',
       '#unit-sec', '#unit-cmin', '#unit-tmu', '#unit-mmss',
-      '#btn-theme', '#btn-mode-measured', '#btn-mode-simulation', '#btn-a3',
+      '#btn-theme', '#btn-mode-measured', '#btn-mode-simulation',
       '#nav-ops_setup', '#nav-phase1', '#nav-layout', '#nav-settings',
       '#nav-overview', '#nav-variations', '#nav-gantt', '#nav-pert',
       '#nav-yamazumi', '#nav-smed', '#nav-spaghetti', '#nav-vsm',

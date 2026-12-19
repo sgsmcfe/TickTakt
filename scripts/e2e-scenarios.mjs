@@ -1371,11 +1371,12 @@ try {
       await page.waitForSelector('#view-yamazumi');
     });
 
-    await step(11, 'Activate A3 Presentation Mode (#btn-a3) and inspect layout', async () => {
-      await page.click('#btn-a3');
-      const cls = await page.getAttribute('.app', 'class');
-      assert(cls?.includes('a3'), 'A3 presentation class missing');
-      await page.click('#btn-a3');
+    await step(11, 'Switch view via Topbar Breadcrumb (#topbar-view-select) & verify save status', async () => {
+      await page.waitForSelector('#topbar-save-status');
+      await page.selectOption('#topbar-view-select', 'gantt');
+      await page.waitForSelector('#view-gantt');
+      await page.selectOption('#topbar-view-select', 'yamazumi');
+      await page.waitForSelector('#view-yamazumi');
     });
 
     await step(12, 'Restore Light Mode & test Sidebar collapse/expand (#btn-collapse)', async () => {

@@ -44,9 +44,13 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.project.kaizen.active).toBe(false);
     expect(container.querySelector('#sim-banner')).toBeNull();
 
-    // A3 presentation mode
-    fireEvent.click(container.querySelector('#btn-a3')!);
-    expect(store.state.ui.a3).toBe(true);
+    // Redesigned topbar: view breadcrumb select, study selector, save status, and no A3 / duplicate PDCA
+    expect(container.querySelector('#btn-a3')).toBeNull();
+    expect(container.querySelector('#btn-quick-pdca')).toBeNull();
+    expect(container.querySelector('#topbar-project-select')).not.toBeNull();
+    expect(container.querySelector('#topbar-save-status')).not.toBeNull();
+    fireEvent.change(container.querySelector('#topbar-view-select')!, { target: { value: 'yamazumi' } });
+    expect(store.state.ui.view).toBe('yamazumi');
 
     // Theme toggle
     fireEvent.click(container.querySelector('#btn-theme')!);

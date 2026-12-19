@@ -202,9 +202,7 @@ try {
   await page.getByText('Kaizen Future State').click();
   await page.waitForSelector('#kaizen-panel');
   await page.click('#btn-water-spider');
-  await page.click('#btn-a3');
   await page.screenshot({ path: path.join(SHOTS, '05-yamazumi-future.png') });
-  await page.click('#btn-a3');
   await page.click('#btn-add-variant');
   await page.waitForSelector('#sel-variant-mode');
   await page.click('#chk-yam-ergo');
