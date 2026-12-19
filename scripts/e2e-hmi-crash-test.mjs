@@ -689,7 +689,6 @@ try {
     let seed = 20261206;
     const rand = n => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % n; };
     const safeSelectors = [
-      '#pillar-mesure', '#pillar-analyse', '#pillar-pdca',
       '#unit-sec', '#unit-cmin', '#unit-tmu', '#unit-mmss',
       '#btn-theme', '#btn-mode-measured', '#btn-mode-simulation',
       '#nav-ops_setup', '#nav-phase1', '#nav-layout', '#nav-settings',

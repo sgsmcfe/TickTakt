@@ -21,6 +21,25 @@ const ALL_VIEWS: ViewId[] = [
   'pdca', 'exports',
 ];
 
+const VIEW_KEYWORDS: Record<ViewId, string> = {
+  ops_setup: 'operations line setup postes operateurs gammes',
+  phase1: 'video live stopwatch chrono timeline capture prises temps',
+  layout: 'layout implantation atelier plan zones postes spaghetti',
+  settings: 'parametres settings methodologie lrt student takt costing',
+  overview: 'overview synthese executive kpi tableau bord',
+  variations: 'variations mudas pareto gaspillages ecarts outliers',
+  gantt: 'gantt swct timeline enchainement operateurs',
+  pert: 'pert cpm chemin critique precedence reseau',
+  yamazumi: 'yamazumi equilibrage balancing takt postes rpw shojinka',
+  smed: 'smed changement serie setup epei interne externe',
+  spaghetti: 'spaghetti flux deplacements distance operateurs',
+  vsm: 'vsm mini-vsm flux valeur wip lead time little',
+  capacity: 'capacity capacite takt cadence production volume',
+  sop: 'sop standard work twi fiche poste ergonomie reba rula',
+  pdca: 'pdca kaizen roi actions capex economie',
+  exports: 'exports rapport report excel xlsx json diff t0 t1',
+};
+
 const PILLAR_TAG: Record<string, string> = {
   mesure: '1. Mesure',
   analyse: '2. Analyse',
@@ -42,6 +61,13 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
+    if (!open) return [];
+    const stMap = new Map(project.stations.map(s => [s.id, s.name]));
+    const opMap = new Map(project.operators.map(o => [o.id, o.name]));
+    const locMap = new Map(project.locations.map(l => [l.id, l.name]));
+    const opsById = new Map(project.operations.map(o => [o.id, o]));
+    const mudaMap = new Map(project.mudaTags.map(m => [m.id, m.name]));
+
     const viewItems: PaletteItem[] = ALL_VIEWS.map(v => {
       const p = PILLAR_TAG[viewPillar(v)] ?? '';
       return {
@@ -49,19 +75,20 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
         group: 'Onglets',
         label: VIEW_LABELS[v],
         hint: p,
-        keywords: `${VIEW_LABELS[v]} ${v} ${p}`.toLowerCase(),
+        keywords: `${VIEW_LABELS[v]} ${v} ${p} ${VIEW_KEYWORDS[v]}`.toLowerCase(),
         run: () => { store.setView(v); onClose(); },
       };
     });
 
     const sim = project.kaizen.active;
+    const isDark = ui.prefs.theme === 'dark';
     const actionItems: PaletteItem[] = [
       {
         id: 'act:live',
         group: 'Actions',
         label: 'Démarrer Live Stopwatch (chronomètre sans vidéo)',
         hint: 'Live',
-        keywords: 'live stopwatch chrono timer',
+        keywords: 'live stopwatch chrono timer chronometre',
         run: () => { store.startLiveStopwatch(); onClose(); },
       },
       {
@@ -85,8 +112,32 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
         group: 'Actions',
         label: 'Télécharger sauvegarde JSON (.timestudy.json)',
         hint: 'Backup',
-        keywords: 'export json backup save download',
+        keywords: 'export json backup save download sauvegarde',
         run: () => { downloadProjectJson(project); onClose(); },
+      },
+      {
+        id: 'act:theme',
+        group: 'Actions',
+        label: isDark ? 'Passer en thème Clair' : 'Passer en thème Sombre',
+        hint: isDark ? 'Light' : 'Dark',
+        keywords: 'theme dark light sombre clair mode',
+        run: () => { store.setPrefs({ theme: isDark ? 'light' : 'dark' }); onClose(); },
+      },
+      {
+        id: 'act:undo',
+        group: 'Actions',
+        label: 'Annuler la dernière action (Undo)',
+        hint: 'Ctrl+Z',
+        keywords: 'undo annuler retour arriere',
+        run: () => { if (ui.canUndo) store.undo(); onClose(); },
+      },
+      {
+        id: 'act:redo',
+        group: 'Actions',
+        label: 'Rétablir la dernière action (Redo)',
+        hint: 'Ctrl+Y',
+        keywords: 'redo retablir refaire',
+        run: () => { if (ui.canRedo) store.redo(); onClose(); },
       },
     ];
 
@@ -94,36 +145,141 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
       .filter(p => p.id !== project.id)
       .map(p => ({
         id: `study:${p.id}`,
-        group: 'Études enregistrées',
+        group: 'Études',
         label: p.name,
         hint: 'Ouvrir',
         keywords: `study etude project ${p.name}`.toLowerCase(),
         run: () => { void store.openProject(p.id); onClose(); },
       }));
 
-    const opItems: PaletteItem[] = sortedOps(project).map(o => ({
-      id: `op:${o.id}`,
-      group: 'Opérations',
-      label: `${o.code ? `${o.code} · ` : ''}${o.name}`,
-      hint: o.category,
-      keywords: `operation op ${o.code ?? ''} ${o.name} ${o.category}`.toLowerCase(),
-      run: () => { store.setUiFlag({ editingOpId: o.id }); onClose(); },
+    const opItems: PaletteItem[] = sortedOps(project).map(o => {
+      const st = o.defaultStationId ? (stMap.get(o.defaultStationId) ?? '') : '';
+      const oper = o.defaultOperatorId ? (opMap.get(o.defaultOperatorId) ?? '') : '';
+      const loc = o.defaultLocationId ? (locMap.get(o.defaultLocationId) ?? '') : '';
+      return {
+        id: `op:${o.id}`,
+        group: 'Opérations',
+        label: `${o.code ? `${o.code} · ` : ''}${o.name}`,
+        hint: [o.category, st].filter(Boolean).join(' · '),
+        keywords: `operation op ${o.code ?? ''} ${o.name} ${o.category} ${st} ${oper} ${loc} ${o.kaizenNote} ${o.mostCode ?? ''}`.toLowerCase(),
+        run: () => { store.setUiFlag({ editingOpId: o.id }); onClose(); },
+      };
+    });
+
+    const stationItems: PaletteItem[] = project.stations.map(s => ({
+      id: `station:${s.id}`,
+      group: 'Postes',
+      label: `${s.code ? `${s.code} · ` : ''}${s.name}`,
+      hint: (s.sharedOperatorIds?.length ?? 0) >= 2 ? 'Partagé' : 'Poste',
+      keywords: `station poste ${s.code} ${s.name}`.toLowerCase(),
+      run: () => { store.setView('ops_setup'); onClose(); },
     }));
 
-    return [...viewItems, ...actionItems, ...studyItems, ...opItems];
-  }, [project, ui.projects, ui.view, store, onClose]);
+    const operatorItems: PaletteItem[] = project.operators.map(op => ({
+      id: `operator:${op.id}`,
+      group: 'Opérateurs',
+      label: `${op.code ? `${op.code} · ` : ''}${op.name}`,
+      hint: op.role === 'support' ? 'Water Spider' : 'Ligne',
+      keywords: `operateur operator ${op.code} ${op.name} ${op.role}`.toLowerCase(),
+      run: () => { store.setView('ops_setup'); onClose(); },
+    }));
+
+    const locationItems: PaletteItem[] = project.locations.map(l => ({
+      id: `location:${l.id}`,
+      group: 'Zones',
+      label: `${l.code ? `${l.code} · ` : ''}${l.name}`,
+      hint: l.kind,
+      keywords: `location zone lieu ${l.code} ${l.name} ${l.kind}`.toLowerCase(),
+      run: () => { store.setView('layout'); onClose(); },
+    }));
+
+    const mudaItems: PaletteItem[] = project.mudaTags.map(m => ({
+      id: `muda:${m.id}`,
+      group: 'Mudas',
+      label: m.name,
+      hint: 'Pareto',
+      keywords: `muda gaspillage waste ${m.name}`.toLowerCase(),
+      run: () => { store.setView('variations'); onClose(); },
+    }));
+
+    const pdcaItems: PaletteItem[] = (project.kaizen.pdca ?? []).map(a => ({
+      id: `pdca:${a.id}`,
+      group: 'PDCA',
+      label: a.title,
+      hint: `${a.phase.toUpperCase()}${a.owner ? ` · ${a.owner}` : ''}`,
+      keywords: `pdca kaizen action ${a.title} ${a.phase} ${a.owner} ${a.note}`.toLowerCase(),
+      run: () => { store.setView('pdca'); onClose(); },
+    }));
+
+    const videoItems: PaletteItem[] = project.videos
+      .filter(v => !v.isLiveStopwatch)
+      .map(v => ({
+        id: `video:${v.id}`,
+        group: 'Vidéos',
+        label: v.name,
+        hint: 'Vidéo',
+        keywords: `video media film ${v.name}`.toLowerCase(),
+        run: () => { store.setActive({ activeVideoId: v.id }); store.setView('phase1'); onClose(); },
+      }));
+
+    const bufferItems: PaletteItem[] = project.buffers.map(b => ({
+      id: `buffer:${b.id}`,
+      group: 'WIP',
+      label: b.name,
+      hint: `WIP ${b.wipAvg}`,
+      keywords: `buffer wip stock encours vsm ${b.name} ${b.note}`.toLowerCase(),
+      run: () => { store.setView('vsm'); onClose(); },
+    }));
+
+    const obsItems: PaletteItem[] = project.observations
+      .filter(o => (o.kaizenNote ?? '').trim() || (o.mudaTagIds ?? []).length > 0 || o.takeCode)
+      .slice(0, 80)
+      .map(o => {
+        const opName = opsById.get(o.operationId)?.name ?? 'Opération';
+        const mudas = (o.mudaTagIds ?? []).map(id => mudaMap.get(id) ?? '').filter(Boolean).join(', ');
+        const notes = [o.kaizenNote ?? '', ...Object.values(o.mudaNotes ?? {})].filter(Boolean).join(' · ');
+        return {
+          id: `obs:${o.id}`,
+          group: 'Mesures',
+          label: `${o.takeCode ? `${o.takeCode} · ` : ''}${opName}${notes ? ` — ${notes}` : ''}`,
+          hint: mudas || `${(o.endSec - o.startSec).toFixed(1)}s`,
+          keywords: `observation mesure prise ${o.takeCode ?? ''} ${opName} ${mudas} ${notes}`.toLowerCase(),
+          run: () => {
+            if (o.videoId) store.setActive({ activeVideoId: o.videoId });
+            store.setView('phase1');
+            store.media.seek(o.startSec);
+            onClose();
+          },
+        };
+      });
+
+    return [
+      ...viewItems,
+      ...actionItems,
+      ...opItems,
+      ...pdcaItems,
+      ...stationItems,
+      ...operatorItems,
+      ...locationItems,
+      ...mudaItems,
+      ...videoItems,
+      ...bufferItems,
+      ...studyItems,
+      ...obsItems,
+    ];
+  }, [open, project, ui.projects, ui.view, ui.prefs.theme, ui.canUndo, ui.canRedo, store, onClose]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items.slice(0, 22);
-    return items.filter(it => it.keywords.includes(q)).slice(0, 22);
+    const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return items.slice(0, 24);
+    return items.filter(it => terms.every(t => it.keywords.includes(t))).slice(0, 30);
   }, [items, query]);
 
   if (!open) return null;
 
   return (
-    <div className="jump-backdrop" id="command-palette" role="dialog" aria-label="Aller à…" onClick={onClose}>
-      <div className="card col" style={{ width: 'min(540px, 92vw)', maxHeight: '72vh', padding: 12, gap: 8 }} onClick={e => e.stopPropagation()}>
+    <div className="jump-backdrop" id="command-palette" role="dialog" aria-label="Rechercher dans TimeStudy" onClick={onClose}>
+      <div className="card col" style={{ width: 'min(640px, 94vw)', maxHeight: '74vh', padding: 12, gap: 8 }} onClick={e => e.stopPropagation()}>
         <div className="row" style={{ gap: 8 }}>
           <Icon name="search" size={15} />
           <input
@@ -131,7 +287,7 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
             id="command-palette-input"
             className="grow"
             type="text"
-            placeholder="Aller à un onglet, une opération, une étude ou une action…"
+            placeholder="Rechercher onglets, opérations, postes, opérateurs, mudas, PDCA, mesures, vidéos…"
             value={query}
             onChange={e => { setQuery(e.target.value); setIdx(0); }}
             onKeyDown={e => {

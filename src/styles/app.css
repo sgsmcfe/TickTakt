@@ -127,9 +127,9 @@ h4 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacin
 }
 .topbar .seg button { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 .topbar-study-btn { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-#btn-command-palette { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text-2); cursor: pointer; font-size: 12px; white-space: nowrap; }
+#btn-command-palette { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 280px; max-width: 480px; min-width: 220px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text-2); cursor: pointer; font-size: 12.5px; white-space: nowrap; }
 #btn-command-palette:hover { border-color: var(--accent); color: var(--text); }
-#topbar-save-status { white-space: nowrap; }
+.topbar-search-placeholder { flex: 1; text-align: left; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
 #view-title {
   font-family: var(--font);
   font-size: 15.5px;

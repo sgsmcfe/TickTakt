@@ -315,14 +315,14 @@ try {
   const stat = fs.statSync(dlPath);
   if (stat.size < 4000) throw new Error(`Downloaded xlsx unexpectedly small (${stat.size} bytes)`);
 
-  // 9b. 3-Pillar Navigation + Standalone Live Stopwatch + Restored Live Multi-Track Gantt
-  await page.click('#pillar-pdca');
+  // 9b. Navigation + Standalone Live Stopwatch + Restored Live Multi-Track Gantt
+  await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
   await page.click('#btn-pdca-open-diff');
   await page.waitForSelector('#view-exports');
-  await page.click('#pillar-analyse');
+  await page.click('#nav-gantt');
   await page.waitForSelector('#view-gantt');
-  await page.click('#pillar-analyse');
+  await page.click('#nav-overview');
   await page.waitForSelector('#view-overview');
   await page.click('#nav-phase1');
   await page.click('#btn-live-stopwatch');

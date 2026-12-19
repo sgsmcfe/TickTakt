@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStudy } from './state/StudyContext';
-import { VIEW_LABELS, viewPillar, type PillarId, type ViewId } from './state/StudyStore';
+import { VIEW_LABELS, viewPillar } from './state/StudyStore';
 import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { setSimTakt } from './state/actions';
@@ -82,17 +82,10 @@ export function App() {
 
   const view = ui.view;
   const pillar = viewPillar(view);
-  const PILLAR_HOME: Record<PillarId, ViewId> = { mesure: 'phase1', analyse: 'overview', pdca: 'pdca' };
-  const lastByPillar = useRef<Record<PillarId, ViewId>>({ ...PILLAR_HOME });
-  lastByPillar.current[pillar] = view;
-  const selectPillar = (target: PillarId) => {
-    store.setView(pillar === target ? PILLAR_HOME[target] : lastByPillar.current[target]);
-  };
 
   const isCapture = view === 'phase1';
   const isMesure = pillar === 'mesure';
   const sim = project.kaizen.active;
-  const pdcaCount = (project.kaizen.pdca ?? []).length;
   const content = (() => {
     switch (view) {
       case 'ops_setup': return <OperationsSetupView />;
@@ -113,11 +106,6 @@ export function App() {
       case 'exports': return <ExportsReportView />;
     }
   })();
-  const saveLabel = ui.autosave.status === 'saving'
-    ? 'Saving…'
-    : ui.autosave.folder
-      ? `📁 ${ui.autosave.folder} ✓`
-      : '● Saved';
 
   const commitRename = () => {
     const trimmed = renameDraft.trim();
@@ -156,25 +144,28 @@ export function App() {
               {project.name} <span className="faint">✎</span>
             </button>
           )}
-          <span className={`badge ${ui.autosave.status === 'saving' ? 'warn' : 'good'}`} id="topbar-save-status" title="Local persistence status">
-            {saveLabel}
-          </span>
-          <div className="seg" role="group" aria-label="Lean workspace pillars" id="pillar-nav">
-            <button type="button" id="pillar-mesure" className={pillar === 'mesure' ? 'on' : ''} onClick={() => selectPillar('mesure')}><Icon name="ruler" size={13} /> 1. Mesure</button>
-            <button type="button" id="pillar-analyse" className={pillar === 'analyse' ? 'on' : ''} onClick={() => selectPillar('analyse')}><Icon name="overview" size={13} /> 2. Analyse</button>
-            <button type="button" id="pillar-pdca" className={pillar === 'pdca' ? 'on' : ''} onClick={() => selectPillar('pdca')}><Icon name="pdca" size={13} /> 3. PDCA ({pdcaCount})</button>
-          </div>
           <button
             type="button"
             id="btn-command-palette"
-            title="Aller à un onglet, une opération, une étude ou une action (Ctrl+K)"
+            title="Rechercher un onglet, une opération, un poste, un muda, une action PDCA… (Ctrl+K)"
             onClick={() => setCmdOpen(true)}
           >
-            <Icon name="search" size={12} />
-            <span id="topbar-current-view">{VIEW_LABELS[view]}</span>
+            <Icon name="search" size={13} />
+            <span className="topbar-search-placeholder">Rechercher…</span>
+            <span className="badge" id="topbar-current-view">{VIEW_LABELS[view]}</span>
             <span className="kbd">⌘K</span>
           </button>
           <span className="spacer" />
+          {!isMesure ? (
+            <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
+              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
+              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data"><Icon name="flask" size={13} /> Simulation</button>
+            </div>
+          ) : (
+            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations and baseline geometry"><Icon name="ruler" size={12} /> Measured baseline</span>
+          )}
+          <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+          <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
           <div ref={exportRef} style={{ position: 'relative' }}>
             <button type="button" className={`btn sm ${exportOpen ? 'primary' : ''}`} id="btn-topbar-export"
               onClick={() => setExportOpen(o => !o)} title="Exporter l'étude">
@@ -197,16 +188,6 @@ export function App() {
               </div>
             ) : null}
           </div>
-          {!isMesure ? (
-            <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
-              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
-              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data"><Icon name="flask" size={13} /> Simulation</button>
-            </div>
-          ) : (
-            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations and baseline geometry"><Icon name="ruler" size={12} /> Measured baseline</span>
-          )}
-          <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-          <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
         </div>
         {sim && !isMesure ? (
           <div className="sim-banner no-print" id="sim-banner">

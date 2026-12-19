@@ -336,7 +336,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     await act(async () => { await store.newProject('Blank Gemba Cell'); });
     expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
 
-    fireEvent.click(container.querySelector('#pillar-mesure')!);
+    fireEvent.click(container.querySelector('#nav-phase1')!);
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
     expect(container.querySelector('#timeline')).not.toBeNull();
@@ -351,10 +351,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const lap = store.state.project.observations[0]!;
     expect(lap.endSec - lap.startSec).toBeCloseTo(4.5, 2);
 
-    fireEvent.click(container.querySelector('#pillar-analyse')!);
+    fireEvent.click(container.querySelector('#nav-overview')!);
     expect(container.querySelector('#view-overview')).not.toBeNull();
 
-    fireEvent.click(container.querySelector('#pillar-pdca')!);
+    fireEvent.click(container.querySelector('#nav-pdca')!);
     expect(container.querySelector('#view-pdca')).not.toBeNull();
     expect(container.querySelector('#roi-card')).not.toBeNull();
 
