@@ -555,10 +555,14 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       });
     });
 
-    // 1. Inspect lt1 in Phase 1: check #obs-take-code immutability across start/end edits
+    // 1. Inspect lt1 in Phase 1: check #obs-take-code immutability & zero duplicate controls in expanded LapCard
     act(() => store.setUiFlag({ selectedObsId: 'lt1' }));
     const lt1DetailsBtn = container.querySelector('[data-lap-details="lt1"]')!;
     expect(lt1DetailsBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelectorAll('#obs-take-code')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-muda')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-note')).toHaveLength(1);
+    expect(container.querySelectorAll('#btn-delete-obs')).toHaveLength(0);
     const takeBadge = container.querySelector('#obs-take-code')!;
     expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
 
