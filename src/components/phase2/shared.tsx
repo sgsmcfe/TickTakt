@@ -148,16 +148,28 @@ export function PipVideoModal() {
     [pip?.obsId, project.observations],
   );
   const anchorVideoId = anchorObs?.videoId ?? pip?.videoId ?? ui.activeVideoId;
-  const anchorSec = anchorObs?.startSec ?? pip?.startSec ?? store.media.state.time;
+  const anchorOpId = anchorObs?.operationId ?? pip?.operationId;
+  const anchorDur = anchorObs
+    ? Math.max(0, anchorObs.endSec - anchorObs.startSec)
+    : Math.max(0, (pip?.endSec ?? 0) - (pip?.startSec ?? 0));
+  const nearbyTolSec = Math.max(2, anchorDur * 0.2);
   const currentVideoId = ui.activeVideoId || anchorVideoId;
   const currentVideoName = project.videos.find(v => v.id === currentVideoId)?.name ?? 'Vidéo courante';
 
   const nearbyTakes = useMemo(() => {
-    if (!pip || !anchorVideoId) return [];
+    if (!pip || !anchorOpId) return [];
     return project.observations
-      .filter(o => !o.excluded && o.endSec >= o.startSec && o.videoId === anchorVideoId && Math.abs(o.startSec - anchorSec) <= 30)
-      .sort((x, y) => x.startSec - y.startSec);
-  }, [pip, project.observations, anchorVideoId, anchorSec]);
+      .filter(o => {
+        if (o.excluded || o.endSec < o.startSec || o.operationId !== anchorOpId) return false;
+        const dur = Math.max(0, o.endSec - o.startSec);
+        return Math.abs(dur - anchorDur) <= nearbyTolSec;
+      })
+      .sort((x, y) => {
+        const dx = Math.abs(Math.max(0, x.endSec - x.startSec) - anchorDur);
+        const dy = Math.abs(Math.max(0, y.endSec - y.startSec) - anchorDur);
+        return (dx - dy) || ((vidOrder.get(x.videoId) ?? 999) - (vidOrder.get(y.videoId) ?? 999)) || (x.startSec - y.startSec);
+      });
+  }, [pip, project.observations, anchorOpId, anchorDur, nearbyTolSec, vidOrder]);
 
   const opContext = useMemo(() => {
     if (!pip?.operationId) return undefined;
@@ -290,7 +302,7 @@ export function PipVideoModal() {
           onClick={() => store.openObservationInTimeline(activeObs?.id, { videoId: activeObs?.videoId ?? pip.videoId, startSec: activeObs?.startSec ?? pip.startSec })}>
           {activeVideo?.isLiveStopwatch ? 'Open in Live' : 'Open in timeline'}
         </button>
-        <button className="btn sm" id="pip-close" aria-label="Close clip" onClick={() => store.setPip(null)}>✕</button>
+        <button type="button" className="btn sm" id="pip-close" aria-label="Close clip" style={{ flexShrink: 0 }} onClick={() => store.setPip(null)}>✕ Fermer</button>
       </header>
 
       <div className="pip-body">
@@ -338,8 +350,8 @@ export function PipVideoModal() {
               ) : null}
               <button type="button" data-pip-filter="nearby" className={`chip ${pip.filter === 'nearby' ? 'on' : ''}`}
                 disabled={nearbyTakes.length === 0}
-                title="Afficher les points aux alentours (±30 s) sur cette vidéo"
-                onClick={() => setFilter('nearby')}>📍 Aux alentours ±30s ({nearbyTakes.length})</button>
+                title={`Prises de la même opération avec une durée proche (±${nearbyTolSec.toFixed(1)} s)`}
+                onClick={() => setFilter('nearby')}>📍 Variations proches ({nearbyTakes.length})</button>
               <button type="button" id="btn-pip-current-video" className={`chip ${currentVideoOnly ? 'on' : ''}`}
                 title={`Filtrer sur la vidéo courante (${currentVideoName})`}
                 onClick={() => setCurrentVideoOnly(v => !v)}>🎬 Vidéo courante</button>
@@ -423,6 +435,9 @@ export function PipVideoModal() {
             <input type="text" aria-label="PiP Kaizen note" placeholder="Kaizen note" value={activeObs.kaizenNote} onChange={e => store.editObs(activeObs.id, { kaizenNote: e.target.value })} />
           </div>
         ) : null}
+      </div>
+      <div className="row" style={{ padding: '6px 8px', borderTop: '1px solid var(--border)', justifyContent: 'flex-end', background: 'var(--panel)' }}>
+        <button type="button" className="btn sm" id="pip-close-footer" onClick={() => store.setPip(null)}>✕ Fermer la miniature</button>
       </div>
     </div>
   );
