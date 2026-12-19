@@ -68,6 +68,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const { store, container } = mountApp();
     const initialCount = store.state.project.observations.length;
 
+    fireEvent.click(container.querySelector('#btn-ctx-options')!);
     const chkChain = container.querySelector('#chk-autochain') as HTMLInputElement;
     const chkPause = container.querySelector('#chk-autopause') as HTMLInputElement;
     expect(chkChain.checked).toBe(false);
@@ -359,7 +360,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#roi-card')).not.toBeNull();
 
     fireEvent.click(container.querySelector('#btn-pdca-open-diff')!);
-    expect(container.querySelector('#view-exports')).not.toBeNull();
+    expect(container.querySelector('#view-compare')).not.toBeNull();
   });
   it('supports floating popups, intra-study Muda preset reuse, multi-card PDCA merge, and Gantt All Operations', () => {
     const { store, container } = mountApp();
@@ -394,6 +395,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const { store, container } = mountApp();
 
     // Video Timing defaults: Auto-Chain OFF, Auto-Pause on Stop ON
+    fireEvent.click(container.querySelector('#btn-ctx-options')!);
     expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(false);
     expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
 
@@ -436,7 +438,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     // 1. Default Operator is Auto, filter checkboxes are unchecked & disabled
     expect(store.state.ui.activeOperatorId).toBeUndefined();
-    expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
+    expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
     const chkFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
     const chkLoop = container.querySelector('#chk-loop-op-only') as HTMLInputElement;
     expect(chkFilter.checked).toBe(false);
@@ -506,7 +508,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     }
 
     // 4. Selecting operator override forces captures onto that operator & unlocks Filter
-    fireEvent.click(container.querySelector('#chip-operator-op2')!);
+    fireEvent.change(container.querySelector('#sel-ctx-operator')!, { target: { value: 'op2' } });
     expect(store.state.ui.activeOperatorId).toBe('op2');
     expect(chkFilter.disabled).toBe(false);
 
@@ -537,7 +539,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.ui.filterByOperator).toBe(false);
     expect(chkLiveFilter.checked).toBe(false);
     expect(chkLiveFilter.disabled).toBe(true);
-    expect(container.querySelector('#chip-operator-auto')?.classList.contains('on')).toBe(true);
+    expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
   }, 15000);
   it('supports Filter station on the same model as Filter ops across Video and Live modes', () => {
     const { store, container } = mountApp();
@@ -548,7 +550,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(chkStation.checked).toBe(false);
 
     // Select a station -> Filter station becomes enabled
-    fireEvent.click(container.querySelector(`#chip-station-${targetStation.id}`)!);
+    fireEvent.change(container.querySelector('#sel-ctx-station')!, { target: { value: targetStation.id } });
     expect(store.state.ui.activeStationId).toBe(targetStation.id);
     expect(chkStation.disabled).toBe(false);
 
@@ -765,16 +767,17 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.operations.find(o => o.id === smedId)!.code).toBe('SMED1');
     expect(store.state.project.operations.find(o => o.id === smedId)!.smedType).toBe('external');
 
-    // Simulation mode in Operations adds SimSteps without mutating measured project.operations
+    // Simulation mode in Operations (topbar switch) adds SimSteps without mutating measured project.operations
     const measuredCountBefore = store.state.project.operations.length;
-    fireEvent.click(container.querySelector('#btn-ops-mode-sim')!);
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     expect(container.querySelector('#ops-sim-panel')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-ops-add-sim-step')!);
     expect(store.state.project.kaizen.simSteps).toHaveLength(1);
     expect(store.state.project.operations).toHaveLength(measuredCountBefore);
 
-    // Consonant auto-codes on Layout (Operators, Stations, Locations)
+    // Consonant auto-codes on Layout (Operators, Stations, Locations) in Measured mode
     fireEvent.click(container.querySelector('#nav-layout')!);
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
     fireEvent.change(container.querySelector('#new-operator')!, { target: { value: 'Alice' } });
     fireEvent.click(container.querySelector('#btn-add-operator')!);
     fireEvent.change(container.querySelector('#new-station')!, { target: { value: 'Cell Prep' } });

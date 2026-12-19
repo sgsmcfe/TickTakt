@@ -17,20 +17,22 @@ import {
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 
 export type ViewId =
-  | 'ops_setup' | 'phase1' | 'layout' | 'settings'
-  | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
-  | 'pdca' | 'sop' | 'exports';
+  | 'ops_setup' | 'layout' | 'phase1'
+  | 'settings' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
+  | 'pdca' | 'sop' | 'compare';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
   ops_setup: 'Operations',
-  phase1: 'Time Study (Video & Live)', layout: 'Shopfloor Layout', settings: 'Setup & Methodology',
+  layout: 'Shopfloor',
+  phase1: 'Time Study (Video & Live)',
+  settings: 'Methodology',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
   yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
-  pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', exports: 'Exports & Study Diff',
+  pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', compare: 'Compare',
 };
 export function viewPillar(v: ViewId): PillarId {
-  if (v === 'ops_setup' || v === 'phase1' || v === 'layout' || v === 'settings') return 'mesure';
-  if (v === 'pdca' || v === 'sop' || v === 'exports') return 'pdca';
+  if (v === 'ops_setup' || v === 'layout' || v === 'phase1') return 'mesure';
+  if (v === 'pdca' || v === 'sop' || v === 'compare') return 'pdca';
   return 'analyse';
 }
 

@@ -152,14 +152,21 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
       const ratio = clamp(mCfg.ratio, 0, 1);
       const maskedDur = dur * ratio;
       const seqDur = dur * (1 - ratio);
-      const mStart = Math.max(machineStart.get(mCfg.machineOpId)!, predReady);
+      const mStart = group === 'operator'
+        ? Math.max(clock, machineStart.get(mCfg.machineOpId)!, predReady)
+        : Math.max(machineStart.get(mCfg.machineOpId)!, predReady);
       const freqSuffix = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
+      let curClock = clock;
       if (maskedDur > EPS) {
         lane.items.push({ operationId: op.id, start: mStart, end: mStart + maskedDur, category: op.category, machine: false, masked: true, shared: isShared, labelSuffix: freqSuffix, ...(decoupledByBuffer ? { decoupledByBuffer } : {}) });
+        if (group === 'operator') {
+          curClock = Math.max(curClock, mStart + maskedDur);
+          prevManualStart.set(key, mStart);
+        }
       }
       if (seqDur > EPS) {
-        const start = Math.max(clock, predReady);
-        const waitSec = start > clock + EPS ? start - clock : 0;
+        const start = Math.max(curClock, predReady);
+        const waitSec = start > curClock + EPS ? start - curClock : 0;
         if (waitSec > 0) totalWaitSec += waitSec;
         lane.items.push({
           operationId: op.id, start, end: start + seqDur, category: op.category, machine: false, shared: isShared,
@@ -171,7 +178,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
         opEnd.set(op.id, Math.max(mStart + maskedDur, start + seqDur));
       } else {
         opEnd.set(op.id, mStart + maskedDur);
-        if (group === 'operator') clocks.set(key, Math.max(clock, mStart + maskedDur));
+        if (group === 'operator') clocks.set(key, curClock);
       }
     } else {
       const start = Math.max(clock, predReady);

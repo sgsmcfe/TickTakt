@@ -143,7 +143,7 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
   $$\text{LF}(u) = \min_{v \in \text{Succ}_{\text{active}}(u)} \text{LS}(v), \qquad \text{LS}(u) = \text{LF}(u) - d(u), \qquad \text{Slack}(v) = \text{LS}(v) - \text{ES}(v)$$
   A node is **critical** when $\text{Slack}(v) \le 10^{-4}\ \text{s}$. `isDecoupledByBuffer` resolves effective buffers via `resolveEffectiveBuffers(project, future)` (`src/engine/buffers.ts`): in **Simulation Mode (`future: true`)**, new `simBuffers` or positive simulated WIP decouple edges while Simulation removals (`null`) or `0`-WIP overrides re-enable blocking without altering Measured baseline.
 - **Observed Gantt**: Greedy sub-lane packing (`packRows`), merged non-machine busy union (`mergedBusy`).
-- **Standard Cycle (SWCT)**: Schedules cyclic operations in PERT topological order, positions `MACHINE` and masked manual tasks concurrently, and inserts explicit waiting gaps (`Wait`, summed in `totalWaitSec`) whenever a non-buffered predecessor ends after the current lane clock.
+- **Standard Cycle (SWCT)**: Schedules cyclic operations in PERT topological order, positions `MACHINE` concurrently, serializes manual and masked tasks per operator (an operator executes at most one manual task at a time; never overlapping), and inserts explicit waiting gaps (`Wait`, summed in `totalWaitSec`) whenever a non-buffered predecessor ends after the current lane clock.
 
 ---
 
@@ -170,7 +170,7 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
 ## 9. Takt & Multi-Shift Capacity (`capacity.ts`)
 
 - $\text{netShiftSec} = 60 \cdot \max(0, \text{shiftGrossMin} - \text{plannedBreaksMin})$, $\text{OEE} = \text{clamp}(\text{oeePct}, 0, 100) / 100$.
-- **Calculated Takt**: $\text{Takt} = \text{netShiftSec} / (\text{demandPerWeek} / S_{\text{active}})$.
+- **Calculated Takt**: $\text{Takt} = \text{netShiftSec} / (\text{demandPerWeek} / S_{\text{active}})$. In **Direct Takt** mode, editing Takt (or shift/regime settings) synchronizes the displayed implied customer demand via `impliedDemandForPeriod`: $\text{demandPerShift} = \text{netShiftSec} / \text{Takt}$.
 - **Shift-regime output** at bottleneck cycle $C > 0$ ($S$ shifts/week, $W$ weeks/year):
   $$\text{perShiftNet} = \frac{\text{netShiftSec}}{C} \times \text{OEE}, \qquad \text{weeklyNet} = \text{perShiftNet} \times S, \qquad \text{Util\%} = \frac{\text{demandPerWeek}}{\text{weeklyNet}} \times 100$$
 - **Shift-modulated capacity (`computeShiftModulatedCapacity`)**: Sums per-shift scenario outputs $\sum_{k=1}^{D_{\text{shifts}}} \frac{\text{netShiftSec}}{C_k} \cdot \text{OEE}$ across distinct daily shifts (`1..S_day`) before scaling to weekly/annual output.
@@ -207,5 +207,5 @@ To keep `3. PDCA` as the single master source of ROI across all modules (`muda`,
 
 ## 12. Study Baseline Diff T0 vs T1 (`studyDiff.ts`)
 
-`compareStudies(base, target)` matches operations by `id` (fallback: trimmed case-insensitive `name`), compares **8 core KPIs** (Bottleneck cycle, Line balance efficiency, Theoretical headcount, Muda lost vs LRT, Walking per piece, Lead time, Process Cycle Efficiency, SMED downtime / setup) and computes per-operation delta and Kaizen realization:
+`compareStudies(base, target, opts?)` (with optional `{ baseFuture, targetFuture }` supporting Measured-vs-Simulation and Simulation-vs-Previous-Simulation comparison) matches operations by `id` (fallback: trimmed case-insensitive `name`), compares **8 core KPIs** (Bottleneck cycle, Line balance efficiency, Theoretical headcount, Muda lost vs LRT, Walking per piece, Lead time, Process Cycle Efficiency, SMED downtime / setup) and computes per-operation delta and Kaizen realization:
 $$\text{Realization\%} = \min\!\left(200,\; \frac{\max(0, T_0 - T_1)}{\max(0, T_0 - T_{\text{sim}})} \times 100\right)$$

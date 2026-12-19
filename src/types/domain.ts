@@ -265,6 +265,12 @@ export interface KaizenState {
   simSteps?: SimStep[];
   /** simulation-only new WIP buffers placeable after measured ops or simSteps (leaves measured project.buffers intact) */
   simBuffers?: WipBuffer[];
+  /** simulation-only virtual stations (leaves measured project.stations intact) */
+  simStations?: Station[];
+  /** simulation-only virtual locations (leaves measured project.locations intact) */
+  simLocations?: Location[];
+  /** simulation-only virtual operators (leaves measured project.operators intact) */
+  simOperators?: Operator[];
 }
 
 export type ReferenceTimeBasis = 'lrt' | 'mean' | 'median' | 'min';

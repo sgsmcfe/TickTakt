@@ -21,6 +21,7 @@ export function GanttView() {
   const videoId = selectedVideoId === '__all' || project.videos.some(v => v.id === selectedVideoId)
     ? selectedVideoId
     : (ui.activeVideoId || project.videos[0]?.id || '');
+  const [isFull, setIsFull] = useState(true);
   const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
@@ -30,7 +31,8 @@ export function GanttView() {
   const swCur = useMemo(() => standardGantt(project, swGroup, a, { future: false }), [project, swGroup, a]);
   const sw = useMemo(() => (sim ? standardGantt(project, swGroup, a, { future: true }) : swCur), [project, swGroup, a, sim, swCur]);
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
-  const from = Math.min(win.from, Math.max(0, maxT - 5)); const to = Math.min(maxT, from + Math.max(5, win.len));
+  const from = isFull ? 0 : Math.min(win.from, Math.max(0, maxT - 5));
+  const to = isFull ? maxT : Math.min(maxT, from + Math.max(5, win.len));
   const lanesA: GLane[] = obsLanes.map(l => {
     const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
     return {
@@ -86,9 +88,9 @@ export function GanttView() {
         </select>
         <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'operation', l: 'All Operations' }, { v: 'combined', l: 'Operator@Station' }]} />
         <Check id="chk-gantt-empty" checked={showEmpty} onChange={setShowEmpty} label="Show untimed" />
-        <NumField label="From (s)" min={0} value={win.from} onChange={v => setWin({ ...win, from: v })} width={70} />
-        <NumField label="Window (s)" min={5} value={win.len} onChange={v => setWin({ ...win, len: v })} width={70} />
-        <button className="btn sm" onClick={() => setWin({ from: 0, len: maxT })}>Full</button>
+        <NumField label="From (s)" min={0} value={isFull ? 0 : win.from} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, from: v })); }} width={70} />
+        <NumField label="Window (s)" min={5} value={isFull ? Math.round(maxT) : win.len} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, len: v })); }} width={70} />
+        <button className={`btn sm ${isFull ? 'primary' : ''}`} onClick={() => { setIsFull(true); setWin({ from: 0, len: maxT }); }}>Full</button>
       </div>}>
         <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} onMoveBar={(id, ns) => store.moveObs(id, ns)} /></ChartFrame>
         <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine / Masked (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />

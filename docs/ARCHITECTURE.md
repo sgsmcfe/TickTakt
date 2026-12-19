@@ -45,7 +45,7 @@ src/
     ├── Sidebar.tsx, common.tsx
     ├── shared/                      # LayoutCanvas (shared by 1. Mesure Layout Editor and 2. Analyse Spaghetti Diagram)
     ├── phase1/                      # Phase1Workspace (Time Study & SMED focus), LiveStopwatchWorkspace (+ Live Multi-Track Gantt + `DeclaredMudaPicker`), LayoutEditorView, VideoPlayerPanel (+ dual compare & batch relink), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
-    └── phase2/                      # ExecutiveOverview, VariationsMudasView (`#muda-groups-panel`), GanttView, PertView, YamazumiView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView (Master PDCA & ROI Hub), StandardWorkSopView (per-take capture selector), MethodologySettingsView, ExportsReportView, charts, shared (`PipVideoModal` Solo ↔ Grille 2×2 + LRT cluster tabs)
+    └── phase2/                      # ExecutiveOverview, VariationsMudasView (`#muda-groups-panel`), GanttView, PertView, YamazumiView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView (Master PDCA & ROI Hub), StandardWorkSopView (per-take capture selector), MethodologySettingsView, CompareView, charts, shared (`PipVideoModal` Solo ↔ Grille 2×2 + LRT cluster tabs)
 ```
 
 ---

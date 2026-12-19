@@ -52,130 +52,175 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   );
 }
 
-const LAYOUT_PRESETS: { id: string; label: string; layout: 'split_v' | 'split_h' | 'cinema'; positions: { video: 'top' | 'bottom' | 'left' | 'right'; timeline: 'top' | 'bottom' | 'left' | 'right'; feed: 'top' | 'bottom' | 'left' | 'right' } }[] = [
-  { id: 'top_v_tf', label: '⬒ Top / Bottom (V haut · T | F)', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' } },
-  { id: 'top_v_ft', label: '⬒ V haut · Feed gauche | Timeline', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' } },
-  { id: 'left_v_tf', label: '◧ Left / Right (V gauche · T / F)', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' } },
-  { id: 'right_v_tf', label: '◨ V droite · Timeline / Feed', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' } },
-  { id: 'top_t_vf', label: '⬆ Timeline haut · V | F', layout: 'split_v', positions: { video: 'bottom', timeline: 'top', feed: 'right' } },
-  { id: 'cols_3', label: '▥ 3 Colonnes (V | T | F)', layout: 'split_v', positions: { video: 'left', timeline: 'bottom', feed: 'right' } },
-  { id: 'top_v_bot_tf', label: '▤ V haut · T | F côte à côte', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'bottom' } },
-  { id: 'cinema', label: '▣ Cinema (Vidéo plein écran)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' } },
+type PanePos = 'top' | 'bottom' | 'left' | 'right';
+interface LayoutPreset {
+  id: string;
+  label: string;
+  layout: 'split_v' | 'split_h' | 'cinema';
+  positions: { video: PanePos; timeline: PanePos; feed: PanePos };
+  thumb: { v: [number, number, number, number]; t: [number, number, number, number]; f?: [number, number, number, number] };
+}
+
+const LAYOUT_PRESETS: LayoutPreset[] = [
+  { id: 'top_v_tf', label: 'V haut · T | F', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 13], t: [2, 17, 30, 15], f: [34, 17, 12, 15] } },
+  { id: 'top_v_ft', label: 'V haut · F | T', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' }, thumb: { v: [2, 2, 44, 13], f: [2, 17, 12, 15], t: [16, 17, 30, 15] } },
+  { id: 'left_v_tf', label: 'V gauche · T / F', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' }, thumb: { v: [2, 2, 18, 30], t: [22, 2, 24, 15], f: [22, 19, 24, 13] } },
+  { id: 'right_v_tf', label: 'V droite · T / F', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' }, thumb: { t: [2, 2, 24, 15], f: [2, 19, 24, 13], v: [28, 2, 18, 30] } },
+  { id: 'cols_3', label: '3 Cols (V | T | F)', layout: 'split_v', positions: { video: 'left', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 14, 30], t: [18, 2, 14, 30], f: [34, 2, 12, 30] } },
+  { id: 'cinema', label: 'Cinema (Plein)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
 ];
 
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [optOpen, setOptOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const optRef = useRef<HTMLDivElement>(null);
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !optOpen) return;
     const h = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (optOpen && optRef.current && !optRef.current.contains(e.target as Node)) setOptOpen(false);
     };
     window.addEventListener('mousedown', h);
     return () => window.removeEventListener('mousedown', h);
-  }, [menuOpen]);
+  }, [menuOpen, optOpen]);
 
   return (
     <div className="ctx-bar" id="context-bar">
-      <div className="row wrap" role="group" aria-label="Active operator">
-        <span className="small muted">Operator</span>
-        <button type="button" className={`chip ${!ui.activeOperatorId ? 'on' : ''}`} id="chip-operator-auto"
-          data-tip="Follow each operation's default operator from routing (Alt+0)"
-          onClick={() => store.setActive({ activeOperatorId: undefined })}>Auto</button>
-        {project.operators.map((o, idx) => (
-          <button key={o.id} type="button" className={`chip ${ui.activeOperatorId === o.id ? 'on' : ''}`} id={`chip-operator-${o.id}`}
-            data-tip={`Override active operator to ${o.name}${idx < 9 ? ` (Alt+${idx + 1})` : ''}`} onClick={() => store.setActive({ activeOperatorId: o.id })}>
-            <span className="dot" style={{ background: o.color }} />{o.name}
-          </button>
-        ))}
-        <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator name…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
+      <div className="ctx-scroll">
+      <div className="ctx-group" role="group" aria-label="Active operator">
+        <span className="small muted">Op</span>
+        <select
+          id="sel-ctx-operator"
+          aria-label="Active operator"
+          value={ui.activeOperatorId ?? ''}
+          onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
+        >
+          <option value="">Auto</option>
+          {project.operators.map((o, idx) => (
+            <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
+          ))}
+        </select>
+        <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
       </div>
-      <div className="row wrap" role="group" aria-label="Active station">
-        <span className="small muted">Station</span>
-        <button type="button" className={`chip ${!ui.activeStationId ? 'on' : ''}`} onClick={() => store.setActive({ activeStationId: undefined })} data-tip="Use the operation's default station">Auto</button>
-        {project.stations.map(s => (
-          <button key={s.id} type="button" className={`chip ${ui.activeStationId === s.id ? 'on' : ''}`} id={`chip-station-${s.id}`}
-            data-tip={`Assign captures to station ${s.name}`} onClick={() => store.setActive({ activeStationId: s.id })}>
-            <span className="dot" style={{ background: s.color }} />{s.code}
-          </button>
-        ))}
-        <InlineQuickAdd id="btn-quick-add-station" placeholder="Station name…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
+      <div className="ctx-group" role="group" aria-label="Active station">
+        <span className="small muted">St</span>
+        <select
+          id="sel-ctx-station"
+          aria-label="Active station"
+          value={ui.activeStationId ?? ''}
+          onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
+        >
+          <option value="">Auto</option>
+          {project.stations.map(s => (
+            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+          ))}
+        </select>
+        <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
       </div>
-      <div className="row wrap" role="group" aria-label="Active location">
-        <span className="small muted">Location</span>
-        <button type="button" className={`chip ${!ui.activeLocationId ? 'on' : ''}`} onClick={() => store.setActive({ activeLocationId: undefined })} data-tip="Use the operation's default location">Auto</button>
-        {project.locations.map(s => (
-          <button type="button" className={`chip ${ui.activeLocationId === s.id ? 'on' : ''}`} id={`chip-location-${s.id}`}
-            data-tip={`Assign captures to location ${s.name}`} onClick={() => store.setActive({ activeLocationId: s.id })}>{s.code}</button>
-        ))}
-        <InlineQuickAdd id="btn-quick-add-location" placeholder="Location name…" title="Add a new location (rack, tools, QC…)" onAdd={n => store.quickAddLocation(n)} />
+      <div className="ctx-group" role="group" aria-label="Active location">
+        <span className="small muted">Loc</span>
+        <select
+          id="sel-ctx-location"
+          aria-label="Active location"
+          value={ui.activeLocationId ?? ''}
+          onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
+        >
+          <option value="">Auto</option>
+          {project.locations.map(s => (
+            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+          ))}
+        </select>
+        <InlineQuickAdd id="btn-quick-add-location" placeholder="Location…" title="Add a new location" onAdd={n => store.quickAddLocation(n)} />
       </div>
-      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator override above to loop one operator only'}
-        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-        label={`Loop ${activeOperator?.code ?? 'op'} only`} />
       <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator override above to filter operations'}
+        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator above to filter operations'}
         onChange={b => store.setUiFlag({ filterByOperator: b })}
-        label={`Filter ops (${activeOperator?.code ?? 'Auto'})`} />
+        label={`Filter ${activeOperator?.code ?? 'op'}`} />
       <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
         title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
         onChange={b => store.setUiFlag({ filterByStation: b })}
-        label={`Filter station (${activeStation?.code ?? 'Auto'})`} />
-      <span className="spacer" />
-      <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain" />
-      <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
+        label={`Filter ${activeStation?.code ?? 'st'}`} />
+      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
+        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
+        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+        label={`Loop ${activeOperator?.code ?? 'op'}`} />
+      </div>
+      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0 }}><span className="rec-dot" />{open} rec <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
         <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
-          ↙ Dock Video
+          ↙ Video
         </button>
       ) : null}
       {ui.feedPopout === 'floating' && layout !== 'cinema' ? (
         <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
-          ↙ Dock Feed
+          ↙ Feed
         </button>
       ) : null}
       {layout === 'cinema' ? (
         <button type="button" className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>
-          {ui.drawerOpen ? 'Close panel' : 'Open inspector'}
+          {ui.drawerOpen ? 'Close Feed' : 'Open Feed'}
         </button>
       ) : null}
-      <div ref={menuRef} style={{ position: 'relative' }}>
+      <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture options (Auto-Chain, Auto-Pause)">
+          ⚙ Options ▾
+        </button>
+        {optOpen ? (
+          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 200, padding: 10, gap: 8 }}>
+            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain next step" />
+            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
+          </div>
+        ) : null}
+      </div>
+      <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
-          title="Dispositions types des 3 blocs (ou glisser-déposer ⋮⋮ entre blocs)">
+          title="Dispositions visuelles des 3 blocs (ou glisser-déposer ⋮⋮ entre blocs)">
           ⊞ Disposition ▾
         </button>
         {menuOpen ? (
-          <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 70, minWidth: 260, padding: 8, gap: 4 }}>
-            <div className="small muted" style={{ padding: '2px 4px' }}>Configurations types (ou glisser ⋮⋮ entre blocs)</div>
-            {LAYOUT_PRESETS.map(pr => {
-              const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && pos.feed === pr.positions.feed;
-              return (
-                <button key={pr.id} type="button" data-layout-preset={pr.id}
-                  className={`btn sm ${active ? 'primary' : 'ghost'}`}
-                  style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-                  onClick={() => { store.setPrefs({ layout: pr.layout, panePositions: pr.positions }); setMenuOpen(false); }}>
-                  {pr.label}
-                </button>
-              );
-            })}
-            <hr style={{ margin: '4px 0', border: 0, borderTop: '1px solid var(--border)' }} />
+          <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, width: 290, padding: 10, gap: 8 }}>
+            <div className="small muted">Dispositions (glisser ⋮⋮ entre volets)</div>
+            <div className="layout-preset-grid">
+              {LAYOUT_PRESETS.map(pr => {
+                const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && (pr.layout === 'cinema' || pos.feed === pr.positions.feed);
+                return (
+                  <button key={pr.id} type="button" data-layout-preset={pr.id}
+                    className={`layout-thumb-btn ${active ? 'on' : ''}`}
+                    onClick={() => { store.setPrefs({ layout: pr.layout, panePositions: pr.positions }); setMenuOpen(false); }}>
+                    <svg viewBox="0 0 48 34" width="60" height="42" aria-hidden="true">
+                      <rect x={pr.thumb.v[0]} y={pr.thumb.v[1]} width={pr.thumb.v[2]} height={pr.thumb.v[3]} rx={2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.1} />
+                      <text x={pr.thumb.v[0] + pr.thumb.v[2] / 2} y={pr.thumb.v[1] + pr.thumb.v[3] / 2 + 2.5} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="var(--accent)">V</text>
+                      <rect x={pr.thumb.t[0]} y={pr.thumb.t[1]} width={pr.thumb.t[2]} height={pr.thumb.t[3]} rx={2} fill="var(--panel-2)" stroke="var(--border-strong)" strokeWidth={1} />
+                      <text x={pr.thumb.t[0] + pr.thumb.t[2] / 2} y={pr.thumb.t[1] + pr.thumb.t[3] / 2 + 2.5} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="var(--text-2)">T</text>
+                      {pr.thumb.f ? (
+                        <>
+                          <rect x={pr.thumb.f[0]} y={pr.thumb.f[1]} width={pr.thumb.f[2]} height={pr.thumb.f[3]} rx={2} fill="var(--va-soft)" stroke="var(--va)" strokeWidth={1} />
+                          <text x={pr.thumb.f[0] + pr.thumb.f[2] / 2} y={pr.thumb.f[1] + pr.thumb.f[3] / 2 + 2.5} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="var(--va)">F</text>
+                        </>
+                      ) : null}
+                    </svg>
+                    <span>{pr.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <hr style={{ margin: '2px 0', border: 0, borderTop: '1px solid var(--border)' }} />
             <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : 'ghost'}`} id="btn-toggle-side"
-              style={{ justifyContent: 'flex-start' }}
+              style={{ justifyContent: 'center' }}
               onClick={() => { store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden }); setMenuOpen(false); }}>
-              {ui.sidePanelHidden ? '◨ Show Feed' : '◨ Hide Feed'}
+              {ui.sidePanelHidden ? '◨ Show Feed panel' : '◨ Hide Feed panel'}
             </button>
           </div>
         ) : null}
       </div>
-      {open ? <span className="row small" id="rec-indicator"><span className="rec-dot" />{open} recording <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
     </div>
   );
 }

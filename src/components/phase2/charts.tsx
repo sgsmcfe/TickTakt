@@ -153,8 +153,8 @@ export function ParetoChart({ rows, fmt, id }: { rows: ParetoRow[]; fmt: (s: num
 }
 
 /** Dot plot of every observation per operation vs its LRT (variation chart). */
-export function DispersionChart({ ops, opName, fmt, onPick, id }: { ops: OpStats[]; opName: (id: string) => string; fmt: (s: number) => string; onPick?: (obsId: string, opId: string) => void; id?: string }) {
-  const rowH = 26; const W = 900; const m = { l: 200, r: 30, t: 20, b: 30 };
+export function DispersionChart({ ops, opName, opColor, fmt, onPick, id }: { ops: OpStats[]; opName: (id: string) => string; opColor?: (id: string) => string; fmt: (s: number) => string; onPick?: (obsId: string, opId: string) => void; id?: string }) {
+  const rowH = 26; const W = 900; const m = { l: 230, r: 30, t: 20, b: 30 };
   const H = m.t + m.b + Math.max(1, ops.length) * rowH;
   const max = niceMax(Math.max(1, ...ops.map(o => o.max)) * 1.05);
   const iw = W - m.l - m.r; const x = (v: number) => m.l + (v / max) * iw;
@@ -163,9 +163,11 @@ export function DispersionChart({ ops, opName, fmt, onPick, id }: { ops: OpStats
       {ticks(max, 6).map(t => <g key={t}><line className="grid" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} /><text x={x(t)} y={H - m.b + 16} textAnchor="middle">{fmt(t)}</text></g>)}
       {ops.map((o, i) => {
         const cy = m.t + i * rowH + rowH / 2;
+        const c = opColor?.(o.operationId);
         return (
           <g key={o.operationId}>
-            <text x={m.l - 8} y={cy + 4} textAnchor="end">{trunc(opName(o.operationId), 30)}</text>
+            {c ? <circle cx={10} cy={cy} r={4} fill={c} /> : null}
+            <text x={m.l - 8} y={cy + 4} textAnchor="end">{trunc(opName(o.operationId), 32)}</text>
             <line x1={x(o.min)} x2={x(o.max)} y1={cy} y2={cy} stroke="var(--border-strong)" strokeWidth={6} strokeLinecap="round" />
             <line x1={x(o.lrt)} x2={x(o.lrt)} y1={cy - 9} y2={cy + 9} stroke="var(--va)" strokeWidth={3}><title>{`LRT ${fmt(o.lrt)}`}</title></line>
             {o.obs.map(s => (

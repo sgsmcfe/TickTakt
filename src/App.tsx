@@ -18,7 +18,8 @@ import { MiniVsmView } from './components/phase2/MiniVsmView';
 import { CapacityTaktView } from './components/phase2/CapacityTaktView';
 import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
-import { ExportsReportView } from './components/phase2/ExportsReportView';
+import { CompareView } from './components/phase2/CompareView';
+import { printReport } from './export/imageExport';
 import { PipVideoModal } from './components/phase2/shared';
 import { FloatingPopup } from './components/FloatingPopup';
 import { OperationEditor } from './components/phase1/SmartInspectorPanel';
@@ -84,7 +85,6 @@ export function App() {
   const pillar = viewPillar(view);
 
   const isCapture = view === 'phase1';
-  const isMesure = pillar === 'mesure';
   const sim = project.kaizen.active;
   const content = (() => {
     switch (view) {
@@ -103,7 +103,7 @@ export function App() {
       case 'capacity': return <CapacityTaktView />;
       case 'pdca': return <PdcaView />;
       case 'settings': return <MethodologySettingsView />;
-      case 'exports': return <ExportsReportView />;
+      case 'compare': return <CompareView />;
     }
   })();
 
@@ -114,7 +114,7 @@ export function App() {
   };
 
   return (
-    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${sim && !isMesure ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
+    <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${sim && !isCapture ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
       <Sidebar />
       <main className="main">
         <div className="topbar">
@@ -156,13 +156,13 @@ export function App() {
             <span className="kbd">⌘K</span>
           </button>
           <span className="spacer" />
-          {!isMesure ? (
+          {!isCapture ? (
             <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
               <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
               <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data"><Icon name="flask" size={13} /> Simulation</button>
             </div>
           ) : (
-            <span className="badge" id="mode-badge-measured" title="Mesure edits raw measured observations and baseline geometry"><Icon name="ruler" size={12} /> Measured baseline</span>
+            <span className="badge" id="mode-badge-measured" title="Time Study edits raw measured observations"><Icon name="ruler" size={12} /> Measured baseline</span>
           )}
           <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
           <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
@@ -174,22 +174,22 @@ export function App() {
             {exportOpen ? (
               <div id="topbar-export-menu" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 70, minWidth: 210, padding: 6, gap: 4 }}>
                 <button type="button" id="btn-topbar-export-xlsx" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
-                  onClick={() => { downloadStudyWorkbook(project); setExportOpen(false); }}>
+                  onClick={() => { try { downloadStudyWorkbook(project); store.toast('Excel workbook downloaded'); } catch (e) { store.toast(`Export failed: ${String(e)}`); } setExportOpen(false); }}>
                   📊 Excel (.xlsx)
                 </button>
                 <button type="button" id="btn-topbar-export-json" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
                   onClick={() => { downloadProjectJson(project); setExportOpen(false); }}>
                   💾 Sauvegarde JSON
                 </button>
-                <button type="button" id="btn-topbar-export-view" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
-                  onClick={() => { store.setView('exports'); setExportOpen(false); }}>
-                  📄 Ouvrir Exports &amp; Rapport
+                <button type="button" id="btn-topbar-export-print" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
+                  onClick={() => { setExportOpen(false); setTimeout(printReport, 60); }}>
+                  🖨 Imprimer / PDF A3
                 </button>
               </div>
             ) : null}
           </div>
         </div>
-        {sim && !isMesure ? (
+        {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
             <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Takt, steps, buffers, Muda, splits, SMED, VSM &amp; Spaghetti do <b>not</b> alter your measured baseline.</span></span>
             <span className="spacer" />

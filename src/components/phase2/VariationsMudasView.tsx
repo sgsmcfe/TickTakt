@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, CAT_COLOR, ChartFrame, Check, Kpi, Legend, pageTitle, Empty } from '../common';
+import { Card, CAT_COLOR, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, Empty } from '../common';
 import { Icon } from '../Icons';
 import { DispersionChart, ParetoChart } from './charts';
 import { computeSimulatedPareto, findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
 import { parseBasicMost } from '../../engine/timeFormat';
-import { addMudaTag, sortedOps } from '../../state/actions';
+import { addMudaTag, isSmedOp, sortedOps } from '../../state/actions';
 import { defaultMethodology } from '../../data/defaults';
-import type { Category } from '../../types/domain';
+import type { Category, Operation } from '../../types/domain';
 
 export function VariationsMudasView() {
   const { project, ui, store } = useStudy();
@@ -17,18 +17,44 @@ export function VariationsMudasView() {
   const sim = project.kaizen.active;
   const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
   const [onlyUnexplained, setOnly] = useState(false);
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'cyclic' | 'smed'>('all');
   const [selOps, setSelOps] = useState<string[]>([]);
   const [newMuda, setNewMuda] = useState('');
+
+  const allSortedOps = useMemo(() => sortedOps(project), [project]);
+  const seqByOpId = useMemo(() => {
+    const map = new Map<string, number>();
+    allSortedOps.forEach((o, i) => map.set(o.id, i + 1));
+    return map;
+  }, [allSortedOps]);
+
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
+  const opFullLabel = (id: string) => {
+    const o = project.operations.find(x => x.id === id);
+    if (!o) return id;
+    const seq = seqByOpId.get(id);
+    const prefix = seq ? `#${seq}` : '';
+    const smed = isSmedOp(o) ? '⚡ ' : '';
+    return `${smed}${prefix}${o.code ? ` ${o.code}` : ''} · ${o.name}`.trim();
+  };
+  const opColor = (id: string) => {
+    const o = project.operations.find(x => x.id === id);
+    if (!o) return '#888';
+    return CAT_COLOR[isSmedOp(o) ? 'OFFCYCLE' : o.scope === 'off_cycle' ? 'OFFCYCLE' : o.category] ?? '#888';
+  };
   const opBadge = (id: string) => {
     const o = project.operations.find(x => x.id === id);
     if (!o) return <span>{id}</span>;
-    const color = CAT_COLOR[o.scope === 'off_cycle' ? 'OFFCYCLE' : o.category] ?? '#888';
+    const seq = seqByOpId.get(id);
+    const smed = isSmedOp(o);
+    const color = opColor(id);
     return (
       <span className="row" style={{ gap: 5, display: 'inline-flex', alignItems: 'center' }}>
         <span className="dot" style={{ background: color }} />
+        {seq ? <span className="badge mono" style={{ fontSize: 10 }}>#{seq}</span> : null}
         {o.code ? <span className="badge mono">{o.code}</span> : null}
         <span>{o.name}</span>
+        {smed ? <span className="badge warn" style={{ fontSize: 9.5 }}>SMED {o.smedType === 'external' ? 'EXT' : 'INT'}</span> : null}
         <button
           type="button"
           className="btn sm ghost"
@@ -45,11 +71,29 @@ export function VariationsMudasView() {
       </span>
     );
   };
-  const opsStats = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0), [project, a]);
+
+  const statForOp = (op: Operation) => op.scope === 'cyclic' ? a.ops[op.id] : a.smedOpStats?.[op.id];
+  const opsList = useMemo(
+    () => allSortedOps.filter(o => {
+      if (scopeFilter === 'cyclic') return o.scope === 'cyclic';
+      if (scopeFilter === 'smed') return isSmedOp(o);
+      return o.scope === 'cyclic' || isSmedOp(o);
+    }),
+    [allSortedOps, scopeFilter],
+  );
+  const opsStats = useMemo(
+    () => opsList.map(o => statForOp(o)).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0),
+    [opsList, a],
+  );
+  const cyclicStats = useMemo(
+    () => allSortedOps.filter(o => o.scope === 'cyclic').map(o => a.ops[o.id]).filter((s): s is NonNullable<typeof s> => !!s && s.n > 0),
+    [allSortedOps, a],
+  );
+  const smedCount = useMemo(() => allSortedOps.filter(isSmedOp).length, [allSortedOps]);
   const allOutlierIds = useMemo(() => opsStats.flatMap(s => s.outlierIds), [opsStats]);
-  const spikes = useMemo(() => opsStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [opsStats]);
-  const lowRep = opsStats.filter(s => s.lowRepeatability).length;
-  const suffOps = opsStats.filter(s => s.sampleSufficient).length;
+  const spikes = useMemo(() => cyclicStats.flatMap(s => s.obs.filter(o => o.unexplained).map(o => ({ ...o, opId: s.operationId }))).sort((x, y) => y.delta - x.delta), [cyclicStats]);
+  const lowRep = cyclicStats.filter(s => s.lowRepeatability).length;
+  const suffOps = cyclicStats.filter(s => s.sampleSufficient).length;
   const confPct = project.methodology?.confidenceLevelPct ?? 95;
   const precPct = project.methodology?.targetPrecisionPct ?? 5;
   const simPareto = useMemo(() => computeSimulatedPareto(project, a), [project, a]);
@@ -65,13 +109,7 @@ export function VariationsMudasView() {
       return { key: r.key, name: r.name, lostSec: r.afterSec, pct: (r.afterSec / total) * 100, cumPct: (acc / total) * 100, unexplained: r.unexplained };
     });
   }, [sim, totalSimGain, a.pareto, simPareto]);
-  const setMudaSimPct = (mudaKey: string, pct: number) => {
-    store.commit(p => {
-      const m = { ...(p.kaizen.mudaReductionPct ?? {}) };
-      if (!Number.isFinite(pct) || pct <= 0) delete m[mudaKey]; else m[mudaKey] = Math.min(100, pct);
-      return { ...p, kaizen: { ...p.kaizen, active: true, mudaReductionPct: m } };
-    }, `mudasim:${mudaKey}`);
-  };
+
   const excludeOutliers = (ids: string[]) => {
     if (!ids.length) return;
     const set = new Set(ids);
@@ -81,18 +119,18 @@ export function VariationsMudasView() {
     }));
     store.toast(`Excluded ${ids.length} statistical outlier(s)`);
   };
-  const cyclicOpsList = useMemo(() => sortedOps(project).filter(o => o.scope === 'cyclic'), [project]);
   const pdcaList = project.kaizen.pdca ?? [];
   const rows = onlyUnexplained ? opsStats.filter(s => s.obs.some(o => o.unexplained)) : opsStats;
+
   return (
     <div id="view-variations">
-      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per operation, dispersion, ILO/Student sample adequacy, Muda Pareto & linked causes')}
+      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per cyclic & SMED operation, dispersion, ILO/Student sample adequacy, Muda Pareto & linked causes')}
       <div className="kpis">
         <Kpi id="kpi-total-lost" label={sim ? 'Total lost time vs LRT (Sim)' : 'Total lost time vs LRT'} value={fmt(effectiveLostSec)} tone={effectiveLostSec > 0 ? 'warn' : 'good'} sub={sim && totalSimGain > 0 ? `Measured ${fmt(a.totalLostSec)} (−${fmt(totalSimGain)} saved)` : totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
-        <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% IC)`} value={`${suffOps} / ${opsStats.length}`} tone={opsStats.length && suffOps === opsStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
+        <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% IC)`} value={`${suffOps} / ${cyclicStats.length}`} tone={cyclicStats.length && suffOps === cyclicStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
       </div>
       <div className="grid2">
         <Card title={sim && totalSimGain > 0 ? 'Muda Pareto (Simulation — after reductions)' : 'Muda Pareto (lost time vs LRT)'}><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={paretoChartRows} fmt={fmt} /></ChartFrame>
@@ -106,44 +144,6 @@ export function VariationsMudasView() {
           ) : <Empty>✔ Every significant variation is explained by a Muda tag.</Empty>}
         </Card>
       </div>
-      <div style={{ height: 14 }} />
-      <Card title="Muda Reduction Simulator (Simulation only — base measurements untouched)" id="muda-sim-panel" actions={<button className="btn sm" onClick={() => store.setView('pdca')}>Open PDCA ({pdcaList.length}) →</button>} flush>
-        {simPareto.length ? (
-          <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-muda-sim">
-            <thead><tr><th>Muda category</th><th className="num">Measured lost</th><th className="num">Simulate −%</th><th className="num">Simulated after</th><th className="num">Saved</th><th>Action Plan</th></tr></thead>
-            <tbody>
-              {simPareto.map(r => (
-                <tr key={r.key}>
-                  <td><b>{r.name}</b></td>
-                  <td className="num">{fmt(r.beforeSec)}</td>
-                  <td className="num">
-                    {!r.unexplained ? (
-                      <input type="number" min={0} max={100} style={{ width: 64 }} aria-label={`Simulate % reduction ${r.name}`} data-muda-sim={r.key} placeholder="0"
-                        value={project.kaizen.mudaReductionPct?.[r.key] ?? ''}
-                        onChange={e => setMudaSimPct(r.key, e.target.value === '' ? 0 : Number(e.target.value))} />
-                    ) : <span className="small faint">tag spikes first</span>}
-                  </td>
-                  <td className="num" style={{ fontWeight: 700, color: r.gainSec > 0 ? 'var(--ok)' : undefined }}>{fmt(r.afterSec)}</td>
-                  <td className="num" style={{ color: r.gainSec > 0 ? 'var(--ok)' : 'var(--text-3)' }}>{r.gainSec > 0 ? `-${fmt(r.gainSec)} (-${r.reductionPct.toFixed(0)}%)` : '—'}</td>
-                  <td>
-                    {!r.unexplained ? (
-                      <button type="button" className="btn sm" data-muda-pdca={r.key}
-                        onClick={() => store.addPdcaAction({
-                          title: `Reduce ${r.name} waste`,
-                          source: 'muda',
-                          mudaTagId: r.key,
-                          reductionMode: 'pct',
-                          reductionValue: project.kaizen.mudaReductionPct?.[r.key] ?? 50,
-                          simLink: { kind: 'muda_pct', refId: r.key, meta: `-${project.kaizen.mudaReductionPct?.[r.key] ?? 50}% ${r.name}` },
-                        })}>+ PDCA</button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        ) : <Empty>No Muda lost time recorded yet.</Empty>}
-      </Card>
       <div style={{ height: 14 }} />
       <Card title={`Causes Muda liées — Fréquence, Temps moyen & Somme (${a.mudaGroups.length})`} id="muda-groups-panel" flush>
         {a.mudaGroups.length ? (
@@ -210,16 +210,30 @@ export function VariationsMudasView() {
         ) : <Empty>Taguez plusieurs prises avec la même cause Muda (via l'inspecteur ou Live) pour regrouper leur fréquence et les éliminer ensemble en PDCA.</Empty>}
       </Card>
       <div style={{ height: 14 }} />
-      <Card title="Dispersion per operation" actions={<label className="check small"><input type="checkbox" checked={onlyUnexplained} onChange={e => setOnly(e.target.checked)} />Only with spikes</label>}>
-        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opName} fmt={fmt} onPick={(id, opId) => store.openObsClips([id], opName(opId), id, 'nearby')} /></ChartFrame>
+      <Card title="Dispersion per operation" actions={
+        <div className="row wrap" style={{ gap: 8 }}>
+          {smedCount > 0 ? (
+            <Seg label="Scope" value={scopeFilter} onChange={setScopeFilter} options={[
+              { v: 'all', l: `All (+${smedCount} SMED)` },
+              { v: 'cyclic', l: 'Cyclic' },
+              { v: 'smed', l: 'SMED' },
+            ]} />
+          ) : null}
+          <label className="check small"><input type="checkbox" checked={onlyUnexplained} onChange={e => setOnly(e.target.checked)} />Only with spikes</label>
+        </div>
+      }>
+        <ChartFrame name="variation-dispersion"><DispersionChart id="chart-dispersion" ops={rows} opName={opFullLabel} opColor={opColor} fmt={fmt} onPick={(id, opId) => store.openObsClips([id], opName(opId), id, 'nearby')} /></ChartFrame>
         <Legend items={[{ label: 'LRT', color: 'var(--va)' }, { label: 'Observation', color: 'var(--accent)' }, { label: 'Muda tagged', color: 'var(--muda)' }, { label: 'Unexplained spike', color: 'var(--warn)' }]} />
       </Card>
       <div style={{ height: 14 }} />
       <Card title="Operation statistics (editable baseline & ILO sample check)" flush actions={
-        <div className="row wrap">
+        <div className="row wrap" style={{ gap: 6 }}>
           <Check id="chk-var-piece-basis" checked={amortizePieces}
             onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
             label={`Divide by study pieces (${a.studyPieces} pcs)`} />
+          <button type="button" className="btn sm ghost" id="btn-var-open-lrt" onClick={() => store.setView('settings')} title="LRT settings are in Methodology">
+            ⚙ LRT settings →
+          </button>
           {selOps.length > 0 ? (
             <button type="button" className="btn sm primary" id="btn-var-combined-pdca"
               onClick={() => {
@@ -239,21 +253,21 @@ export function VariationsMudasView() {
       }>
         <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-opstats"><thead><tr>
           <th style={{ width: 28 }}>
-            <label className="check" title="Select all cyclic operations">
+            <label className="check" title="Select all shown operations">
               <input type="checkbox" aria-label="Select all operations"
-                checked={cyclicOpsList.length > 0 && cyclicOpsList.every(o => selOps.includes(o.id))}
-                onChange={e => setSelOps(e.target.checked ? cyclicOpsList.map(o => o.id) : [])} />
+                checked={opsList.length > 0 && opsList.every(o => selOps.includes(o.id))}
+                onChange={e => setSelOps(e.target.checked ? opsList.map(o => o.id) : [])} />
             </label>
           </th>
           <th>Operation</th><th>Category</th><th className="num">N (pcs) / Req</th><th className="num">Margin ±%</th><th className="num">LRT</th><th className="num">Mean</th><th className="num">CV %</th><th className="num">Mean excess</th><th>Manual LRT</th><th>Rating %</th><th>PFD %</th><th>Outliers</th><th /></tr></thead><tbody>
-          {cyclicOpsList.map(op => {
-            const s = a.ops[op.id];
+          {opsList.map(op => {
+            const s = statForOp(op);
             const most = op.mostCode ? parseBasicMost(op.mostCode) : undefined;
             const reba = op.ergo ? computeReba(op.ergo) : undefined;
             const isMachine = op.category === 'MACHINE';
             const checked = selOps.includes(op.id);
-            const hasPartial = amortizePieces && s && s.refPieces > 0 && s.pieceCount < s.refPieces;
-            return <tr key={op.id}>
+            const hasPartial = amortizePieces && op.scope === 'cyclic' && s && s.refPieces > 0 && s.pieceCount < s.refPieces;
+            return <tr key={op.id} data-opstat-row={op.id}>
               <td>
                 <label className="check">
                   <input type="checkbox" aria-label={`Select ${op.name}`} checked={checked}
@@ -285,19 +299,11 @@ export function VariationsMudasView() {
                 {s && s.obsCount > 0 ? <button type="button" className="btn sm ghost" data-op-clips={op.id} title={`Voir les ${s.obsCount} prises vidéo`} onClick={() => store.openOpClips(op.id, { filter: 'lrt' })}>▶ ({s.obsCount})</button> : null}
                 <button type="button" className="btn sm ghost" data-op-pdca={op.id} onClick={() => {
                   const red = Math.max(0.5, +(s?.meanExcess ?? 1).toFixed(1));
-                  store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: red, simLink: { kind: 'op_reduction', refId: op.id, meta: `-${red}s var` } });
+                  store.addPdcaAction({ title: `Reduce variation on "${op.name}"`, source: isSmedOp(op) ? 'smed' : 'muda', operationIds: [op.id], reductionMode: 'sec', reductionValue: red, simLink: { kind: isSmedOp(op) ? 'smed' : 'op_reduction', refId: op.id, meta: `-${red}s var` } });
                 }}>+ PDCA</button>
               </div></td></tr>;
           })}
         </tbody></table></div>
-      </Card>
-      <div style={{ height: 14 }} />
-      <Card title="LRT settings">
-        <div className="row wrap">
-          {([['tolerancePct', 'Tolerance (%)'], ['toleranceSec', 'Tolerance (s)'], ['minRepeats', 'Min repeats'], ['variationThresholdPct', 'Spike threshold (%)']] as const).map(([k, l]) => (
-            <label key={k} className="field">{l}<input type="number" min={0} value={project.lrt[k]} onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0) store.commit(p => ({ ...p, lrt: { ...p.lrt, [k]: v } }), `lrtcfg:${k}`); }} /></label>
-          ))}
-        </div>
       </Card>
       <div style={{ height: 14 }} />
       <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>

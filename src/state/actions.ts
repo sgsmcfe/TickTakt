@@ -527,9 +527,76 @@ export function deleteSimBlock(p: Project, id: string): Project {
   return touch({ ...p, kaizen: { ...p.kaizen, active: true, layoutBlocks: baseBlocks.filter(b => b.id !== id) } });
 }
 
+export function addSimOperator(p: Project, name: string, role: Operator['role'] = 'line'): { project: Project; item: Operator } {
+  const cur = p.kaizen.simOperators ?? [];
+  const finalName = name.trim() || `Sim Operator ${cur.length + 1}`;
+  const used = [...p.operators.map(o => o.code), ...cur.map(o => o.code)];
+  const code = makeConsonantCode(finalName, 'SOP', used);
+  const item: Operator = { id: uid('sim-opr'), name: finalName, code, color: pickColor(p.operators.length + cur.length), role };
+  return { project: touch({ ...p, kaizen: { ...p.kaizen, active: true, simOperators: [...cur, item] } }), item };
+}
+export function updateSimOperator(p: Project, id: string, patch: Partial<Omit<Operator, 'id'>>): Project {
+  const cur = p.kaizen.simOperators ?? [];
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, simOperators: cur.map(o => (o.id === id ? { ...o, ...patch, id } : o)) } });
+}
+export function removeSimOperator(p: Project, id: string): Project {
+  const next = (p.kaizen.simOperators ?? []).filter(o => o.id !== id);
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, simOperators: next.length ? next : undefined } });
+}
+
+export function addSimStation(p: Project, name: string): { project: Project; item: Station } {
+  const cur = p.kaizen.simStations ?? [];
+  const finalName = name.trim() || `Sim Station ${cur.length + 1}`;
+  const used = [...p.stations.map(s => s.code), ...cur.map(s => s.code)];
+  const code = makeConsonantCode(finalName, 'SST', used);
+  const item: Station = { id: uid('sim-st'), name: finalName, code, color: pickColor(p.stations.length + cur.length + 3), order: p.stations.length + cur.length + 1 };
+  return { project: touch({ ...p, kaizen: { ...p.kaizen, active: true, simStations: [...cur, item] } }), item };
+}
+export function updateSimStation(p: Project, id: string, patch: Partial<Omit<Station, 'id'>>): Project {
+  const cur = p.kaizen.simStations ?? [];
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, simStations: cur.map(s => (s.id === id ? { ...s, ...patch, id } : s)) } });
+}
+export function removeSimStation(p: Project, id: string): Project {
+  const next = (p.kaizen.simStations ?? []).filter(s => s.id !== id);
+  const nextBlocks = p.kaizen.layoutBlocks?.filter(b => !(b.type === 'station' && b.refId === id));
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen, active: true,
+      simStations: next.length ? next : undefined,
+      ...(p.kaizen.layoutBlocks !== undefined ? { layoutBlocks: nextBlocks } : {}),
+    },
+  });
+}
+
+export function addSimLocation(p: Project, name: string, kind: Location['kind'] = 'rack', isOffProcess = false): { project: Project; item: Location } {
+  const cur = p.kaizen.simLocations ?? [];
+  const finalName = name.trim() || `Sim Location ${cur.length + 1}`;
+  const used = [...p.locations.map(l => l.code), ...cur.map(l => l.code)];
+  const code = makeConsonantCode(finalName, 'SLC', used);
+  const item: Location = { id: uid('sim-loc'), name: finalName, code, kind, isOffProcess, color: '#0ea5e9' };
+  return { project: touch({ ...p, kaizen: { ...p.kaizen, active: true, simLocations: [...cur, item] } }), item };
+}
+export function updateSimLocation(p: Project, id: string, patch: Partial<Omit<Location, 'id'>>): Project {
+  const cur = p.kaizen.simLocations ?? [];
+  return touch({ ...p, kaizen: { ...p.kaizen, active: true, simLocations: cur.map(l => (l.id === id ? { ...l, ...patch, id } : l)) } });
+}
+export function removeSimLocation(p: Project, id: string): Project {
+  const next = (p.kaizen.simLocations ?? []).filter(l => l.id !== id);
+  const nextBlocks = p.kaizen.layoutBlocks?.filter(b => !(b.type === 'location' && b.refId === id));
+  return touch({
+    ...p,
+    kaizen: {
+      ...p.kaizen, active: true,
+      simLocations: next.length ? next : undefined,
+      ...(p.kaizen.layoutBlocks !== undefined ? { layoutBlocks: nextBlocks } : {}),
+    },
+  });
+}
+
 export function resetSimLayout(p: Project): Project {
-  const { layoutBlocks: _removed, ...restKaizen } = p.kaizen;
-  void _removed;
+  const { layoutBlocks: _removed, simStations: _st, simLocations: _lc, simOperators: _op, ...restKaizen } = p.kaizen;
+  void _removed; void _st; void _lc; void _op;
   return touch({ ...p, kaizen: restKaizen });
 }
 

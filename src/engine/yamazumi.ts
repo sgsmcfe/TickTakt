@@ -326,7 +326,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   };
 
   const variants = project.variants ?? [];
-  const hasVariants = variants.length > 0;
+  const hasVariants = variants.length > 0 && opts.variantMode !== 'off';
   const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
   const variantMult = (opId: string): number => {
     if (!hasVariants) return 1;
@@ -489,13 +489,17 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   for (const b of bars.values()) {
     const barMachines = machinesByBar.get(b.key);
     if (barMachines && barMachines.some(m => m.maskedChildren.length > 0 || m.overflowSegs.length > 0)) {
+      const overflowByMachineOp = new Map(barMachines.map(m => [m.opId, m.overflowSegs]));
       const maskedCompat = b.segments.filter(s => s.masked);
-      const nonMaskedManual = b.segments.filter(s => !s.masked && s.category !== 'MACHINE' && s.category !== 'OFFCYCLE');
       const offSegs = b.segments.filter(s => !s.masked && s.category === 'OFFCYCLE');
-      const ordered: YamSegment[] = [...nonMaskedManual];
-      for (const mw of barMachines) {
-        if (mw.segRef) ordered.push(mw.segRef);
-        for (const ov of mw.overflowSegs) ordered.push(ov);
+      const ordered: YamSegment[] = [];
+      for (const s of b.segments) {
+        if (s.masked || s.category === 'OFFCYCLE') continue;
+        ordered.push(s);
+        if (s.category === 'MACHINE') {
+          const ovs = overflowByMachineOp.get(s.operationId);
+          if (ovs && ovs.length) ordered.push(...ovs);
+        }
       }
       ordered.push(...offSegs, ...maskedCompat);
       b.segments = ordered;

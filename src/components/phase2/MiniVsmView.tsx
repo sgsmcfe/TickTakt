@@ -105,12 +105,6 @@ export function MiniVsmView() {
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
             <Seg
-              label="State"
-              value={sim ? 'sim' : 'cur'}
-              onChange={val => store.setSimulationMode(val === 'sim')}
-              options={[{ v: 'cur', l: 'Current' }, { v: 'sim', l: 'Simulation' }]}
-            />
-            <Seg
               label="Pace"
               value={pace}
               onChange={setPace}

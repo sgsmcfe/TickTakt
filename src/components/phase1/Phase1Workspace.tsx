@@ -69,11 +69,12 @@ export function Phase1Workspace() {
   const { ui, store } = useStudy();
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? defaultPanePositions();
-  const [ratio, setRatio] = useState(0.5);
-  const [dragAxis, setDragAxis] = useState<'h' | 'v'>('v');
+  const [hRatio, setHRatio] = useState(0.48);
+  const [vRatio, setVRatio] = useState(0.48);
+  const [rightW, setRightW] = useState(360);
   const [dropPane, setDropPane] = useState<'video' | 'timeline' | 'feed' | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
+  const dragTarget = useRef<'h' | 'left' | 'right' | null>(null);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (handleHotkey(store, e)) e.preventDefault(); };
@@ -82,10 +83,18 @@ export function Phase1Workspace() {
   }, [store]);
 
   const onMove = (e: React.PointerEvent) => {
-    if (!dragging.current || !box.current) return;
+    if (!dragTarget.current || !box.current) return;
     const r = box.current.getBoundingClientRect();
-    const v = dragAxis === 'v' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
-    setRatio(Math.min(0.85, Math.max(0.15, v)));
+    if (dragTarget.current === 'h') {
+      const v = (e.clientY - r.top) / r.height;
+      setHRatio(Math.min(0.85, Math.max(0.15, v)));
+    } else if (dragTarget.current === 'left') {
+      const v = (e.clientX - r.left) / r.width;
+      setVRatio(Math.min(0.8, Math.max(0.15, v)));
+    } else if (dragTarget.current === 'right') {
+      const w = r.right - e.clientX;
+      setRightW(Math.min(720, Math.max(240, Math.round(w))));
+    }
   };
 
   const videoDocked = ui.videoPopout === 'docked';
@@ -133,7 +142,7 @@ export function Phase1Workspace() {
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
       <ContextBar />
       <QuickCaptureBar />
-      <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragging.current = false; }}>
+      <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragTarget.current = null; }}>
         {layout === 'cinema' ? (
           <>
             {videoDocked ? (
@@ -149,24 +158,24 @@ export function Phase1Workspace() {
         ) : (
           <>
             {topBlocks.length > 0 ? (
-              <div className="p1-band" style={hasLower ? { flex: `0 0 ${ratio * 100}%` } : { flex: 1 }}>
+              <div className="p1-band" style={hasLower ? { flex: `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
                 {topBlocks.map(b => renderPane(b.key))}
               </div>
             ) : null}
             {topBlocks.length > 0 && hasLower ? (
               <div className="splitter h" role="separator" aria-label="Resize top and bottom panels"
-                onPointerDown={e => { setDragAxis('h'); dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                onPointerDown={e => { dragTarget.current = 'h'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
             ) : null}
             {hasLower ? (
               <div className="p1-mid">
                 {leftBlocks.length > 0 ? (
                   <>
-                    <div className="p1-col-side p1-col-left" style={(bottomBlocks.length || rightBlocks.length) ? { flex: `0 0 ${ratio * 100}%` } : { flex: 1 }}>
+                    <div className="p1-col-side p1-col-left" style={(bottomBlocks.length || rightBlocks.length) ? { flex: `0 0 ${vRatio * 100}%` } : { flex: 1 }}>
                       {leftBlocks.map(b => renderPane(b.key))}
                     </div>
                     {(bottomBlocks.length || rightBlocks.length) ? (
                       <div className="splitter v" role="separator" aria-label="Resize left and right panels"
-                        onPointerDown={e => { setDragAxis('v'); dragging.current = true; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                        onPointerDown={e => { dragTarget.current = 'left'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
                     ) : null}
                   </>
                 ) : null}
@@ -176,9 +185,15 @@ export function Phase1Workspace() {
                   </div>
                 ) : null}
                 {rightBlocks.length > 0 ? (
-                  <div className="p1-col-side p1-col-right" style={(leftBlocks.length || bottomBlocks.length) ? { flex: '0 0 360px' } : { flex: 1 }}>
-                    {rightBlocks.map(b => renderPane(b.key))}
-                  </div>
+                  <>
+                    {(leftBlocks.length || bottomBlocks.length) ? (
+                      <div className="splitter v" role="separator" aria-label="Resize center and right panels"
+                        onPointerDown={e => { dragTarget.current = 'right'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                    ) : null}
+                    <div className="p1-col-side p1-col-right" style={(leftBlocks.length || bottomBlocks.length) ? { flex: `0 0 ${rightW}px` } : { flex: 1 }}>
+                      {rightBlocks.map(b => renderPane(b.key))}
+                    </div>
+                  </>
                 ) : null}
               </div>
             ) : null}

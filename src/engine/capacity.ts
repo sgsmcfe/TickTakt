@@ -9,6 +9,22 @@ export function activeRegime(t: TaktConfig): ShiftRegime {
   return t.regimes.find(r => r.id === t.activeRegime) ?? t.regimes[0] ?? { id: '1x8', label: '1×8', shiftsPerWeek: 5, daysPerWeek: 5 };
 }
 
+/** Implied customer demand expressed in the configured demandPeriod for a given Takt time (s). */
+export function impliedDemandForPeriod(t: TaktConfig, taktSeconds: number): number {
+  const tk = safe(taktSeconds);
+  const net = netShiftSec(t);
+  if (!(tk > 0) || !(net > 0)) return 0;
+  const r = activeRegime(t);
+  const perShift = net / tk;
+  const perWeek = perShift * Math.max(0, safe(r.shiftsPerWeek));
+  switch (t.demandPeriod) {
+    case 'shift': return Math.round(perShift * 10) / 10;
+    case 'day': return r.daysPerWeek > 0 ? Math.round((perWeek / r.daysPerWeek) * 10) / 10 : 0;
+    case 'week': return Math.round(perWeek * 10) / 10;
+    case 'year': return Math.round(perWeek * Math.max(1, safe(t.workingWeeksPerYear, 52)));
+  }
+}
+
 /** Customer demand converted to pieces per week (under the active regime). */
 export function demandPerWeek(t: TaktConfig): number {
   const d = Math.max(0, safe(t.customerDemand));
