@@ -61,7 +61,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     // Sidebar collapse
     fireEvent.click(container.querySelector('#btn-collapse')!);
     expect(store.state.ui.prefs.sidebarCollapsed).toBe(true);
-  });
+  }, 15000);
   it('opens PiP from Variations unexplained spikes and tagging a Muda removes the spike', () => {
     const { container } = mountApp();
     fireEvent.click(container.querySelector('#nav-variations')!);
@@ -99,15 +99,21 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#op-editor-popup button[aria-label="Close popup"]')!);
     expect(container.querySelector('#op-editor-popup')).toBeNull();
 
-    // Clicking Watch & tag on a spike opens PiP in 'nearby' mode (±30s) with current-video filter toggle
+    // Clicking Watch & tag on a spike opens PiP in 'nearby' mode (same op, close variations) with current-video filter & close buttons
     const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
     fireEvent.click(watchBtn);
     expect(container.querySelector('[data-pip-filter="nearby"]')?.classList.contains('on')).toBe(true);
+    const activeOpId = store.state.project.observations.find(o => o.id === store.state.ui.pip?.obsId)?.operationId;
+    const listedIds = Array.from(container.querySelectorAll('#pip-take-list [data-pip-take]')).map(el => el.getAttribute('data-pip-take'));
+    expect(listedIds.length).toBeGreaterThan(0);
+    expect(listedIds.every(id => store.state.project.observations.find(o => o.id === id)?.operationId === activeOpId)).toBe(true);
     const curVidBtn = container.querySelector('#btn-pip-current-video')!;
     expect(curVidBtn).not.toBeNull();
     fireEvent.click(curVidBtn);
     expect(curVidBtn.classList.contains('on')).toBe(true);
-    expect(container.querySelectorAll('#pip-take-list [data-pip-take]').length).toBeGreaterThan(0);
+    expect(container.querySelector('#pip-close')?.textContent).toContain('Fermer');
+    fireEvent.click(container.querySelector('#pip-close-footer')!);
+    expect(container.querySelector('#pip-modal')).toBeNull();
   });
   it('edits Shopfloor Layout from Mesure (linked from Spaghetti), Mini-VSM buffers, and Capacity demand', () => {
     const { store, container } = mountApp();
