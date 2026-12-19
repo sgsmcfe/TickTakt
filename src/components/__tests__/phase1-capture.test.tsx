@@ -54,6 +54,13 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-dock-feed')!);
     expect(container.querySelector('#phase1 #pane-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed')).not.toBeNull();
+
+    // Sticky timeline operation column has resizer handles and adjusts width between 120..700px
+    expect(container.querySelectorAll('#timeline .tl-col-resizer').length).toBeGreaterThan(1);
+    act(() => store.setUiFlag({ tlLabelWidth: 260 }));
+    expect((container.querySelector('#timeline .tl-label') as HTMLElement).style.width).toBe('260px');
+    act(() => store.setUiFlag({ tlLabelWidth: 900 }));
+    expect(store.state.ui.tlLabelWidth).toBe(700);
   });
   it('defaults Video Timing to no Auto-Chain + Auto-Pause on Stop, supports explicit Auto-Chain, edits in Inspector, and undo/redo', () => {
     const { store, container } = mountApp();

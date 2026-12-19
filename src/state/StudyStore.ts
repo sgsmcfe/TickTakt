@@ -338,7 +338,7 @@ export class StudyStore {
       next.selectedObsId = patch.selectedObsIds?.[0];
     }
     if ('tlLabelWidth' in patch && patch.tlLabelWidth !== undefined) {
-      next.tlLabelWidth = Math.max(150, Math.min(560, Math.round(patch.tlLabelWidth)));
+      next.tlLabelWidth = Math.max(120, Math.min(700, Math.round(patch.tlLabelWidth)));
     }
     this.setUi(next);
   }
