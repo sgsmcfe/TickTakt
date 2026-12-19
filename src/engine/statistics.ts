@@ -256,6 +256,7 @@ export interface MudaNoteGroup {
 }
 export interface Analysis {
   taktSec: number; ops: Record<string, OpStats>; offCycle: Record<string, OffCycleStats>;
+  smedOpStats?: Record<string, OpStats>;
   pareto: ParetoRow[]; totalLostSec: number; unexplainedLostSec: number; unexplainedCount: number; kaizen: KaizenRow[];
   mudaGroups: MudaNoteGroup[];
   studyPieces: number; videoPieces: Record<string, number>;
@@ -269,6 +270,7 @@ export function analyze(project: Project): Analysis {
   const precPct = project.methodology?.targetPrecisionPct ?? 5;
   const amortize = project.methodology?.amortizeByStudyPieces !== false;
   const ops: Record<string, OpStats> = {}; const offCycle: Record<string, OffCycleStats> = {};
+  const smedOpStats: Record<string, OpStats> = {};
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;
   const kaizen: KaizenRow[] = [];
   const tagName = (id: string) => project.mudaTags.find(m => m.id === id)?.name ?? id;
@@ -455,6 +457,51 @@ export function analyze(project: Project): Analysis {
           const perPc = (occRaw / Math.max(1, obs.length)) * occPerPc;
           recordGroupOccurrence(mid, resolveObsMudaNote(o, mid), op.id, o, occRaw, perPc, 0, 0);
         }
+      }
+      if (op.smedType) {
+        const sBatches = obs.map(o => Math.max(1, Math.round(safe(o.batchSize, 1))));
+        const sPieces = sBatches.reduce((s, b) => s + b, 0);
+        const sUnits = obs.map((o, i) => unitTime(rawDuration(o), sBatches[i]!));
+        const sLrt = computeLrt(sUnits, project.lrt);
+        const sOverride = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
+        const baseLrt = sOverride ? op.manualLrtOverrideSec! : raw > 0 ? raw : sLrt.lrt;
+        const sTol = Math.max(Math.max(0, safe(project.lrt.toleranceSec)), (sLrt.anchor * Math.max(0, safe(project.lrt.tolerancePct))) / 100);
+        const sThr = baseLrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
+        const sOutIdx = detectOutlierIndices(sUnits);
+        const sOutIds: string[] = [];
+        let sExcSum = 0;
+        const sStats: ObsStat[] = obs.map((o, i) => {
+          const u = sUnits[i]!;
+          const d = Math.max(0, u - baseLrt);
+          const isOut = sOutIdx.has(i);
+          if (isOut) sOutIds.push(o.id);
+          sExcSum += sBatches[i]! * d;
+          const anchored = anchoredById.get(o.id);
+          return {
+            id: o.id, unitSec: u, rawUnitSec: u, rawSec: rawDuration(o), batchSize: sBatches[i]!,
+            delta: d, unexplained: u > sThr + EPS && o.mudaTagIds.length === 0 && d > EPS,
+            outlier: isOut, inLrtCluster: !sOverride && sUnits.length > 0 && u >= sLrt.anchor - EPS && u <= sLrt.anchor + sTol + EPS,
+            mudaTagIds: o.mudaTagIds, ...(o.mudaNotes ? { mudaNotes: o.mudaNotes } : {}),
+            kaizenNote: o.kaizenNote ?? '', operatorId: o.operatorId, startSec: o.startSec,
+            endSec: anchored?.endSec ?? o.endSec, videoId: o.videoId,
+            takeCode: anchored?.takeCode ?? o.takeCode ?? o.id,
+          };
+        });
+        const sMean = sUnits.length ? mean(sUnits) : baseLrt;
+        const sStd = stdDev(sUnits);
+        const sAdeq = computeSampleAdequacy(sUnits, confPct, precPct);
+        smedOpStats[op.id] = {
+          operationId: op.id, n: sPieces, obsCount: obs.length, pieceCount: sPieces, refPieces: sPieces,
+          occurrenceRatio: 1, lrt: baseLrt, anchor: sLrt.anchor, clusterSize: sLrt.clusterSize,
+          lowRepeatability: sLrt.lowRepeatability && !sOverride, manualOverride: sOverride,
+          mean: sMean, median: sUnits.length ? median(sUnits) : baseLrt,
+          min: sUnits.length ? Math.min(...sUnits) : baseLrt, max: sUnits.length ? Math.max(...sUnits) : baseLrt,
+          std: sStd, cv: sUnits.length && sMean > 0 ? (sStd / sMean) * 100 : 0,
+          meanExcess: sPieces > 0 ? sExcSum / sPieces : 0,
+          maxSpread: sUnits.length ? Math.max(0, Math.max(...sUnits) - baseLrt) : 0,
+          requiredN: sAdeq.requiredN, achievedErrorPct: sAdeq.achievedErrorPct, sampleSufficient: sAdeq.sampleSufficient,
+          outlierIds: sOutIds, maskedObsCount: 0, obs: sStats,
+        };
       }
       if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: 0 });
       continue;
@@ -659,7 +706,7 @@ export function analyze(project: Project): Analysis {
     };
   }).sort((a, b) => b.impactPerPieceSec - a.impactPerPieceSec || b.totalLostSec - a.totalLostSec || b.occurrences - a.occurrences || a.tagName.localeCompare(b.tagName) || a.note.localeCompare(b.note));
 
-  return { taktSec, ops, offCycle, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, mudaGroups, studyPieces, videoPieces };
+  return { taktSec, ops, offCycle, smedOpStats, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, mudaGroups, studyPieces, videoPieces };
 }
 
 /** Build intra-study list of previously declared (Muda tag + note) causes grouped cleanly without splitting by duration. */

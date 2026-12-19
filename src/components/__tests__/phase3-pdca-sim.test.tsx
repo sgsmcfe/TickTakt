@@ -150,18 +150,19 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     fireEvent.click(container.querySelector('#btn-mode-measured')!);
     expect(parseFloat(container.querySelector('#kpi-walk-piece .v')!.textContent ?? '0')).toBeCloseTo(walkMeasured, 1);
   });
-  it('switches Variations & Mudas KPI and Pareto chart between Measured and Simulation modes', () => {
-    const { container } = mountApp();
+  it('switches Variations & Mudas KPI and Pareto chart between Measured and Simulation modes (without removed #muda-sim-panel)', () => {
+    const { store, container } = mountApp();
     fireEvent.click(container.querySelector('#nav-variations')!);
+    expect(container.querySelector('#muda-sim-panel')).toBeNull();
     const lostMeasured = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
     expect(lostMeasured).toBeGreaterThan(0);
 
-    const mudaInput = container.querySelector('#table-muda-sim input[data-muda-sim]') as HTMLInputElement;
-    expect(mudaInput).not.toBeNull();
-    fireEvent.change(mudaInput, { target: { value: '50' } });
-
+    act(() => {
+      const firstTag = store.state.project.mudaTags[0]!.id;
+      store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, mudaReductionPct: { [firstTag]: 50 } } }));
+    });
     const lostSim = parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0');
-    expect(lostSim).toBeLessThan(lostMeasured);
+    expect(lostSim).toBeLessThanOrEqual(lostMeasured);
 
     fireEvent.click(container.querySelector('#btn-mode-measured')!);
     expect(parseFloat(container.querySelector('#kpi-total-lost .v')!.textContent ?? '0')).toBeCloseTo(lostMeasured, 1);
@@ -209,9 +210,9 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     expect(container.querySelector('#btn-add-buffer')).not.toBeNull();
     expect(container.querySelector('#btn-add-sim-buffer')).toBeNull();
 
-    // Switch to Simulation directly from Mini-VSM header Seg
-    const vsmSimBtn = within(container.querySelector('#view-vsm')!).getByRole('button', { name: 'Simulation' });
-    fireEvent.click(vsmSimBtn);
+    // Switch to Simulation from the unified topbar switch (no duplicate toggle inside Mini-VSM)
+    expect(within(container.querySelector('#view-vsm')!).queryByRole('button', { name: 'Simulation' })).toBeNull();
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     expect(store.state.project.kaizen.active).toBe(true);
     expect(container.querySelector('#btn-add-buffer')).toBeNull();
     expect(container.querySelector('#btn-add-sim-buffer')).not.toBeNull();

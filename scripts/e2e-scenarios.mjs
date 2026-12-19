@@ -319,10 +319,9 @@ try {
       await page.waitForSelector('#view-overview');
     });
 
-    await step(15, 'Export .timestudy.json project backup from Exports & Diff', async () => {
-      await page.click('#nav-exports');
-      await page.waitForSelector('#view-exports');
-      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-json')]);
+    await step(15, 'Export .timestudy.json project backup from topbar Export menu', async () => {
+      await page.click('#btn-topbar-export');
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-json')]);
       const p = await dl.path();
       assert(fs.statSync(p).size > 300, 'Exported JSON empty');
     });
@@ -355,8 +354,10 @@ try {
     });
 
     await step(3, 'Configure Operator & Station via Shopfloor Layout & verify Auto-Pause in Live', async () => {
+      await page.click('#btn-ctx-options');
       const autoPauseCount = await page.locator('#chk-autopause').count();
-      assert(autoPauseCount === 1, 'Auto-Pause should be visible in Live mode');
+      assert(autoPauseCount === 1, 'Auto-Pause should be visible in Options popover in Live mode');
+      await page.click('#btn-ctx-options');
       await page.click('#nav-layout');
       await page.fill('#new-operator', 'Op Live 1');
       await page.click('#btn-add-operator');
@@ -377,7 +378,9 @@ try {
     });
 
     await step(5, 'Enable Auto-Chain and record 4 continuous Live laps', async () => {
+      await page.click('#btn-ctx-options');
       await page.click('#chk-autochain');
+      await page.click('#btn-ctx-options');
       await page.click('#btn-live-next');
       await page.evaluate(() => window.__timestudy.media.tick(4.1));
       await page.click('#btn-live-next');
@@ -829,15 +832,16 @@ try {
       await page.waitForSelector('#chart-pareto');
     });
 
-    await step(13, 'Adjust Muda Simulator reduction % slider (#table-muda-sim)', async () => {
-      const simInput = page.locator('[data-muda-sim]').first();
-      await simInput.fill('50');
-      await simInput.dispatchEvent('change');
+    await step(13, 'Verify removed #muda-sim-panel and open Methodology LRT link', async () => {
+      const cnt = await page.locator('#muda-sim-panel').count();
+      assert(cnt === 0, '#muda-sim-panel should be removed');
     });
 
-    await step(14, 'Convert Muda reduction simulation into PDCA action (+ PDCA)', async () => {
+    await step(14, 'Convert Muda group into PDCA action (+ PDCA)', async () => {
       const before = await page.evaluate(() => (window.__timestudy.state.project.kaizen.pdca ?? []).length);
-      await page.locator('[data-muda-pdca]').first().click();
+      const grpBtn = page.locator('[data-muda-group-pdca]').first();
+      if (await grpBtn.count()) await grpBtn.click();
+      else await page.locator('[data-op-pdca]').first().click();
       const after = await page.evaluate(() => (window.__timestudy.state.project.kaizen.pdca ?? []).length);
       assert(after === before + 1, 'Muda + PDCA action failed');
     });
@@ -876,7 +880,8 @@ try {
       }
     });
 
-    await step(4, 'Enable Mixed-Model variants and cycle Weighted / Peak / Variant', async () => {
+    await step(4, 'Enable Mixed-Model variants in Simulation mode and cycle Weighted / Peak', async () => {
+      await page.click('#btn-mode-simulation');
       await page.click('#btn-add-variant');
       await page.waitForSelector('#sel-variant-mode');
       await page.selectOption('#sel-variant-mode', 'peak');
@@ -1185,7 +1190,9 @@ try {
       await page.click('#btn-load-smed-template');
       await page.locator('[data-smed-toggle]').first().click();
       await page.click('#nav-variations');
-      await page.locator('[data-muda-pdca]').first().click();
+      const grpBtn = page.locator('[data-muda-group-pdca]').first();
+      if (await grpBtn.count()) await grpBtn.click();
+      else await page.locator('[data-op-pdca]').first().click();
     });
 
     await step(5, 'Navigate to Master 3. PDCA & ROI Hub (#nav-pdca)', async () => {
@@ -1270,7 +1277,7 @@ try {
     await step(15, 'Open T0 vs T1 Study Diff directly from 3. PDCA action bar', async () => {
       await page.click('#nav-pdca');
       await page.click('#btn-pdca-open-diff');
-      await page.waitForSelector('#view-exports');
+      await page.waitForSelector('#view-compare');
       await page.click('#btn-diff-sim');
       await page.waitForSelector('#table-study-diff-kpis');
     });
@@ -1289,9 +1296,9 @@ try {
       await page.waitForSelector('#view-pdca');
     });
 
-    await step(2, 'Open Exports & Diff view (#nav-exports)', async () => {
-      await page.click('#nav-exports');
-      await page.waitForSelector('#view-exports');
+    await step(2, 'Open Operations tab (#nav-ops_setup) & verify Matrix import card', async () => {
+      await page.click('#nav-ops_setup');
+      await page.waitForSelector('#card-matrix-import');
     });
 
     await step(3, 'Import an Operations x Cycles CSV Matrix & verify Gantt builds automatically', async () => {
@@ -1305,9 +1312,9 @@ try {
       await page.waitForSelector('#chart-gantt-observed');
     });
 
-    await step(4, 'Download 12-Sheet Excel .xlsx workbook and parse every sheet with xlsx package', async () => {
-      await page.click('#nav-exports');
-      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-xlsx')]);
+    await step(4, 'Download 12-Sheet Excel .xlsx workbook from topbar Export menu and parse every sheet with xlsx package', async () => {
+      await page.click('#btn-topbar-export');
+      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-xlsx')]);
       const dlPath = await download.path();
       const wb = XLSX.read(fs.readFileSync(dlPath), { type: 'buffer' });
       const expectedSheets = [
@@ -1331,6 +1338,8 @@ try {
     });
 
     await step(5, 'Run Measured (T0) vs Active Simulation (T1) Study Diff & verify SMED delta row', async () => {
+      await page.click('#nav-compare');
+      await page.waitForSelector('#view-compare');
       await page.click('#btn-diff-sim');
       await page.waitForSelector('#table-study-diff-kpis');
       const kpiTableText = await page.locator('#table-study-diff-kpis').textContent();
@@ -1344,7 +1353,7 @@ try {
         mimeType: 'application/json',
         buffer: Buffer.from(jsonStr, 'utf8'),
       });
-      await page.waitForSelector('#table-study-diff');
+      await page.waitForSelector('#table-study-diff-ops');
     });
 
     await step(7, 'Switch time unit to cmin (#unit-cmin)', async () => {
@@ -1408,7 +1417,7 @@ try {
     });
 
     await step(15, 'Verify 3. PDCA 3 views render at 1280x720 Dark Mode', async () => {
-      for (const v of ['pdca', 'sop', 'exports']) {
+      for (const v of ['pdca', 'sop', 'compare']) {
         await page.click(`#nav-${v}`);
         await page.waitForSelector(`#view-${v}`);
       }

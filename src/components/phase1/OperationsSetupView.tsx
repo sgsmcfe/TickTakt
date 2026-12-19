@@ -1,15 +1,15 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
   addOperation, addSimStep, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
   getOperationKind, parseOffCycleCsv, reorderOperation, sortedOps, updateOperation, updateSimStep,
   type OperationKind,
 } from '../../state/actions';
+import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
+import { Card, Seg } from '../common';
 import { Icon } from '../Icons';
 import { OperationAdvancedFields } from './SmartInspectorPanel';
 import type { BatchMode, Category, Operation } from '../../types/domain';
-
-type OpsMode = 'measured' | 'simulation';
 
 interface ColumnFilters {
   code: string;
@@ -50,7 +50,9 @@ function matchesNumExpr(val: number, expr: string): boolean {
 
 export function OperationsSetupView() {
   const { project, ui, store } = useStudy();
-  const [opsMode, setOpsMode] = useState<OpsMode>('measured');
+  const sim = project.kaizen.active;
+  const matrixRef = useRef<HTMLInputElement>(null);
+  const [matrixMode, setMatrixMode] = useState<MatrixLayoutMode>('sequential');
   const [name, setName] = useState('');
   const [csv, setCsv] = useState('');
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -144,26 +146,9 @@ export function OperationsSetupView() {
       <div className="card">
         <header>
           <b>Operations ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
-          <div className="seg" role="group" aria-label="Operations mode" style={{ marginLeft: 8 }}>
-            <button
-              type="button"
-              id="btn-ops-mode-measured"
-              className={opsMode === 'measured' ? 'on' : ''}
-              onClick={() => setOpsMode('measured')}
-            >
-              <Icon name="ruler" size={12} /> Mesuré ({ops.length})
-            </button>
-            <button
-              type="button"
-              id="btn-ops-mode-sim"
-              className={opsMode === 'simulation' ? 'on' : ''}
-              onClick={() => setOpsMode('simulation')}
-            >
-              <Icon name="flask" size={12} /> Simulation ({simSteps.length})
-            </button>
-          </div>
+          {sim ? <span className="badge warn" style={{ marginLeft: 8 }}><Icon name="flask" size={11} /> Simulation ({simSteps.length})</span> : null}
           <span className="spacer" />
-          {opsMode === 'measured' && hasActiveFilters ? (
+          {!sim && hasActiveFilters ? (
             <>
               <span className="badge mono">{filteredOps.length} / {ops.length} shown</span>
               <button type="button" className="btn sm" id="btn-reset-op-filters" onClick={() => setFilters(EMPTY_FILTERS)}>
@@ -173,7 +158,7 @@ export function OperationsSetupView() {
           ) : null}
         </header>
 
-        {opsMode === 'simulation' ? (
+        {sim ? (
           <div className="body col" style={{ gap: 12 }} id="ops-sim-panel">
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small muted">
@@ -224,6 +209,7 @@ export function OperationsSetupView() {
                           >
                             <option value="">New virtual station</option>
                             {project.stations.map(st => <option key={st.id} value={st.id}>{st.code || st.name}</option>)}
+                            {(project.kaizen.simStations ?? []).map(st => <option key={st.id} value={st.id}>[Sim] {st.code || st.name}</option>)}
                           </select>
                         </td>
                         <td>
@@ -234,6 +220,7 @@ export function OperationsSetupView() {
                           >
                             <option value="">Unassigned</option>
                             {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
+                            {(project.kaizen.simOperators ?? []).map(o => <option key={o.id} value={o.id}>[Sim] {o.code || o.name}</option>)}
                           </select>
                         </td>
                         <td>
@@ -715,23 +702,8 @@ export function OperationsSetupView() {
               </div>
 
               <details style={{ marginTop: 4 }}>
-                <summary className="small muted" style={{ cursor: 'pointer' }}>📊 Matrix / CSV imports</summary>
+                <summary className="small muted" style={{ cursor: 'pointer' }}>Off-cycle CSV quick import</summary>
                 <div className="col" style={{ marginTop: 6, gap: 6 }}>
-                  <label className="btn sm" style={{ alignSelf: 'flex-start' }}>
-                    <Icon name="table" size={13} /> Import matrix (.xlsx / .csv)
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls,.csv,.tsv"
-                      hidden
-                      onChange={async e => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!f) return;
-                        const isText = /\.(csv|tsv|txt)$/i.test(f.name);
-                        store.importMatrix(isText ? await f.text() : await f.arrayBuffer(), { mode: 'sequential', label: f.name.replace(/\.[^.]+$/, '') });
-                      }}
-                    />
-                  </label>
                   <textarea rows={2} id="csv-offcycle" placeholder={'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />
                   <button
                     type="button"
@@ -754,6 +726,28 @@ export function OperationsSetupView() {
           </div>
         )}
       </div>
+
+      <Card title="Import Time Study Matrix (.xlsx / .csv)" id="card-matrix-import">
+        <div className="row wrap" style={{ gap: 12, alignItems: 'center' }}>
+          <Seg<MatrixLayoutMode> label="Matrix timeline layout" value={matrixMode} onChange={setMatrixMode}
+            options={[{ v: 'sequential', l: 'Chained cycles (default)' }, { v: 'raw', l: 'Raw from 0 s' }]} />
+          <div className="row wrap" style={{ gap: 6 }}>
+            <button type="button" className="btn primary sm" id="btn-import-matrix" onClick={() => matrixRef.current?.click()}><Icon name="table" size={14} /> Import .xlsx / .csv…</button>
+            <button type="button" className="btn sm" id="btn-matrix-template" onClick={() => downloadMatrixTemplate()}><Icon name="download" size={14} /> Template (.xlsx)</button>
+            <input ref={matrixRef} type="file" accept=".xlsx,.xls,.csv,.tsv" hidden data-testid="input-import-matrix"
+              onChange={async e => {
+                const f = e.target.files?.[0]; e.target.value = '';
+                if (!f) return;
+                const isText = /\.(csv|tsv|txt)$/i.test(f.name);
+                const data = isText ? await f.text() : await f.arrayBuffer();
+                if (store.importMatrix(data, { mode: matrixMode, label: f.name.replace(/\.[^.]+$/, '') })) {
+                  store.setView('gantt');
+                }
+              }} />
+          </div>
+          <span className="small muted">Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds.</span>
+        </div>
+      </Card>
     </div>
   );
 }

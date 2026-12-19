@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Empty, Kpi, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { checkPrecedenceViolations, computePert, wouldCreateCycle } from '../../engine/pert';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
+
+const WIN_SIZE = 5;
 
 export function PertView() {
   const { project, store } = useStudy();
@@ -14,6 +16,9 @@ export function PertView() {
   const [respectBuffers, setRespectBuffers] = useState<'logical' | 'buffered'>('buffered');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selOps, setSelOps] = useState<string[]>([]);
+  const [winOffset, setWinOffset] = useState<Record<string, number>>({});
+  const [dragLink, setDragLink] = useState<{ fromId: string; x: number; y: number; hoverId?: string } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const pert = useMemo(
     () => computePert(project, a, { future: sim, respectBuffers: respectBuffers === 'buffered' }),
@@ -50,6 +55,17 @@ export function PertView() {
     }));
   };
 
+  const addLink = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const target = project.operations.find(o => o.id === toId);
+    if (!target || (target.predecessorIds ?? []).includes(fromId)) return;
+    if (wouldCreateCycle(project.operations, fromId, toId)) {
+      store.toast('Cannot add link: would create a circular dependency.');
+      return;
+    }
+    togglePredecessor(toId, fromId);
+  };
+
   const autoChainFromSequence = () => {
     store.commit(p => {
       const cyc = [...p.operations].filter(o => o.scope === 'cyclic').sort((x, y) => x.sequenceOrder - y.sequenceOrder);
@@ -70,9 +86,9 @@ export function PertView() {
   };
 
   // Layout nodes into layered columns by `level`
-  const NODE_W = 166;
+  const NODE_W = 172;
   const NODE_H = 74;
-  const COL_GAP = 72;
+  const COL_GAP = 74;
   const ROW_GAP = 22;
   const PAD = 24;
 
@@ -100,17 +116,38 @@ export function PertView() {
     () => [...project.operations].filter(o => o.scope === 'cyclic').sort((x, y) => x.sequenceOrder - y.sequenceOrder),
     [project.operations],
   );
+  const rankByOpId = useMemo(() => {
+    const map = new Map<string, number>();
+    cyclicOps.forEach((o, i) => map.set(o.id, i + 1));
+    return map;
+  }, [cyclicOps]);
+
   const stName = (opId: string) => {
     const op = project.operations.find(o => o.id === opId);
     const sid = op ? primaryStation(project, op) : undefined;
     return sid ? project.stations.find(s => s.id === sid)?.code ?? '' : '';
   };
 
+  const toSvgPt = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const r = svg.getBoundingClientRect();
+    if (!r.width || !r.height) return { x: 0, y: 0 };
+    return { x: ((clientX - r.left) / r.width) * pos.W, y: ((clientY - r.top) / r.height) * pos.H };
+  };
+
+  const hitNodeId = (x: number, y: number): string | undefined => {
+    for (const [id, c] of pos.coords.entries()) {
+      if (x >= c.x && x <= c.x + NODE_W && y >= c.y && y <= c.y + NODE_H) return id;
+    }
+    return undefined;
+  };
+
   return (
     <div id="view-pert">
       {pageTitle(
         `PERT & Precedence Network${sim ? ' (Simulation)' : ''}`,
-        'Define predecessor constraints (A → B), compute Earliest/Latest dates, Slack & Critical Path, and lift steady-state blocking where WIP buffers decouple operations',
+        'Drag from a node connector (●) to link A → B, click an arrow to delete it, or edit predecessors in the numbered table below',
       )}
 
       <div className="kpis">
@@ -179,99 +216,173 @@ export function PertView() {
         {pert.nodes.length ? (
           <ChartFrame name="pert-network">
             <div style={{ overflowX: 'auto', width: '100%' }}>
-              <svg className="chart" id="chart-pert" viewBox={`0 0 ${pos.W} ${pos.H}`} style={{ width: Math.max(pos.W, 720), height: pos.H, maxWidth: 'none', display: 'block' }}>
-              <defs>
-                <marker id="pert-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0,1 L10,5 L0,9 z" fill="var(--text-3)" />
-                </marker>
-                <marker id="pert-arr-crit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0,1 L10,5 L0,9 z" fill="var(--muda)" />
-                </marker>
-                <marker id="pert-arr-buf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M0,1 L10,5 L0,9 z" fill="var(--machine)" />
-                </marker>
-              </defs>
+              <svg
+                ref={svgRef}
+                className="chart"
+                id="chart-pert"
+                viewBox={`0 0 ${pos.W} ${pos.H}`}
+                style={{ width: Math.max(pos.W, 720), height: pos.H, maxWidth: 'none', display: 'block', userSelect: dragLink ? 'none' : undefined }}
+                onPointerMove={e => {
+                  if (!dragLink) return;
+                  const pt = toSvgPt(e.clientX, e.clientY);
+                  const hid = hitNodeId(pt.x, pt.y);
+                  setDragLink(cur => (cur ? { ...cur, x: pt.x, y: pt.y, hoverId: hid && hid !== cur.fromId ? hid : undefined } : null));
+                }}
+                onPointerUp={e => {
+                  if (!dragLink) return;
+                  const pt = toSvgPt(e.clientX, e.clientY);
+                  const hid = hitNodeId(pt.x, pt.y);
+                  if (hid && hid !== dragLink.fromId) addLink(dragLink.fromId, hid);
+                  setDragLink(null);
+                }}
+                onPointerLeave={() => { if (dragLink) setDragLink(null); }}
+              >
+                <defs>
+                  <marker id="pert-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0,1 L10,5 L0,9 z" fill="var(--text-3)" />
+                  </marker>
+                  <marker id="pert-arr-crit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0,1 L10,5 L0,9 z" fill="var(--muda)" />
+                  </marker>
+                  <marker id="pert-arr-buf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0,1 L10,5 L0,9 z" fill="var(--machine)" />
+                  </marker>
+                </defs>
 
-              {/* Edges */}
-              {pert.edges.map((e, i) => {
-                const aP = pos.coords.get(e.from);
-                const bP = pos.coords.get(e.to);
-                if (!aP || !bP) return null;
-                const x1 = aP.x + NODE_W;
-                const y1 = aP.y + NODE_H / 2;
-                const x2 = bP.x;
-                const y2 = bP.y + NODE_H / 2;
-                const dx = Math.max(24, (x2 - x1) * 0.45);
-                const isBuf = !!e.decoupledByBuffer;
-                const stroke = isBuf ? 'var(--machine)' : e.critical ? 'var(--muda)' : 'var(--text-3)';
-                const marker = isBuf ? 'url(#pert-arr-buf)' : e.critical ? 'url(#pert-arr-crit)' : 'url(#pert-arr)';
-                return (
-                  <g key={`${e.from}-${e.to}-${i}`}>
-                    <path
-                      d={`M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`}
-                      fill="none"
-                      stroke={stroke}
-                      strokeWidth={e.critical ? 2.5 : 1.5}
-                      strokeDasharray={isBuf ? '5 4' : undefined}
-                      markerEnd={marker}
-                    />
-                    {isBuf ? (
-                      <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 6})`}>
-                        <rect x={-26} y={-9} width={52} height={16} rx={3} fill="var(--panel)" stroke="var(--machine)" strokeWidth={1} />
-                        <text textAnchor="middle" y={3} fontSize={9} fill="var(--machine)" fontWeight={700}>WIP Buf</text>
-                      </g>
-                    ) : null}
-                  </g>
-                );
-              })}
+                {/* Edges */}
+                {pert.edges.map((e, i) => {
+                  const aP = pos.coords.get(e.from);
+                  const bP = pos.coords.get(e.to);
+                  if (!aP || !bP) return null;
+                  const x1 = aP.x + NODE_W;
+                  const y1 = aP.y + NODE_H / 2;
+                  const x2 = bP.x;
+                  const y2 = bP.y + NODE_H / 2;
+                  const dx = Math.max(24, (x2 - x1) * 0.45);
+                  const d = `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+                  const isBuf = !!e.decoupledByBuffer;
+                  const stroke = isBuf ? 'var(--machine)' : e.critical ? 'var(--muda)' : 'var(--text-3)';
+                  const marker = isBuf ? 'url(#pert-arr-buf)' : e.critical ? 'url(#pert-arr-crit)' : 'url(#pert-arr)';
+                  const fromName = project.operations.find(o => o.id === e.from)?.name ?? e.from;
+                  const toName = project.operations.find(o => o.id === e.to)?.name ?? e.to;
+                  return (
+                    <g key={`${e.from}-${e.to}-${i}`} style={{ cursor: 'pointer' }} onClick={() => togglePredecessor(e.to, e.from)}>
+                      <path d={d} fill="none" stroke="transparent" strokeWidth={12}>
+                        <title>{`Click to remove link: ${fromName} → ${toName}`}</title>
+                      </path>
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={e.critical ? 2.5 : 1.5}
+                        strokeDasharray={isBuf ? '5 4' : undefined}
+                        markerEnd={marker}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                      {isBuf ? (
+                        <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 6})`} style={{ pointerEvents: 'none' }}>
+                          <rect x={-26} y={-9} width={52} height={16} rx={3} fill="var(--panel)" stroke="var(--machine)" strokeWidth={1} />
+                          <text textAnchor="middle" y={3} fontSize={9} fill="var(--machine)" fontWeight={700}>WIP Buf</text>
+                        </g>
+                      ) : null}
+                    </g>
+                  );
+                })}
 
-              {/* Nodes */}
-              {pert.nodes.map(n => {
-                const p = pos.coords.get(n.op.id);
-                if (!p) return null;
-                const sel = selectedId === n.op.id;
-                const border = n.critical ? 'var(--muda)' : sel ? 'var(--accent)' : 'var(--border-strong)';
-                return (
-                  <g
-                    key={n.op.id}
-                    transform={`translate(${p.x},${p.y})`}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedId(sel ? null : n.op.id)}
-                  >
-                    <rect
-                      width={NODE_W}
-                      height={NODE_H}
-                      rx={8}
-                      fill="var(--panel)"
-                      stroke={border}
-                      strokeWidth={n.critical || sel ? 2.2 : 1.2}
+                {/* Active drag preview line */}
+                {dragLink ? (() => {
+                  const sp = pos.coords.get(dragLink.fromId);
+                  if (!sp) return null;
+                  const sx = sp.x + NODE_W;
+                  const sy = sp.y + NODE_H / 2;
+                  const bad = !!(dragLink.hoverId && wouldCreateCycle(project.operations, dragLink.fromId, dragLink.hoverId));
+                  return (
+                    <line
+                      id="pert-drag-line"
+                      x1={sx}
+                      y1={sy}
+                      x2={dragLink.x}
+                      y2={dragLink.y}
+                      stroke={bad ? 'var(--bad)' : 'var(--accent)'}
+                      strokeWidth={2.5}
+                      strokeDasharray="6 3"
+                      style={{ pointerEvents: 'none' }}
                     />
-                    <rect
-                      width={NODE_W}
-                      height={22}
-                      rx={7}
-                      fill={n.critical ? 'color-mix(in srgb, var(--muda) 16%, var(--panel-2))' : 'var(--panel-2)'}
-                    />
-                    <text x={7} y={14} fontSize={10.5} fontWeight={700} fill="var(--text)">
-                      {n.op.name.slice(0, 17)}{n.op.name.length > 17 ? '…' : ''}
-                    </text>
-                    <text x={NODE_W - 6} y={14} textAnchor="end" fontSize={10} fontWeight={700} fill={n.critical ? 'var(--muda)' : 'var(--accent)'}>
-                      {fmt(n.durationSec)}
-                    </text>
-                    <line x1={0} y1={22} x2={NODE_W} y2={22} stroke="var(--border)" />
-                    <text x={7} y={37} fontSize={9.5} fill="var(--text-2)">ES: {fmt(n.es)}</text>
-                    <text x={NODE_W - 6} y={37} textAnchor="end" fontSize={9.5} fill="var(--text-2)">EF: {fmt(n.ef)}</text>
-                    <text x={7} y={51} fontSize={9.5} fill="var(--text-3)">LS: {fmt(n.ls)}</text>
-                    <text x={NODE_W - 6} y={51} textAnchor="end" fontSize={9.5} fill="var(--text-3)">LF: {fmt(n.lf)}</text>
-                    <text x={7} y={66} fontSize={9.5} fontWeight={700} fill={n.critical ? 'var(--muda)' : 'var(--va)'}>
-                      {n.critical ? 'CRITICAL (0s)' : `Slack ${fmt(n.slack)}`}
-                    </text>
-                    <text x={NODE_W - 6} y={66} textAnchor="end" fontSize={9} fill="var(--text-3)">
-                      {stName(n.op.id)}{n.sharedStation ? ' ⇄' : ''}
-                    </text>
-                  </g>
-                );
-              })}
+                  );
+                })() : null}
+
+                {/* Nodes */}
+                {pert.nodes.map(n => {
+                  const p = pos.coords.get(n.op.id);
+                  if (!p) return null;
+                  const sel = selectedId === n.op.id;
+                  const isHoverTarget = dragLink?.hoverId === n.op.id;
+                  const isInvalid = isHoverTarget && wouldCreateCycle(project.operations, dragLink!.fromId, n.op.id);
+                  const border = isInvalid ? 'var(--bad)' : isHoverTarget ? 'var(--accent)' : n.critical ? 'var(--muda)' : sel ? 'var(--accent)' : 'var(--border-strong)';
+                  const rank = rankByOpId.get(n.op.id);
+                  const headText = `${rank ? `#${rank} ` : ''}${n.op.name}`;
+                  return (
+                    <g
+                      key={n.op.id}
+                      data-pert-node={n.op.id}
+                      transform={`translate(${p.x},${p.y})`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setSelectedId(sel ? null : n.op.id)}
+                    >
+                      <rect
+                        width={NODE_W}
+                        height={NODE_H}
+                        rx={8}
+                        fill="var(--panel)"
+                        stroke={border}
+                        strokeWidth={n.critical || sel || isHoverTarget ? 2.4 : 1.2}
+                      />
+                      <rect
+                        width={NODE_W}
+                        height={22}
+                        rx={7}
+                        fill={n.critical ? 'color-mix(in srgb, var(--muda) 16%, var(--panel-2))' : 'var(--panel-2)'}
+                      />
+                      <text x={7} y={14} fontSize={10.5} fontWeight={700} fill="var(--text)">
+                        {headText.slice(0, 15)}{headText.length > 15 ? '…' : ''}
+                      </text>
+                      <text x={NODE_W - 6} y={14} textAnchor="end" fontSize={10} fontWeight={700} fill={n.critical ? 'var(--muda)' : 'var(--accent)'}>
+                        {fmt(n.durationSec)}
+                      </text>
+                      <line x1={0} y1={22} x2={NODE_W} y2={22} stroke="var(--border)" />
+                      <text x={7} y={37} fontSize={9.5} fill="var(--text-2)">ES: {fmt(n.es)}</text>
+                      <text x={NODE_W - 6} y={37} textAnchor="end" fontSize={9.5} fill="var(--text-2)">EF: {fmt(n.ef)}</text>
+                      <text x={7} y={51} fontSize={9.5} fill="var(--text-3)">LS: {fmt(n.ls)}</text>
+                      <text x={NODE_W - 6} y={51} textAnchor="end" fontSize={9.5} fill="var(--text-3)">LF: {fmt(n.lf)}</text>
+                      <text x={7} y={66} fontSize={9.5} fontWeight={700} fill={n.critical ? 'var(--muda)' : 'var(--va)'}>
+                        {n.critical ? 'CRITICAL (0s)' : `Slack ${fmt(n.slack)}`}
+                      </text>
+                      <text x={NODE_W - 6} y={66} textAnchor="end" fontSize={9} fill="var(--text-3)">
+                        {stName(n.op.id)}{n.sharedStation ? ' ⇄' : ''}
+                      </text>
+                      {/* Right-side connector handle for mouse linking */}
+                      <circle
+                        cx={NODE_W}
+                        cy={NODE_H / 2}
+                        r={6}
+                        className="pert-port-out"
+                        data-pert-port={n.op.id}
+                        fill="var(--accent)"
+                        stroke="var(--panel)"
+                        strokeWidth={1.8}
+                        style={{ cursor: 'crosshair' }}
+                        onPointerDown={e => {
+                          e.stopPropagation();
+                          const pt = toSvgPt(e.clientX, e.clientY);
+                          setDragLink({ fromId: n.op.id, x: pt.x, y: pt.y });
+                          try { svgRef.current?.setPointerCapture?.(e.pointerId); } catch { /* synthetic */ }
+                        }}
+                      >
+                        <title>{`Drag to another operation to link ${headText} → Target`}</title>
+                      </circle>
+                    </g>
+                  );
+                })}
               </svg>
             </div>
           </ChartFrame>
@@ -307,6 +418,7 @@ export function PertView() {
                       onChange={e => setSelOps(e.target.checked ? pert.nodes.map(x => x.op.id) : [])} />
                   </label>
                 </th>
+                <th>#</th>
                 <th>Operation (B)</th>
                 <th className="num">Duration</th>
                 <th>Predecessors (A → B)</th>
@@ -322,6 +434,41 @@ export function PertView() {
                 const preds = n.op.predecessorIds ?? [];
                 const bufEdges = pert.edges.filter(e => e.to === n.op.id && e.decoupledByBuffer);
                 const checked = selOps.includes(n.op.id);
+                const candidates = cyclicOps.filter(c => c.id !== n.op.id);
+                const selfIdx = cyclicOps.findIndex(c => c.id === n.op.id);
+                const baseStart = Math.max(0, Math.min(Math.max(0, candidates.length - WIN_SIZE), selfIdx - Math.floor(WIN_SIZE / 2)));
+                const offset = winOffset[n.op.id] ?? 0;
+                const wStart = Math.max(0, Math.min(Math.max(0, candidates.length - WIN_SIZE), baseStart + offset));
+                const wEnd = Math.min(candidates.length, wStart + WIN_SIZE);
+                const windowOps = candidates.slice(wStart, wEnd);
+                const windowIds = new Set(windowOps.map(c => c.id));
+                const pinnedActive = candidates.filter(c => preds.includes(c.id) && !windowIds.has(c.id));
+                const rowRank = rankByOpId.get(n.op.id);
+
+                const renderChip = (c: typeof cyclicOps[number]) => {
+                  const active = preds.includes(c.id);
+                  const blocked = !active && wouldCreateCycle(project.operations, c.id, n.op.id);
+                  const cRank = rankByOpId.get(c.id);
+                  const baseLabel = `${cRank ? `#${cRank} ` : ''}${c.code ? `${c.code} — ` : ''}${c.name}`;
+                  const tip = blocked
+                    ? `Boucle circulaire bloquée · ${baseLabel}`
+                    : `${baseLabel}${c.kaizenNote.trim() ? ` · ${c.kaizenNote.trim()}` : ''}`;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={blocked}
+                      className={`chip ${active ? 'on' : ''}`}
+                      data-pert-pred={`${n.op.id}:${c.id}`}
+                      data-tip={tip}
+                      onClick={() => togglePredecessor(n.op.id, c.id)}
+                      style={{ fontSize: 11, padding: '2px 7px', opacity: blocked ? 0.35 : 1 }}
+                    >
+                      {cRank ? `#${cRank} ` : ''}{c.code || c.name.slice(0, 12)}
+                    </button>
+                  );
+                };
+
                 return (
                   <tr key={n.op.id} style={selectedId === n.op.id ? { background: 'var(--accent-soft)' } : undefined}>
                     <td>
@@ -330,35 +477,34 @@ export function PertView() {
                           onChange={e => setSelOps(cur => (e.target.checked ? [...new Set([...cur, n.op.id])] : cur.filter(x => x !== n.op.id)))} />
                       </label>
                     </td>
+                    <td><span className="badge mono">#{rowRank ?? '—'}</span></td>
                     <td>
                       <b>{n.op.name}</b>
                       {n.sharedStation ? <span className="badge" style={{ marginLeft: 6 }} title="Shared Baton Zone station">⇄ Shared</span> : null}
                     </td>
                     <td className="num">{fmt(n.durationSec)}</td>
                     <td style={{ whiteSpace: 'normal' }}>
-                      <div className="row wrap" style={{ gap: 4 }}>
-                        {cyclicOps.filter(c => c.id !== n.op.id).map(c => {
-                          const active = preds.includes(c.id);
-                          const blocked = !active && wouldCreateCycle(project.operations, c.id, n.op.id);
-                          const baseLabel = `${c.code ? `${c.code} — ` : ''}${c.name}`;
-                          const tip = blocked
-                            ? `Boucle circulaire bloquée · ${baseLabel}`
-                            : `${baseLabel}${c.kaizenNote.trim() ? ` · ${c.kaizenNote.trim()}` : ''}`;
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              disabled={blocked}
-                              className={`chip ${active ? 'on' : ''}`}
-                              data-pert-pred={`${n.op.id}:${c.id}`}
-                              data-tip={tip}
-                              onClick={() => togglePredecessor(n.op.id, c.id)}
-                              style={{ fontSize: 11, padding: '2px 7px', opacity: blocked ? 0.35 : 1 }}
-                            >
-                              {c.code || c.name.slice(0, 14)}
-                            </button>
-                          );
-                        })}
+                      <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                        {pinnedActive.map(renderChip)}
+                        {candidates.length > WIN_SIZE ? (
+                          <button
+                            type="button"
+                            className="btn sm ghost"
+                            disabled={wStart <= 0}
+                            aria-label={`Previous predecessor options for ${n.op.name}`}
+                            onClick={() => setWinOffset(cur => ({ ...cur, [n.op.id]: (cur[n.op.id] ?? 0) - Math.max(1, WIN_SIZE - 1) }))}
+                          >◀</button>
+                        ) : null}
+                        {windowOps.map(renderChip)}
+                        {candidates.length > WIN_SIZE ? (
+                          <button
+                            type="button"
+                            className="btn sm ghost"
+                            disabled={wEnd >= candidates.length}
+                            aria-label={`Next predecessor options for ${n.op.name}`}
+                            onClick={() => setWinOffset(cur => ({ ...cur, [n.op.id]: (cur[n.op.id] ?? 0) + Math.max(1, WIN_SIZE - 1) }))}
+                          >▶</button>
+                        ) : null}
                       </div>
                     </td>
                     <td className="num small">{fmt(n.es)} / {fmt(n.ef)}</td>

@@ -397,6 +397,20 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   }
   const simLayoutBlocks = Array.isArray(kr.layoutBlocks) ? cleanLayoutBlocks(kr.layoutBlocks, false) : undefined;
   const simTaktSec = typeof kr.simTaktSec === 'number' && Number.isFinite(kr.simTaktSec) && kr.simTaktSec > 0 ? kr.simTaktSec : undefined;
+  const simStations = dedupe(arr(kr.simStations).map((s, i) => ({
+    id: str(s.id), name: str(s.name, 'Sim Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
+    ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),
+  })), 'simStation');
+  const simLocations = dedupe(arr(kr.simLocations).map(l => ({
+    id: str(l.id), name: str(l.name, 'Sim Location'), code: str(l.code),
+    kind: oneOf(l.kind, ['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'] as const, 'other'),
+    isOffProcess: l.isOffProcess === true, color: str(l.color, '#f59e0b'),
+  })), 'simLocation');
+  const simOperators = dedupe(arr(kr.simOperators).map(o => ({
+    id: str(o.id), name: str(o.name, 'Sim Operator'), code: str(o.code), color: str(o.color, '#10b981'),
+    role: oneOf(o.role, ['line', 'support'] as const, 'line'),
+    ...(optStr(o.defaultStationId) ? { defaultStationId: optStr(o.defaultStationId) } : {}),
+  })), 'simOperator');
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -413,6 +427,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(simTaktSec !== undefined ? { simTaktSec } : {}),
     ...(simSteps.length ? { simSteps } : {}),
     ...(simBuffers.length ? { simBuffers } : {}),
+    ...(simStations.length ? { simStations } : {}),
+    ...(simLocations.length ? { simLocations } : {}),
+    ...(simOperators.length ? { simOperators } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,

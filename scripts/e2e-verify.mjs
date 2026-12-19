@@ -76,10 +76,11 @@ try {
   await page.click('[data-layout-preset="top_v_tf"]');
 
   // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, disabled filter, A-Z hotkey)
+  await page.click('#btn-ctx-options');
   const videoDefaults = await page.evaluate(() => ({
     chain: document.querySelector('#chk-autochain')?.checked,
     pause: document.querySelector('#chk-autopause')?.checked,
-    opAuto: document.querySelector('#chip-operator-auto')?.classList.contains('on'),
+    opAuto: document.querySelector('#sel-ctx-operator')?.value === '',
     filterChecked: document.querySelector('#chk-filter-op')?.checked,
     filterDisabled: document.querySelector('#chk-filter-op')?.disabled,
     firstBadge: document.querySelector('#lane-fetch .badge')?.textContent,
@@ -87,6 +88,7 @@ try {
   if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.filterChecked !== false || videoDefaults.filterDisabled !== true || videoDefaults.firstBadge !== 'A') {
     throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, filter disabled, badge A), got ${JSON.stringify(videoDefaults)}`);
   }
+  await page.click('#btn-ctx-options');
   const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.evaluate(() => { window.__timestudy.media.play(); window.__timestudy.media.seek(12); });
   await page.keyboard.press('a');
@@ -113,20 +115,20 @@ try {
   }
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
-  // Verify Operator override chip unlocks Filter ops and dynamically re-indexes A, B..., then Auto resets & disables filter
-  await page.click('#chip-operator-op2');
+  // Verify Operator override dropdown unlocks Filter ops and dynamically re-indexes A, B..., then Auto resets & disables filter
+  await page.selectOption('#sel-ctx-operator', 'op2');
   const ovrDisabled = await page.isDisabled('#chk-filter-op');
   if (ovrDisabled) throw new Error('Expected #chk-filter-op enabled after selecting operator override op2');
   await page.click('#chk-filter-op');
   const filteredFirstBadge = await page.evaluate(() => document.querySelector('#timeline .tl-label .badge')?.textContent);
   if (filteredFirstBadge !== 'A') throw new Error(`Expected filtered first lane badge A, got ${filteredFirstBadge}`);
-  await page.click('#chip-operator-auto');
+  await page.selectOption('#sel-ctx-operator', '');
   const resetFilterState = await page.evaluate(() => ({
     checked: document.querySelector('#chk-filter-op')?.checked,
     disabled: document.querySelector('#chk-filter-op')?.disabled,
   }));
   if (resetFilterState.checked !== false || resetFilterState.disabled !== true) {
-    throw new Error(`Expected Auto chip to clear and disable #chk-filter-op, got ${JSON.stringify(resetFilterState)}`);
+    throw new Error(`Expected Auto operator to clear and disable #chk-filter-op, got ${JSON.stringify(resetFilterState)}`);
   }
 
   // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
@@ -302,14 +304,15 @@ try {
   await page.click('#nav-gantt');
   await page.waitForSelector('#kpi-gantt-wait');
 
-  // 9. Exports: verify Study Diff T0/T1 & 12-sheet Excel .xlsx download
-  await page.click('#nav-exports');
-  await page.waitForSelector('#view-exports');
+  // 9. Compare view (T0/T1) & topbar 12-sheet Excel .xlsx download
+  await page.click('#nav-compare');
+  await page.waitForSelector('#view-compare');
   await page.click('#btn-diff-sim');
-  await page.waitForSelector('#table-study-diff');
+  await page.waitForSelector('#table-study-diff-kpis');
+  await page.click('#btn-topbar-export');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.click('#btn-export-xlsx'),
+    page.click('#btn-topbar-export-xlsx'),
   ]);
   const dlPath = await download.path();
   const stat = fs.statSync(dlPath);
@@ -319,7 +322,7 @@ try {
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
   await page.click('#btn-pdca-open-diff');
-  await page.waitForSelector('#view-exports');
+  await page.waitForSelector('#view-compare');
   await page.click('#nav-gantt');
   await page.waitForSelector('#view-gantt');
   await page.click('#nav-overview');

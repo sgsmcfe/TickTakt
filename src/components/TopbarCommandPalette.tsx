@@ -4,6 +4,7 @@ import { VIEW_LABELS, viewPillar, type ViewId } from '../state/StudyStore';
 import { downloadStudyWorkbook } from '../export/excelExport';
 import { downloadProjectJson } from '../storage/persistence';
 import { sortedOps } from '../state/actions';
+import { printReport } from '../export/imageExport';
 import { Icon } from './Icons';
 
 interface PaletteItem {
@@ -16,28 +17,28 @@ interface PaletteItem {
 }
 
 const ALL_VIEWS: ViewId[] = [
-  'ops_setup', 'phase1', 'layout', 'settings',
-  'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'sop',
-  'pdca', 'exports',
+  'ops_setup', 'layout', 'phase1',
+  'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity',
+  'pdca', 'sop', 'compare',
 ];
 
 const VIEW_KEYWORDS: Record<ViewId, string> = {
-  ops_setup: 'operations line setup postes operateurs gammes',
-  phase1: 'video live stopwatch chrono timeline capture prises temps',
-  layout: 'layout implantation atelier plan zones postes spaghetti',
-  settings: 'parametres settings methodologie lrt student takt costing',
+  ops_setup: 'operations line setup postes operateurs gammes import matrix template',
+  layout: 'shopfloor layout implantation atelier plan zones postes spaghetti',
+  phase1: 'time study video live stopwatch chrono timeline capture prises temps',
+  settings: 'methodology methodologie lrt student takt costing regles formules',
   overview: 'overview synthese executive kpi tableau bord',
-  variations: 'variations mudas pareto gaspillages ecarts outliers',
+  variations: 'variations mudas pareto gaspillages ecarts outliers smed',
   gantt: 'gantt swct timeline enchainement operateurs',
   pert: 'pert cpm chemin critique precedence reseau',
-  yamazumi: 'yamazumi equilibrage balancing takt postes rpw shojinka',
+  yamazumi: 'yamazumi equilibrage balancing takt postes rpw shojinka mixed model',
   smed: 'smed changement serie setup epei interne externe',
   spaghetti: 'spaghetti flux deplacements distance operateurs',
   vsm: 'vsm mini-vsm flux valeur wip lead time little',
   capacity: 'capacity capacite takt cadence production volume',
   sop: 'sop standard work twi fiche poste ergonomie reba rula',
   pdca: 'pdca kaizen roi actions capex economie',
-  exports: 'exports rapport report excel xlsx json diff t0 t1',
+  compare: 'compare diff baseline t0 t1 simulation json ecart',
 };
 
 const PILLAR_TAG: Record<string, string> = {
@@ -114,6 +115,14 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
         hint: 'Backup',
         keywords: 'export json backup save download sauvegarde',
         run: () => { downloadProjectJson(project); onClose(); },
+      },
+      {
+        id: 'act:print',
+        group: 'Actions',
+        label: 'Imprimer / Exporter PDF A3',
+        hint: 'Print',
+        keywords: 'print pdf a3 imprimer rapport report',
+        run: () => { onClose(); setTimeout(printReport, 60); },
       },
       {
         id: 'act:theme',

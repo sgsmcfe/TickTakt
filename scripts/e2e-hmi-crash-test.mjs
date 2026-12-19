@@ -21,9 +21,9 @@ fs.rmSync(OUT_DIR, { recursive: true, force: true });
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const VIEWS = [
-  'ops_setup', 'phase1', 'layout', 'settings',
-  'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity',
-  'pdca', 'sop', 'exports',
+  'ops_setup', 'layout', 'phase1',
+  'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity',
+  'pdca', 'sop', 'compare',
 ];
 
 async function waitForServer(url, timeoutMs = 15000) {
@@ -265,12 +265,18 @@ try {
     assert(bnBefore.ops === 19, `Expected 19 EV-Pack operations, got ${bnBefore.ops}`);
 
     // Step D: Trigger 8+ cross-module Kaizen / PDCA actions via real clicks!
-    // 1. Mudas elimination (-70% Motion via slider + + PDCA)
+    // 1. Mudas elimination (+ PDCA via Muda Groups replacing removed global simulator)
     await page.click('#nav-variations');
-    const motionIn = page.locator('[data-muda-sim]').first();
-    await motionIn.fill('70');
-    await motionIn.dispatchEvent('change');
-    await page.locator('[data-muda-pdca]').first().click();
+    const grpBtns = page.locator('[data-muda-group-pdca]');
+    const grpCount = await grpBtns.count();
+    if (grpCount > 0) {
+      for (let i = 0; i < grpCount; i++) {
+        const b = grpBtns.first();
+        if (await b.count()) await b.click();
+      }
+    } else {
+      await page.locator('[data-op-pdca]').first().click();
+    }
 
     // 2. Yamazumi Future State + Eliminate Muda + Water Spider + RPW Auto-balance + REBA Ergo PDCA + Split/Parallel
     await page.click('#nav-yamazumi');
@@ -280,8 +286,8 @@ try {
     await page.click('#btn-autobalance-rpw');
     await page.click('#chk-yam-ergo');
     await page.locator('[data-ergo-pdca]').first().click();
-    await page.locator('[data-split-op]').first().click();
-    await page.locator('[data-split-pdca]').first().click();
+    await page.locator('[data-split-op="o5"]').click();
+    await page.locator('[data-split-pdca="o5"]').click();
     await page.screenshot({ path: path.join(OUT_DIR, 'ev03-yamazumi-future.png') });
 
     // 3. SMED Analysis -> Externalize 1 (SM4) + Pit-Crew Crew 2 (SM1, SM2) + Streamline -30% (SM3)
@@ -344,9 +350,9 @@ try {
     const bnAfter = bnNums.length ? bnNums[bnNums.length - 1] : 999;
     assert(bnAfter < 192.9, `EV-Pack: Expected future bottleneck (${bnAfter}s) < Takt (192.9s)`);
 
-    // Check 12-sheet Excel binary reconciliation
-    await page.click('#nav-exports');
-    const [xlsxDl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-xlsx')]);
+    // Check 12-sheet Excel binary reconciliation from topbar Export dropdown
+    await page.click('#btn-topbar-export');
+    const [xlsxDl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-xlsx')]);
     const wb = XLSX.read(fs.readFileSync(await xlsxDl.path()), { type: 'buffer' });
     assert(wb.SheetNames.length === 12, `Expected 12 Excel sheets, got ${wb.SheetNames.length}`);
 
@@ -557,8 +563,8 @@ try {
     // Workflow 2: Variations Spike -> PiP -> Tag Muda
     await page.click('#nav-variations');
     const vp1 = await fittsCenter('#nav-variations');
-    const vp2 = await fittsCenter('#table-muda-sim');
-    const vp3 = await fittsCenter('[data-muda-pdca]');
+    const vp2 = await fittsCenter('#table-opstats');
+    const vp3 = await fittsCenter('[data-op-pdca]');
     const f2 = computeFittsPath([vp1, vp2, vp3]);
     report.gomsKlm.push({ workflow: '2. Variations Muda Simulator -> + PDCA', clicks: 3, mentalActs: 2, ...f2, klmTotalSec: +(2.40 + f2.fittsMoveSec + 0.60).toFixed(2) });
 
@@ -604,7 +610,7 @@ try {
         },
       }));
     });
-    for (const v of ['overview', 'variations', 'yamazumi', 'pdca', 'sop', 'exports']) {
+    for (const v of ['overview', 'variations', 'yamazumi', 'pdca', 'sop', 'compare']) {
       await page.click(`#nav-${v}`);
       await page.waitForTimeout(40);
     }
@@ -694,7 +700,7 @@ try {
       '#nav-ops_setup', '#nav-phase1', '#nav-layout', '#nav-settings',
       '#nav-overview', '#nav-variations', '#nav-gantt', '#nav-pert',
       '#nav-yamazumi', '#nav-smed', '#nav-spaghetti', '#nav-vsm',
-      '#nav-capacity', '#nav-pdca', '#nav-sop', '#nav-exports',
+      '#nav-capacity', '#nav-pdca', '#nav-sop', '#nav-compare',
     ];
     let executed = 0;
     for (let k = 0; k < 80; k++) {

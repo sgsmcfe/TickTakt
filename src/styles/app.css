@@ -416,7 +416,15 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .tl-open { position: absolute; border: 1.5px dashed var(--muda); background: color-mix(in srgb, var(--muda) 20%, transparent); border-radius: 3px; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--takt); z-index: 5; pointer-events: none; }
 .handle { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 6; }
-.ctx-bar { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel-2); align-items: center; }
+.ctx-bar { display: flex; gap: 6px; flex-wrap: nowrap; overflow: visible; padding: 4px 10px; border-bottom: 1px solid var(--border); background: var(--panel-2); align-items: center; }
+.ctx-scroll { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.ctx-group { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.ctx-group select { padding: 2px 6px; font-size: 11.5px; max-width: 145px; min-height: 24px; }
+.layout-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.layout-thumb-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text-2); cursor: pointer; font-size: 10.5px; }
+.layout-thumb-btn:hover { border-color: var(--accent); color: var(--text); }
+.layout-thumb-btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+@media (max-width: 980px) { .shopfloor-grid { grid-template-columns: 1fr !important; } }
 .quick-bar { display: flex; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); align-items: center; }
 .kbd { font-family: var(--mono); font-size: 11px; font-weight: 600; padding: 1px 5px; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--border-strong); color: var(--text-2); }
 .btn.primary .kbd { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .45); color: var(--accent-contrast); }

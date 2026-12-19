@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Kpi, Seg, pageTitle, NumField } from '../common';
-import { computeCapacity, computeTakt, computeShiftModulatedCapacity, demandPerWeek, netShiftMin, shiftsPerDayForRegime, type ShiftSpec } from '../../engine/capacity';
+import { computeCapacity, computeTakt, computeShiftModulatedCapacity, demandPerWeek, impliedDemandForPeriod, netShiftMin, shiftsPerDayForRegime, type ShiftSpec } from '../../engine/capacity';
 import { computeYamazumi, evaluateScenario } from '../../engine/yamazumi';
 import { fmtInt } from '../../engine/timeFormat';
 import type { TaktConfig, RegimeId } from '../../types/domain';
@@ -81,18 +81,18 @@ export function CapacityTaktView() {
       <div className="grid2">
         <Card title="Takt settings" id="takt-settings">
           <div className="col">
-            <Seg label="Takt mode" value={t.mode} onChange={v => up({ mode: v })} options={[{ v: 'direct', l: 'Enter takt directly' }, { v: 'calculated', l: 'Calculate from demand' }]} />
-            {t.mode === 'direct' ? <NumField id="in-takt" label="Takt time (s)" min={0} value={t.taktSeconds} onChange={v => up({ taktSeconds: v })} /> : null}
+            <Seg label="Takt mode" value={t.mode} onChange={v => up(v === 'direct' && t.taktSeconds > 0 ? { mode: v, customerDemand: impliedDemandForPeriod(t, t.taktSeconds) } : { mode: v })} options={[{ v: 'direct', l: 'Enter takt directly' }, { v: 'calculated', l: 'Calculate from demand' }]} />
+            {t.mode === 'direct' ? <NumField id="in-takt" label="Takt time (s)" min={0} value={t.taktSeconds} onChange={v => up({ taktSeconds: v, customerDemand: impliedDemandForPeriod(t, v) })} /> : null}
             <div className="row wrap">
-              <NumField label="Shift gross (min)" min={0} max={1440} value={t.shiftGrossMin} onChange={v => up({ shiftGrossMin: v })} />
-              <NumField label="Planned breaks (min)" min={0} max={1440} value={t.plannedBreaksMin} onChange={v => up({ plannedBreaksMin: v })} />
+              <NumField label="Shift gross (min)" min={0} max={1440} value={t.shiftGrossMin} onChange={v => up(t.mode === 'direct' && t.taktSeconds > 0 ? { shiftGrossMin: v, customerDemand: impliedDemandForPeriod({ ...t, shiftGrossMin: v }, t.taktSeconds) } : { shiftGrossMin: v })} />
+              <NumField label="Planned breaks (min)" min={0} max={1440} value={t.plannedBreaksMin} onChange={v => up(t.mode === 'direct' && t.taktSeconds > 0 ? { plannedBreaksMin: v, customerDemand: impliedDemandForPeriod({ ...t, plannedBreaksMin: v }, t.taktSeconds) } : { plannedBreaksMin: v })} />
               <NumField label="OEE (%)" min={0} max={100} value={t.oeePct} onChange={v => up({ oeePct: v })} />
               <NumField label="Target cycle (% takt)" min={1} max={100} value={t.targetCyclePct} onChange={v => up({ targetCyclePct: v })} />
             </div>
             <div className="row wrap">
               <NumField id="in-demand" label="Customer demand" min={0} value={t.customerDemand} onChange={v => up({ customerDemand: v })} />
-              <label className="field">per<select value={t.demandPeriod} onChange={e => up({ demandPeriod: e.target.value as TaktConfig['demandPeriod'] })}><option value="shift">shift</option><option value="day">day</option><option value="week">week</option><option value="year">year</option></select></label>
-              <label className="field">Active regime<select id="sel-regime" value={t.activeRegime} onChange={e => up({ activeRegime: e.target.value as RegimeId })}>{t.regimes.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
+              <label className="field">per<select value={t.demandPeriod} onChange={e => { const dp = e.target.value as TaktConfig['demandPeriod']; up(t.mode === 'direct' && t.taktSeconds > 0 ? { demandPeriod: dp, customerDemand: impliedDemandForPeriod({ ...t, demandPeriod: dp }, t.taktSeconds) } : { demandPeriod: dp }); }}><option value="shift">shift</option><option value="day">day</option><option value="week">week</option><option value="year">year</option></select></label>
+              <label className="field">Active regime<select id="sel-regime" value={t.activeRegime} onChange={e => { const rg = e.target.value as RegimeId; up(t.mode === 'direct' && t.taktSeconds > 0 ? { activeRegime: rg, customerDemand: impliedDemandForPeriod({ ...t, activeRegime: rg }, t.taktSeconds) } : { activeRegime: rg }); }}>{t.regimes.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</select></label>
               <NumField label="Weeks / year" int min={1} max={53} value={t.workingWeeksPerYear} onChange={v => up({ workingWeeksPerYear: v })} />
             </div>
           </div>

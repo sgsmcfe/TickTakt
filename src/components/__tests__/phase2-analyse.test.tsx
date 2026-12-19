@@ -11,7 +11,7 @@ beforeEach(() => {
 describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => {
   it('navigates all 16 views without crashing and toggles theme, unit, sidebar, simulation mode, presets, PERT, and A3 mode', () => {
     const { store, container } = mountApp();
-    const views = ['ops_setup', 'phase1', 'layout', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'exports'] as const;
+    const views = ['ops_setup', 'layout', 'phase1', 'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity', 'pdca', 'sop', 'compare'] as const;
     for (const v of views) {
       fireEvent.click(container.querySelector(`#nav-${v}`)!);
       const expectedSel = v === 'phase1' ? '#phase1' : `#view-${v}`;
@@ -201,21 +201,23 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.project.operations.length).toBe(ops0 + 1);
     expect(container.querySelector('#table-smed')).not.toBeNull();
 
-    // Yamazumi: REBA coloring, Variants, and Auto-balance RPW
+    // Yamazumi: REBA coloring, Variants (Simulation only), and Auto-balance RPW
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
     fireEvent.click(container.querySelector('#chk-yam-ergo')!);
     expect(container.querySelector('#table-ergo-exposure')).not.toBeNull();
+    expect(container.querySelector('#variants-panel')).toBeNull();
+    fireEvent.click(screen.getByText('Kaizen Future State'));
     fireEvent.click(container.querySelector('#btn-add-variant')!);
     expect(container.querySelector('#sel-variant-mode')).not.toBeNull();
-    fireEvent.click(screen.getByText('Kaizen Future State'));
     fireEvent.click(container.querySelector('#btn-autobalance-rpw')!);
     expect(store.state.project.kaizen.active).toBe(true);
 
-    // Exports & Study Diff comparator
-    fireEvent.click(container.querySelector('#nav-exports')!);
+    // Compare view (T0 vs T1 / Previous Simulation)
+    fireEvent.click(container.querySelector('#nav-compare')!);
     fireEvent.click(container.querySelector('#btn-diff-sim')!);
-    expect(container.querySelector('#table-study-diff')).not.toBeNull();
+    expect(container.querySelector('#view-compare')).not.toBeNull();
     expect(container.querySelector('#table-study-diff-kpis')).not.toBeNull();
+    expect(container.querySelector('#table-study-diff-ops')).not.toBeNull();
   });
   it('exports the chart SVG (not the download button icon) when clicking ChartFrame PNG', () => {
     const spy = vi.spyOn(imageExport, 'downloadSvgAsPng').mockResolvedValue(undefined);
@@ -267,8 +269,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     const sideBtn = container.querySelector('#btn-autosave')!;
     expect(sideBtn.textContent).toContain('Autosaved · Browser');
     fireEvent.click(sideBtn);
-    expect(container.querySelector('#view-exports')).not.toBeNull();
-    expect(container.querySelector('#card-autosave')).not.toBeNull();
+    expect(container.querySelector('#autosave-popover')).not.toBeNull();
     expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
 
     const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;

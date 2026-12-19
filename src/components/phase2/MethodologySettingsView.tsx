@@ -10,7 +10,6 @@ import { computeVsm } from '../../engine/vsm';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeKaizenRoi } from '../../engine/smed';
 import { fmtInt } from '../../engine/timeFormat';
-import { touch } from '../../state/actions';
 import type { CostingConfig, LrtConfig, MethodologyConfig, ReferenceTimeBasis, TaktConfig, TimeUnit, UnitSystem } from '../../types/domain';
 
 interface Preset {
@@ -131,44 +130,32 @@ export function MethodologySettingsView() {
 
   return (
     <div id="view-settings">
-      {pageTitle('Methodology & Calculation Settings', 'Configure every industrial engineering calculation rule, view exact definitions & formulas, and see live impact on your active study')}
+      {pageTitle('Methodology', 'Industrial engineering calculation rules, LRT parameters, and live impact on your active study')}
 
       <div className="kpis">
         <Kpi id="kpi-meth-basis" label="Reference basis" value={BASIS_LABELS[m.referenceBasis]} sub={`LRT tol ±${project.lrt.tolerancePct}% / ${project.lrt.toleranceSec}s`} />
-        <Kpi id="kpi-meth-factor" label="Manual std multiplier" value={`×${factor.toFixed(3)}`} tone={Math.abs(factor - 1) > 1e-6 ? 'warn' : 'good'} sub={`Rating ${m.performanceRatingPct}% · PFD +${m.pfdAllowancePct}% (MACHINE excluded)`} />
+        <Kpi id="kpi-meth-factor" label="Manual std multiplier" value={`×${factor.toFixed(3)}`} tone={Math.abs(factor - 1) > 1e-6 ? 'warn' : 'good'} sub={`Rating ${m.performanceRatingPct}% · PFD +${m.pfdAllowancePct}% (MACHINE excl.)`} />
         <Kpi label="Capacity bands" value={`≤${m.capacityMeetsPct}% / ≤${m.capacityNearPct}%`} sub={`Target cycle ${project.takt.targetCyclePct}% of Takt`} />
-        <Kpi label="Walking speed & VSM" value={`${m.walkingSpeedMps.toFixed(2)} m/s`} sub={`VSM default pace: ${m.vsmDefaultPace}`} />
+        <Kpi label="Walk speed & VSM" value={`${m.walkingSpeedMps.toFixed(2)} m/s`} sub={`VSM pace: ${m.vsmDefaultPace}`} />
       </div>
 
-      <Card title="Study Identity" id="card-study-identity">
-        <label className="field">Study / Project Name
-          <input type="text" id="project-name" value={project.name} onChange={e => store.commit(p => touch({ ...p, name: e.target.value }), 'name')} />
-        </label>
-      </Card>
-
-      <Card
-        title="Quick Methodology Presets"
-        id="card-meth-presets"
-        actions={<button type="button" className="btn sm" id="btn-meth-reset" onClick={resetDefaults}>Reset defaults</button>}
-      >
-        <div className="row wrap" style={{ gap: 10 }}>
-          {PRESETS.map(pr => (
-            <button
-              key={pr.id}
-              type="button"
-              className="btn preset-btn"
-              data-preset={pr.id}
-              onClick={() => applyPreset(pr)}
-              style={{ textAlign: 'left', padding: '8px 12px', height: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, flex: '1 1 220px' }}
-            >
-              <b>{pr.name}</b>
-              <span className="small muted" style={{ fontWeight: 400 }}>{pr.desc}</span>
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <div style={{ height: 14 }} />
+      <div className="row wrap" id="card-meth-presets" style={{ gap: 8, marginBottom: 12, alignItems: 'center' }}>
+        <span className="small muted"><b>Presets:</b></span>
+        {PRESETS.map(pr => (
+          <button
+            key={pr.id}
+            type="button"
+            className="btn sm preset-btn"
+            data-preset={pr.id}
+            title={pr.desc}
+            onClick={() => applyPreset(pr)}
+          >
+            {pr.name}
+          </button>
+        ))}
+        <span className="spacer" />
+        <button type="button" className="btn sm" id="btn-meth-reset" onClick={resetDefaults}>Reset defaults</button>
+      </div>
 
       <div className="grid2">
         {/* 1. Reference Time & LRT */}
@@ -197,13 +184,13 @@ export function MethodologySettingsView() {
             </div>
             <Check id="chk-meth-piece-basis" checked={m.amortizeByStudyPieces !== false} onChange={b => upM({ amortizeByStudyPieces: b })}
               label={`Use study piece count (Σ batchSize = ${a.studyPieces} pcs) as measurement divisor in Time Study & Yamazumi`} />
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Lowest Repeatable Time (LRT):</b> Smallest observed unit time <code>a</code> with at least <code>minRepeats</code> samples within <code>a + max(tolSec, a × tolPct / 100)</code>. Represents the true achievable repeatable work content without waste spikes.</div>
               <div><b>Study Piece Count &amp; Occurrence Ratio:</b> Automatic pieces produced per video <code>videoPieces(v) = max_op Σ batchSize</code>; each cyclic op uses <code>N = Σ batchSize</code> pieces and scales by <code>occurrenceRatio = pieceCount / refPieces</code> (so an op seen 2×20 s over a 10-piece video contributes <code>4.0 s/pc</code>).</div>
               <div><b>ILO / Student Sample Adequacy:</b> Required cycles <code>N_req = ceil((t × s / (e × Mean))²)</code> for confidence <b>{m.confidenceLevelPct ?? 95}%</b> and relative precision <b>±{m.targetPrecisionPct ?? 5}%</b>.</div>
               <div><b>Unexplained Spike:</b> Any untagged observation where <code>(t − LRT) / LRT &gt; Spike%</code>.</div>
               <div><b>CV % (Coefficient of Variation):</b> <code>(StdDev / Mean) × 100</code>. Operations above <b>{m.cvWarningPct}%</b> are flagged in Variations &amp; Mudas.</div>
-            </div>
+            </div></details>
             {sampleOp && sampleStat ? (
               <div className="method-live">
                 <b>Live on &ldquo;{sampleOp.name}&rdquo; ({sampleStat.n} pcs / {sampleStat.obsCount} obs):</b> LRT = <b>{fmt(sampleStat.lrt)}</b> · Mean = <b>{fmt(sampleStat.mean)}</b> · Median = <b>{fmt(sampleStat.median)}</b> · CV = <b>{sampleStat.cv.toFixed(1)}%</b> → Selected raw reference: <b>{fmt(sampleRawRef)}</b>
@@ -219,11 +206,11 @@ export function MethodologySettingsView() {
               <NumField id="in-meth-rating" label="Performance Rating (%)" min={50} max={200} value={m.performanceRatingPct} onChange={v => upM({ performanceRatingPct: v })} width={150} />
               <NumField id="in-meth-pfd" label="PFD Allowance (%)" min={0} max={50} value={m.pfdAllowancePct} onChange={v => upM({ pfdAllowancePct: v })} width={150} />
             </div>
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Performance Rating (Jugement d&rsquo;Allure):</b> Normalizes observed operator pace against standard pace (<code>100%</code> = normal; <code>110%</code> = faster than normal → increases normal time; <code>90%</code> = slower).</div>
               <div><b>PFD Allowance (Majorations Repos):</b> Personal, Fatigue &amp; unavoidable Delay allowance added to normal time (e.g. <code>+10%</code> to <code>+15%</code> in BTE/ILO studies).</div>
               <div><b>Formula (Manual ops only — MACHINE untouched):</b> <code>T_std = T_ref × (Rating / 100) × (1 + PFD / 100)</code>.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live multiplier:</b> <code>×{factor.toFixed(3)}</code>
               {sampleOp && sampleStat ? (
@@ -243,12 +230,12 @@ export function MethodologySettingsView() {
               <NumField id="in-cap-meets" label="Meets demand ≤ (%)" min={10} max={100} value={m.capacityMeetsPct} onChange={v => upM({ capacityMeetsPct: v })} width={140} />
               <NumField id="in-cap-near" label="Near limit ≤ (%)" min={m.capacityMeetsPct} max={150} value={m.capacityNearPct} onChange={v => upM({ capacityNearPct: v })} width={130} />
             </div>
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Takt Time:</b> <code>Net Shift Time / Customer Demand per Shift</code> (where <code>Net = Gross − Planned Breaks</code>).</div>
               <div><b>Target Cycle Time:</b> <code>Takt × TargetCycle%</code> — buffer to absorb micro-stops and variation.</div>
               <div><b>Net Capacity per Shift:</b> <code>(Net Shift Time / Bottleneck) × (OEE / 100)</code>.</div>
               <div><b>Status Bands:</b> <span className="badge good">≤ {m.capacityMeetsPct}% meets</span> · <span className="badge warn">{m.capacityMeetsPct}–{m.capacityNearPct}% near</span> · <span className="badge bad">&gt; {m.capacityNearPct}% over</span>.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live on project:</b> Net shift = <b>{netShiftMin(project.takt)} min</b> · Takt = <b>{fmt(takt.taktSec)}</b> (target <b>{fmt(takt.targetCycleSec)}</b>)
               {activeCap ? <> · Active regime <b>{activeCap.regime.label}</b>: <b>{fmtInt(activeCap.weeklyNet)} pcs/wk</b> ({activeCap.utilizationPct.toFixed(0)}% util.)</> : null}
@@ -259,7 +246,7 @@ export function MethodologySettingsView() {
         {/* 4. Yamazumi, Kaizen, Masked & Parallel Rules */}
         <Card title="4. Yamazumi, Kaizen, Masked & Parallel Rules" id="card-meth-yamazumi">
           <div className="col" style={{ gap: 10 }}>
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Line Balance Efficiency (LBE):</b> <code>Σ(Operator Loads) / (N_operators × Bottleneck) × 100</code>.</div>
               <div><b>Theoretical Headcount:</b> <code>Total Work Content / Takt Time</code> (rounded up to integer headcount).</div>
               <div><b>Muda-Only % Reduction:</b> On <code>VA</code> ops, <code>%</code> reduction applies strictly to the variation/Muda part (pure VA base stays intact). On <code>NNVA</code>, <code>MUDA</code> &amp; off-cycle ops, it reduces the full non-VA duration.</div>
@@ -268,7 +255,7 @@ export function MethodologySettingsView() {
               <div><b>Shared Baton Zone (⇄):</b> A station shared by 2+ eligible operators whose tasks dynamically go to whoever has free time ahead (auto-balanced in PERT order).</div>
               <div><b>PERT / CPM &amp; Buffer Decoupling:</b> <code>ES(B) = max(EF(A))</code>, <code>Slack = LS − ES</code>; Critical Path = tasks with <code>Slack = 0</code>. A WIP buffer (<code>wipAvg &gt; 0</code>) between <code>A</code> and <code>B</code> lifts steady-state blocking.</div>
               <div><b>Off-Cycle Amortization:</b> <code>every_x_pieces</code> → <code>D / X</code> · <code>per_time_interval</code> → <code>D × Takt / Interval</code> · <code>per_changeover</code> → <code>D / LotSize</code>.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live on project:</b> Bottleneck = <b>{fmt(yam.kpis.bottleneckSec)}</b> · LBE = <b>{yam.kpis.lbePct.toFixed(1)}%</b> · Headcount = <b>{yam.kpis.headcountRaw.toFixed(2)} → {yam.kpis.headcount}</b>
             </div>
@@ -284,11 +271,11 @@ export function MethodologySettingsView() {
               onChange={v => upM({ vsmDefaultPace: v })}
               options={[{ v: 'takt', l: 'Pace = Takt' }, { v: 'bottleneck', l: 'Pace = Bottleneck' }]}
             />
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Little&rsquo;s Law (Buffer Waiting Time):</b> <code>Wait Time = Average WIP × Pace</code> (where <code>Pace</code> is Takt or Bottleneck cycle time).</div>
               <div><b>Total Lead Time:</b> <code>Process Time (Σ box cycles) + Waiting Time (Σ buffers)</code>.</div>
               <div><b>Process Cycle Efficiency (PCE):</b> <code>(Total VA Time / Total Lead Time) × 100</code>. World-class lean flow targets <code>&gt; 25%</code>.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live on project ({m.vsmDefaultPace} pace = {fmt(vsm.paceSec)}):</b> WIP = <b>{vsm.totalWip.toFixed(1)} pcs</b> · Process = <b>{fmt(vsm.processSec)}</b> · Wait = <b>{fmt(vsm.waitSec)}</b> · Lead Time = <b>{fmt(vsm.leadSec)}</b> · PCE = <b>{vsm.pcePct.toFixed(1)}%</b>
             </div>
@@ -313,11 +300,11 @@ export function MethodologySettingsView() {
                 options={[{ v: 'sec', l: 'Seconds (s)' }, { v: 'cmin', l: 'cmin (1/100 min)' }, { v: 'mmss', l: 'mm:ss' }, { v: 'tmu', l: 'TMU (0.036 s)' }]}
               />
             </div>
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>A* Aisle Routing:</b> Shortest 8-directional aisle path around layout obstacles (octile heuristic, strict no corner-cutting; flagged Euclidean fallback if sealed) between station/location access sides. 1 grid cell = <code>0.25 m</code> (metric) or <code>0.3048 m / 1 ft</code> (imperial).</div>
               <div><b>Walking Time Conversion:</b> <code>Walk Time (s) = Distance (m) / Walking Speed (m/s)</code> (standard industrial pace: <code>1.2 m/s ≈ 4.3 km/h</code>).</div>
               <div><b>Time Units:</b> <code>1 cmin = 0.6 s</code> (100 cmin = 1 min) · <code>1 TMU = 0.036 s</code> (100,000 TMU = 1 h). Internal engine always computes in exact IEEE-754 seconds.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live on project:</b> <b>{spag.totalPerPiece.toFixed(1)} m/pc</b> (≈ <b>{spag.walkSecPerPiece.toFixed(1)} s/pc</b>) · <b>{(spag.perShift / 1000).toFixed(2)} km/shift</b> (≈ <b>{(spag.walkSecPerShift / 60).toFixed(1)} min/shift</b>)
             </div>
@@ -343,11 +330,11 @@ export function MethodologySettingsView() {
               <NumField id="in-downtime-rate" label={`Machine downtime (${c.currency}/h)`} min={0} max={10000} step={10} value={c.machineDowntimeRatePerHour ?? 120} onChange={v => upCosting({ machineDowntimeRatePerHour: v })} width={175} />
               <NumField id="in-changeovers-week" label="Changeovers / week" min={0} max={200} step={0.5} value={c.changeoversPerWeek ?? 5} onChange={v => upCosting({ changeoversPerWeek: v })} width={150} />
             </div>
-            <div className="method-def">
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Direct Labor Savings:</b> <code>(Current Manual − Future Manual) × Annual Demand / 3600 × Labor Rate</code>.</div>
               <div><b>SMED Downtime Savings:</b> <code>IED Downtime Saved × Changeovers/wk × Working Weeks / 3600 × Downtime Rate</code>.</div>
               <div><b>Payback Period:</b> <code>Total Enabled CapEx / Annual Savings × 12 months</code>.</div>
-            </div>
+            </div></details>
             <div className="method-live">
               <b>Live Kaizen ROI preview:</b> Annual demand <b>{fmtInt(roi.annualDemandPcs)} pcs/yr</b> · Labor <b>{fmtInt(roi.laborSavingsPerYear)} {c.currency}/yr</b> + SMED <b>{fmtInt(roi.smedSavingsPerYear)} {c.currency}/yr</b> = <b>{fmtInt(roi.totalAnnualSavings)} {c.currency}/yr</b>
               {roi.totalCapex > 0 ? <> · CapEx <b>{fmtInt(roi.totalCapex)} {c.currency}</b> (payback <b>{roi.paybackMonths.toFixed(1)} mo</b>)</> : null}

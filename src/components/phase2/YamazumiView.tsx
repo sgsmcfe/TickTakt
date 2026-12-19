@@ -45,13 +45,13 @@ export function YamazumiView() {
   const future = k.active;
   const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
   const hasMaskedOps = useMemo(() => project.operations.some(o => Boolean(resolveOpMasking(project, o, future))), [project, future]);
-  const showMachine = machine ?? (view === 'station' || hasMaskedOps);
-  const showMachineOpt = machine ?? undefined;
+  const hasMachineOps = useMemo(() => project.operations.some(o => o.scope === 'cyclic' && o.category === 'MACHINE'), [project.operations]);
+  const showMachine = machine ?? (view === 'station' || hasMaskedOps || hasMachineOps);
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine: showMachineOpt, variantMode }, a), [project, view, metric, off, showMachineOpt, variantMode, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine: showMachineOpt, future: true, scenario: activeScenario, variantMode }, a), [project, view, metric, off, showMachineOpt, activeScenario, variantMode, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off' }, a), [project, view, metric, off, showMachine, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off' }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, a]);
   const shown = future ? fut : cur;
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
@@ -178,7 +178,7 @@ export function YamazumiView() {
         <Check id="chk-yam-piece-basis" checked={amortizePieces}
           onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
           label={`Study pieces (${a.studyPieces} pcs)`} />
-        {(project.variants?.length ?? 0) > 0 ? (
+        {future && (project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>
             <select id="sel-variant-mode" value={variantMode} onChange={e => setVariantMode(e.target.value)}>
@@ -666,6 +666,8 @@ export function YamazumiView() {
           </Card>
         </>
       ) : null}
+      {future ? (
+      <>
       <div style={{ height: 14 }} />
       <Card title={`Mixed-Model Product Variants (${(project.variants ?? []).length})`} id="variants-panel" actions={
         <button className="btn sm primary" id="btn-add-variant" onClick={() => store.commit(p => {
@@ -725,6 +727,8 @@ export function YamazumiView() {
           </div>
         ) : <Empty>Define product variants (e.g. Standard vs Option Pack) with mix % and per-operation time multipliers (<code>0</code> = absent, <code>1.4</code> = +40% work) to analyze mixed-model Yamazumi.</Empty>}
       </Card>
+      </>
+      ) : null}
 
       {(colorByErgo || hasErgoData) ? (
         <>
