@@ -128,11 +128,16 @@ try {
 
   // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
   await page.waitForSelector('#btn-live-stopwatch');
-  await page.click('#btn-toggle-side');
+  await page.locator('#timeline .tl-bar').first().click();
+  await page.waitForSelector('#obs-inspector');
+  if ((await page.locator('#obs-popup').count()) !== 0) {
+    throw new Error('Expected #obs-popup to stay closed when right panel is visible');
+  }
   await page.click('#btn-toggle-side');
   await page.locator('#timeline .tl-bar').first().click();
   await page.waitForSelector('#obs-popup');
   await page.click('#obs-popup .floating-popup-close');
+  await page.click('#btn-toggle-side');
 
   // Verify sidebar collapse & expand (#btn-collapse stays inside 58px collapsed sidebar)
   await page.click('#btn-collapse');

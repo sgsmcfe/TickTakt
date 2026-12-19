@@ -130,11 +130,12 @@ const LapCard = memo(function LapCard({
   onDockInspector: () => void;
 }) {
   const dur = Math.max(0, o.endSec - o.startSec);
+  const inlineActive = isExpanded && !obsPopupOpen;
   return (
     <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
       <div className="row wrap">
         <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
-        {o.takeCode ? <span className="badge mono faint" title="Identifiant unique de prise">{o.takeCode}</span> : null}
+        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
         <b className="grow">{op?.name ?? o.operationId}</b>
         <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
         <button
@@ -155,7 +156,7 @@ const LapCard = memo(function LapCard({
       <div className="row wrap small muted" style={{ marginTop: 4 }}>
         <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
       </div>
-      <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
+      <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 4, marginTop: 6 }}>
         {mudaTags.map(t => (
           <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
             style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => onToggleMuda(o.id, t.id)}>
@@ -166,6 +167,7 @@ const LapCard = memo(function LapCard({
       {(isSel || isExpanded) && declaredPresets.length > 0 ? (
         <div style={{ marginTop: 5 }}>
           <DeclaredMudaPicker
+            id={inlineActive ? 'obs-reuse-mudas' : undefined}
             targetObs={[o]}
             precomputedPresets={declaredPresets}
             onToggle={pr => onToggleDeclaredMuda(o.id, pr)}
@@ -173,7 +175,7 @@ const LapCard = memo(function LapCard({
           />
         </div>
       ) : null}
-      <input type="text" style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
+      <input type="text" id={inlineActive ? 'obs-note' : undefined} style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
         onChange={e => onChangeNote(o.id, e.target.value)} />
       {isExpanded ? (
         obsPopupOpen ? (
@@ -183,7 +185,7 @@ const LapCard = memo(function LapCard({
           </div>
         ) : (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-            <ObservationInspector />
+            <ObservationInspector embedded />
           </div>
         )
       ) : null}
@@ -304,7 +306,7 @@ export function SmartInspectorPanel() {
   );
 }
 
-export function ObservationInspector() {
+export function ObservationInspector({ embedded = false }: { embedded?: boolean }) {
   const { project, ui, store } = useStudy();
   const [customMudaName, setCustomMudaName] = useState('');
   const [customMudaNote, setCustomMudaNote] = useState('');
@@ -318,7 +320,7 @@ export function ObservationInspector() {
         <p className="small faint">{n} observation(s) on this video · {project.observations.length} in the study.</p>
         <h4>Keyboard shortcuts</h4>
         <table className="t small"><tbody>
-          {[['A – Z', 'Start / stop visible op #1–#26'], ['Enter', 'Next step (loops 1 → N → 1)'], ['Shift+Enter / Alt+S', 'Stop current step (no chain)'], ['/', 'Jump to any operation (search)'], ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (routing) / override operator / cycle'], ['Space', 'Play / pause'], ['← / →', 'Previous / next frame'], ['Shift + ← / →', 'Back / forward 5 s'], ['Alt+M', 'Tag selected bar(s) as Muda'], ['Esc', 'Close pop-up / cancel capture'], ['Delete', 'Delete selected bar(s)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo']].map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+          {SHORTCUT_ROWS.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
         </tbody></table>
       </div>
     );
@@ -334,11 +336,13 @@ export function ObservationInspector() {
   };
   return (
     <div className="col" id="obs-inspector">
-      <div className="row wrap">
-        <h3 className="grow">{op?.name ?? 'Operation'}</h3>
-        <span className="badge mono" id="obs-take-code" title="Identifiant unique immuable de prise">{o.takeCode ?? o.id}</span>
-        <span className="mono">{dur.toFixed(2)} s</span>
-      </div>
+      {!embedded ? (
+        <div className="row wrap">
+          <h3 className="grow">{op?.name ?? 'Operation'}</h3>
+          <span className="badge mono" id="obs-take-code" title="Identifiant unique immuable de prise">{o.takeCode ?? o.id}</span>
+          <span className="mono">{dur.toFixed(2)} s</span>
+        </div>
+      ) : null}
       <div className="row wrap">
         <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
         <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
@@ -426,18 +430,22 @@ export function ObservationInspector() {
         <label className="field">Batch size<NumField id="obs-batchsize" int min={1} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
         <span className="small muted">Unit: {(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
       </div>
-      <h4>Muda / optimization</h4>
-      <div className="row wrap" id="obs-muda">
-        {project.mudaTags.map(t => (
-          <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
-        ))}
-      </div>
-      <DeclaredMudaPicker
-        id="obs-reuse-mudas"
-        project={project}
-        targetObs={[o]}
-        onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
-      />
+      {!embedded ? (
+        <>
+          <h4>Muda / optimization</h4>
+          <div className="row wrap" id="obs-muda">
+            {project.mudaTags.map(t => (
+              <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
+            ))}
+          </div>
+          <DeclaredMudaPicker
+            id="obs-reuse-mudas"
+            project={project}
+            targetObs={[o]}
+            onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
+          />
+        </>
+      ) : null}
       <div className="row wrap" style={{ gap: 4 }}>
         <input type="text" id="input-custom-muda" placeholder="+ Custom Muda tag…" style={{ flex: 1, minWidth: 110 }} value={customMudaName}
           onChange={e => setCustomMudaName(e.target.value)}
@@ -472,13 +480,17 @@ export function ObservationInspector() {
           })}
         </div>
       ) : null}
-      <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
-      <div className="row">
-        <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />
-        <span className="spacer" />
-        <button className="btn sm danger" id="btn-delete-obs" onClick={() => store.removeObs(o.id)}><Icon name="trash" size={13} /> Delete</button>
-      </div>
-      <p className="small faint">{timecode(o.startSec)} → {timecode(o.endSec)} · cycle #{(o.cycleIndex ?? 0) + 1}</p>
+      {!embedded ? (
+        <>
+          <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
+          <div className="row">
+            <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />
+            <span className="spacer" />
+            <button className="btn sm danger" id="btn-delete-obs" onClick={() => store.removeObs(o.id)}><Icon name="trash" size={13} /> Delete</button>
+          </div>
+          <p className="small faint">{timecode(o.startSec)} → {timecode(o.endSec)} · cycle #{(o.cycleIndex ?? 0) + 1}</p>
+        </>
+      ) : null}
     </div>
   );
 }

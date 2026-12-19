@@ -305,7 +305,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         suppressClick.current = true;
         setTimeout(() => { suppressClick.current = false; }, 0);
         const mode = e.ctrlKey || e.metaKey ? 'toggle' : e.shiftKey ? 'range' : 'replace';
-        const openPopup = onSelectObs ? mode !== 'replace' : true;
+        const openPopup = ui.sidePanelHidden && (onSelectObs ? mode !== 'replace' : true);
         store.selectObservation(d.id, mode, orderedObsIds, openPopup);
         onSelectObs?.(d.id);
       } else {
@@ -347,7 +347,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             if (oid) hits.push(oid);
           }
         });
-        store.selectObservations(hits, !onSelectObs && hits.length > 0);
+        store.selectObservations(hits, ui.sidePanelHidden && !onSelectObs && hits.length > 0);
         if (hits[0]) onSelectObs?.(hits[0]);
         suppressClick.current = true;
         setTimeout(() => { suppressClick.current = false; }, 0);
@@ -516,7 +516,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                         onPointerDown={e => startDrag(e, o, 'move', l.key)}
                         onDoubleClick={() => {
                           const mode = 'replace';
-                          store.selectObservation(o.id, mode, orderedObsIds, !onSelectObs);
+                          store.selectObservation(o.id, mode, orderedObsIds, ui.sidePanelHidden && !onSelectObs);
                           onSelectObs?.(o.id);
                           store.media.seek(o.startSec);
                         }}>
