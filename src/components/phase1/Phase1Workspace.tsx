@@ -6,10 +6,8 @@ import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
 import { QuickCaptureBar } from './QuickCaptureBar';
 import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } from './SmartInspectorPanel';
 import { FloatingPopup } from '../FloatingPopup';
-import { Seg } from '../common';
-import { Icon } from '../Icons';
-import { defaultPanePositions, type Prefs } from '../../storage/persistence';
-import { opIndexFromKey, type CaptureScope } from '../../state/actions';
+import { defaultPanePositions } from '../../storage/persistence';
+import { opIndexFromKey } from '../../state/actions';
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -68,11 +66,12 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
 }
 
 export function Phase1Workspace() {
-  const { project, ui, store } = useStudy();
+  const { ui, store } = useStudy();
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? defaultPanePositions();
   const [ratio, setRatio] = useState(0.5);
   const [dragAxis, setDragAxis] = useState<'h' | 'v'>('v');
+  const [dropPane, setDropPane] = useState<'video' | 'timeline' | 'feed' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
@@ -93,10 +92,6 @@ export function Phase1Workspace() {
   const feedDocked = layout !== 'cinema' && !ui.sidePanelHidden && ui.feedPopout === 'docked';
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
 
-  const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
-  const isLive = !!activeSource?.isLiveStopwatch;
-  const firstVideo = project.videos.find(v => !v.isLiveStopwatch);
-
   const dockedEntries: { key: 'video' | 'timeline' | 'feed'; p: 'top' | 'bottom' | 'left' | 'right' }[] = [
     ...(videoDocked ? [{ key: 'video' as const, p: pos.video }] : []),
     { key: 'timeline' as const, p: pos.timeline },
@@ -108,58 +103,34 @@ export function Phase1Workspace() {
   const rightBlocks = dockedEntries.filter(x => x.p === 'right');
   const hasLower = leftBlocks.length + bottomBlocks.length + rightBlocks.length > 0;
 
-  const renderPane = (k: 'video' | 'timeline' | 'feed') => {
-    if (k === 'video') return <div key="video" id="pane-video" className="p1-pane"><VideoPlayerPanel /></div>;
-    if (k === 'timeline') return <div key="timeline" id="pane-timeline" className="p1-pane"><MultiTrackTimeline /></div>;
-    return <div key="feed" id="pane-feed" className="p1-pane"><SmartInspectorPanel /></div>;
-  };
+  const renderPane = (k: 'video' | 'timeline' | 'feed') => (
+    <div
+      key={k}
+      id={`pane-${k}`}
+      className="p1-pane"
+      style={dropPane === k ? { outline: '2px dashed var(--accent)', outlineOffset: -2 } : undefined}
+      onDragOver={e => {
+        if (e.dataTransfer.types.includes('text/timestudy-pane')) {
+          e.preventDefault();
+          if (dropPane !== k) setDropPane(k);
+        }
+      }}
+      onDragLeave={() => { if (dropPane === k) setDropPane(null); }}
+      onDrop={e => {
+        const from = e.dataTransfer.getData('text/timestudy-pane') as 'video' | 'timeline' | 'feed' | '';
+        setDropPane(null);
+        if (from === 'video' || from === 'timeline' || from === 'feed') {
+          e.preventDefault();
+          store.swapPanePositions(from, k);
+        }
+      }}
+    >
+      {k === 'video' ? <VideoPlayerPanel /> : k === 'timeline' ? <MultiTrackTimeline /> : <SmartInspectorPanel />}
+    </div>
+  );
 
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
-      <div className="row wrap" style={{ padding: '6px 10px', background: 'var(--panel)', borderBottom: '1px solid var(--border)' }}>
-        <div className="seg" role="group" aria-label="Capture mode">
-          <button type="button" id="btn-mode-video" className={!isLive ? 'on' : ''} onClick={() => {
-            if (firstVideo) store.setActive({ activeVideoId: firstVideo.id });
-            else store.toast('No video yet — click ＋ Video below to add one');
-          }}><Icon name="video" size={13} /> Video Mode</button>
-          <button type="button" id="btn-switch-live" className={isLive ? 'on' : ''} onClick={() => store.startLiveStopwatch()}><Icon name="stopwatch" size={13} /> Live Mode</button>
-        </div>
-        <div id="capture-scope-switch" className="row" style={{ gap: 6 }}>
-          <span className="small muted">Focus</span>
-          <Seg<CaptureScope>
-            label="Capture focus"
-            value={ui.captureScope}
-            onChange={v => store.setUiFlag({ captureScope: v })}
-            options={[
-              { v: 'all', l: 'All' },
-              { v: 'time_study', l: '⏱ Time Study' },
-              { v: 'smed', l: '⚡ SMED' },
-            ]}
-          />
-        </div>
-        <span className="small muted">Layout</span>
-        <Seg<Prefs['layout']> label="Workspace layout" value={layout} onChange={v => store.setPrefs({ layout: v })}
-          options={[{ v: 'split_v', l: '⬒ Top / Bottom' }, { v: 'split_h', l: '◧ Left / Right' }, { v: 'cinema', l: '▣ Cinema' }]} />
-        <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : ''}`} id="btn-toggle-side"
-          data-tip="Show / hide the Feed & Inspector panel to widen the Timeline"
-          onClick={() => store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden })}>
-          {ui.sidePanelHidden ? '◨ Show Feed' : '◨ Hide Feed'}
-        </button>
-        {!videoDocked ? (
-          <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
-            ↙ Dock Video
-          </button>
-        ) : null}
-        {ui.feedPopout === 'floating' && layout !== 'cinema' ? (
-          <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
-            ↙ Dock Feed
-          </button>
-        ) : null}
-        <span className="spacer" />
-        {layout === 'cinema' ? <button className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>{ui.drawerOpen ? 'Close panel' : 'Open inspector'}</button> : null}
-        <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} data-tip="Undo (Ctrl+Z)">↶ Undo</button>
-        <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} data-tip="Redo (Ctrl+Y)">↷ Redo</button>
-      </div>
       <ContextBar />
       <QuickCaptureBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragging.current = false; }}>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, sortedOps } from '../../state/actions';
-import { CAT_COLOR, Check } from '../common';
+import { CAT_COLOR } from '../common';
 import { Icon } from '../Icons';
 
 /**
@@ -19,7 +19,6 @@ export function QuickCaptureBar() {
   const nextOp = store.getNextOpForActiveOperator();
   const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
-  const activeStation = project.stations.find(s => s.id === ui.activeStationId);
   const curOpr = cur ? project.operators.find(o => o.id === cur.operatorId) : undefined;
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
@@ -86,19 +85,6 @@ export function QuickCaptureBar() {
         <Icon name="search" size={13} /> Jump to Op… <span className="kbd">/</span>
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva">⚡ SMED Focus</span> : null}
-      <span className="spacer" />
-      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator override above to loop one operator only'}
-        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-        label={`Loop ${activeOperator?.code ?? 'op'} only`} />
-      <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator override above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByOperator: b })}
-        label={`Filter ops (${activeOperator?.code ?? 'Auto'})`} />
-      <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
-        title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByStation: b })}
-        label={`Filter station (${activeStation?.code ?? 'Auto'})`} />
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </div>
   );

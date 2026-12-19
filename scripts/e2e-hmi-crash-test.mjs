@@ -547,7 +547,7 @@ try {
 
     // Workflow 1: Live Stopwatch Capture Lap
     await page.click('#nav-phase1');
-    await page.click('#btn-switch-live');
+    await page.click('#btn-live-stopwatch');
     await page.waitForSelector('#live-stopwatch-stage');
     const p1 = await fittsCenter('#btn-live-next');
     const p2 = await fittsCenter('#btn-live-stop');
