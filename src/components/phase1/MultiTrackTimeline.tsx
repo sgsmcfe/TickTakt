@@ -377,13 +377,13 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     e.stopPropagation();
     const x0 = e.clientX;
     const w0 = labelW;
-    const onMove = (mEv: MouseEvent) => store.setUiFlag({ tlLabelWidth: w0 + (mEv.clientX - x0) });
+    const onMove = (mEv: PointerEvent) => store.setUiFlag({ tlLabelWidth: w0 + (mEv.clientX - x0) });
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   const seekAt = (clientX: number, el: HTMLElement) => {
@@ -500,6 +500,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                       <Icon name="wrench" size={12} />
                     </button>
                   ) : null}
+                  <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} onClick={e => e.stopPropagation()} />
                 </div>
                 <div
                   style={{ position: 'relative', width }}
