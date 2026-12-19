@@ -69,33 +69,12 @@ export function Phase1Workspace() {
   const { ui, store } = useStudy();
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? defaultPanePositions();
-  const [hRatio, setHRatio] = useState(0.48);
-  const [vRatio, setVRatio] = useState(0.48);
-  const [rightW, setRightW] = useState(360);
+  const [hRatio, setHRatio] = useState(0.46);
+  const [leftW, setLeftW] = useState(350);
+  const [rightW, setRightW] = useState(350);
   const [dropPane, setDropPane] = useState<'video' | 'timeline' | 'feed' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const dragTarget = useRef<'h' | 'left' | 'right' | null>(null);
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (handleHotkey(store, e)) e.preventDefault(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [store]);
-
-  const onMove = (e: React.PointerEvent) => {
-    if (!dragTarget.current || !box.current) return;
-    const r = box.current.getBoundingClientRect();
-    if (dragTarget.current === 'h') {
-      const v = (e.clientY - r.top) / r.height;
-      setHRatio(Math.min(0.85, Math.max(0.15, v)));
-    } else if (dragTarget.current === 'left') {
-      const v = (e.clientX - r.left) / r.width;
-      setVRatio(Math.min(0.8, Math.max(0.15, v)));
-    } else if (dragTarget.current === 'right') {
-      const w = r.right - e.clientX;
-      setRightW(Math.min(720, Math.max(240, Math.round(w))));
-    }
-  };
 
   const videoDocked = ui.videoPopout === 'docked';
   const feedDocked = layout !== 'cinema' && !ui.sidePanelHidden && ui.feedPopout === 'docked';
@@ -111,6 +90,57 @@ export function Phase1Workspace() {
   const bottomBlocks = dockedEntries.filter(x => x.p === 'bottom');
   const rightBlocks = dockedEntries.filter(x => x.p === 'right');
   const hasLower = leftBlocks.length + bottomBlocks.length + rightBlocks.length > 0;
+  const hasStack = topBlocks.length + bottomBlocks.length > 0;
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (handleHotkey(store, e)) e.preventDefault(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [store]);
+
+  useEffect(() => {
+    const w = box.current?.clientWidth || 1192;
+    if (layout === 'cinema') {
+      setHRatio(0.62);
+      return;
+    }
+    if (layout === 'split_h') {
+      setHRatio(0.56);
+      setLeftW(pos.feed === 'left' ? 350 : Math.round(w * 0.42));
+      setRightW(pos.feed === 'right' ? 350 : Math.round(w * 0.42));
+      return;
+    }
+    const isCols3 = pos.video !== 'top' && pos.timeline !== 'top' && pos.feed !== 'top'
+      && pos.video !== pos.timeline && pos.video !== pos.feed && pos.timeline !== pos.feed
+      && ((pos.video === 'left' || pos.timeline === 'left' || pos.feed === 'left')
+        && (pos.video === 'bottom' || pos.timeline === 'bottom' || pos.feed === 'bottom')
+        && (pos.video === 'right' || pos.timeline === 'right' || pos.feed === 'right'));
+    if (isCols3) {
+      setLeftW(Math.max(280, Math.min(420, Math.round(w * 0.30))));
+      setRightW(Math.max(260, Math.min(340, Math.round(w * 0.26))));
+      return;
+    }
+    setHRatio(0.46);
+    const leftKey = pos.video === 'left' ? 'video' : pos.timeline === 'left' ? 'timeline' : pos.feed === 'left' ? 'feed' : null;
+    const rightKey = pos.video === 'right' ? 'video' : pos.timeline === 'right' ? 'timeline' : pos.feed === 'right' ? 'feed' : null;
+    setLeftW(leftKey === 'feed' ? 350 : Math.round(w * 0.45));
+    setRightW(rightKey === 'feed' ? 350 : Math.round(w * 0.45));
+  }, [layout, pos.video, pos.timeline, pos.feed]);
+
+  const onMove = (e: React.PointerEvent) => {
+    if (!dragTarget.current || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    if (dragTarget.current === 'h') {
+      const v = (e.clientY - r.top) / r.height;
+      setHRatio(Math.min(0.82, Math.max(0.18, v)));
+    } else if (dragTarget.current === 'left') {
+      const maxLeft = Math.max(240, Math.round(r.width - (rightBlocks.length ? rightW + 260 : 280)));
+      setLeftW(Math.min(maxLeft, Math.max(220, Math.round(e.clientX - r.left))));
+    } else if (dragTarget.current === 'right') {
+      const maxRight = Math.max(240, Math.round(r.width - (leftBlocks.length ? leftW + 260 : 280)));
+      setRightW(Math.min(maxRight, Math.max(220, Math.round(r.right - e.clientX))));
+    }
+  };
 
   const renderPane = (k: 'video' | 'timeline' | 'feed') => (
     <div
@@ -146,14 +176,61 @@ export function Phase1Workspace() {
         {layout === 'cinema' ? (
           <>
             {videoDocked ? (
-              <div style={{ flex: 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div>
-              </div>
+              <>
+                <div style={{ flex: `0 0 ${hRatio * 100}%`, display: 'flex', minHeight: 0, minWidth: 0 }}>
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div>
+                </div>
+                <div className="splitter h" role="separator" aria-label="Resize video and timeline"
+                  onPointerDown={e => { dragTarget.current = 'h'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+              </>
             ) : null}
-            <div className="p1-bottom" style={videoDocked ? { flex: '0 0 34%' } : { flex: 1, minHeight: 0 }}>
+            <div className="p1-bottom" style={{ flex: 1, minHeight: 0 }}>
               <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
             </div>
             {ui.drawerOpen ? <div className="drawer" id="cinema-drawer"><SmartInspectorPanel inDrawer /></div> : null}
+          </>
+        ) : layout === 'split_h' ? (
+          <>
+            {leftBlocks.length > 0 ? (
+              <>
+                <div className="p1-col-side p1-col-left" style={(hasStack || rightBlocks.length) ? { flex: `0 0 ${leftW}px` } : { flex: 1 }}>
+                  {leftBlocks.map(b => renderPane(b.key))}
+                </div>
+                {(hasStack || rightBlocks.length) ? (
+                  <div className="splitter v" role="separator" aria-label="Resize left and center panels"
+                    onPointerDown={e => { dragTarget.current = 'left'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                ) : null}
+              </>
+            ) : null}
+            {hasStack ? (
+              <div className="p1-stack">
+                {topBlocks.length > 0 ? (
+                  <div className="p1-band" style={bottomBlocks.length ? { flex: `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
+                    {topBlocks.map(b => renderPane(b.key))}
+                  </div>
+                ) : null}
+                {topBlocks.length > 0 && bottomBlocks.length > 0 ? (
+                  <div className="splitter h" role="separator" aria-label="Resize top and bottom panels"
+                    onPointerDown={e => { dragTarget.current = 'h'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                ) : null}
+                {bottomBlocks.length > 0 ? (
+                  <div className="p1-center-band">
+                    {bottomBlocks.map(b => renderPane(b.key))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {rightBlocks.length > 0 ? (
+              <>
+                {hasStack ? (
+                  <div className="splitter v" role="separator" aria-label="Resize center and right panels"
+                    onPointerDown={e => { dragTarget.current = 'right'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                ) : null}
+                <div className="p1-col-side p1-col-right" style={(hasStack || leftBlocks.length) ? { flex: `0 0 ${rightW}px` } : { flex: 1 }}>
+                  {rightBlocks.map(b => renderPane(b.key))}
+                </div>
+              </>
+            ) : null}
           </>
         ) : (
           <>
@@ -170,7 +247,7 @@ export function Phase1Workspace() {
               <div className="p1-mid">
                 {leftBlocks.length > 0 ? (
                   <>
-                    <div className="p1-col-side p1-col-left" style={(bottomBlocks.length || rightBlocks.length) ? { flex: `0 0 ${vRatio * 100}%` } : { flex: 1 }}>
+                    <div className="p1-col-side p1-col-left" style={(bottomBlocks.length || rightBlocks.length) ? { flex: `0 0 ${leftW}px` } : { flex: 1 }}>
                       {leftBlocks.map(b => renderPane(b.key))}
                     </div>
                     {(bottomBlocks.length || rightBlocks.length) ? (
@@ -186,7 +263,7 @@ export function Phase1Workspace() {
                 ) : null}
                 {rightBlocks.length > 0 ? (
                   <>
-                    {(leftBlocks.length || bottomBlocks.length) ? (
+                    {bottomBlocks.length > 0 ? (
                       <div className="splitter v" role="separator" aria-label="Resize center and right panels"
                         onPointerDown={e => { dragTarget.current = 'right'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
                     ) : null}

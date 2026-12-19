@@ -104,7 +104,7 @@ export class StudyStore {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', feedPopout: 'docked',
-      loopOperatorOnly: false, tlLabelWidth: 500, pip: null,
+      loopOperatorOnly: false, tlLabelWidth: 260, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false, jumpOpen: false,
       autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0 },
@@ -317,7 +317,7 @@ export class StudyStore {
     if (a === b) return;
     const cur = this.ui.prefs.panePositions ?? defaultPanePositions();
     if (cur[a] === cur[b]) return;
-    this.setPrefs({ layout: 'split_v', panePositions: { ...cur, [a]: cur[b], [b]: cur[a] } });
+    this.setPrefs({ layout: this.ui.prefs.layout === 'cinema' ? 'split_v' : this.ui.prefs.layout, panePositions: { ...cur, [a]: cur[b], [b]: cur[a] } });
   }
   setUnit(unit: Project['timeUnit']) { this.commit(p => ({ ...p, timeUnit: unit })); }
   setUiFlag(

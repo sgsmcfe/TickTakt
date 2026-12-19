@@ -374,7 +374,7 @@ export function VideoPlayerPanel() {
               {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
             </button>
             <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
-            <button type="button" className="btn sm" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
+            <button type="button" className="btn sm" id="btn-dock-video-popup" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
           </>
         ) : (
           <>
@@ -401,10 +401,11 @@ export function VideoPlayerPanel() {
       {ui.videoPopout === 'floating' && createPortal(
         <FloatingPopup
           id="video-float-popup"
+          className="floating-popup-flush"
           title={isLive ? `⏱ ${activeSource?.name ?? 'Live Stopwatch'}` : `🎬 ${video?.name ?? 'Video Player'}`}
           onClose={() => store.setUiFlag({ videoPopout: 'docked' })}
-          defaultPos={{ x: 48, y: 84 }}
-          defaultSize={{ w: 620, h: 420 }}
+          defaultPos={{ x: 270, y: 120 }}
+          defaultSize={{ w: 680, h: 440 }}
           minSize={{ w: 380, h: 280 }}
         >
           {stageAndTransport(true)}

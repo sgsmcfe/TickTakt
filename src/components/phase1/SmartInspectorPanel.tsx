@@ -257,7 +257,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
         {obsCount > 1 ? <span className="badge mono">{obsCount} selected</span> : null}
         {!inDrawer ? (
           isFloating ? (
-            <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
+            <button type="button" className="btn sm primary" id="btn-dock-feed-popup" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
           ) : (
             <button type="button" className="btn sm ghost" id="btn-float-feed" onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
           )
@@ -329,9 +329,10 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
     return createPortal(
       <FloatingPopup
         id="feed-float-popup"
+        className="floating-popup-flush"
         title={`📋 Lap Feed & Inspector (${sessionObs.length})`}
         onClose={() => store.setUiFlag({ feedPopout: 'docked' })}
-        defaultPos={{ x: 760, y: 110 }}
+        defaultPos={{ x: 960, y: 120 }}
         defaultSize={{ w: 400, h: 540 }}
         minSize={{ w: 300, h: 320 }}
       >

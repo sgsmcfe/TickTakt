@@ -426,7 +426,8 @@ try {
     });
 
     await step(10, 'Click bar in Live Multi-Track Gantt and verify Inspector opens', async () => {
-      await page.locator('#timeline .tl-bar').first().click({ force: true });
+      await page.evaluate(() => { const el = document.querySelector('#timeline'); if (el) el.scrollLeft = 0; });
+      await page.locator('#timeline .tl-bar').first().click();
       await page.waitForSelector('#obs-inspector');
       await page.fill('#obs-note', 'Inspected from Live Gantt');
       const closePop = page.locator('#obs-popup .floating-popup-close');
