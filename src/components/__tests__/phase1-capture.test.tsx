@@ -75,6 +75,31 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#phase1 #pane-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed')).not.toBeNull();
 
+    // 3rd row #quick-capture-bar removed; controls unified inside Timeline header + top-right overlay on Video
+    expect(container.querySelector('#quick-capture-bar')).toBeNull();
+    expect(container.querySelector('#phase1 #pane-timeline #btn-next-step')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-float-video')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-detach-video')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-feed #btn-detach-feed')).not.toBeNull();
+
+    // Full labels in #context-bar and Follow Playhead + Zoom moved inside Options popover
+    const ctxText = container.querySelector('#context-bar')!.textContent ?? '';
+    expect(ctxText).toContain('Operator');
+    expect(ctxText).toContain('Station');
+    expect(ctxText).toContain('Location');
+    fireEvent.click(container.querySelector('#btn-ctx-options')!);
+    expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
+    expect(container.querySelector('#ctx-options-popover #tl-zoom-slider')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-ctx-options')!);
+
+    // Float & Dock Timeline
+    fireEvent.click(container.querySelector('#btn-float-timeline')!);
+    expect(container.querySelector('#phase1 #pane-timeline')).toBeNull();
+    expect(document.querySelector('#timeline-float-popup')).not.toBeNull();
+    expect(document.querySelectorAll('#btn-dock-timeline')).toHaveLength(1);
+    fireEvent.click(container.querySelector('#btn-dock-timeline')!);
+    expect(container.querySelector('#phase1 #pane-timeline')).not.toBeNull();
+
     // Sticky timeline operation column has resizer handles and adjusts width between 120..700px
     expect(container.querySelectorAll('#timeline .tl-col-resizer').length).toBeGreaterThan(1);
     act(() => store.setUiFlag({ tlLabelWidth: 260 }));
@@ -362,9 +387,9 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     act(() => { store.quickAddOperation('Live Torque Step'); });
 
-    fireEvent.click(container.querySelector('#btn-live-next')!);
+    fireEvent.click(container.querySelector('#btn-next-step')!);
     act(() => { store.media.tick(4.5); });
-    fireEvent.click(container.querySelector('#btn-live-stop')!);
+    fireEvent.click(container.querySelector('#btn-stop-step')!);
 
     expect(store.state.project.observations).toHaveLength(1);
     const lap = store.state.project.observations[0]!;

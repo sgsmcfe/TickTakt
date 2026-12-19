@@ -3,7 +3,6 @@ import { useStudy } from '../../state/StudyContext';
 import type { StudyStore } from '../../state/StudyStore';
 import { VideoPlayerPanel } from './VideoPlayerPanel';
 import { ContextBar, MultiTrackTimeline } from './MultiTrackTimeline';
-import { QuickCaptureBar } from './QuickCaptureBar';
 import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } from './SmartInspectorPanel';
 import { FloatingPopup } from '../FloatingPopup';
 import { defaultPanePositions } from '../../storage/persistence';
@@ -77,12 +76,13 @@ export function Phase1Workspace() {
   const dragTarget = useRef<'h' | 'left' | 'right' | null>(null);
 
   const videoDocked = ui.videoPopout === 'docked';
+  const timelineDocked = ui.timelinePopout === 'docked';
   const feedDocked = layout !== 'cinema' && !ui.sidePanelHidden && ui.feedPopout === 'docked';
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
 
   const dockedEntries: { key: 'video' | 'timeline' | 'feed'; p: 'top' | 'bottom' | 'left' | 'right' }[] = [
     ...(videoDocked ? [{ key: 'video' as const, p: pos.video }] : []),
-    { key: 'timeline' as const, p: pos.timeline },
+    ...(timelineDocked ? [{ key: 'timeline' as const, p: pos.timeline }] : []),
     ...(feedDocked ? [{ key: 'feed' as const, p: pos.feed }] : []),
   ];
   const topBlocks = dockedEntries.filter(x => x.p === 'top');
@@ -171,22 +171,30 @@ export function Phase1Workspace() {
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
       <ContextBar />
-      <QuickCaptureBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragTarget.current = null; }}>
         {layout === 'cinema' ? (
           <>
             {videoDocked ? (
               <>
-                <div style={{ flex: `0 0 ${hRatio * 100}%`, display: 'flex', minHeight: 0, minWidth: 0 }}>
+                <div style={{ flex: timelineDocked ? `0 0 ${hRatio * 100}%` : 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div>
                 </div>
-                <div className="splitter h" role="separator" aria-label="Resize video and timeline"
-                  onPointerDown={e => { dragTarget.current = 'h'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                {timelineDocked ? (
+                  <div className="splitter h" role="separator" aria-label="Resize video and timeline"
+                    onPointerDown={e => { dragTarget.current = 'h'; try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } }} />
+                ) : null}
               </>
             ) : null}
-            <div className="p1-bottom" style={{ flex: 1, minHeight: 0 }}>
-              <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
-            </div>
+            {timelineDocked ? (
+              <div className="p1-bottom" style={{ flex: 1, minHeight: 0 }}>
+                <div className="p1-tl" style={{ overflow: 'hidden' }}><MultiTrackTimeline /></div>
+              </div>
+            ) : !videoDocked ? (
+              <div className="empty" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+                <p className="muted">All panes are currently detached.</p>
+                <button type="button" className="btn primary" id="btn-dock-all-panes" onClick={() => store.setUiFlag({ videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked', sidePanelHidden: false })}>↙ Dock all panes</button>
+              </div>
+            ) : null}
             {ui.drawerOpen ? <div className="drawer" id="cinema-drawer"><SmartInspectorPanel inDrawer /></div> : null}
           </>
         ) : layout === 'split_h' ? (
@@ -276,10 +284,17 @@ export function Phase1Workspace() {
             ) : null}
           </>
         )}
+        {layout !== 'cinema' && dockedEntries.length === 0 ? (
+          <div className="empty" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
+            <p className="muted">All panes are currently detached.</p>
+            <button type="button" className="btn primary" id="btn-dock-all-panes" onClick={() => store.setUiFlag({ videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked', sidePanelHidden: false })}>↙ Dock all panes</button>
+          </div>
+        ) : null}
       </div>
 
       {!videoDocked ? <VideoPlayerPanel /> : null}
-      {layout !== 'cinema' && ui.feedPopout === 'floating' ? <SmartInspectorPanel /> : null}
+      {!timelineDocked ? <MultiTrackTimeline /> : null}
+      {layout !== 'cinema' && ui.feedPopout !== 'docked' ? <SmartInspectorPanel /> : null}
 
       {ui.obsPopupOpen && obsCount > 0 ? (
         <FloatingPopup

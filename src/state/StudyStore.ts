@@ -54,8 +54,8 @@ export interface UiState {
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
-  sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating';
-  loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number;
+  sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
+  loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
@@ -103,8 +103,8 @@ export class StudyStore {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
-      selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', feedPopout: 'docked',
-      loopOperatorOnly: false, tlLabelWidth: 260, pip: null,
+      selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
+      loopOperatorOnly: false, tlLabelWidth: 260, tlZoom: 8, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false, jumpOpen: false,
       autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0 },
@@ -304,12 +304,14 @@ export class StudyStore {
   setPanePosition(pane: 'video' | 'timeline' | 'feed', pos: PanePosition | 'float') {
     if (pos === 'float') {
       if (pane === 'video') this.setUiFlag({ videoPopout: 'floating' });
+      else if (pane === 'timeline') this.setUiFlag({ timelinePopout: 'floating' });
       else if (pane === 'feed') this.setUiFlag({ feedPopout: 'floating' });
       return;
     }
     const cur = this.ui.prefs.panePositions ?? defaultPanePositions();
     const nextPositions: PanePositions = { ...cur, [pane]: pos };
     if (pane === 'video' && this.ui.videoPopout !== 'docked') this.setUiFlag({ videoPopout: 'docked' });
+    if (pane === 'timeline' && this.ui.timelinePopout !== 'docked') this.setUiFlag({ timelinePopout: 'docked' });
     if (pane === 'feed') this.setUiFlag({ feedPopout: 'docked', sidePanelHidden: false });
     this.setPrefs({ panePositions: nextPositions });
   }
@@ -327,7 +329,7 @@ export class StudyStore {
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
-        | 'sidePanelHidden' | 'videoPopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth'
+        | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom'
       >
     >,
   ) {
@@ -347,6 +349,9 @@ export class StudyStore {
     }
     if ('tlLabelWidth' in patch && patch.tlLabelWidth !== undefined) {
       next.tlLabelWidth = Math.max(120, Math.min(700, Math.round(patch.tlLabelWidth)));
+    }
+    if ('tlZoom' in patch && patch.tlZoom !== undefined) {
+      next.tlZoom = Math.max(2, Math.min(60, Math.round(patch.tlZoom)));
     }
     this.setUi(next);
   }

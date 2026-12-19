@@ -336,9 +336,9 @@ try {
     throw new Error(`Expected unified operator filter disabled in Auto, got ${liveFilterDisabled}`);
   }
   const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
-  await page.click('#btn-live-next');
+  await page.click('#btn-next-step');
   await page.evaluate(() => window.__timestudy.media.tick(3.2));
-  await page.click('#btn-live-stop');
+  await page.click('#btn-stop-step');
   const obsAfterLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   if (obsAfterLive !== obsBeforeLive + 1) throw new Error(`Expected Live observation count ${obsBeforeLive + 1}, got ${obsAfterLive}`);
   const liveBars = await page.locator('#timeline .tl-bar').count();

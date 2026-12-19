@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
+import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, touch } from '../../state/actions';
 import { CAT_BAR_FG, CAT_COLOR, Check, Seg } from '../common';
 import { Icon } from '../Icons';
+import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
+import { CaptureControlsInline } from './QuickCaptureBar';
 import { timecode } from '../../engine/timeFormat';
 import type { Observation } from '../../types/domain';
 
@@ -96,7 +99,7 @@ export function ContextBar() {
     <div className="ctx-bar" id="context-bar">
       <div className="ctx-scroll">
       <div className="ctx-group" role="group" aria-label="Active operator">
-        <span className="small muted">Op</span>
+        <span className="small muted">Operator</span>
         <select
           id="sel-ctx-operator"
           aria-label="Active operator"
@@ -111,7 +114,7 @@ export function ContextBar() {
         <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
       </div>
       <div className="ctx-group" role="group" aria-label="Active station">
-        <span className="small muted">St</span>
+        <span className="small muted">Station</span>
         <select
           id="sel-ctx-station"
           aria-label="Active station"
@@ -126,7 +129,7 @@ export function ContextBar() {
         <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
       </div>
       <div className="ctx-group" role="group" aria-label="Active location">
-        <span className="small muted">Loc</span>
+        <span className="small muted">Location</span>
         <select
           id="sel-ctx-location"
           aria-label="Active location"
@@ -143,15 +146,15 @@ export function ContextBar() {
       <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
         title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator above to filter operations'}
         onChange={b => store.setUiFlag({ filterByOperator: b })}
-        label={`Filter ${activeOperator?.code ?? 'op'}`} />
+        label={<span>{`Filter ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
       <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
         title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
         onChange={b => store.setUiFlag({ filterByStation: b })}
-        label={`Filter ${activeStation?.code ?? 'st'}`} />
+        label={<span>{`Filter ${activeStation ? activeStation.name : 'station'}`}</span>} />
       <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
         title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
         onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-        label={`Loop ${activeOperator?.code ?? 'op'}`} />
+        label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
       </div>
       {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0 }}><span className="rec-dot" />{open} rec <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
@@ -159,7 +162,12 @@ export function ContextBar() {
           ↙ Video
         </button>
       ) : null}
-      {ui.feedPopout === 'floating' && layout !== 'cinema' ? (
+      {ui.timelinePopout !== 'docked' ? (
+        <button type="button" className="btn sm primary" id="btn-dock-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} data-tip="Dock floating timeline back into workspace">
+          ↙ Timeline
+        </button>
+      ) : null}
+      {ui.feedPopout !== 'docked' && layout !== 'cinema' ? (
         <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
           ↙ Feed
         </button>
@@ -170,13 +178,18 @@ export function ContextBar() {
         </button>
       ) : null}
       <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture options (Auto-Chain, Auto-Pause)">
+        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Zoom)">
           ⚙ Options ▾
         </button>
         {optOpen ? (
-          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 200, padding: 10, gap: 8 }}>
+          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
             <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain next step" />
             <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
+            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
+            <label className="row small" style={{ gap: 6, justifyContent: 'space-between' }}>
+              <span className="muted">Timeline zoom</span>
+              <input id="tl-zoom-slider" type="range" min={2} max={60} value={ui.tlZoom} aria-label="Timeline zoom" style={{ width: 110 }} onChange={e => store.setUiFlag({ tlZoom: Number(e.target.value) })} />
+            </label>
           </div>
         ) : null}
       </div>
@@ -249,11 +262,26 @@ interface LassoState {
 export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectObs?: (obsId: string) => void; id?: string } = {}) {
   const { project, ui, store } = useStudy();
   const m = useMedia();
-  const [zoom, setZoom] = useState(8); // px per second
+  const zoom = ui.tlZoom;
   const [addingOp, setAddingOp] = useState(false);
   const [newOpName, setNewOpName] = useState('');
   const [hoverLaneKey, setHoverLaneKey] = useState<string | null>(null);
   const [lassoBox, setLassoBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const isMain = !onSelectObs;
+  const popoutHost = useDetachedWindow({
+    active: isMain && ui.timelinePopout === 'window',
+    title: `Timeline · ${project.name}`,
+    rootId: 'timeline-popout-root',
+    windowName: 'TimeStudyTimelineWindow',
+    theme: ui.prefs.theme,
+    width: 980,
+    height: 460,
+    onFallbackFloat: () => {
+      store.toast('Popup window blocked by browser — opened floating popup instead');
+      store.setUiFlag({ timelinePopout: 'floating' });
+    },
+    onClose: () => store.setUiFlag({ timelinePopout: 'docked' }),
+  });
 
   const rawLabelW = ui.tlLabelWidth || DEFAULT_LABEL_W;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -267,7 +295,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [ui.timelinePopout, popoutHost]);
   const labelW = tlContainerW > 0 ? Math.min(rawLabelW, Math.max(130, Math.round(tlContainerW * 0.46))) : rawLabelW;
   const gridRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragState | null>(null);
@@ -538,46 +566,55 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     setAddingOp(false);
   };
 
-  return (
-    <div className="col" style={{ gap: 0, height: '100%' }}>
-      <div className="row wrap" style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)' }}>
-        <Seg label="Group timeline by" value={ui.groupBy} onChange={v => store.setUiFlag({ groupBy: v })} options={[{ v: 'operation', l: 'By Operation' }, { v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
-        {addingOp ? (
-          <div className="row" style={{ gap: 4 }}>
-            <input type="text" autoFocus id="quick-op-input" placeholder={ui.captureScope === 'smed' ? 'New SMED step…' : 'New operation name…'} value={newOpName} style={{ width: 160, padding: '3px 7px' }}
-              onChange={e => setNewOpName(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(e.shiftKey); }
-                else if (e.key === 'Escape') { setNewOpName(''); setAddingOp(false); }
-              }} />
-            <button type="button" className="btn sm" id="btn-quick-op-add" onClick={() => submitQuickOp(false)}>Add</button>
-            <button type="button" className="btn sm primary" id="btn-quick-op-start" data-tip="Add and immediately start timing at playhead (Shift+Enter)" onClick={() => submitQuickOp(true)}>▶ Add &amp; Start</button>
-            <button type="button" className="btn sm ghost" aria-label="Cancel adding operation" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
+  const isPopout = isMain && ui.timelinePopout !== 'docked';
+  const timelineContent = (
+    <div className="col" style={{ gap: 0, height: '100%', minHeight: 0, flex: 1 }}>
+      <div className="tl-head">
+        <div className="tl-head-scroll">
+          {isMain ? <CaptureControlsInline /> : null}
+          <Seg label="Group timeline by" value={ui.groupBy} onChange={v => store.setUiFlag({ groupBy: v })} options={[{ v: 'operation', l: 'By Operation' }, { v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
+          {addingOp ? (
+            <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+              <input type="text" autoFocus id="quick-op-input" placeholder={ui.captureScope === 'smed' ? 'New SMED step…' : 'New operation name…'} value={newOpName} style={{ width: 160, padding: '3px 7px' }}
+                onChange={e => setNewOpName(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(e.shiftKey); }
+                  else if (e.key === 'Escape') { setNewOpName(''); setAddingOp(false); }
+                }} />
+              <button type="button" className="btn sm" id="btn-quick-op-add" onClick={() => submitQuickOp(false)}>Add</button>
+              <button type="button" className="btn sm primary" id="btn-quick-op-start" data-tip="Add and immediately start timing at playhead (Shift+Enter)" onClick={() => submitQuickOp(true)}>▶ Add &amp; Start</button>
+              <button type="button" className="btn sm ghost" aria-label="Cancel adding operation" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
+            </div>
+          ) : (
+            <button type="button" className="btn sm" id="btn-quick-add-op" style={{ flexShrink: 0 }} data-tip="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>
+              {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
+            </button>
+          )}
+          {ui.selectedObsIds.length > 1 ? (
+            <button type="button" className="btn sm primary" id="btn-open-batch-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ obsPopupOpen: true })}>
+              ✎ {ui.selectedObsIds.length} selected
+            </button>
+          ) : null}
+        </div>
+        {isMain ? (
+          <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+            {isPopout ? (
+              <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Rattacher la Timeline">↙ Dock</button>
+            ) : (
+              <>
+                <span
+                  className="btn sm ghost"
+                  data-pane-drag="timeline"
+                  draggable
+                  title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
+                  style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
+                  onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
+                >⋮⋮</span>
+                <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Détacher la Timeline en fenêtre flottante">▣ Float</button>
+                <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Ouvrir la Timeline dans une 2e fenêtre">🗗 Detach</button>
+              </>
+            )}
           </div>
-        ) : (
-          <button type="button" className="btn sm" id="btn-quick-add-op" data-tip="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>
-            {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
-          </button>
-        )}
-        <span className="small muted">Zoom</span>
-        <input type="range" min={2} max={60} value={zoom} aria-label="Timeline zoom" onChange={e => setZoom(Number(e.target.value))} />
-        <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
-        {ui.selectedObsIds.length > 1 ? (
-          <button type="button" className="btn sm primary" id="btn-open-batch-popup" onClick={() => store.setUiFlag({ obsPopupOpen: true })}>
-            ✎ {ui.selectedObsIds.length} selected
-          </button>
-        ) : null}
-        <span className="spacer" />
-        <span className="small faint">Click bar to inspect · Drag across lanes to reassign · Ctrl/Shift or drag empty to multi-select</span>
-        {!onSelectObs ? (
-          <span
-            className="btn sm ghost"
-            data-pane-drag="timeline"
-            draggable
-            title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
-            style={{ cursor: 'grab', userSelect: 'none' }}
-            onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
-          >⋮⋮</span>
         ) : null}
       </div>
       <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
@@ -689,6 +726,27 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
       </div>
     </div>
   );
+
+  if (isMain && ui.timelinePopout === 'floating') {
+    return createPortal(
+      <FloatingPopup
+        id="timeline-float-popup"
+        className="floating-popup-flush"
+        title={`⏱ Timeline · ${project.name}`}
+        onClose={() => store.setUiFlag({ timelinePopout: 'docked' })}
+        defaultPos={{ x: 260, y: 360 }}
+        defaultSize={{ w: 920, h: 420 }}
+        minSize={{ w: 460, h: 260 }}
+      >
+        {timelineContent}
+      </FloatingPopup>,
+      document.body,
+    );
+  }
+  if (isMain && ui.timelinePopout === 'window') {
+    return popoutHost ? createPortal(timelineContent, popoutHost) : null;
+  }
+  return timelineContent;
 }
 
 function tickStep(zoom: number) { return zoom >= 30 ? 2 : zoom >= 12 ? 5 : zoom >= 5 ? 10 : 30; }
