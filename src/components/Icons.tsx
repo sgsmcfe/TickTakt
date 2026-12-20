@@ -8,7 +8,7 @@ export type IconName =
   | 'present' | 'stopwatch' | 'search' | 'camera' | 'printer'
   | 'bolt' | 'alert' | 'link' | 'download' | 'eyeOff' | 'shield'
   | 'wrench' | 'box' | 'scale' | 'route' | 'scissors' | 'image'
-  | 'ergo' | 'check' | 'table' | 'edit' | 'map';
+  | 'ergo' | 'check' | 'table' | 'edit' | 'map' | 'pause';
 
 const PATHS: Record<IconName, ReactNode> = {
   video: <><rect x="1.5" y="3.2" width="9.5" height="9.6" rx="1.4" /><path d="M11 6.3 14.5 4.2v7.6L11 9.7" /></>,
@@ -53,6 +53,7 @@ const PATHS: Record<IconName, ReactNode> = {
   table: <><rect x="2" y="2.8" width="12" height="10.4" rx="1.2" /><path d="M2 6.2h12M6.2 6.2v7M10.2 6.2v7" /></>,
   edit: <path d="m10.8 2.7 2.5 2.5-7.4 7.4-3.1.6.6-3.1 7.4-7.4Z" />,
   map: <path d="M2 3.8 6 2.5l4 1.3 4-1.3v9.7L10 13.5l-4-1.3-4 1.3V3.8ZM6 2.5v9.7M10 3.8v9.7" />,
+  pause: <><rect x="3.8" y="3" width="2.8" height="10" rx=".7" /><rect x="9.4" y="3" width="2.8" height="10" rx=".7" /></>,
 };
 
 export function Icon({ name, size = 15, className = '' }: { name: IconName; size?: number; className?: string }) {

@@ -405,10 +405,15 @@ try {
       assert(bars === 4, `Expected 4 .tl-bar elements in Live Gantt, got ${bars}`);
     });
 
-    await step(7, 'Group Live Multi-Track Gantt by Operator and Station', async () => {
-      await page.locator('[aria-label="Group timeline by"] button:has-text("By Operator")').click();
-      await page.locator('[aria-label="Group timeline by"] button:has-text("By Station")').click();
-      await page.locator('[aria-label="Group timeline by"] button:has-text("By Operation")').click();
+    await step(7, 'Confirm Operation-only Timeline and cleaned capture header', async () => {
+      const groupSegCount = await page.locator('[aria-label="Group timeline by"]').count();
+      const nextSelCount = await page.locator('#sel-next-step').count();
+      const jumpBtnCount = await page.locator('#btn-jump-op').count();
+      const colHeader = (await page.locator('#timeline .tl-label b').first().textContent())?.trim();
+      assert(groupSegCount === 0, `Expected Group timeline by selector removed, got ${groupSegCount}`);
+      assert(nextSelCount === 0, `Expected #sel-next-step removed, got ${nextSelCount}`);
+      assert(jumpBtnCount === 0, `Expected #btn-jump-op removed, got ${jumpBtnCount}`);
+      assert(colHeader === 'Operation', `Expected Operation column header, got "${colHeader}"`);
     });
 
     await step(8, 'Toggle Follow Playhead and adjust Live Gantt zoom slider', async () => {
@@ -421,8 +426,13 @@ try {
       await page.click('#btn-ctx-options');
     });
 
-    await step(9, 'Verify Pause button pauses Live clock without discarding laps', async () => {
-      await page.click('#btn-play');
+    await step(9, 'Verify Timeline Pause icon (#btn-tl-pause) toggles Live clock without discarding laps', async () => {
+      await page.click('#btn-tl-pause');
+      const playingAfterResume = await page.evaluate(() => window.__timestudy.media.state.playing);
+      assert(playingAfterResume === true, 'Expected #btn-tl-pause to resume Live clock');
+      await page.click('#btn-tl-pause');
+      const playingAfterPause = await page.evaluate(() => window.__timestudy.media.state.playing);
+      assert(playingAfterPause === false, 'Expected #btn-tl-pause to pause Live clock');
       const lapsVisible = await page.locator('#live-laps-feed [data-live-lap]').count();
       assert(lapsVisible === 4, `Expected 4 lap cards, got ${lapsVisible}`);
     });

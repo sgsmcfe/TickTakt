@@ -41,6 +41,11 @@ export function CaptureControlsInline() {
   const nextIdx = nextOp ? loopPool.findIndex(o => o.id === nextOp.id) : -1;
   const nextPrefix = nextOp ? stepPrefix(nextOp.id, nextIdx) : '';
 
+  const realVideos = project.videos.filter(v => !v.isLiveStopwatch);
+  const liveSessions = project.videos.filter(v => v.isLiveStopwatch);
+  const activeSource = project.videos.find(v => v.id === ui.activeVideoId) ?? realVideos[0] ?? liveSessions[0];
+  const isLive = !!activeSource?.isLiveStopwatch;
+
   return (
     <>
       {cur && curOp ? (
@@ -61,21 +66,28 @@ export function CaptureControlsInline() {
         <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
         <span className="kbd">Enter</span>
       </button>
-      <select id="sel-next-step" aria-label="Next step override" value={ui.nextStepOverrideOpId ?? ''}
-        style={{ maxWidth: 98, flexShrink: 0 }}
-        data-tip="Pick which step starts on next Enter (otherwise loops 1 → N → 1 automatically)"
-        onChange={e => store.setUiFlag({ nextStepOverrideOpId: e.target.value || undefined })}>
-        <option value="">Auto ({nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'})</option>
-        {loopPool.map((op, i) => (
-          <option key={op.id} value={op.id}>{stepPrefix(op.id, i)}. {op.name}</option>
-        ))}
-      </select>
+      <button
+        type="button"
+        className={`btn sm ${!m.playing && (cur || m.time > 0) ? 'primary' : ''}`}
+        id="btn-tl-pause"
+        aria-label={m.playing ? 'Pause (Space)' : 'Resume / Play (Space)'}
+        aria-pressed={!m.playing && (!!cur || m.time > 0)}
+        disabled={!activeSource}
+        style={{ flexShrink: 0, minWidth: 28, minHeight: 24, justifyContent: 'center' }}
+        data-tip={m.playing ? 'Pause video / stopwatch (Space)' : 'Resume / Play video or stopwatch (Space)'}
+        onClick={() => {
+          if (isLive && !m.playing) {
+            store.media.setRate(1);
+            store.media.setLive(true);
+          }
+          store.media.toggle();
+        }}
+      >
+        <Icon name="pause" size={13} />
+      </button>
       <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
         data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
         ■ Stop <span className="kbd">⇧↵</span>
-      </button>
-      <button type="button" className="btn sm" id="btn-jump-op" aria-label="Jump to operation" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ jumpOpen: true })} data-tip="Jump to any operation by name or code (/)">
-        <Icon name="search" size={13} /> <span className="kbd">/</span>
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
