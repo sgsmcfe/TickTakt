@@ -78,6 +78,15 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     // 3rd row #quick-capture-bar removed; controls unified inside Timeline header + top-right overlay on Video
     expect(container.querySelector('#quick-capture-bar')).toBeNull();
     expect(container.querySelector('#phase1 #pane-timeline #btn-next-step')).not.toBeNull();
+    expect(container.querySelector('#phase1 #pane-timeline #btn-tl-pause')).not.toBeNull();
+    expect(container.querySelector('#sel-next-step')).toBeNull();
+    expect(container.querySelector('#btn-jump-op')).toBeNull();
+    expect(container.querySelector('[aria-label="Group timeline by"]')).toBeNull();
+    expect(store.media.state.playing).toBe(false);
+    fireEvent.click(container.querySelector('#btn-tl-pause')!);
+    expect(store.media.state.playing).toBe(true);
+    fireEvent.click(container.querySelector('#btn-tl-pause')!);
+    expect(store.media.state.playing).toBe(false);
     expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-float-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-detach-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed #btn-detach-feed')).not.toBeNull();
@@ -366,8 +375,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(created.defaultStationId).toBe(newSt.id);
     expect(store.state.ui.openCaptures[created.id]).toBeDefined();
 
-    // Quick-Jump palette create & start via Enter
-    fireEvent.click(container.querySelector('#btn-jump-op')!);
+    // Quick-Jump palette create & start via '/' hotkey + Enter
+    act(() => { handleHotkey(store, new KeyboardEvent('keydown', { key: '/' })); });
     const search = container.querySelector('#jump-search') as HTMLInputElement;
     fireEvent.change(search, { target: { value: 'Apply label' } });
     fireEvent.keyDown(search, { key: 'Enter' });

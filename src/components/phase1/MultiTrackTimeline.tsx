@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from '
 import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, touch } from '../../state/actions';
-import { CAT_BAR_FG, CAT_COLOR, Check, Seg } from '../common';
+import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
 import { CaptureControlsInline } from './QuickCaptureBar';
@@ -352,22 +352,6 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         rows: p.rows,
       };
     };
-    if (ui.groupBy === 'operator') {
-      return project.operators.map(o => {
-        const all = project.observations.filter(x => x.operatorId === o.id);
-        return mk(o.id, o.name, o.color, vObs.filter(x => x.operatorId === o.id), all.length, undefined, all);
-      });
-    }
-    if (ui.groupBy === 'station') {
-      const l = project.stations.map(s => {
-        const all = project.observations.filter(x => x.stationId === s.id);
-        return mk(s.id, s.name, s.color, vObs.filter(x => x.stationId === s.id), all.length, undefined, all);
-      });
-      const noneV = vObs.filter(x => !x.stationId || !project.stations.some(s => s.id === x.stationId));
-      const noneAll = project.observations.filter(x => !x.stationId || !project.stations.some(s => s.id === x.stationId));
-      if (noneV.length || noneAll.length) l.push(mk('__none', 'Off-station / none', 'var(--offcycle)', noneV, noneAll.length, undefined, noneAll));
-      return l;
-    }
     return visibleOps.map(op => {
       const all = project.observations.filter(x => x.operationId === op.id);
       return mk(
@@ -380,7 +364,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         all,
       );
     });
-  }, [project, ui.activeVideoId, ui.groupBy, visibleOps]);
+  }, [project, ui.activeVideoId, visibleOps]);
 
   const orderedObsIds = useMemo(() => lanes.flatMap(l => l.obs.map(o => o.id)), [lanes]);
   const selectedSet = useMemo(() => new Set(ui.selectedObsIds), [ui.selectedObsIds]);
@@ -481,16 +465,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         if (d.edge === 'move' && dropLaneKey && dropLaneKey !== d.sourceLaneKey) {
           const tl = lanes.find(x => x.key === dropLaneKey);
           if (tl) {
-            if (ui.groupBy === 'operation') {
-              store.batchEditObs(d.targetIds, { operationId: tl.key });
-              store.toast(`Moved ${d.targetIds.length} obs to "${tl.label}"`);
-            } else if (ui.groupBy === 'operator') {
-              store.batchEditObs(d.targetIds, { operatorId: tl.key });
-              store.toast(`Moved ${d.targetIds.length} obs to operator "${tl.label}"`);
-            } else if (ui.groupBy === 'station') {
-              store.batchEditObs(d.targetIds, { stationId: tl.key === '__none' ? undefined : tl.key });
-              store.toast(`Moved ${d.targetIds.length} obs to "${tl.label}"`);
-            }
+            store.batchEditObs(d.targetIds, { operationId: tl.key });
+            store.toast(`Moved ${d.targetIds.length} obs to "${tl.label}"`);
           }
         }
       }
@@ -572,7 +548,6 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
       <div className="tl-head">
         <div className="tl-head-scroll">
           {isMain ? <CaptureControlsInline /> : null}
-          <Seg label="Group timeline by" value={ui.groupBy} onChange={v => store.setUiFlag({ groupBy: v })} options={[{ v: 'operation', l: 'By Operation' }, { v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
           {addingOp ? (
             <div className="row" style={{ gap: 4, flexShrink: 0 }}>
               <input type="text" autoFocus id="quick-op-input" placeholder={ui.captureScope === 'smed' ? 'New SMED step…' : 'New operation name…'} value={newOpName} style={{ width: 160, padding: '3px 7px' }}
@@ -621,7 +596,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>
           <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 4, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
             <div className="tl-label" style={{ width: labelW, flex: 'none', background: 'var(--panel-2)', position: 'sticky', left: 0, zIndex: 5 }}>
-              <b className="small">{ui.groupBy === 'operation' ? 'Operation' : ui.groupBy === 'operator' ? 'Operator' : 'Station'}</b>
+              <b className="small">Operation</b>
               <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} />
             </div>
             <div style={{ position: 'relative', width, cursor: 'pointer' }} onClick={e => seekAt(e.clientX, e.currentTarget)} id="tl-ruler">
@@ -637,8 +612,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             const op = l.opId ? opById.get(l.opId) : undefined;
             const isSmed = op ? isSmedOp(op) : false;
             const dropTarget = hoverLaneKey === l.key;
-            const showPcs = ui.groupBy === 'operation';
-            const hasMultiVidDiff = showPcs ? l.totalStudyPieces > l.videoPieces : l.totalStudyObs > l.obs.length;
+            const hasMultiVidDiff = l.totalStudyPieces > l.videoPieces;
             const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
             const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
             const hasSelected = l.obs.some(o => o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id));
@@ -656,10 +630,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                   {hotkey ? <span className="badge mono" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
                   {isSmed ? <span className="badge nnva" data-tip="SMED changeover step">SMED</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
-                  <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={showPcs ? `${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study` : `${l.obs.length} obs in active video · ${l.totalStudyObs} total in study`}>
-                    {showPcs
-                      ? `${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`
-                      : (hasMultiVidDiff ? `${l.obs.length}/${l.totalStudyObs}` : l.obs.length)}
+                  <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
+                    {`${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`}
                   </span>
                   {op ? (
                     <button
@@ -690,9 +662,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                     const opx = opById.get(o.operationId);
                     const opr = oprById.get(o.operatorId);
                     const st = o.stationId ? stById.get(o.stationId) : undefined;
-                    const catKey = opx?.scope === 'off_cycle' ? 'OFFCYCLE' : opx?.category ?? 'VA';
-                    const bg = ui.groupBy === 'operation' ? operatorColor(o.operatorId) : CAT_COLOR[catKey];
-                    const fg = ui.groupBy === 'operation' ? readableFg(bg ?? '#64748b') : (CAT_BAR_FG[catKey] ?? '#ffffff');
+                    const bg = operatorColor(o.operatorId);
+                    const fg = readableFg(bg ?? '#64748b');
                     const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
                     const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
                     const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isMasked ? ' · ⚙ Masked' : ''}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
