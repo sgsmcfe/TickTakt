@@ -3,7 +3,7 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Empty, Kpi, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
-import { checkPrecedenceViolations, computePert, wouldCreateCycle } from '../../engine/pert';
+import { checkPrecedenceViolations, computePert, effectivePredecessors, opsWithEffectivePredecessors, wouldCreateCycle } from '../../engine/pert';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 
 const WIN_SIZE = 5;
@@ -20,46 +20,77 @@ export function PertView() {
   const [dragLink, setDragLink] = useState<{ fromId: string; x: number; y: number; hoverId?: string } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
-  const pert = useMemo(
-    () => computePert(project, a, { future: sim, respectBuffers: respectBuffers === 'buffered' }),
-    [project, a, sim, respectBuffers],
+  const effOps = useMemo(() => opsWithEffectivePredecessors(project, sim), [project, sim]);
+  const pertCur = useMemo(
+    () => computePert(project, a, { future: false, respectBuffers: respectBuffers === 'buffered' }),
+    [project, a, respectBuffers],
   );
+  const pert = useMemo(
+    () => (sim ? computePert(project, a, { future: true, respectBuffers: respectBuffers === 'buffered' }) : pertCur),
+    [project, a, sim, respectBuffers, pertCur],
+  );
+  const hasSimPredecessors = Object.keys(project.kaizen.simPredecessors ?? {}).length > 0;
 
   // Check current Yamazumi operator assignment for precedence violations
   const violations = useMemo(() => {
+    const activeSc = sim && project.kaizen.activeScenarioId
+      ? (project.kaizen.scenarios ?? []).find(s => s.id === project.kaizen.activeScenarioId)
+      : undefined;
+    const movesMap = sim ? (activeSc ? activeSc.moves : project.kaizen.moves) : undefined;
     const barRank: Record<string, number> = {};
-    project.operators.forEach((o, i) => { barRank[o.id] = i; });
+    if (activeSc) {
+      for (let i = 1; i <= activeSc.operatorCount; i++) barRank[`sc-op-${i}`] = i - 1;
+    } else {
+      project.operators.forEach((o, i) => { barRank[o.id] = i; });
+    }
     const opToBar: Record<string, string> = {};
     for (const op of project.operations) {
       if (op.scope !== 'cyclic') continue;
-      const bar = (sim ? project.kaizen.moves[op.id] : undefined) || primaryOperator(project, op) || '';
+      const bar = movesMap?.[op.id] || primaryOperator(project, op) || '';
       if (bar) opToBar[op.id] = bar;
     }
-    const barLabel = (k: string) => project.operators.find(o => o.id === k)?.name ?? k;
+    const barLabel = (k: string) => (k.startsWith('sc-op-') ? `Operator ${k.slice(6)}` : project.operators.find(o => o.id === k)?.name ?? k);
     return checkPrecedenceViolations(project, opToBar, barRank, barLabel, sim);
   }, [project, sim]);
 
   const togglePredecessor = (opId: string, predId: string) => {
-    store.commit(p => ({
-      ...p,
-      operations: p.operations.map(o => {
-        if (o.id !== opId) return o;
-        const cur = o.predecessorIds ?? [];
+    store.commit(p => {
+      if (p.kaizen.active) {
+        const op = p.operations.find(o => o.id === opId);
+        if (!op) return p;
+        const eff = opsWithEffectivePredecessors(p, true);
+        const cur = effectivePredecessors(p, op, true);
+        let next: string[];
         if (cur.includes(predId)) {
-          const next = cur.filter(x => x !== predId);
-          return { ...o, predecessorIds: next.length ? next : undefined };
+          next = cur.filter(x => x !== predId);
+        } else {
+          if (wouldCreateCycle(eff, predId, opId)) return p;
+          next = [...cur, predId];
         }
-        if (wouldCreateCycle(p.operations, predId, opId)) return o;
-        return { ...o, predecessorIds: [...cur, predId] };
-      }),
-    }));
+        const simPredecessors = { ...(p.kaizen.simPredecessors ?? {}), [opId]: next };
+        return { ...p, kaizen: { ...p.kaizen, simPredecessors } };
+      }
+      return {
+        ...p,
+        operations: p.operations.map(o => {
+          if (o.id !== opId) return o;
+          const cur = o.predecessorIds ?? [];
+          if (cur.includes(predId)) {
+            const next = cur.filter(x => x !== predId);
+            return { ...o, predecessorIds: next.length ? next : undefined };
+          }
+          if (wouldCreateCycle(p.operations, predId, opId)) return o;
+          return { ...o, predecessorIds: [...cur, predId] };
+        }),
+      };
+    });
   };
 
   const addLink = (fromId: string, toId: string) => {
     if (fromId === toId) return;
-    const target = project.operations.find(o => o.id === toId);
+    const target = effOps.find(o => o.id === toId);
     if (!target || (target.predecessorIds ?? []).includes(fromId)) return;
-    if (wouldCreateCycle(project.operations, fromId, toId)) {
+    if (wouldCreateCycle(effOps, fromId, toId)) {
       store.toast('Cannot add link: would create a circular dependency.');
       return;
     }
@@ -71,6 +102,11 @@ export function PertView() {
       const cyc = [...p.operations].filter(o => o.scope === 'cyclic').sort((x, y) => x.sequenceOrder - y.sequenceOrder);
       const predMap = new Map<string, string[]>();
       for (let i = 1; i < cyc.length; i++) predMap.set(cyc[i]!.id, [cyc[i - 1]!.id]);
+      if (p.kaizen.active) {
+        const simPredecessors: Record<string, string[]> = {};
+        for (const o of cyc) simPredecessors[o.id] = predMap.get(o.id) ?? [];
+        return { ...p, kaizen: { ...p.kaizen, simPredecessors } };
+      }
       return {
         ...p,
         operations: p.operations.map(o => (o.scope === 'cyclic' ? { ...o, predecessorIds: predMap.get(o.id) } : o)),
@@ -79,10 +115,24 @@ export function PertView() {
   };
 
   const clearAllLinks = () => {
-    store.commit(p => ({
-      ...p,
-      operations: p.operations.map(o => (o.predecessorIds ? { ...o, predecessorIds: undefined } : o)),
-    }));
+    store.commit(p => {
+      if (p.kaizen.active) {
+        const simPredecessors: Record<string, string[]> = {};
+        for (const o of p.operations) if (o.scope === 'cyclic') simPredecessors[o.id] = [];
+        return { ...p, kaizen: { ...p.kaizen, simPredecessors } };
+      }
+      return {
+        ...p,
+        operations: p.operations.map(o => (o.predecessorIds ? { ...o, predecessorIds: undefined } : o)),
+      };
+    });
+  };
+
+  const resetSimPert = () => {
+    store.commit(p => {
+      const { simPredecessors: _removed, ...restKaizen } = p.kaizen;
+      return { ...p, kaizen: restKaizen };
+    });
   };
 
   // Layout nodes into layered columns by `level`
@@ -143,15 +193,29 @@ export function PertView() {
     return undefined;
   };
 
+  const cpDelta = pertCur.projectDurationSec - pert.projectDurationSec;
+
   return (
     <div id="view-pert">
       {pageTitle(
         `PERT & Precedence Network${sim ? ' (Simulation)' : ''}`,
-        'Drag from a node connector (●) to link A → B, click an arrow to delete it, or edit predecessors in the numbered table below',
+        sim
+          ? 'Simulation active — edit precedence links without altering your measured baseline'
+          : 'Drag from a node connector (●) to link A → B, click an arrow to delete it, or edit predecessors in the numbered table below',
       )}
 
       <div className="kpis">
-        <Kpi id="kpi-pert-cp" label="Critical path duration" value={fmt(pert.projectDurationSec)} tone="bad" sub={`${pert.criticalPathIds.length} critical op(s)`} />
+        <Kpi
+          id="kpi-pert-cp"
+          label={sim ? 'Critical path (Simulation)' : 'Critical path duration'}
+          value={fmt(pert.projectDurationSec)}
+          tone="bad"
+          sub={
+            sim && Math.abs(cpDelta) > 0.05
+              ? `${pert.criticalPathIds.length} critical op(s) · Measured ${fmt(pertCur.projectDurationSec)} (${cpDelta > 0 ? '−' : '+'}${fmt(Math.abs(cpDelta))})`
+              : `${pert.criticalPathIds.length} critical op(s)`
+          }
+        />
         <Kpi label="Precedence links" value={pert.edges.length} sub={`${pert.nodes.length} cyclic operations`} />
         <Kpi label="Buffer-decoupled links" value={pert.decoupledEdgeCount} tone={pert.decoupledEdgeCount > 0 ? 'good' : undefined} sub="WIP buffer lifts SWCT block" />
         <Kpi
@@ -193,6 +257,11 @@ export function PertView() {
             />
             <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}><Icon name="link" size={13} /> Auto-chain sequence</button>
             <button type="button" className="btn sm ghost" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>
+            {sim && hasSimPredecessors ? (
+              <button type="button" className="btn sm ghost" id="btn-pert-reset-sim" onClick={resetSimPert} title="Restore measured PERT links in Simulation">
+                ↺ Reset Sim PERT
+              </button>
+            ) : null}
             {pert.criticalPathIds.length ? (
               <button
                 type="button"
@@ -295,7 +364,7 @@ export function PertView() {
                   if (!sp) return null;
                   const sx = sp.x + NODE_W;
                   const sy = sp.y + NODE_H / 2;
-                  const bad = !!(dragLink.hoverId && wouldCreateCycle(project.operations, dragLink.fromId, dragLink.hoverId));
+                  const bad = !!(dragLink.hoverId && wouldCreateCycle(effOps, dragLink.fromId, dragLink.hoverId));
                   return (
                     <line
                       id="pert-drag-line"
@@ -317,7 +386,7 @@ export function PertView() {
                   if (!p) return null;
                   const sel = selectedId === n.op.id;
                   const isHoverTarget = dragLink?.hoverId === n.op.id;
-                  const isInvalid = isHoverTarget && wouldCreateCycle(project.operations, dragLink!.fromId, n.op.id);
+                  const isInvalid = isHoverTarget && wouldCreateCycle(effOps, dragLink!.fromId, n.op.id);
                   const border = isInvalid ? 'var(--bad)' : isHoverTarget ? 'var(--accent)' : n.critical ? 'var(--muda)' : sel ? 'var(--accent)' : 'var(--border-strong)';
                   const rank = rankByOpId.get(n.op.id);
                   const headText = `${rank ? `#${rank} ` : ''}${n.op.name}`;
@@ -431,7 +500,9 @@ export function PertView() {
             </thead>
             <tbody>
               {pert.nodes.map(n => {
-                const preds = n.op.predecessorIds ?? [];
+                const preds = n.predecessorIds;
+                const curDur = pertCur.nodeMap[n.op.id]?.durationSec ?? n.durationSec;
+                const hasDurDelta = sim && Math.abs(curDur - n.durationSec) > 0.05;
                 const bufEdges = pert.edges.filter(e => e.to === n.op.id && e.decoupledByBuffer);
                 const checked = selOps.includes(n.op.id);
                 const candidates = cyclicOps.filter(c => c.id !== n.op.id);
@@ -447,7 +518,7 @@ export function PertView() {
 
                 const renderChip = (c: typeof cyclicOps[number]) => {
                   const active = preds.includes(c.id);
-                  const blocked = !active && wouldCreateCycle(project.operations, c.id, n.op.id);
+                  const blocked = !active && wouldCreateCycle(effOps, c.id, n.op.id);
                   const cRank = rankByOpId.get(c.id);
                   const baseLabel = `${cRank ? `#${cRank} ` : ''}${c.code ? `${c.code} — ` : ''}${c.name}`;
                   const tip = blocked
@@ -481,8 +552,16 @@ export function PertView() {
                     <td>
                       <b>{n.op.name}</b>
                       {n.sharedStation ? <span className="badge" style={{ marginLeft: 6 }} title="Shared Baton Zone station">⇄ Shared</span> : null}
+                      {sim && n.durationSec <= 1e-6 && curDur > 0 ? <span className="badge good" style={{ marginLeft: 6 }}>Eliminated</span> : null}
                     </td>
-                    <td className="num">{fmt(n.durationSec)}</td>
+                    <td className="num">
+                      {hasDurDelta ? (
+                        <span>
+                          <span className="faint" style={{ textDecoration: 'line-through', marginRight: 4 }}>{fmt(curDur)}</span>
+                          <b>{fmt(n.durationSec)}</b>
+                        </span>
+                      ) : fmt(n.durationSec)}
+                    </td>
                     <td style={{ whiteSpace: 'normal' }}>
                       <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
                         {pinnedActive.map(renderChip)}

@@ -1,7 +1,7 @@
 import type { Observation, Project } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, validObservation, type Analysis } from './statistics';
 import { computeOpKaizen, resolveOpMasking, OFF_STATION, UNASSIGNED } from './yamazumi';
-import { isDecoupledByBuffer, topologicalSortOps } from './pert';
+import { effectivePredecessors, isDecoupledByBuffer, opsWithEffectivePredecessors, topologicalSortOps } from './pert';
 import { clamp, EPS } from './timeFormat';
 
 export type GanttGroup = 'operator' | 'station' | 'operation' | 'combined';
@@ -136,7 +136,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     return key;
   };
 
-  const cyclicOrdered = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
+  const cyclicOrdered = topologicalSortOps(opsWithEffectivePredecessors(project, future).filter(o => o.scope === 'cyclic')).order;
   const offCycleOps = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
   // Pass 1: Pre-index cyclic MACHINE operations and steady-state masked manual tasks on the same lane

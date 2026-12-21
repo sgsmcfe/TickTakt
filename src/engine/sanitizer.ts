@@ -411,6 +411,14 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     role: oneOf(o.role, ['line', 'support'] as const, 'line'),
     ...(optStr(o.defaultStationId) ? { defaultStationId: optStr(o.defaultStationId) } : {}),
   })), 'simOperator');
+  const simPredecessors: Record<string, string[]> = {};
+  if (isObj(kr.simPredecessors)) {
+    for (const [opId, rawPreds] of Object.entries(kr.simPredecessors)) {
+      if (!operationIds.has(opId) || !Array.isArray(rawPreds)) continue;
+      const clean = [...new Set(rawPreds.filter((id): id is string => typeof id === 'string' && id !== opId && operationIds.has(id)))];
+      simPredecessors[opId] = clean;
+    }
+  }
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -423,6 +431,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(Object.keys(shiftScenarios).length ? { shiftScenarios } : {}),
     ...(Object.keys(vsmWipOverrides).length ? { vsmWipOverrides } : {}),
     ...(Object.keys(vsmBufferOverrides).length ? { vsmBufferOverrides } : {}),
+    ...(Object.keys(simPredecessors).length ? { simPredecessors } : {}),
     ...(simLayoutBlocks !== undefined ? { layoutBlocks: simLayoutBlocks } : {}),
     ...(simTaktSec !== undefined ? { simTaktSec } : {}),
     ...(simSteps.length ? { simSteps } : {}),
