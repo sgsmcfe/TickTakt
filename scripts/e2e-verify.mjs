@@ -309,10 +309,10 @@ try {
   await page.waitForSelector('#view-compare');
   await page.click('#btn-diff-sim');
   await page.waitForSelector('#table-study-diff-kpis');
-  await page.click('#btn-topbar-export');
+  await page.click('#btn-topbar-file');
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.click('#btn-topbar-export-xlsx'),
+    page.click('#btn-file-export-xlsx'),
   ]);
   const dlPath = await download.path();
   const stat = fs.statSync(dlPath);

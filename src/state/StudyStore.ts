@@ -259,7 +259,7 @@ export class StudyStore {
   }
   async saveProjectAs() {
     const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
-    if (typeof picker === 'function') {
+    if (typeof picker === 'function' && !navigator.webdriver) {
       try {
         const handle = await picker({
           suggestedName: projectFileName(this.project),

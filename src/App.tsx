@@ -1,4 +1,4 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { useStudy } from './state/StudyContext';
 import { VIEW_LABELS, viewPillar } from './state/StudyStore';
 import { Sidebar } from './components/Sidebar';
@@ -19,13 +19,10 @@ import { CapacityTaktView } from './components/phase2/CapacityTaktView';
 import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { CompareView } from './components/phase2/CompareView';
-import { printReport } from './export/imageExport';
 import { PipVideoModal } from './components/phase2/shared';
 import { FloatingPopup } from './components/FloatingPopup';
 import { OperationEditor } from './components/phase1/SmartInspectorPanel';
 import { TopbarCommandPalette } from './components/TopbarCommandPalette';
-import { downloadStudyWorkbook } from './export/excelExport';
-import { downloadProjectJson } from './storage/persistence';
 import { TooltipOverlay } from './components/TooltipOverlay';
 import { TableColumnResizer } from './components/TableColumnResizer';
 import { Icon } from './components/Icons';
@@ -53,13 +50,11 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
 export function App() {
   const { project, ui, store } = useStudy();
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [presentationMode, setPresentationMode] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
-  const exportRef = useRef<HTMLDivElement>(null);
   const lang = ui.prefs.lang ?? 'fr';
 
   useEffect(() => {
@@ -69,11 +64,9 @@ export function App() {
     root.dataset.colorblind = ui.prefs.colorblindPalette ? 'true' : 'false';
     root.dataset.reducedMotion = ui.prefs.reducedMotion ? 'true' : 'false';
     root.dataset.presentation = presentationMode ? 'true' : 'false';
-    const bright = Math.max(70, Math.min(115, ui.prefs.brightnessPct ?? 100));
     const scale = Math.max(90, Math.min(115, ui.prefs.fontScalePct ?? 100));
-    root.style.setProperty('--app-brightness', String(bright / 100));
-    root.style.fontSize = `${(13.5 * scale) / 100}px`;
-  }, [ui.prefs.theme, ui.prefs.density, ui.prefs.colorblindPalette, ui.prefs.reducedMotion, ui.prefs.brightnessPct, ui.prefs.fontScalePct, presentationMode]);
+    root.style.fontSize = `${(14 * scale) / 100}px`;
+  }, [ui.prefs.theme, ui.prefs.density, ui.prefs.colorblindPalette, ui.prefs.reducedMotion, ui.prefs.fontScalePct, presentationMode]);
 
   useEffect(() => {
     const h = () => { void store.flushSave(); void store.autosaver.flush(); };
@@ -93,15 +86,6 @@ export function App() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [presentationMode]);
-
-  useEffect(() => {
-    if (!exportOpen) return;
-    const h = (e: MouseEvent) => {
-      if (exportRef.current && !exportRef.current.contains(e.target as Node)) setExportOpen(false);
-    };
-    window.addEventListener('mousedown', h);
-    return () => window.removeEventListener('mousedown', h);
-  }, [exportOpen]);
 
   const view = ui.view;
   const pillar = viewPillar(view);
@@ -178,6 +162,7 @@ export function App() {
               {project.name} <span className="faint">✎</span>
             </button>
           )}
+          <span className="spacer" />
           <button
             type="button"
             id="btn-command-palette"
@@ -200,28 +185,15 @@ export function App() {
           )}
           <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
           <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
-          <div ref={exportRef} style={{ position: 'relative' }}>
-            <button type="button" className={`btn sm ${exportOpen ? 'primary' : ''}`} id="btn-topbar-export"
-              onClick={() => setExportOpen(o => !o)} title={tr(lang, 'topbar.export')}>
-              <Icon name="download" size={13} /> {tr(lang, 'topbar.export')} ▾
-            </button>
-            {exportOpen ? (
-              <div id="topbar-export-menu" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 70, minWidth: 210, padding: 6, gap: 4 }}>
-                <button type="button" id="btn-topbar-export-xlsx" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
-                  onClick={() => { try { downloadStudyWorkbook(project); store.toast('Excel workbook downloaded'); } catch (e) { store.toast(`Export failed: ${String(e)}`); } setExportOpen(false); }}>
-                  📊 {tr(lang, 'file.exportXlsx')}
-                </button>
-                <button type="button" id="btn-topbar-export-json" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
-                  onClick={() => { downloadProjectJson(project); setExportOpen(false); }}>
-                  💾 {tr(lang, 'file.exportJson')}
-                </button>
-                <button type="button" id="btn-topbar-export-print" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
-                  onClick={() => { setExportOpen(false); setTimeout(printReport, 60); }}>
-                  🖨 {tr(lang, 'file.exportPrint')}
-                </button>
-              </div>
-            ) : null}
-          </div>
+          <button
+            type="button"
+            id="btn-presentation-mode"
+            className={`btn sm ${presentationMode ? 'primary' : ''}`}
+            title={tr(lang, 'set.presMode')}
+            onClick={() => setPresentationMode(p => !p)}
+          >
+            <Icon name="present" size={13} /> Presentation mode
+          </button>
           <button
             type="button"
             id="btn-topbar-settings"
@@ -282,8 +254,6 @@ export function App() {
       <SettingsDrawer
         open={settingsOpen}
         initialTab={settingsTab}
-        presentationMode={presentationMode}
-        onTogglePresentation={() => setPresentationMode(m => !m)}
         onClose={() => setSettingsOpen(false)}
       />
       {ui.editingOpId ? (() => {

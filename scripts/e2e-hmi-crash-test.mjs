@@ -350,9 +350,9 @@ try {
     const bnAfter = bnNums.length ? bnNums[bnNums.length - 1] : 999;
     assert(bnAfter < 192.9, `EV-Pack: Expected future bottleneck (${bnAfter}s) < Takt (192.9s)`);
 
-    // Check 12-sheet Excel binary reconciliation from topbar Export dropdown
-    await page.click('#btn-topbar-export');
-    const [xlsxDl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-xlsx')]);
+    // Check 12-sheet Excel binary reconciliation from File menu
+    await page.click('#btn-topbar-file');
+    const [xlsxDl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-file-export-xlsx')]);
     const wb = XLSX.read(fs.readFileSync(await xlsxDl.path()), { type: 'buffer' });
     assert(wb.SheetNames.length === 12, `Expected 12 Excel sheets, got ${wb.SheetNames.length}`);
 
