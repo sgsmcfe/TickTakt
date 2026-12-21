@@ -184,11 +184,11 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(container.querySelector('#timeline')).not.toBeNull();
     expect(store.state.project.videos.some(v => v.isLiveStopwatch)).toBe(true);
 
-    // SOP & SWS view + Governance update
+    // SOP & SWS view + Filter & SWS toggle (Document Control / revision removed)
     fireEvent.click(container.querySelector('#nav-sop')!);
     expect(container.querySelector('#view-sop')).not.toBeNull();
-    fireEvent.change(container.querySelector('#sel-gov-status')!, { target: { value: 'approved' } });
-    expect(store.state.project.governance?.status).toBe('approved');
+    expect(container.querySelector('#sel-gov-status')).toBeNull();
+    expect(container.querySelector('#sel-sop-scope')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Standardized Work Sheet/ }));
     expect(container.querySelector('#sws-sheet')).not.toBeNull();
 

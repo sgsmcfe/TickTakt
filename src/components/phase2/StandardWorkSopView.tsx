@@ -3,7 +3,7 @@ import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, CAT_COLOR, Empty, Kpi, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
-import { defaultGovernance, uid } from '../../data/defaults';
+import { uid } from '../../data/defaults';
 import { computeTakt } from '../../engine/capacity';
 import { computeOpKaizen } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
@@ -13,7 +13,7 @@ import { sortedOps, updateOperation } from '../../state/actions';
 import { captureOperationSnapshot, readImageFileSnapshot } from '../../utils/videoSnapshot';
 import { blurSnapshotDataUrl } from '../../utils/privacyBlur';
 import { printReport } from '../../export/imageExport';
-import type { Observation, Operation, OperationSopStep, SopAnnotation, StudyGovernance } from '../../types/domain';
+import type { Observation, Operation, OperationSopStep, SopAnnotation } from '../../types/domain';
 
 export function StandardWorkSopView() {
   const { project, ui, store } = useStudy();
@@ -27,12 +27,8 @@ export function StandardWorkSopView() {
   const [selectedTakeByOp, setSelectedTakeByOp] = useState<Record<string, string>>({});
 
   const sim = project.kaizen.active;
-  const gov: StudyGovernance = { ...defaultGovernance(), ...(project.governance ?? {}) };
   const takt = computeTakt(project.takt);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: sim }, a), [project, sim, a]);
-
-  const upGov = (patch: Partial<StudyGovernance>) =>
-    store.commit(p => ({ ...p, governance: { ...defaultGovernance(), ...(p.governance ?? {}), ...patch } }), `gov:${Object.keys(patch).join()}`);
 
   const upSop = (opId: string, patch: Partial<OperationSopStep>) =>
     store.commit(p => updateOperation(p, opId, { sop: { ...(p.operations.find(x => x.id === opId)?.sop ?? {}), ...patch } }), `sop:${opId}:${Object.keys(patch).join()}`);
@@ -173,17 +169,16 @@ export function StandardWorkSopView() {
     <div id="view-sop">
       {pageTitle(
         'Standard Work & SOP Generator (TWI / SWS)',
-        'Generate illustrated Work Element Sheets (SOP), Standardized Work Sheets (SWS), and controlled approvals straight from measured cycles',
+        'Generate illustrated Work Element Sheets (SOP) and Standardized Work Sheets (SWS) straight from measured cycles',
       )}
 
       <div className="kpis">
-        <Kpi label="Document status" value={gov.status.toUpperCase()} tone={gov.status === 'approved' ? 'good' : gov.status === 'reviewed' ? 'warn' : undefined} sub={`Rev. ${gov.version || '1.0'}${gov.effectiveDate ? ` · ${gov.effectiveDate}` : ''}`} />
         <Kpi label="Filtered cycle total" value={fmt(totalStepTime)} tone={takt.taktSec > 0 && totalStepTime > takt.taktSec ? 'bad' : 'good'} sub={`vs Takt ${fmt(takt.taktSec)}`} />
         <Kpi label="Steps documented" value={`${documentedCount} / ${steps.length}`} tone={documentedCount === steps.length && steps.length > 0 ? 'good' : 'warn'} />
         <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} sub={fmt(spag.walkSecPerPiece)} />
       </div>
 
-      <Card title="Document Control & Filter" id="sop-governance" actions={
+      <Card title="Filter & Export" id="sop-governance" actions={
         <div className="row wrap no-print">
           <Seg<'sop' | 'sws'> label="Document type" value={docMode} onChange={setDocMode}
             options={[{ v: 'sop', l: <><Icon name="sop" size={13} /> TWI SOP / WES</> }, { v: 'sws', l: <><Icon name="map" size={13} /> Standardized Work Sheet (SWS)</> }]} />
@@ -191,26 +186,6 @@ export function StandardWorkSopView() {
         </div>
       }>
         <div className="row wrap">
-          <label className="field">Status
-            <select id="sel-gov-status" value={gov.status} onChange={e => upGov({ status: e.target.value as StudyGovernance['status'] })}>
-              <option value="draft">Draft</option>
-              <option value="reviewed">Reviewed</option>
-              <option value="approved">Approved</option>
-            </select>
-          </label>
-          <label className="field">Rev.
-            <input type="text" style={{ width: 64 }} value={gov.version} onChange={e => upGov({ version: e.target.value })} />
-          </label>
-          <label className="field">Author
-            <input type="text" style={{ width: 130 }} placeholder="IE Engineer" value={gov.author} onChange={e => upGov({ author: e.target.value })} />
-          </label>
-          <label className="field">Reviewer / Approver
-            <input type="text" style={{ width: 130 }} placeholder="Production Lead" value={gov.reviewer} onChange={e => upGov({ reviewer: e.target.value })} />
-          </label>
-          <label className="field">Effective date
-            <input type="text" style={{ width: 110 }} placeholder="YYYY-MM-DD" value={gov.effectiveDate} onChange={e => upGov({ effectiveDate: e.target.value })} />
-          </label>
-          <span className="spacer" />
           <Seg<'station' | 'operator'> label="Group filter" value={groupBy} onChange={v => { setGroupBy(v); setFilterId('all'); }}
             options={[{ v: 'station', l: 'By Station' }, { v: 'operator', l: 'By Operator' }]} />
           <label className="field">Scope
