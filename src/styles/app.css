@@ -617,7 +617,7 @@ label.check.disabled { color: var(--disabled-text); cursor: not-allowed; }
   min-width: 248px; max-height: 82vh; overflow-y: auto; padding: 5px; gap: 2px;
   box-shadow: var(--shadow-lg);
 }
-.file-menu-item {
+.btn.sm.file-menu-item {
   justify-content: flex-start; width: 100%; text-align: left;
   min-height: 28px; padding: 4px 8px; gap: 8px; font-weight: 500;
 }

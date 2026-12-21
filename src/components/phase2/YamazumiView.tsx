@@ -33,7 +33,7 @@ export function YamazumiView() {
   const [view, setView] = useState<YamView>('operator');
   const [metric, setMetric] = useState<YamMetric>('lrt');
   const [off, setOff] = useState(true);
-  const [machine, setMachine] = useState<boolean | undefined>(undefined);
+  const [machine, setMachine] = useState<boolean>(true);
   const [variantMode, setVariantMode] = useState<'weighted' | 'peak' | string>('weighted');
   const [colorByErgo, setColorByErgo] = useState(false);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
@@ -51,7 +51,6 @@ export function YamazumiView() {
   const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off' }, a), [project, view, metric, off, showMachine, a]);
   const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off' }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, a]);
   const shown = future ? fut : cur;
-  const showMachineChecked = machine ?? (view === 'station' || shown.bars.some(b => b.machine > 0));
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
   const ergoColors = useMemo(() => {
@@ -172,7 +171,7 @@ export function YamazumiView() {
         <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
-        <Check checked={showMachineChecked} onChange={setMachine} label="Show machine time" />
+        <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
         <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> REBA Ergonomics</span>} />
         <Check id="chk-yam-piece-basis" checked={amortizePieces}
           onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}

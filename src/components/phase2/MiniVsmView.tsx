@@ -15,6 +15,7 @@ export function MiniVsmView() {
   const { project, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [pace, setPace] = useState<VsmPace>(project.methodology?.vsmDefaultPace ?? 'takt');
+  const [layout, setLayout] = useState<'wrap' | 'single'>('wrap');
   const sim = project.kaizen.active;
   const vCur = useMemo(() => computeVsm(project, pace, a, { future: false }), [project, pace, a]);
   const v = useMemo(() => (sim ? computeVsm(project, pace, a, { future: true }) : vCur), [project, pace, a, sim, vCur]);
@@ -51,12 +52,27 @@ export function MiniVsmView() {
   const leadSaved = vCur.leadSec - v.leadSec;
   const pceGain = v.pcePct - vCur.pcePct;
 
-  const BW = 150;
-  const GAP = 90;
-  const W = Math.max(600, v.boxes.length * (BW + GAP) + 40);
-  const maxBufsAtSlot = Math.max(1, ...v.boxes.map((_, i) => v.buffers.filter(q => q.afterBoxIndex === i).length));
-  const H = Math.max(300, 175 + maxBufsAtSlot * 64 + 34);
-  const quickR = Math.min(36, Math.max(14, Math.ceil((15 * W) / 920)));
+  const BW = 160;
+  const GAP = 84;
+  const PAD_X = 24;
+  const COLS = layout === 'wrap' ? Math.min(5, Math.max(1, v.boxes.length)) : Math.max(1, v.boxes.length);
+  const ROWS = Math.max(1, Math.ceil(v.boxes.length / COLS));
+  const W = Math.max(640, COLS * BW + Math.max(0, COLS - 1) * GAP + PAD_X * 2 + 24);
+  const rowY: number[] = [];
+  let curY = 24;
+  for (let r = 0; r < ROWS; r++) {
+    rowY.push(curY);
+    const startIdx = r * COLS;
+    const endIdx = Math.min(v.boxes.length, startIdx + COLS);
+    let rowMaxBufs = 0;
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      rowMaxBufs = Math.max(rowMaxBufs, v.buffers.filter(q => q.afterBoxIndex === idx).length);
+    }
+    const rowH = 120 + (rowMaxBufs > 0 ? 16 + rowMaxBufs * 60 : 12) + 28;
+    curY += rowH;
+  }
+  const H = Math.max(260, curY + 32);
+  const quickR = 13;
   const cyclic = cyclicOps(project);
 
   return (
@@ -105,6 +121,12 @@ export function MiniVsmView() {
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
             <Seg
+              label="Layout"
+              value={layout}
+              onChange={setLayout}
+              options={[{ v: 'wrap', l: 'Multi-lignes' }, { v: 'single', l: '1 ligne' }]}
+            />
+            <Seg
               label="Pace"
               value={pace}
               onChange={setPace}
@@ -115,92 +137,120 @@ export function MiniVsmView() {
       >
         {v.boxes.length ? (
           <ChartFrame name="mini-vsm">
-            <svg className="chart" viewBox={`0 0 ${W} ${H}`} id="chart-vsm">
-              {v.boxes.map((b, i) => {
-                const x = 20 + i * (BW + GAP);
-                const bufs = v.buffers.filter(q => q.afterBoxIndex === i);
-                const baseBox = sim ? vCur.boxes.find(cb => cb.stationId === b.stationId && cb.operatorId === b.operatorId) : undefined;
-                const boxSaved = baseBox ? baseBox.total - b.total : 0;
-                const lastOpId = b.opIds[b.opIds.length - 1];
-                const connX = x + BW + GAP / 2;
-                return (
-                  <g key={b.id}>
-                    <rect
-                      x={x} y={40} width={BW} height={110} rx={6} fill="var(--panel-2)"
-                      stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'}
-                      strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5}
-                      strokeDasharray={b.isSim ? '5 3' : undefined}
-                    />
-                    <text x={x + 8} y={60} style={{ fontWeight: 700, fill: 'var(--text)' }}>
-                      {`${(b.stationName ?? stName(b.stationId)).slice(0, 16)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}
-                    </text>
-                    <text x={x + 8} y={78}>{opName(b.operatorId)}</text>
-                    <text x={x + 8} y={98}>CT {fmt(b.total)}{sim && boxSaved > 0.05 ? ` (−${fmt(boxSaved)})` : ''}</text>
-                    <text x={x + 8} y={114}>VA {fmt(b.va)}{b.maskedSec && b.maskedSec > 0.05 ? ` · // ${fmt(b.maskedSec)}` : ''}</text>
-                    <text x={x + 8} y={130}>{b.opIds.length} op(s){b.machine > 0 ? ` · M ${fmt(b.machine)}` : ''}</text>
-                    {i < v.boxes.length - 1 ? (
-                      <>
-                        <line x1={x + BW} x2={x + BW + GAP} y1={95} y2={95} stroke="var(--text-2)" strokeWidth={2} strokeDasharray="6 4" />
-                        {sim && lastOpId ? (
-                          <g
-                            className="svg-no-export"
-                            data-vsm-quick-buf={lastOpId}
-                            role="button"
-                            tabIndex={0}
-                            aria-label={`Insert Sim Buffer after ${b.stationName ?? stName(b.stationId)}`}
-                            transform={`translate(${connX}, 95)`}
-                            style={{ cursor: 'pointer' }}
-                            onClick={() => store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project);
-                              }
-                            }}
-                          >
-                            <title>Insert new Simulation Buffer between these steps (baseline untouched)</title>
-                            <circle r={quickR} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
-                            <text y={5} textAnchor="middle" style={{ fill: 'var(--accent-text)', fontWeight: 700, fontSize: 15 }}>+</text>
+            <div style={{ overflowX: 'auto' }}>
+              <svg
+                className="chart"
+                viewBox={`0 0 ${W} ${H}`}
+                id="chart-vsm"
+                style={layout === 'single' && W > 1000 ? { width: W, maxWidth: 'none' } : undefined}
+              >
+                {v.boxes.map((b, i) => {
+                  const r = Math.floor(i / COLS);
+                  const c = i % COLS;
+                  const x = PAD_X + c * (BW + GAP);
+                  const y = rowY[r] ?? 24;
+                  const bufs = v.buffers.filter(q => q.afterBoxIndex === i);
+                  const baseBox = sim ? vCur.boxes.find(cb => cb.stationId === b.stationId && cb.operatorId === b.operatorId) : undefined;
+                  const boxSaved = baseBox ? baseBox.total - b.total : 0;
+                  const lastOpId = b.opIds[b.opIds.length - 1];
+                  const isWrapEdge = i < v.boxes.length - 1 && c === COLS - 1;
+                  const nextY = rowY[r + 1] ?? (y + 180);
+                  const midY = nextY - 14;
+                  const connX = isWrapEdge ? x + BW + 14 : x + BW + GAP / 2;
+                  const connY = isWrapEdge ? y + 86 : y + 55;
+                  const bufBaseX = isWrapEdge ? x + BW - 18 : x + BW + GAP / 2 - 18;
+                  return (
+                    <g key={b.id} data-vsm-box-row={r}>
+                      <rect
+                        x={x} y={y} width={BW} height={110} rx={6} fill="var(--panel-2)"
+                        stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'}
+                        strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5}
+                        strokeDasharray={b.isSim ? '5 3' : undefined}
+                      />
+                      <text x={x + 8} y={y + 20} style={{ fontWeight: 700, fill: 'var(--text)' }}>
+                        {`${(b.stationName ?? stName(b.stationId)).slice(0, 17)}${b.parallel && b.parallel > 1 ? ` ×${b.parallel}` : ''}`}
+                      </text>
+                      <text x={x + 8} y={y + 38}>{opName(b.operatorId)}</text>
+                      <text x={x + 8} y={y + 58}>CT {fmt(b.total)}{sim && boxSaved > 0.05 ? ` (−${fmt(boxSaved)})` : ''}</text>
+                      <text x={x + 8} y={y + 74}>VA {fmt(b.va)}{b.maskedSec && b.maskedSec > 0.05 ? ` · // ${fmt(b.maskedSec)}` : ''}</text>
+                      <text x={x + 8} y={y + 90}>{b.opIds.length} op(s){b.machine > 0 ? ` · M ${fmt(b.machine)}` : ''}</text>
+                      {i < v.boxes.length - 1 ? (
+                        <>
+                          {isWrapEdge ? (
+                            <>
+                              <path
+                                d={`M ${x + BW} ${y + 55} L ${x + BW + 14} ${y + 55} L ${x + BW + 14} ${midY} L ${PAD_X - 14} ${midY} L ${PAD_X - 14} ${nextY + 55} L ${PAD_X} ${nextY + 55}`}
+                                fill="none"
+                                stroke="var(--text-2)"
+                                strokeWidth={1.8}
+                                strokeDasharray="6 4"
+                              />
+                              <polygon points={`${PAD_X},${nextY + 55} ${PAD_X - 6},${nextY + 51} ${PAD_X - 6},${nextY + 59}`} fill="var(--text-2)" />
+                            </>
+                          ) : (
+                            <line x1={x + BW} x2={x + BW + GAP} y1={y + 55} y2={y + 55} stroke="var(--text-2)" strokeWidth={2} strokeDasharray="6 4" />
+                          )}
+                          {sim && lastOpId ? (
+                            <g
+                              className="svg-no-export"
+                              data-vsm-quick-buf={lastOpId}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Insert Sim Buffer after ${b.stationName ?? stName(b.stationId)}`}
+                              transform={`translate(${connX}, ${connY})`}
+                              style={{ cursor: 'pointer' }}
+                              onClick={() => store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project);
+                                }
+                              }}
+                            >
+                              <title>Insert new Simulation Buffer between these steps (baseline untouched)</title>
+                              <circle r={quickR} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+                              <text y={5} textAnchor="middle" style={{ fill: 'var(--accent-text)', fontWeight: 700, fontSize: 15 }}>+</text>
+                            </g>
+                          ) : null}
+                        </>
+                      ) : null}
+                      {bufs.map((q, j) => {
+                        const fill = q.overflow
+                          ? 'var(--bad)'
+                          : q.isSim
+                            ? 'var(--accent)'
+                            : q.isModified
+                              ? (q.wip < q.baselineWip - 1e-6 ? 'var(--va)' : q.wip > q.baselineWip + 1e-6 ? 'var(--warn)' : 'var(--accent)')
+                              : 'var(--nnva)';
+                        const wipText = Math.abs(q.wip - q.baselineWip) > 0.05
+                          ? `${q.baselineWip.toFixed(0)}→${q.wip.toFixed(1)}`
+                          : `${q.wip.toFixed(1)} pcs`;
+                        const modeTag = q.isSim ? 'Sim (new)' : q.isModified ? 'Sim (modified)' : 'Measured';
+                        return (
+                          <g key={q.buffer.id} transform={`translate(${bufBaseX}, ${y + 122 + j * 60})`}>
+                            <title>{`${q.buffer.name} [${modeTag}]: ${q.wip.toFixed(1)} pcs · ${fmt(q.waitSec)}${q.overflow ? ' (OVERFLOW)' : ''}`}</title>
+                            <polygon
+                              points="18,0 36,32 0,32"
+                              fill={fill}
+                              stroke={q.isSim || q.isModified ? 'var(--text)' : undefined}
+                              strokeWidth={q.isSim || q.isModified ? 1.2 : undefined}
+                              strokeDasharray={q.isSim ? '3 2' : undefined}
+                            />
+                            <text x={18} y={26} textAnchor="middle" style={{ fill: '#fff', fontWeight: 700, fontSize: 11 }}>{q.isSim ? 'S' : 'I'}</text>
+                            <text x={18} y={46} textAnchor="middle" style={{ fill: 'var(--text)' }}>
+                              {q.isSim ? `SIM · ${wipText}` : wipText}
+                            </text>
+                            <text x={18} y={59} textAnchor="middle">{fmt(q.waitSec)}</text>
                           </g>
-                        ) : null}
-                      </>
-                    ) : null}
-                    {bufs.map((q, j) => {
-                      const fill = q.overflow
-                        ? 'var(--bad)'
-                        : q.isSim
-                          ? 'var(--accent)'
-                          : q.isModified
-                            ? (q.wip < q.baselineWip - 1e-6 ? 'var(--va)' : q.wip > q.baselineWip + 1e-6 ? 'var(--warn)' : 'var(--accent)')
-                            : 'var(--nnva)';
-                      const wipText = Math.abs(q.wip - q.baselineWip) > 0.05
-                        ? `${q.baselineWip.toFixed(0)}→${q.wip.toFixed(1)}`
-                        : `${q.wip.toFixed(1)} pcs`;
-                      const modeTag = q.isSim ? 'Sim (new)' : q.isModified ? 'Sim (modified)' : 'Measured';
-                      return (
-                        <g key={q.buffer.id} transform={`translate(${x + BW + GAP / 2 - 18}, ${170 + j * 62})`}>
-                          <title>{`${q.buffer.name} [${modeTag}]: ${q.wip.toFixed(1)} pcs · ${fmt(q.waitSec)}${q.overflow ? ' (OVERFLOW)' : ''}`}</title>
-                          <polygon
-                            points="18,0 36,32 0,32"
-                            fill={fill}
-                            stroke={q.isSim || q.isModified ? 'var(--text)' : undefined}
-                            strokeWidth={q.isSim || q.isModified ? 1.2 : undefined}
-                            strokeDasharray={q.isSim ? '3 2' : undefined}
-                          />
-                          <text x={18} y={26} textAnchor="middle" style={{ fill: '#fff', fontWeight: 700, fontSize: 11 }}>{q.isSim ? 'S' : 'I'}</text>
-                          <text x={18} y={46} textAnchor="middle" style={{ fill: 'var(--text)' }}>
-                            {q.isSim ? `SIM · ${wipText}` : wipText}
-                          </text>
-                          <text x={18} y={59} textAnchor="middle">{fmt(q.waitSec)}</text>
-                        </g>
-                      );
-                    })}
-                  </g>
-                );
-              })}
-              <line x1={20} x2={W - 20} y1={H - 14} y2={H - 14} stroke="var(--border-strong)" />
-              <text x={20} y={H - 20}>Lead {fmt(v.leadSec)} · VA {fmt(v.vaSec)} · PCE {v.pcePct.toFixed(1)}%</text>
-            </svg>
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+                <line x1={PAD_X} x2={W - PAD_X} y1={H - 14} y2={H - 14} stroke="var(--border-strong)" />
+                <text x={PAD_X} y={H - 20}>Lead {fmt(v.leadSec)} · VA {fmt(v.vaSec)} · PCE {v.pcePct.toFixed(1)}%</text>
+              </svg>
+            </div>
           </ChartFrame>
         ) : <Empty>No cyclic operations timed yet.</Empty>}
       </Card>
