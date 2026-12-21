@@ -320,9 +320,9 @@ try {
       await page.waitForSelector('#view-overview');
     });
 
-    await step(15, 'Export .timestudy.json project backup from topbar Export menu', async () => {
-      await page.click('#btn-topbar-export');
-      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-json')]);
+    await step(15, 'Export .timestudy.json project backup from File menu', async () => {
+      await page.click('#btn-topbar-file');
+      const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-save-as-json')]);
       const p = await dl.path();
       assert(fs.statSync(p).size > 300, 'Exported JSON empty');
     });
@@ -1336,9 +1336,9 @@ try {
       await page.waitForSelector('#chart-gantt-observed');
     });
 
-    await step(4, 'Download 12-Sheet Excel .xlsx workbook from topbar Export menu and parse every sheet with xlsx package', async () => {
-      await page.click('#btn-topbar-export');
-      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-topbar-export-xlsx')]);
+    await step(4, 'Download 12-Sheet Excel .xlsx workbook from File menu and parse every sheet with xlsx package', async () => {
+      await page.click('#btn-topbar-file');
+      const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-file-export-xlsx')]);
       const dlPath = await download.path();
       const wb = XLSX.read(fs.readFileSync(dlPath), { type: 'buffer' });
       const expectedSheets = [
@@ -1415,9 +1415,9 @@ try {
       await page.waitForSelector('#view-yamazumi');
     });
 
-    await step(11, 'Navigate via Command Palette (#btn-command-palette) & verify export menu', async () => {
-      await page.click('#btn-topbar-export');
-      await page.waitForSelector('#topbar-export-menu');
+    await step(11, 'Navigate via Command Palette (#btn-command-palette) & verify File menu', async () => {
+      await page.click('#btn-topbar-file');
+      await page.waitForSelector('#topbar-file-menu');
       await page.click('#btn-command-palette');
       await page.fill('#command-palette-input', 'Gantt');
       await page.click('[data-cmd-item="view:gantt"]');

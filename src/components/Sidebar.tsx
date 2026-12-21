@@ -11,7 +11,7 @@ const ICONS: Record<ViewId, IconName> = {
   yamazumi: 'yamazumi', smed: 'smed', spaghetti: 'spaghetti', vsm: 'vsm', capacity: 'capacity',
   pdca: 'pdca', sop: 'sop', compare: 'scale',
 };
-const MESURE: ViewId[] = ['ops_setup', 'layout', 'phase1'];
+const MESURE: ViewId[] = ['layout', 'ops_setup', 'phase1'];
 const ANALYSE: ViewId[] = ['settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity'];
 const PDCA: ViewId[] = ['pdca', 'sop', 'compare'];
 

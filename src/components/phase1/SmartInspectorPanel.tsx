@@ -108,6 +108,7 @@ const LapCard = memo(function LapCard({
   isExpanded,
   obsPopupOpen,
   onToggleDetails,
+  onSeekStart,
   onToggleExclude,
   onRemove,
   onToggleMuda,
@@ -124,6 +125,7 @@ const LapCard = memo(function LapCard({
   isExpanded: boolean;
   obsPopupOpen: boolean;
   onToggleDetails: (id: string, currentlyExpanded: boolean) => void;
+  onSeekStart: (sec: number) => void;
   onToggleExclude: (id: string, excluded: boolean) => void;
   onRemove: (id: string) => void;
   onToggleMuda: (obsId: string, tagId: string) => void;
@@ -140,6 +142,7 @@ const LapCard = memo(function LapCard({
         {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
         <b className="grow">{op?.name ?? o.operationId}</b>
         <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
+        <button type="button" className="btn sm ghost" title="Go to start" aria-label="Go to start" onClick={() => onSeekStart(o.startSec)}>▶</button>
         <button
           type="button"
           className={`btn sm ${isExpanded ? 'primary' : 'ghost'}`}
@@ -158,10 +161,10 @@ const LapCard = memo(function LapCard({
       <div className="row wrap small muted" style={{ marginTop: 4 }}>
         <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
       </div>
-      <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 4, marginTop: 6 }}>
+      <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 3, marginTop: 6 }}>
         {mudaTags.map(t => (
           <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
-            style={{ fontSize: 11, padding: '1px 6px' }} onClick={() => onToggleMuda(o.id, t.id)}>
+            style={{ fontSize: '0.75rem', padding: '1px 5px', minWidth: 0, gap: 3 }} onClick={() => onToggleMuda(o.id, t.id)}>
             <span className="dot" style={{ background: t.color }} />{t.name}
           </button>
         ))}
@@ -224,6 +227,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
       setExpandedId(id);
     }
   }, [store]);
+  const handleSeekStart = useCallback((sec: number) => store.media.seek(sec), [store]);
   const handleToggleExclude = useCallback((id: string, excluded: boolean) => store.editObs(id, { excluded }), [store]);
   const handleRemove = useCallback((id: string) => store.removeObs(id), [store]);
   const handleToggleMuda = useCallback((obsId: string, tagId: string) => store.toggleMuda(obsId, tagId), [store]);
@@ -328,6 +332,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 isExpanded={isExpanded}
                 obsPopupOpen={ui.obsPopupOpen}
                 onToggleDetails={handleToggleDetails}
+                onSeekStart={handleSeekStart}
                 onToggleExclude={handleToggleExclude}
                 onRemove={handleRemove}
                 onToggleMuda={handleToggleMuda}
@@ -401,35 +406,60 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           <span className="mono">{dur.toFixed(2)} s</span>
         </div>
       ) : null}
-      <div className="row wrap" style={{ gap: 6, alignItems: 'flex-end' }}>
-        <label className="field" style={{ flex: '1 1 70px' }}>Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={68} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
-        <label className="field" style={{ flex: '1 1 70px' }}>End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={68} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
-        <label className="field" style={{ flex: '0 1 56px' }}>Cycle #<NumField id="obs-cycle" int min={1} width={52} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
-        <button className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button>
-      </div>
-      <div className="row wrap" style={{ gap: 4 }}>
-        <button className="btn sm" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>← -1s</button>
-        <button className="btn sm" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s →</button>
-        <button className="btn sm" data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, store.media.state.time)}>↦ Playhead</button>
-        <button className="btn sm" data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ←</button>
-        <button className="btn sm" data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ←</button>
-        <button className="btn sm" data-tip="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+      {(() => {
+        const peers = project.observations
+          .filter(x => x.operationId === o.operationId && x.id !== o.id && (!o.segmentGroupId || x.segmentGroupId !== o.segmentGroupId))
+          .sort((a, b) => a.startSec - b.startSec);
+        return (
+          <div className="row wrap" style={{ gap: 4, alignItems: 'flex-end' }}>
+            <button type="button" className="btn sm" data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ←</button>
+            <button type="button" className="btn sm" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>-1s</button>
+            <label className="field" style={{ flex: '0 1 60px' }}>Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
+            <button type="button" className="btn sm" data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, store.media.state.time)}>↦ Playhead</button>
+            <label className="field" style={{ flex: '0 1 60px' }}>End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
+            <button type="button" className="btn sm" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s</button>
+            <button type="button" className="btn sm" data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ←</button>
+            <label className="field" style={{ flex: '0 1 48px' }}>Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
+            <button type="button" className="btn sm" data-tip="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
+            {!embedded ? <button type="button" className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button> : null}
+            {(o.segmentGroupId || peers.length > 0) ? (
+              <span className="row" id="obs-segment-link" style={{ gap: 4 }}>
+                {o.segmentGroupId ? (() => {
+                  const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
+                  const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
+                  return (
+                    <>
+                      <span className="badge good"><Icon name="link" size={11} /> {group.length} · {total.toFixed(1)}s</span>
+                      <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
+                    </>
+                  );
+                })() : null}
+                {peers.length ? (
+                  <select id="sel-link-segment" style={{ maxWidth: 110 }} aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
+                    <option value="">🔗 Link…</option>
+                    {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
+                  </select>
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+        );
+      })()}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
         <label className="field">Operation
           <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
             {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Operator
-          <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
-            {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
         <label className="field">Station
           <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
             <option value="">— none —</option>
             {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+        <label className="field">Operator
+          <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
+            {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </label>
         <label className="field">Location
@@ -457,32 +487,6 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           </select>
         ) : null}
       </div>
-      {(() => {
-        const peers = project.observations
-          .filter(x => x.operationId === o.operationId && x.id !== o.id && (!o.segmentGroupId || x.segmentGroupId !== o.segmentGroupId))
-          .sort((a, b) => a.startSec - b.startSec);
-        if (!o.segmentGroupId && !peers.length) return null;
-        return (
-          <div className="row wrap" id="obs-segment-link" style={{ background: 'var(--panel-2)', padding: '5px 8px', borderRadius: 4, gap: 6 }}>
-            {o.segmentGroupId ? (() => {
-              const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
-              const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
-              return (
-                <span className="row small">
-                  <span className="badge good"><Icon name="link" size={11} /> {group.length} parts · {total.toFixed(1)} s</span>
-                  <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
-                </span>
-              );
-            })() : null}
-            {peers.length ? (
-              <select id="sel-link-segment" className="grow" aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
-                <option value="">🔗 Link segment of "{op?.name ?? ''}"…</option>
-                {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
-              </select>
-            ) : null}
-          </div>
-        );
-      })()}
       {!embedded ? (
         <>
           <h4>Muda / optimization</h4>

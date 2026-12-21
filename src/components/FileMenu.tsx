@@ -3,7 +3,6 @@ import { useStudy } from '../state/StudyContext';
 import { Icon } from './Icons';
 import { downloadStudyWorkbook } from '../export/excelExport';
 import { printReport } from '../export/imageExport';
-import { downloadProjectJson } from '../storage/persistence';
 import { tr } from '../utils/i18n';
 
 export function FileMenu() {
@@ -95,7 +94,8 @@ export function FileMenu() {
               if (n !== null) void store.newProject(n);
             }}
           >
-            ＋ {tr(lang, 'file.new')}
+            <span className="file-menu-ico"><Icon name="edit" size={13} /></span>
+            <span>{tr(lang, 'file.new')}</span>
           </button>
 
           <div className="file-menu-section">
@@ -124,7 +124,8 @@ export function FileMenu() {
             className="btn sm ghost file-menu-item"
             onClick={() => importRef.current?.click()}
           >
-            📂 {tr(lang, 'file.openFile')}
+            <span className="file-menu-ico"><Icon name="folder" size={13} /></span>
+            <span>{tr(lang, 'file.openFile')}</span>
           </button>
 
           <button
@@ -138,7 +139,8 @@ export function FileMenu() {
               if (n !== null) void store.duplicateProject(n);
             }}
           >
-            ⧉ {tr(lang, 'file.duplicate')}
+            <span className="file-menu-ico"><Icon name="box" size={13} /></span>
+            <span>{tr(lang, 'file.duplicate')}</span>
           </button>
 
           <button
@@ -151,20 +153,11 @@ export function FileMenu() {
               void store.saveProjectAs();
             }}
           >
-            💾 {tr(lang, 'file.saveAs')}
+            <span className="file-menu-ico"><Icon name="download" size={13} /></span>
+            <span>{tr(lang, 'file.saveAs')}</span>
           </button>
 
           <div className="file-menu-divider" />
-
-          <button
-            type="button"
-            role="menuitem"
-            id="btn-import-json"
-            className="btn sm ghost file-menu-item"
-            onClick={() => importRef.current?.click()}
-          >
-            ⬆ {tr(lang, 'file.importJson')}
-          </button>
 
           <button
             type="button"
@@ -173,10 +166,9 @@ export function FileMenu() {
             className="btn sm ghost file-menu-item"
             onClick={() => matrixRef.current?.click()}
           >
-            📥 {tr(lang, 'file.importMatrix')}
+            <span className="file-menu-ico"><Icon name="table" size={13} /></span>
+            <span>{tr(lang, 'file.importMatrix')}</span>
           </button>
-
-          <div className="file-menu-divider" />
 
           <button
             type="button"
@@ -193,20 +185,8 @@ export function FileMenu() {
               setOpen(false);
             }}
           >
-            📊 {tr(lang, 'file.exportXlsx')}
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            id="btn-file-export-json"
-            className="btn sm ghost file-menu-item"
-            onClick={() => {
-              downloadProjectJson(project);
-              setOpen(false);
-            }}
-          >
-            📄 {tr(lang, 'file.exportJson')}
+            <span className="file-menu-ico"><Icon name="exports" size={13} /></span>
+            <span>{tr(lang, 'file.exportXlsx')}</span>
           </button>
 
           <button
@@ -219,7 +199,8 @@ export function FileMenu() {
               setTimeout(printReport, 60);
             }}
           >
-            🖨 {tr(lang, 'file.exportPrint')}
+            <span className="file-menu-ico"><Icon name="printer" size={13} /></span>
+            <span>{tr(lang, 'file.exportPrint')}</span>
           </button>
 
           <div className="file-menu-divider" />
@@ -236,7 +217,8 @@ export function FileMenu() {
               setOpen(false);
             }}
           >
-            🏭 {tr(lang, 'file.demoA')}
+            <span className="file-menu-ico"><Icon name="overview" size={13} /></span>
+            <span>{tr(lang, 'file.demoA')}</span>
           </button>
 
           <button
@@ -250,7 +232,8 @@ export function FileMenu() {
               setOpen(false);
             }}
           >
-            ⚡ {tr(lang, 'file.demoB')}
+            <span className="file-menu-ico"><Icon name="bolt" size={13} /></span>
+            <span>{tr(lang, 'file.demoB')}</span>
           </button>
 
           <div className="file-menu-divider" />
@@ -268,7 +251,8 @@ export function FileMenu() {
               }
             }}
           >
-            <Icon name="trash" size={13} /> {tr(lang, 'file.delete')}
+            <span className="file-menu-ico"><Icon name="trash" size={13} /></span>
+            <span>{tr(lang, 'file.delete')}</span>
           </button>
         </div>
       ) : null}

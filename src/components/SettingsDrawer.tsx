@@ -9,14 +9,10 @@ export type SettingsTab = 'appearance' | 'units' | 'capture' | 'export' | 'stora
 export function SettingsDrawer({
   open,
   initialTab = 'appearance',
-  presentationMode,
-  onTogglePresentation,
   onClose,
 }: {
   open: boolean;
   initialTab?: SettingsTab;
-  presentationMode: boolean;
-  onTogglePresentation: () => void;
   onClose: () => void;
 }) {
   const { project, ui, store } = useStudy();
@@ -114,23 +110,6 @@ export function SettingsDrawer({
                 </div>
               </div>
 
-              <label className="col" style={{ gap: 4 }}>
-                <div className="row">
-                  <span className="small muted"><b>{tr(lang, 'set.brightness')}</b></span>
-                  <span className="spacer" />
-                  <span className="badge mono" id="val-pref-brightness">{prefs.brightnessPct ?? 100}%</span>
-                </div>
-                <input
-                  id="in-pref-brightness"
-                  type="range"
-                  min={70}
-                  max={115}
-                  step={1}
-                  value={prefs.brightnessPct ?? 100}
-                  onChange={e => store.setPrefs({ brightnessPct: Number(e.target.value) || 100 })}
-                />
-              </label>
-
               <div className="col" style={{ gap: 6 }}>
                 <span className="small muted"><b>{tr(lang, 'set.density')}</b></span>
                 <div className="seg">
@@ -170,20 +149,6 @@ export function SettingsDrawer({
                 <input id="chk-pref-autocollapse" type="checkbox" checked={prefs.autoCollapseSidebarInCapture === true} onChange={e => store.setPrefs({ autoCollapseSidebarInCapture: e.target.checked })} />
                 <span>{tr(lang, 'set.autoCollapse')}</span>
               </label>
-
-              <div style={{ paddingTop: 6, borderTop: '1px solid var(--border)' }}>
-                <button
-                  type="button"
-                  id="btn-presentation-mode"
-                  className={`btn sm ${presentationMode ? 'primary' : ''}`}
-                  onClick={() => {
-                    onTogglePresentation();
-                    onClose();
-                  }}
-                >
-                  🖥 {tr(lang, 'set.presMode')}
-                </button>
-              </div>
             </div>
           ) : null}
 

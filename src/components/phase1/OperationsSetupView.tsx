@@ -260,7 +260,7 @@ export function OperationsSetupView() {
                             {simSteps.filter(x => x.id !== s.id).map(x => <option key={x.id} value={x.id}>[Sim] {x.name}</option>)}
                           </select>
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <button
                             type="button"
                             className="btn sm ghost danger"
@@ -621,11 +621,12 @@ export function OperationsSetupView() {
                             </span>
                           </td>
                           <td>
-                            <div className="row" style={{ gap: 4 }}>
+                            <div className="row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap', width: '100%' }}>
                               <button
                                 type="button"
                                 id={`btn-adv-op-${op.id}`}
                                 className={`btn sm ${advOpen ? 'primary' : ''}`}
+                                style={{ minWidth: 82, justifyContent: 'center' }}
                                 aria-expanded={advOpen}
                                 data-tip="Show / hide advanced parameters (Size, LRT, PERT, Masking %, Frequency, MOST, REBA/SOP, Kaizen note)"
                                 onClick={() => toggleAdv(op.id)}
@@ -635,6 +636,7 @@ export function OperationsSetupView() {
                               <button
                                 type="button"
                                 className="btn sm ghost danger"
+                                style={{ marginLeft: 'auto', flexShrink: 0 }}
                                 aria-label={`Delete ${op.name}`}
                                 data-tip="Delete operation and its observations"
                                 onClick={() => { if (confirm(`Delete "${op.name}" and its observations?`)) store.commit(p => deleteOperation(p, op.id)); }}

@@ -315,7 +315,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const origStart = first.startSec;
 
     act(() => store.setUiFlag({ selectedObsId: first.id }));
-    fireEvent.click(screen.getByText('+1s →'));
+    fireEvent.click(screen.getByText('+1s'));
     expect(store.state.project.observations[0]!.startSec).toBeCloseTo(origStart + 1, 2);
 
     // Link two segments of the same operation via Inspector dropdown

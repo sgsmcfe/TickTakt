@@ -55,8 +55,8 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.change(renameIn, { target: { value: 'Line B Study' } });
     fireEvent.keyDown(renameIn, { key: 'Enter' });
     expect(store.state.project.name).toBe('Line B Study');
-    fireEvent.click(container.querySelector('#btn-topbar-export')!);
-    expect(container.querySelector('#topbar-export-menu')).not.toBeNull();
+    expect(container.querySelector('#btn-topbar-export')).toBeNull();
+    expect(container.querySelector('#btn-presentation-mode')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-command-palette')!);
     const cmdInput = container.querySelector('#command-palette-input') as HTMLInputElement;
     expect(cmdInput).not.toBeNull();
@@ -285,16 +285,17 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.change(sel, { target: { value: '0' } });
     fireEvent.click(container.querySelector('#btn-close-settings')!);
   });
-  it('provides File menu (Open, Save As, Duplicate, Import) and 6-tab Settings drawer (Brightness, FR/EN, Colorblind, Reset)', async () => {
+  it('provides File menu (Open, Save As, Duplicate, Import, Export) and 6-tab Settings drawer (Density, FontScale, FR/EN, Colorblind, Reset)', async () => {
     const { store, container } = mountApp();
 
-    // File menu: Open, Save As, Import, Duplicate
+    // File menu: Open, Save As, Import, Duplicate, Export
     fireEvent.click(container.querySelector('#btn-topbar-file')!);
     expect(container.querySelector('#topbar-file-menu')).not.toBeNull();
     expect(container.querySelector('#sel-project')).not.toBeNull();
+    expect(container.querySelector('#btn-open-file')).not.toBeNull();
     expect(container.querySelector('#btn-save-as-json')).not.toBeNull();
-    expect(container.querySelector('#btn-import-json')).not.toBeNull();
     expect(container.querySelector('#btn-import-matrix')).not.toBeNull();
+    expect(container.querySelector('#btn-file-export-xlsx')).not.toBeNull();
 
     const origId = store.state.project.id;
     const origPrompt = window.prompt;
@@ -309,16 +310,21 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.project.id).not.toBe(origId);
     expect(store.state.project.name).toBe('Line A Copy');
 
-    // Settings drawer: Language FR <-> EN, Brightness slider, Colorblind palette, Reset prefs
+    // Settings drawer: Language FR <-> EN, Compact density, Font scale, Colorblind palette, Reset prefs
     fireEvent.click(container.querySelector('#btn-topbar-settings')!);
+    expect(container.querySelector('#in-pref-brightness')).toBeNull();
+
     fireEvent.click(container.querySelector('#btn-lang-en')!);
     expect(store.state.ui.prefs.lang).toBe('en');
     expect(container.querySelector('#btn-topbar-file')!.textContent).toContain('File');
 
-    const bright = container.querySelector('#in-pref-brightness') as HTMLInputElement;
-    fireEvent.change(bright, { target: { value: '85' } });
-    expect(store.state.ui.prefs.brightnessPct).toBe(85);
-    expect(document.documentElement.style.getPropertyValue('--app-brightness')).toBe('0.85');
+    fireEvent.click(container.querySelector('#btn-density-compact')!);
+    expect(document.documentElement.dataset.density).toBe('compact');
+
+    const fontScale = container.querySelector('#in-pref-fontscale') as HTMLInputElement;
+    fireEvent.change(fontScale, { target: { value: '115' } });
+    expect(store.state.ui.prefs.fontScalePct).toBe(115);
+    expect(document.documentElement.style.fontSize).toBe('16.1px');
 
     fireEvent.click(container.querySelector('#chk-pref-colorblind')!);
     expect(document.documentElement.dataset.colorblind).toBe('true');
@@ -326,7 +332,9 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#tab-settings-storage')!);
     fireEvent.click(container.querySelector('#btn-reset-prefs')!);
     expect(store.state.ui.prefs.lang).toBe('fr');
-    expect(store.state.ui.prefs.brightnessPct).toBe(100);
+    expect(store.state.ui.prefs.density).toBe('standard');
+    expect(store.state.ui.prefs.fontScalePct).toBe(100);
+    expect(document.documentElement.dataset.density).toBe('standard');
     expect(document.documentElement.dataset.colorblind).toBe('false');
   });
   it('uses piece count N (sum of batchSize) and study-piece amortization toggle across Variations & Yamazumi', () => {
