@@ -127,6 +127,25 @@ export function topologicalSortOps(ops: Operation[]): { order: Operation[]; hasC
 }
 
 /**
+ * Resolve effective predecessors for an operation (applying simulation-only `simPredecessors` when `future` is true).
+ */
+export function effectivePredecessors(project: Project, op: Operation, future = false): string[] {
+  if (future && project.kaizen.simPredecessors && op.id in project.kaizen.simPredecessors) {
+    return project.kaizen.simPredecessors[op.id]!;
+  }
+  return op.predecessorIds ?? [];
+}
+
+/**
+ * Return operations with `predecessorIds` resolved for the requested mode (`Measured` vs `Simulation`).
+ */
+export function opsWithEffectivePredecessors(project: Project, future = false): Operation[] {
+  if (!future || !project.kaizen.simPredecessors) return project.operations;
+  const ov = project.kaizen.simPredecessors;
+  return project.operations.map(op => (op.id in ov ? { ...op, predecessorIds: ov[op.id]! } : op));
+}
+
+/**
  * Compute full PERT / CPM network (ES, EF, LS, LF, Slack, Critical Path, DAG levels).
  * When `respectBuffers` is true, edges decoupled by a WIP buffer (wipAvg > 0) do not block ES/EF.
  */
@@ -137,10 +156,19 @@ export function computePert(
 ): PertResult {
   const future = !!opts?.future;
   const respectBuffers = !!opts?.respectBuffers;
-  const cyclic = project.operations.filter(o => o.scope === 'cyclic');
+  const cyclic = opsWithEffectivePredecessors(project, future).filter(o => o.scope === 'cyclic');
   const { order, hasCycle } = topologicalSortOps(cyclic);
   const byId = new Map(order.map(o => [o.id, o]));
   const sharedStationIds = new Set(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => s.id));
+
+  const variants = project.variants ?? [];
+  const hasVariants = future && variants.length > 0;
+  const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
+  const variantMult = (opId: string): number => {
+    if (!hasVariants) return 1;
+    if (totalMix > EPS) return variants.reduce((s, v) => s + (Math.max(0, v.mixPct) / totalMix) * Math.max(0, v.opMultipliers?.[opId] ?? 1), 0);
+    return variants.reduce((s, v) => s + Math.max(0, v.opMultipliers?.[opId] ?? 1), 0) / variants.length;
+  };
 
   const durOf = (op: Operation): number => {
     const st = primaryStation(project, op);
@@ -148,7 +176,7 @@ export function computePert(
     const base = future
       ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec
       : referenceBaseSec(analysis.ops[op.id], op, project.methodology);
-    return Math.max(0, base / par);
+    return Math.max(0, (base * variantMult(op.id)) / par);
   };
 
   const nodeMap: Record<string, PertNode> = {};
@@ -240,11 +268,12 @@ export function checkPrecedenceViolations(
   const byId = new Map(project.operations.map(o => [o.id, o]));
   const out: PrecedenceViolation[] = [];
   for (const op of project.operations) {
-    if (op.scope !== 'cyclic' || !op.predecessorIds?.length) continue;
+    const preds = effectivePredecessors(project, op, future);
+    if (op.scope !== 'cyclic' || !preds.length) continue;
     const bBar = opToBar[op.id];
     const bRank = bBar !== undefined ? barRank[bBar] : undefined;
     if (bBar === undefined || bRank === undefined) continue;
-    for (const pid of op.predecessorIds) {
+    for (const pid of preds) {
       const pred = byId.get(pid);
       if (!pred || pred.scope !== 'cyclic') continue;
       if (isDecoupledByBuffer(project, pred, op, future)) continue; // WIP buffer lifts steady-state blocking

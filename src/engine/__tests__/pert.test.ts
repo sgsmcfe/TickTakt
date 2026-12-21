@@ -3,6 +3,7 @@ import { computePert, wouldCreateCycle, checkPrecedenceViolations } from '../per
 import { standardGantt } from '../gantt';
 import { autoBalanceSharedZones } from '../yamazumi';
 import { emptyProject } from '../../data/defaults';
+import { sanitizeProject } from '../sanitizer';
 import type { Project } from '../../types/domain';
 
 function buildDiamond() {
@@ -136,5 +137,54 @@ describe('PERT / CPM & Shared Baton Zones', () => {
     };
     expect(standardGantt(zeroWipInSim, 'operator', undefined, { future: false }).totalWaitSec).toBe(0);
     expect(standardGantt(zeroWipInSim, 'operator', undefined, { future: true }).totalWaitSec).toBeCloseTo(10, 6);
+  });
+
+  it('isolates simulation-only simPredecessors without mutating measured operations, propagates to SWCT, supports Mixed-Model variants, and sanitizes cleanly', () => {
+    const p = buildDiamond();
+    // Measured diamond: A(10)->B(20)->D(5) = 35s
+    // Simulation overrides: remove D's dependency on B (keep only C(8)), and apply 50/50 variant on C (1.0 / 2.0 => 1.5x => 12s)
+    const simProj: Project = {
+      ...p,
+      variants: [
+        { id: 'v1', code: 'STD', name: 'Std', mixPct: 50, opMultipliers: {} },
+        { id: 'v2', code: 'PRO', name: 'Pro', mixPct: 50, opMultipliers: { C: 2 } },
+      ],
+      kaizen: {
+        ...p.kaizen,
+        active: true,
+        simPredecessors: { B: [], D: ['C'] },
+      },
+    };
+
+    const pertMeas = computePert(simProj, undefined, { future: false });
+    const pertSim = computePert(simProj, undefined, { future: true });
+
+    // Measured baseline untouched (35s, D still depends on B & C)
+    expect(pertMeas.projectDurationSec).toBeCloseTo(35, 6);
+    expect(pertMeas.nodeMap['D']!.predecessorIds).toEqual(['B', 'C']);
+
+    // Simulation reflects simPredecessors (A(10) -> C(12) -> D(5) = 27s; B(20) has no predecessor)
+    expect(pertSim.nodeMap['C']!.durationSec).toBeCloseTo(12, 6);
+    expect(pertSim.nodeMap['B']!.predecessorIds).toEqual([]);
+    expect(pertSim.nodeMap['D']!.predecessorIds).toEqual(['C']);
+    expect(pertSim.projectDurationSec).toBeCloseTo(27, 6);
+
+    // SWCT & checkPrecedenceViolations respect simPredecessors in future mode only
+    const swMeas = standardGantt(simProj, 'operator', undefined, { future: false });
+    const swSim = standardGantt(simProj, 'operator', undefined, { future: true });
+    expect(swMeas.totalWaitSec).toBeCloseTo(10, 6);
+    expect(swSim.totalWaitSec).toBeCloseTo(0, 6);
+    expect(swMeas.lanes.find(l => l.key === 'op2')!.items.find(i => i.operationId === 'B')!.start).toBeCloseTo(10, 6);
+    expect(swSim.lanes.find(l => l.key === 'op2')!.items.find(i => i.operationId === 'B')!.start).toBeCloseTo(0, 6);
+    expect(checkPrecedenceViolations(simProj, { A: 'op1', B: 'op2', C: 'op1', D: 'op1' }, { op1: 0, op2: 1 }, k => k, false)).toHaveLength(1);
+    expect(checkPrecedenceViolations(simProj, { A: 'op1', B: 'op2', C: 'op1', D: 'op1' }, { op1: 0, op2: 1 }, k => k, true)).toHaveLength(0);
+
+    // Sanitizer strips orphan IDs and self-loops from simPredecessors
+    const dirty: Project = {
+      ...simProj,
+      kaizen: { ...simProj.kaizen, simPredecessors: { D: ['C', 'D', 'orphan-op'], orphan: ['A'] } },
+    };
+    const { project: clean } = sanitizeProject(dirty);
+    expect(clean?.kaizen.simPredecessors).toEqual({ D: ['C'] });
   });
 });

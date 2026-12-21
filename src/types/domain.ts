@@ -257,6 +257,8 @@ export interface KaizenState {
   vsmWipOverrides?: Record<string, number>;
   /** bufferId -> simulation-only partial override of a measured buffer, or null to remove/disable it in Simulation (never alters project.buffers). */
   vsmBufferOverrides?: Record<string, Partial<Omit<WipBuffer, 'id'>> | null>;
+  /** Simulation-only PERT predecessor overrides (opId -> predecessorIds); never mutates measured project.operations. */
+  simPredecessors?: Record<string, string[]>;
   /** simulation-only shopfloor layout blocks override (leaves measured project.layout.blocks intact) */
   layoutBlocks?: LayoutBlock[];
   /** simulation-only fixed Takt time override in seconds (leaves measured project.takt intact) */
