@@ -171,11 +171,19 @@ function computeEliminatedSpikeSecPerPc(project: Project, analysis: Analysis, me
   return total;
 }
 
+function hasParallelStations(project: Project): boolean {
+  return Object.values(project.kaizen.stationParallel ?? {}).some(v => typeof v === 'number' && v > 1);
+}
+
 function evalSnapshots(project: Project, analysis: Analysis, metric: YamMetric) {
   const pace = project.methodology?.vsmDefaultPace ?? 'takt';
   const yam = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
-  const rawManualSec = yam.bars.reduce((s, b) => s + b.manual + b.variation, 0);
-  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(project, analysis, metric);
+  const laborProj = hasParallelStations(project)
+    ? { ...project, kaizen: { ...project.kaizen, stationParallel: {} } }
+    : project;
+  const yamLabor = laborProj === project ? yam : computeYamazumi(laborProj, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
+  const rawManualSec = yamLabor.bars.reduce((s, b) => s + b.manual + b.variation, 0);
+  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(laborProj, analysis, metric);
   const manualSec = Math.max(0, rawManualSec - eliminatedSpikeSec);
   const smed = computeSmed(project, analysis, { future: true });
   const vsm = computeVsm(project, pace, analysis, { future: true });
@@ -261,11 +269,14 @@ export function evaluatePdcaPortfolio(
   const changeoversPerYear = cost.changeoversPerWeek * weeks;
   const pace = project.methodology?.vsmDefaultPace ?? 'takt';
 
-  const yamCur = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: false }, analysis);
+  const yamCur = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: false, variantMode: 'off' }, analysis);
   const yamFut = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
+  const hasPar = hasParallelStations(project);
+  const laborProj = hasPar ? { ...project, kaizen: { ...project.kaizen, stationParallel: {} } } : project;
+  const yamLaborFut = hasPar ? computeYamazumi(laborProj, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis) : yamFut;
   const manualSecBefore = yamCur.bars.reduce((s, b) => s + b.manual + b.variation, 0);
-  const manualSecAfter = yamFut.bars.reduce((s, b) => s + b.manual + b.variation, 0);
-  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(project, analysis, metric);
+  const manualSecAfter = yamLaborFut.bars.reduce((s, b) => s + b.manual + b.variation, 0);
+  const eliminatedSpikeSec = computeEliminatedSpikeSecPerPc(laborProj, analysis, metric);
   const totalCycleSavedSecPerPc = Math.max(0, (manualSecBefore - manualSecAfter) + eliminatedSpikeSec);
   const bottleneckBeforeSec = yamCur.kpis.bottleneckSec;
   const bottleneckAfterSec = yamFut.kpis.bottleneckSec;

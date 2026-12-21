@@ -15,7 +15,7 @@ export function VariationsMudasView() {
   const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const sim = project.kaizen.active;
-  const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
+  const amortizePieces = project.methodology?.amortizeByStudyPieces === true;
   const [onlyUnexplained, setOnly] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<'all' | 'cyclic' | 'smed'>('all');
   const [selOps, setSelOps] = useState<string[]>([]);

@@ -451,7 +451,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     vsmDefaultPace: oneOf(mr.vsmDefaultPace, ['takt', 'bottleneck'] as const, dm.vsmDefaultPace),
     confidenceLevelPct,
     targetPrecisionPct: clamp(num(mr.targetPrecisionPct, dm.targetPrecisionPct ?? 5), 1, 50),
-    amortizeByStudyPieces: mr.amortizeByStudyPieces !== false,
+    amortizeByStudyPieces: mr.amortizeByStudyPieces === true,
   };
 
   const governance = isObj(raw.governance) ? {

@@ -69,15 +69,17 @@ export function GanttView() {
       ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : []),
     ],
   }));
-  const swMax = Math.max(sw.taktSec, ...sw.lanes.map(l => l.totalSec + l.offCycleSec), 1) * 1.08;
+  const swMaxCycle = Math.max(0, ...sw.lanes.map(l => l.totalSec + l.offCycleSec));
+  const swCurMaxCycle = Math.max(0, ...swCur.lanes.map(l => l.totalSec + l.offCycleSec));
+  const swMax = Math.max(sw.taktSec, swMaxCycle, 1) * 1.08;
   const over = sw.lanes.filter(l => sw.taktSec > 0 && l.totalSec + l.offCycleSec > sw.taktSec).length;
-  const swDelta = swCur.maxSec - sw.maxSec;
+  const swDelta = swCurMaxCycle - swMaxCycle;
   return (
     <div id="view-gantt">
       {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with PERT precedence blocking (B)')}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
-        <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(sw.maxSec)} tone={sw.maxSec > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} sub={sim && Math.abs(swDelta) > 0.05 ? `Measured ${fmt(swCur.maxSec)} (${swDelta > 0 ? '−' : '+'}${fmt(Math.abs(swDelta))})` : undefined} />
+        <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(swMaxCycle)} tone={swMaxCycle > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} sub={sim && Math.abs(swDelta) > 0.05 ? `Measured ${fmt(swCurMaxCycle)} (${swDelta > 0 ? '−' : '+'}${fmt(Math.abs(swDelta))})` : undefined} />
         <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
         <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : 'No wait'} />
       </div>

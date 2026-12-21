@@ -43,16 +43,15 @@ export function YamazumiView() {
 
   const k = project.kaizen;
   const future = k.active;
-  const amortizePieces = project.methodology?.amortizeByStudyPieces !== false;
-  const hasMaskedOps = useMemo(() => project.operations.some(o => Boolean(resolveOpMasking(project, o, future))), [project, future]);
-  const hasMachineOps = useMemo(() => project.operations.some(o => o.scope === 'cyclic' && o.category === 'MACHINE'), [project.operations]);
-  const showMachine = machine ?? (view === 'station' || hasMaskedOps || hasMachineOps);
+  const amortizePieces = project.methodology?.amortizeByStudyPieces === true;
+  const showMachine = machine;
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
 
   const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off' }, a), [project, view, metric, off, showMachine, a]);
   const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off' }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, a]);
   const shown = future ? fut : cur;
+  const showMachineChecked = machine ?? (view === 'station' || shown.bars.some(b => b.machine > 0));
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
   const ergoColors = useMemo(() => {
@@ -173,11 +172,11 @@ export function YamazumiView() {
         <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
-        <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
+        <Check checked={showMachineChecked} onChange={setMachine} label="Show machine time" />
         <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> REBA Ergonomics</span>} />
         <Check id="chk-yam-piece-basis" checked={amortizePieces}
           onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
-          label={`Study pieces (${a.studyPieces} pcs)`} />
+          label={`Amortize partial cyclic (${a.studyPieces} pcs)`} />
         {future && (project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>

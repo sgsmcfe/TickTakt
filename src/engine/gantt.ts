@@ -90,42 +90,109 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
   const lanes = new Map<string, SwctLane>();
   const clocks = new Map<string, number>();
   const sharedStationIds = new Set(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => s.id));
+  const operatorIdSet = new Set(project.operators.map(o => o.id));
+  const stationIdSet = new Set(project.stations.map(s => s.id));
+
   const labelFor = (key: string) => {
-    const base = key === UNASSIGNED ? 'Unassigned' : key === OFF_STATION ? 'Off-Station / Line Support' : group === 'operator' ? project.operators.find(o => o.id === key)?.name ?? key : project.stations.find(s => s.id === key)?.name ?? key;
+    const base = key === UNASSIGNED ? 'Unassigned' : key === OFF_STATION ? 'Off-Station / Line Support'
+      : group === 'operator' ? project.operators.find(o => o.id === key)?.name ?? k?.virtualBars.find(v => v.id === key)?.name ?? key
+      : project.stations.find(s => s.id === key)?.name ?? k?.virtualBars.find(v => v.id === key)?.name ?? key;
     const par = group === 'station' && k ? Math.max(1, Math.floor(k.stationParallel?.[key] ?? 1)) : 1;
     const sharedTag = group === 'station' && sharedStationIds.has(key) ? ' ⇄' : '';
     return `${base}${sharedTag}${par > 1 ? ` (×${par})` : ''}`;
   };
-  const get = (key: string) => { if (!lanes.has(key)) { lanes.set(key, { key, label: labelFor(key), items: [], totalSec: 0, offCycleSec: 0 }); clocks.set(key, 0); } return lanes.get(key)!; };
+  const get = (key: string) => {
+    if (!lanes.has(key)) {
+      lanes.set(key, { key, label: labelFor(key), items: [], totalSec: 0, offCycleSec: 0 });
+      clocks.set(key, 0);
+    }
+    return lanes.get(key)!;
+  };
   if (group === 'operator') project.operators.forEach(o => get(o.id)); else project.stations.forEach(s => get(s.id));
-  const prevManualStart = new Map<string, number>();
-  const machineStart = new Map<string, number>();
-  const opEnd = new Map<string, number>();
+  if (k) k.virtualBars.forEach(v => get(v.id));
+
   const opById = new Map(project.operations.map(o => [o.id, o]));
   const decoupledEdges: { fromOpId: string; toOpId: string; bufferName: string }[] = [];
+  const seenDecoupled = new Set<string>();
   let totalWaitSec = 0;
+
+  const variants = project.variants ?? [];
+  const hasVariants = future && variants.length > 0;
+  const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
+  const variantMult = (opId: string): number => {
+    if (!hasVariants) return 1;
+    if (totalMix > EPS) return variants.reduce((s, v) => s + (Math.max(0, v.mixPct) / totalMix) * Math.max(0, v.opMultipliers?.[opId] ?? 1), 0);
+    return variants.reduce((s, v) => s + Math.max(0, v.opMultipliers?.[opId] ?? 1), 0) / variants.length;
+  };
+
+  const laneKeyForOp = (op: typeof project.operations[number]): string => {
+    let key = (group === 'operator' ? primaryOperator(project, op) : primaryStation(project, op)) || UNASSIGNED;
+    if (group === 'station' && op.scope === 'off_cycle') key = OFF_STATION;
+    const moved = k?.moves?.[op.id];
+    if (moved) {
+      const validMove = group === 'operator' ? !stationIdSet.has(moved) : !operatorIdSet.has(moved);
+      if (validMove) key = moved;
+    }
+    return key;
+  };
 
   const cyclicOrdered = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
   const offCycleOps = project.operations.filter(o => o.scope === 'off_cycle').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
-  for (const op of [...cyclicOrdered, ...offCycleOps]) {
-    if (k?.eliminateMuda && op.category === 'MUDA' && op.scope === 'cyclic') continue;
-    let key = (group === 'operator' ? primaryOperator(project, op) : primaryStation(project, op)) || UNASSIGNED;
-    if (group === 'station' && op.scope === 'off_cycle') key = OFF_STATION;
-    if (k?.moves[op.id] && group === 'operator') key = k.moves[op.id]!;
-    const lane = get(key);
+  // Pass 1: Pre-index cyclic MACHINE operations and steady-state masked manual tasks on the same lane
+  interface PlannedMaskedTask {
+    op: typeof project.operations[number];
+    laneKey: string;
+    maskedDur: number;
+    freqSuffix: string;
+    isShared: boolean;
+  }
+  const machineLaneByOp = new Map<string, string>();
+  const maskedTasksByMachine = new Map<string, PlannedMaskedTask[]>();
+  const opDurMap = new Map<string, number>();
+  const opKeyMap = new Map<string, string>();
+  const opMaskRatio = new Map<string, number>();
+
+  for (const op of cyclicOrdered) {
+    if (k?.eliminateMuda && op.category === 'MUDA') continue;
+    const key = laneKeyForOp(op);
     const stId = primaryStation(project, op);
     const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
-    const isShared = !!stId && sharedStationIds.has(stId);
-    if (op.scope === 'off_cycle') {
-      const offDur = future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology, op);
-      lane.offCycleSec += offDur / par;
-      continue;
+    const baseDur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
+    const dur = baseDur * variantMult(op.id);
+    opDurMap.set(op.id, dur);
+    opKeyMap.set(op.id, key);
+    if (op.category === 'MACHINE') {
+      machineLaneByOp.set(op.id, key);
+      maskedTasksByMachine.set(op.id, []);
     }
-    const dur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
-    const clock = clocks.get(key) ?? 0;
+  }
 
-    // PERT precedence check: wait for all non-buffer-decoupled predecessors to finish
+  for (const op of cyclicOrdered) {
+    if (k?.eliminateMuda && op.category === 'MUDA') continue;
+    if (op.category === 'MACHINE') continue;
+    const key = opKeyMap.get(op.id)!;
+    const split = k?.splits?.[op.id];
+    const validSplit = split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100
+      && (group === 'operator' ? !stationIdSet.has(split.targetBar) : !operatorIdSet.has(split.targetBar));
+    if (validSplit) continue; // Split tasks are scheduled as sequential parts across lanes
+    const mCfg = resolveOpMasking(project, op, future);
+    if (!mCfg || mCfg.ratio <= EPS) continue;
+    if (machineLaneByOp.get(mCfg.machineOpId) !== key) continue;
+    const ratio = clamp(mCfg.ratio, 0, 1);
+    const dur = opDurMap.get(op.id) ?? 0;
+    const maskedDur = dur * ratio;
+    if (maskedDur <= EPS) continue;
+    const stId = primaryStation(project, op);
+    const isShared = !!stId && sharedStationIds.has(stId);
+    const freqSuffix = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
+    opMaskRatio.set(op.id, ratio);
+    maskedTasksByMachine.get(mCfg.machineOpId)!.push({ op, laneKey: key, maskedDur, freqSuffix, isShared });
+  }
+
+  // Pass 2: Schedule sequential work & machine windows with zero non-masked overlaps
+  const opEnd = new Map<string, number>();
+  const resolvePredReady = (op: typeof project.operations[number]) => {
     let predReady = 0;
     let waitForOpId: string | undefined;
     let decoupledByBuffer: string | undefined;
@@ -135,67 +202,140 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
       const buf = isDecoupledByBuffer(project, predOp, op, future);
       if (buf) {
         decoupledByBuffer = buf.name;
-        decoupledEdges.push({ fromOpId: pid, toOpId: op.id, bufferName: buf.name });
+        const edgeKey = `${pid}->${op.id}`;
+        if (!seenDecoupled.has(edgeKey)) {
+          seenDecoupled.add(edgeKey);
+          decoupledEdges.push({ fromOpId: pid, toOpId: op.id, bufferName: buf.name });
+        }
         continue;
       }
       const pEnd = opEnd.get(pid) ?? 0;
       if (pEnd > predReady + EPS) { predReady = pEnd; waitForOpId = pid; }
     }
+    return { predReady, waitForOpId, decoupledByBuffer };
+  };
 
-    const mCfg = resolveOpMasking(project, op, future);
+  for (const op of cyclicOrdered) {
+    if (k?.eliminateMuda && op.category === 'MUDA') continue;
+    const key = opKeyMap.get(op.id)!;
+    const lane = get(key);
+    const stId = primaryStation(project, op);
+    const isShared = !!stId && sharedStationIds.has(stId);
+    const dur = opDurMap.get(op.id) ?? 0;
+    const { predReady, waitForOpId, decoupledByBuffer } = resolvePredReady(op);
+
     if (op.category === 'MACHINE') {
-      const start = Math.max(prevManualStart.get(key) ?? clock, predReady);
-      machineStart.set(op.id, start);
-      opEnd.set(op.id, start + dur);
-      lane.items.push({ operationId: op.id, start, end: start + dur, category: 'MACHINE', machine: true, shared: isShared, ...(decoupledByBuffer ? { decoupledByBuffer } : {}) });
-    } else if (mCfg && mCfg.ratio > EPS && machineStart.has(mCfg.machineOpId)) {
-      const ratio = clamp(mCfg.ratio, 0, 1);
-      const maskedDur = dur * ratio;
-      const seqDur = dur * (1 - ratio);
-      const mStart = group === 'operator'
-        ? Math.max(clock, machineStart.get(mCfg.machineOpId)!, predReady)
-        : Math.max(machineStart.get(mCfg.machineOpId)!, predReady);
-      const freqSuffix = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
-      let curClock = clock;
-      if (maskedDur > EPS) {
-        lane.items.push({ operationId: op.id, start: mStart, end: mStart + maskedDur, category: op.category, machine: false, masked: true, shared: isShared, labelSuffix: freqSuffix, ...(decoupledByBuffer ? { decoupledByBuffer } : {}) });
-        if (group === 'operator') {
-          curClock = Math.max(curClock, mStart + maskedDur);
-          prevManualStart.set(key, mStart);
-        }
-      }
-      if (seqDur > EPS) {
-        const start = Math.max(curClock, predReady);
-        const waitSec = start > curClock + EPS ? start - curClock : 0;
-        if (waitSec > 0) totalWaitSec += waitSec;
-        lane.items.push({
-          operationId: op.id, start, end: start + seqDur, category: op.category, machine: false, shared: isShared,
-          ...(waitSec > 0 ? { waitSec, waitForOpId } : {}),
-          ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
-        });
-        prevManualStart.set(key, start);
-        clocks.set(key, start + seqDur);
-        opEnd.set(op.id, Math.max(mStart + maskedDur, start + seqDur));
-      } else {
-        opEnd.set(op.id, mStart + maskedDur);
-        if (group === 'operator') clocks.set(key, curClock);
-      }
-    } else {
+      const clock = clocks.get(key) ?? 0;
       const start = Math.max(clock, predReady);
       const waitSec = start > clock + EPS ? start - clock : 0;
       if (waitSec > 0) totalWaitSec += waitSec;
-      opEnd.set(op.id, start + dur);
+      const machEnd = start + dur;
       lane.items.push({
-        operationId: op.id, start, end: start + dur, category: op.category, machine: false, shared: isShared,
+        operationId: op.id, start, end: machEnd, category: 'MACHINE', machine: true, shared: isShared,
         ...(waitSec > 0 ? { waitSec, waitForOpId } : {}),
         ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
       });
-      prevManualStart.set(key, start);
-      clocks.set(key, start + dur);
+      opEnd.set(op.id, machEnd);
+
+      // Place masked manual tasks sequentially inside [start, machEnd] (overflow continues after machEnd)
+      let mCursor = start;
+      for (const mt of maskedTasksByMachine.get(op.id) ?? []) {
+        const mInfo = resolvePredReady(mt.op);
+        const mStart = Math.max(mCursor, mInfo.predReady);
+        const mEnd = mStart + mt.maskedDur;
+        lane.items.push({
+          operationId: mt.op.id, start: mStart, end: mEnd, category: mt.op.category, machine: false, masked: true,
+          shared: mt.isShared, labelSuffix: mt.freqSuffix,
+          ...(mInfo.decoupledByBuffer ? { decoupledByBuffer: mInfo.decoupledByBuffer } : {}),
+        });
+        opEnd.set(mt.op.id, Math.max(opEnd.get(mt.op.id) ?? 0, mEnd));
+        mCursor = mEnd;
+      }
+      clocks.set(key, Math.max(machEnd, mCursor));
+      continue;
+    }
+
+    const split = k?.splits?.[op.id];
+    const validSplit = split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100
+      && (group === 'operator' ? !stationIdSet.has(split.targetBar) : !operatorIdSet.has(split.targetBar));
+    if (validSplit && split) {
+      const f2 = clamp(split.secondPct, 1, 99) / 100;
+      const f1 = 1 - f2;
+      const c1 = clocks.get(key) ?? 0;
+      const s1 = Math.max(c1, predReady);
+      const w1 = s1 > c1 + EPS ? s1 - c1 : 0;
+      if (w1 > 0) totalWaitSec += w1;
+      lane.items.push({
+        operationId: op.id, start: s1, end: s1 + dur * f1, category: op.category, machine: false, shared: isShared,
+        labelSuffix: split.part1Name || '1/2',
+        ...(w1 > 0 ? { waitSec: w1, waitForOpId } : {}),
+        ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
+      });
+      clocks.set(key, s1 + dur * f1);
+
+      const lane2 = get(split.targetBar);
+      const c2 = clocks.get(split.targetBar) ?? 0;
+      const s2 = Math.max(c2, predReady);
+      const w2 = s2 > c2 + EPS ? s2 - c2 : 0;
+      if (w2 > 0) totalWaitSec += w2;
+      lane2.items.push({
+        operationId: op.id, start: s2, end: s2 + dur * f2, category: op.category, machine: false, shared: isShared,
+        labelSuffix: split.part2Name || '2/2',
+        ...(w2 > 0 ? { waitSec: w2, waitForOpId } : {}),
+        ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
+      });
+      clocks.set(split.targetBar, s2 + dur * f2);
+      opEnd.set(op.id, Math.max(s1 + dur * f1, s2 + dur * f2));
+      continue;
+    }
+
+    const ratio = opMaskRatio.get(op.id) ?? 0;
+    const seqDur = dur * (1 - ratio);
+    if (seqDur <= EPS) continue; // Fully masked: already scheduled inside its MACHINE window
+    const clock = clocks.get(key) ?? 0;
+    const start = Math.max(clock, predReady);
+    const waitSec = start > clock + EPS ? start - clock : 0;
+    if (waitSec > 0) totalWaitSec += waitSec;
+    lane.items.push({
+      operationId: op.id, start, end: start + seqDur, category: op.category, machine: false, shared: isShared,
+      ...(waitSec > 0 ? { waitSec, waitForOpId } : {}),
+      ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
+    });
+    clocks.set(key, start + seqDur);
+    opEnd.set(op.id, Math.max(opEnd.get(op.id) ?? 0, start + seqDur));
+  }
+
+  for (const op of offCycleOps) {
+    const key = laneKeyForOp(op);
+    const lane = get(key);
+    const stId = primaryStation(project, op);
+    const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
+    const offDur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology, op)) * variantMult(op.id);
+    lane.offCycleSec += offDur / par;
+  }
+
+  if (future && (k?.simSteps?.length ?? 0) > 0) {
+    for (const step of k!.simSteps!) {
+      const dur = Number.isFinite(step.durationSec) ? Math.max(0, step.durationSec) : 0;
+      if (dur <= EPS) continue;
+      const key = group === 'operator'
+        ? (step.operatorId || project.operators[0]?.id || UNASSIGNED)
+        : (step.stationId || (step.stationName ? `simst-${step.id}` : UNASSIGNED));
+      const lane = get(key);
+      const clock = clocks.get(key) ?? 0;
+      lane.items.push({
+        operationId: step.id, start: clock, end: clock + dur, category: step.category,
+        machine: step.category === 'MACHINE', labelSuffix: `${step.name} (Sim)`,
+      });
+      clocks.set(key, clock + dur);
     }
   }
+
+  const simTakt = future && k?.simTaktSec && k.simTaktSec > 0 ? k.simTaktSec : 0;
+  const taktSec = simTakt > 0 ? simTakt : analysis.taktSec;
   const out = [...lanes.values()]
     .map(l => ({ ...l, totalSec: Math.max(0, ...l.items.map(i => i.end)) }))
     .filter(l => opts?.includeEmpty || l.items.length || l.offCycleSec > 0);
-  return { lanes: out, taktSec: analysis.taktSec, maxSec: Math.max(0, ...out.map(l => l.totalSec)), totalWaitSec, decoupledEdges };
+  return { lanes: out, taktSec, maxSec: Math.max(0, ...out.map(l => l.totalSec)), totalWaitSec, decoupledEdges };
 }
+

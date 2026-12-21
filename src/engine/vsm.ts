@@ -211,6 +211,15 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     let idx = b.afterOperationId ? opBox.get(b.afterOperationId) : undefined;
     if (idx === undefined && !b.afterOperationId && b.fromStationId && b.toStationId) {
       for (let i = 0; i < boxes.length - 1; i++) if (boxes[i]!.stationId === b.fromStationId && boxes[i + 1]!.stationId === b.toStationId) { idx = i; break; }
+      if (idx === undefined) {
+        let lastFrom = -1;
+        let hasLaterTo = false;
+        for (let i = 0; i < boxes.length; i++) {
+          if (boxes[i]!.stationId === b.fromStationId) lastFrom = i;
+          else if (lastFrom >= 0 && boxes[i]!.stationId === b.toStationId) hasLaterTo = true;
+        }
+        if (lastFrom >= 0 && hasLaterTo) idx = lastFrom;
+      }
     }
     if (idx === undefined || idx >= boxes.length) { unplaced.push(b); continue; }
     const baselineWip = entry.baseline ? normBufferWip(entry.baseline).avg : entry.effectiveWipAvg;

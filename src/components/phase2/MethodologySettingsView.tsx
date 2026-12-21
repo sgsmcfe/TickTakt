@@ -182,8 +182,8 @@ export function MethodologySettingsView() {
                 options={[{ v: '90', l: '90% IC' }, { v: '95', l: '95% IC' }, { v: '99', l: '99% IC' }]} />
               <NumField id="in-prec-pct" label="Target precision (±%)" min={1} max={50} value={m.targetPrecisionPct ?? 5} onChange={v => upM({ targetPrecisionPct: v })} width={125} />
             </div>
-            <Check id="chk-meth-piece-basis" checked={m.amortizeByStudyPieces !== false} onChange={b => upM({ amortizeByStudyPieces: b })}
-              label={`Use study piece count (Σ batchSize = ${a.studyPieces} pcs) as measurement divisor in Time Study & Yamazumi`} />
+            <Check id="chk-meth-piece-basis" checked={m.amortizeByStudyPieces === true} onChange={b => upM({ amortizeByStudyPieces: b })}
+              label={`Amortize partial cyclic ops over study pieces (Σ batchSize = ${a.studyPieces} pcs) — leave OFF for One-Piece Flow`} />
             <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
               <div><b>Lowest Repeatable Time (LRT):</b> Smallest observed unit time <code>a</code> with at least <code>minRepeats</code> samples within <code>a + max(tolSec, a × tolPct / 100)</code>. Represents the true achievable repeatable work content without waste spikes.</div>
               <div><b>Study Piece Count &amp; Occurrence Ratio:</b> Automatic pieces produced per video <code>videoPieces(v) = max_op Σ batchSize</code>; each cyclic op uses <code>N = Σ batchSize</code> pieces and scales by <code>occurrenceRatio = pieceCount / refPieces</code> (so an op seen 2×20 s over a 10-piece video contributes <code>4.0 s/pc</code>).</div>

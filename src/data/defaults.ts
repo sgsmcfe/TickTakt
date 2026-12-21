@@ -37,7 +37,7 @@ export const defaultMethodology = (): MethodologyConfig => ({
   vsmDefaultPace: 'takt',
   confidenceLevelPct: 95,
   targetPrecisionPct: 5,
-  amortizeByStudyPieces: true,
+  amortizeByStudyPieces: false,
 });
 export const defaultCosting = () => ({
   currency: 'EUR',
