@@ -360,4 +360,20 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
     expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(false);
   });
+  it('shows machine time immediately on Yamazumi first load and supports Mini-VSM Multi-lignes / 1 ligne layout', () => {
+    const { container } = mountApp();
+
+    // Yamazumi: "Show machine time" is ON by default and machine ops are immediately shown without toggling
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    const machCheckbox = screen.getByLabelText('Show machine time') as HTMLInputElement;
+    expect(machCheckbox.checked).toBe(true);
+    const machCells = Array.from(container.querySelectorAll('#table-yamazumi tbody tr td:nth-child(5)')).map(td => td.textContent);
+    expect(machCells.some(t => t && !t.startsWith('0.0'))).toBe(true);
+
+    // Mini-VSM: renders Multi-lignes / 1 ligne toggle cleanly
+    fireEvent.click(container.querySelector('#nav-vsm')!);
+    expect(screen.getByText('Multi-lignes')).not.toBeNull();
+    expect(screen.getByText('1 ligne')).not.toBeNull();
+    expect(container.querySelector('#chart-vsm')).not.toBeNull();
+  });
 });
