@@ -188,6 +188,7 @@ try {
   await runUseCase('UC01', 'Full Video Time Study (Real WebM Upload, Auto-Chain, Muda, Undo/Redo, Persist)', async ({ page, step, setPrompt }) => {
     await step(1, 'Create new clean study', async () => {
       setPrompt('EV Cell Welding Study');
+      await page.click('#btn-topbar-file');
       await page.click('#btn-new-project');
       await page.waitForFunction(() => window.__timestudy.state.project.name === 'EV Cell Welding Study');
     });
@@ -341,6 +342,7 @@ try {
   await runUseCase('UC02', 'Standalone Live Stopwatch (0 Videos) & Restored Live Multi-Track Gantt', async ({ page, step, setPrompt }) => {
     await step(1, 'Create clean empty study with 0 uploaded videos', async () => {
       setPrompt('Gemba Live Study Zero Video');
+      await page.click('#btn-topbar-file');
       await page.click('#btn-new-project');
       await page.waitForFunction(() => window.__timestudy.state.project.name === 'Gemba Live Study Zero Video');
       const vLen = await page.evaluate(() => window.__timestudy.state.project.videos.length);
@@ -495,6 +497,7 @@ try {
   // =========================================================================
   await runUseCase('UC03', 'Shopfloor Layout Creation (1. Mesure) -> Spaghetti A* (2. Analyse) -> PDCA ROI', async ({ page, step }) => {
     await step(1, 'Load demo study and navigate to 1. Mesure -> Shopfloor Layout', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-layout');
       await page.waitForSelector('#view-layout');
@@ -643,6 +646,7 @@ try {
   // =========================================================================
   await runUseCase('UC04', 'Unified SMED Capture (Video + Live) -> SMED Analysis -> 100% Gains in 3. PDCA', async ({ page, step }) => {
     await step(1, 'Load demo study and switch Video capture focus to SMED', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.evaluate(() => window.__timestudy.setUiFlag({ captureScope: 'smed' }));
       assert((await page.evaluate(() => window.__timestudy.state.ui.captureScope)) === 'smed', 'Scope not switched to smed');
@@ -767,6 +771,7 @@ try {
   // =========================================================================
   await runUseCase('UC05', 'Variations & Mudas, Presets, Basic MOST, Student N/Req, Outlier Exclusion & Pareto', async ({ page, step }) => {
     await step(1, 'Load demo and open 1. Mesure -> Methodology Settings', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-settings');
       await page.waitForSelector('#view-settings');
@@ -876,6 +881,7 @@ try {
   // =========================================================================
   await runUseCase('UC06', 'Yamazumi Balancing (Metrics, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka)', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> Yamazumi & Balance', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-yamazumi');
       await page.waitForSelector('#view-yamazumi');
@@ -989,6 +995,7 @@ try {
   // =========================================================================
   await runUseCase('UC07', 'PERT/CPM Precedence, SWCT Blocking Wait, Mini-VSM Overflow & WIP PDCA', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> PERT & Precedence', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-pert');
       await page.waitForSelector('#view-pert');
@@ -1084,6 +1091,7 @@ try {
   // =========================================================================
   await runUseCase('UC08', 'Ergonomics REBA/RULA Scoring, + PDCA Ergo, SOP Snapshot, Privacy Blur & TWI Governance', async ({ page, step }) => {
     await step(1, 'Load demo and open Yamazumi REBA Ergonomics module', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-yamazumi');
       await page.click('#chk-yam-ergo');
@@ -1185,6 +1193,7 @@ try {
   // =========================================================================
   await runUseCase('UC09', 'Multi-Shift Capacity (1x8..3x8) & Master 3. PDCA Portfolio Financial ROI Hub', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> Takt & Capacity', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-capacity');
       await page.waitForSelector('#view-capacity');
@@ -1302,6 +1311,7 @@ try {
   // =========================================================================
   await runUseCase('UC10', 'Matrix CSV Import, 12-Sheet Excel Binary Verification, Study Diff, Units, Dark, A3 & 16-View Responsive', async ({ page, step }) => {
     await step(1, 'Load demo and trigger rich multi-module Kaizen + SMED actions', async () => {
+      await page.click('#btn-topbar-file');
       await page.click('#btn-load-demo');
       await page.click('#nav-smed');
       await page.click('#btn-load-smed-template');
@@ -1371,23 +1381,34 @@ try {
     });
 
     await step(7, 'Switch time unit to cmin (#unit-cmin)', async () => {
+      await page.click('#btn-topbar-settings');
+      await page.click('#tab-settings-units');
       await page.click('#unit-cmin');
+      await page.click('#btn-close-settings');
       assert((await page.evaluate(() => window.__timestudy.state.project.timeUnit)) === 'cmin', 'Unit cmin failed');
     });
 
     await step(8, 'Switch time unit to TMU (#unit-tmu)', async () => {
+      await page.click('#btn-topbar-settings');
+      await page.click('#tab-settings-units');
       await page.click('#unit-tmu');
+      await page.click('#btn-close-settings');
       assert((await page.evaluate(() => window.__timestudy.state.project.timeUnit)) === 'tmu', 'Unit tmu failed');
     });
 
     await step(9, 'Switch time unit to mm:ss (#unit-mmss) and restore seconds', async () => {
+      await page.click('#btn-topbar-settings');
+      await page.click('#tab-settings-units');
       await page.click('#unit-mmss');
       assert((await page.evaluate(() => window.__timestudy.state.project.timeUnit)) === 'mmss', 'Unit mmss failed');
       await page.click('#unit-sec');
+      await page.click('#btn-close-settings');
     });
 
     await step(10, 'Toggle Dark Mode across Analyse views', async () => {
+      await page.click('#btn-topbar-settings');
       await page.click('#btn-theme');
+      await page.click('#btn-close-settings');
       const theme = await page.evaluate(() => document.documentElement.dataset.theme);
       assert(theme === 'dark', `Expected dark theme, got ${theme}`);
       await page.click('#nav-yamazumi');
@@ -1408,7 +1429,9 @@ try {
     });
 
     await step(12, 'Restore Light Mode & test Sidebar collapse/expand (#btn-collapse)', async () => {
+      await page.click('#btn-topbar-settings');
       await page.click('#btn-theme');
+      await page.click('#btn-close-settings');
       await page.click('#btn-collapse');
       assert((await page.getAttribute('.app', 'class'))?.includes('collapsed'), 'Sidebar collapse failed');
       await page.click('#btn-collapse');
@@ -1416,7 +1439,9 @@ try {
 
     await step(13, 'Verify 1. Mesure 4 views render at 1280x720 Dark Mode', async () => {
       await page.setViewportSize({ width: 1280, height: 720 });
+      await page.click('#btn-topbar-settings');
       await page.click('#btn-theme');
+      await page.click('#btn-close-settings');
       for (const v of ['ops_setup', 'phase1', 'layout', 'settings']) {
         await page.click(`#nav-${v}`);
         await page.waitForSelector(`#view-${v}, #phase1`);

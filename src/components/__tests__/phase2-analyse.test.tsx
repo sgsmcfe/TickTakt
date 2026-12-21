@@ -67,15 +67,17 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('[data-cmd-item="view:yamazumi"]')!);
     expect(store.state.ui.view).toBe('yamazumi');
 
-    // Theme toggle
+    // Theme toggle & Time unit toggle inside Settings drawer
+    fireEvent.click(container.querySelector('#btn-topbar-settings')!);
     fireEvent.click(container.querySelector('#btn-theme')!);
     expect(document.documentElement.dataset.theme).toBe('dark');
 
-    // Time unit toggle
+    fireEvent.click(container.querySelector('#tab-settings-units')!);
     fireEvent.click(container.querySelector('#unit-cmin')!);
     expect(store.state.project.timeUnit).toBe('cmin');
     fireEvent.click(container.querySelector('#unit-mmss')!);
     expect(store.state.project.timeUnit).toBe('mmss');
+    fireEvent.click(container.querySelector('#btn-close-settings')!);
 
     // Sidebar collapse
     fireEvent.click(container.querySelector('#btn-collapse')!);
@@ -174,9 +176,12 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
   it('covers Lots 1-6 UI workflows: TMU unit, Live Stopwatch + Live Gantt, SOP/SWS, SMED -> PDCA, RPW+REBA+Variants, and Study Diff', () => {
     const { store, container } = mountApp();
 
-    // TMU time unit switch in sidebar
+    // TMU time unit switch in Settings drawer
+    fireEvent.click(container.querySelector('#btn-topbar-settings')!);
+    fireEvent.click(container.querySelector('#tab-settings-units')!);
     fireEvent.click(container.querySelector('#unit-tmu')!);
     expect(store.state.project.timeUnit).toBe('tmu');
+    fireEvent.click(container.querySelector('#btn-close-settings')!);
 
     // Live Stopwatch Gemba mode with restored MultiTrackTimeline Gantt
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
@@ -263,13 +268,13 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
       svg.remove();
     }
   });
-  it('shows Browser Autosave status, Brave folder flag helper, and periodic JSON auto-backup selector', () => {
+  it('shows Browser Autosave status, Brave folder flag helper, and periodic JSON auto-backup selector in Settings drawer', () => {
     const { store, container } = mountApp();
 
     const sideBtn = container.querySelector('#btn-autosave')!;
     expect(sideBtn.textContent).toContain('Autosaved · Browser');
     fireEvent.click(sideBtn);
-    expect(container.querySelector('#autosave-popover')).not.toBeNull();
+    expect(container.querySelector('#settings-drawer')).not.toBeNull();
     expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
 
     const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;
@@ -278,6 +283,51 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(store.state.ui.prefs.autoBackupMin).toBe(5);
     expect(container.querySelector('#btn-autosave')!.textContent).toContain('Autosaved · Browser + 5m');
     fireEvent.change(sel, { target: { value: '0' } });
+    fireEvent.click(container.querySelector('#btn-close-settings')!);
+  });
+  it('provides File menu (Open, Save As, Duplicate, Import) and 6-tab Settings drawer (Brightness, FR/EN, Colorblind, Reset)', async () => {
+    const { store, container } = mountApp();
+
+    // File menu: Open, Save As, Import, Duplicate
+    fireEvent.click(container.querySelector('#btn-topbar-file')!);
+    expect(container.querySelector('#topbar-file-menu')).not.toBeNull();
+    expect(container.querySelector('#sel-project')).not.toBeNull();
+    expect(container.querySelector('#btn-save-as-json')).not.toBeNull();
+    expect(container.querySelector('#btn-import-json')).not.toBeNull();
+    expect(container.querySelector('#btn-import-matrix')).not.toBeNull();
+
+    const origId = store.state.project.id;
+    const origPrompt = window.prompt;
+    window.prompt = () => 'Line A Copy';
+    try {
+      await act(async () => {
+        fireEvent.click(container.querySelector('#btn-duplicate-project')!);
+      });
+    } finally {
+      window.prompt = origPrompt;
+    }
+    expect(store.state.project.id).not.toBe(origId);
+    expect(store.state.project.name).toBe('Line A Copy');
+
+    // Settings drawer: Language FR <-> EN, Brightness slider, Colorblind palette, Reset prefs
+    fireEvent.click(container.querySelector('#btn-topbar-settings')!);
+    fireEvent.click(container.querySelector('#btn-lang-en')!);
+    expect(store.state.ui.prefs.lang).toBe('en');
+    expect(container.querySelector('#btn-topbar-file')!.textContent).toContain('File');
+
+    const bright = container.querySelector('#in-pref-brightness') as HTMLInputElement;
+    fireEvent.change(bright, { target: { value: '85' } });
+    expect(store.state.ui.prefs.brightnessPct).toBe(85);
+    expect(document.documentElement.style.getPropertyValue('--app-brightness')).toBe('0.85');
+
+    fireEvent.click(container.querySelector('#chk-pref-colorblind')!);
+    expect(document.documentElement.dataset.colorblind).toBe('true');
+
+    fireEvent.click(container.querySelector('#tab-settings-storage')!);
+    fireEvent.click(container.querySelector('#btn-reset-prefs')!);
+    expect(store.state.ui.prefs.lang).toBe('fr');
+    expect(store.state.ui.prefs.brightnessPct).toBe(100);
+    expect(document.documentElement.dataset.colorblind).toBe('false');
   });
   it('uses piece count N (sum of batchSize) and study-piece amortization toggle across Variations & Yamazumi', () => {
     const { store, container } = mountApp();

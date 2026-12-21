@@ -690,6 +690,7 @@ try {
     report.performance = { opsCount: 100, obsCount: 1500, viewSwitchMs: latencies, maxLatencyMs: maxLat };
 
     // Reload clean demo for 80-action deterministic Chaos Monkey
+    await page.click('#btn-topbar-file');
     await page.click('#btn-load-demo');
     await page.waitForSelector('#phase1');
     let seed = 20261206;
