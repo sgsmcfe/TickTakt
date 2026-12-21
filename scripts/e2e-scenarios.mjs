@@ -1151,10 +1151,11 @@ try {
       await kp.fill('Verify click sound on HV interlock connector');
     });
 
-    await step(11, 'Set Governance revision & Approved status (#sel-gov-status)', async () => {
-      await page.selectOption('#sel-gov-status', 'approved');
-      const st = await page.evaluate(() => window.__timestudy.state.project.governance?.status);
-      assert(st === 'approved', `Expected governance approved, got ${st}`);
+    await step(11, 'Verify SOP scope filter & print export controls (#sel-sop-scope, #btn-print-sop)', async () => {
+      const govSel = await page.locator('#sel-gov-status').count();
+      assert(govSel === 0, 'Expected #sel-gov-status to be removed');
+      await page.waitForSelector('#sel-sop-scope');
+      await page.waitForSelector('#btn-print-sop');
     });
 
     await step(12, 'Trigger SOP improvement + PDCA from step card', async () => {
