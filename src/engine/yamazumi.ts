@@ -305,6 +305,8 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const kindFor = (key: string): YamBar['kind'] =>
     key === OFF_STATION ? 'support' : (!sc && k?.virtualBars.some(v => v.id === key) ? 'virtual' : 'normal');
 
+  const operatorIdSet = new Set(project.operators.map(o => o.id));
+  const stationIdSet = new Set(project.stations.map(s => s.id));
   const movesMap = sc ? sc.moves : k?.moves;
   const splitsMap = sc ? sc.splits : k?.splits;
   const sorted = [...project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
@@ -316,7 +318,11 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     if (isOff && opts.view === 'station') key = OFF_STATION;
     key = key && key.length ? key : UNASSIGNED;
     const moved = movesMap?.[op.id];
-    return moved || key;
+    if (moved) {
+      const validMove = opts.view === 'operator' ? !stationIdSet.has(moved) : !operatorIdSet.has(moved);
+      if (validMove) return moved;
+    }
+    return key;
   };
 
   const parallelNForOp = (op: Operation, key: string): number => {
@@ -419,7 +425,9 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const isMaskedOnBar = !!mCfg && mCfg.ratio > EPS && !!mInfo && mInfo.barKey === key && isMachineShown(mCfg.machineOpId);
 
     const split = splitsMap?.[op.id];
-    if (split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100) {
+    const validSplitTarget = split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100
+      && (sc || (opts.view === 'operator' ? !stationIdSet.has(split.targetBar) : !operatorIdSet.has(split.targetBar)));
+    if (validSplitTarget && split) {
       const f2 = clamp(split.secondPct, 1, 99) / 100;
       const f1 = 1 - f2;
       addToBar(bar, op.id, cat, effBase * f1, effVar * f1, split.part1Name || `${op.name} (1/2)`, false, isShared);

@@ -365,20 +365,30 @@ describe('Gantt', () => {
     expect(observedGantt(p, { group: 'operator', videoId: 'v1' })[0]!.items.length).toBe(1);
     expect(observedGantt(p, { group: 'operator', from: 40 })[0]!.items.map(i => i.id)).toEqual(['b']);
   });
-  it('standard cycle: sequential manual work, machine masked in parallel, off-cycle reported separately', () => {
-    const s = standardGantt(small(), 'operator');
+  it('standard cycle: sequential manual work, machine masked in parallel when linked, off-cycle reported separately', () => {
+    const pSeq = small();
+    const s = standardGantt(pSeq, 'operator');
     const o2 = s.lanes.find(l => l.key === 'o2')!;
     const mach = o2.items.find(i => i.machine)!; const nn = o2.items.find(i => !i.machine)!;
-    expect(mach.start).toBe(0); expect(mach.end).toBe(12); expect(nn.start).toBe(0);
+    expect(mach.start).toBe(0); expect(mach.end).toBe(12); expect(nn.start).toBe(12); expect(nn.end).toBe(17);
     expect(o2.offCycleSec).toBeCloseTo(5, 9);
     const o1 = s.lanes.find(l => l.key === 'o1')!; expect(o1.totalSec).toBe(13);
-    expect(s.taktSec).toBe(25); expect(s.maxSec).toBe(13);
-    const st = standardGantt(small(), 'station'); expect(st.lanes.length).toBe(3); expect(st.lanes.find(l => l.key === OFF_STATION)!.offCycleSec).toBeCloseTo(5, 9);
+    expect(s.taktSec).toBe(25); expect(s.maxSec).toBe(17);
+    const st = standardGantt(pSeq, 'station'); expect(st.lanes.length).toBe(3); expect(st.lanes.find(l => l.key === OFF_STATION)!.offCycleSec).toBeCloseTo(5, 9);
+
+    // When nn is explicitly masked by mach, it runs in parallel inside [0..12]
+    const pMasked = small();
+    pMasked.operations.find(o => o.id === 'nn')!.maskedByMachineOpId = 'mach';
+    const sm = standardGantt(pMasked, 'operator');
+    const o2m = sm.lanes.find(l => l.key === 'o2')!;
+    const nnm = o2m.items.find(i => !i.machine)!;
+    expect(nnm.masked).toBe(true); expect(nnm.start).toBe(0); expect(nnm.end).toBe(5);
+    expect(sm.maxSec).toBe(13);
   });
   it('standard gantt on empty project', () => { expect(standardGantt(proj(), 'operator')).toMatchObject({ lanes: [], maxSec: 0 }); });
   it('analysis passthrough: demo has 2 unexplained spikes', () => { expect(analyze(buildDemoProject()).unexplainedCount).toBe(2); });
 
-  it('Yamazumi divides cyclic operations seen partially over a video by automatic produced pieces (2x20s / 10 pcs = 4.0s)', () => {
+  it('Yamazumi keeps 1-piece flow cyclic ops un-divided by default, and divides when amortizeByStudyPieces=true', () => {
     const p = proj();
     p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
     p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }];
@@ -392,16 +402,16 @@ describe('Gantt', () => {
       obs('r2', 'rare', 'o1', 120, 140, { stationId: 's1', videoId: 'v1' }),
     ];
 
+    const yDefault = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: false });
+    expect(yDefault.bars.find(b => b.key === 'o1')!.nnva).toBeCloseTo(20.0, 6);
+
+    const pAmort = { ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: true } };
     for (const metric of ['lrt', 'mean', 'max'] as const) {
-      const y = computeYamazumi(p, { view: 'operator', metric, includeOffCycle: false });
+      const y = computeYamazumi(pAmort, { view: 'operator', metric, includeOffCycle: false });
       const o1 = y.bars.find(b => b.key === 'o1')!;
       expect(o1.va).toBeCloseTo(10.0, 6);
       expect(o1.nnva).toBeCloseTo(4.0, 6);
       expect(o1.total).toBeCloseTo(14.0, 6);
     }
-
-    const pNoAmort = { ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: false } };
-    const yNoAmort = computeYamazumi(pNoAmort, { view: 'operator', metric: 'lrt', includeOffCycle: false });
-    expect(yNoAmort.bars.find(b => b.key === 'o1')!.nnva).toBeCloseTo(20.0, 6);
   });
 });

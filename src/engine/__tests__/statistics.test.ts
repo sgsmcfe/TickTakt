@@ -322,7 +322,16 @@ describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-O
     const v2Obs = Array.from({ length: 6 }, (_, i) => obs(`ov${i}`, 'otherVid', 'o1', i * 8, i * 8 + 8, { videoId: 'v2' }));
     p.observations = [...v1Obs, ...v2Obs];
 
-    const a = analyze(p);
+    // Default (amortizeByStudyPieces = false): 1-piece flow cyclic ops are never divided by max video pieces
+    const rawDefault = analyze(p);
+    expect(rawDefault.ops['rare']!.occurrenceRatio).toBe(1);
+    expect(rawDefault.ops['rare']!.lrt).toBeCloseTo(20.0, 6);
+    expect(rawDefault.ops['rare']!.mean).toBeCloseTo(20.0, 6);
+    expect(rawDefault.ops['pack']!.n).toBe(10);
+    expect(rawDefault.ops['pack']!.lrt).toBeCloseTo(7.0, 6);
+
+    // Opt-in (amortizeByStudyPieces = true): divides partial cyclic ops by automatic per-video produced pieces
+    const a = analyze({ ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: true } });
     expect(a.videoPieces['v1']).toBe(10);
     expect(a.videoPieces['v2']).toBe(6);
     expect(a.studyPieces).toBe(16);
@@ -350,14 +359,6 @@ describe('Lot 1 enhancements: TMU, Basic MOST, Sample Adequacy, Outliers & Per-O
     expect(ov.refPieces).toBe(6);
     expect(ov.occurrenceRatio).toBeCloseTo(1.0, 6);
     expect(ov.lrt).toBeCloseTo(8.0, 6);
-
-    // Toggling amortizeByStudyPieces = false restores 20.0s on rare while preserving piece-weighted n = 10 on pack
-    const rawOnly = analyze({ ...p, methodology: { ...p.methodology!, amortizeByStudyPieces: false } });
-    expect(rawOnly.ops['rare']!.occurrenceRatio).toBe(1);
-    expect(rawOnly.ops['rare']!.lrt).toBeCloseTo(20.0, 6);
-    expect(rawOnly.ops['rare']!.mean).toBeCloseTo(20.0, 6);
-    expect(rawOnly.ops['pack']!.n).toBe(10);
-    expect(rawOnly.ops['pack']!.lrt).toBeCloseTo(7.0, 6);
   });
 });
 

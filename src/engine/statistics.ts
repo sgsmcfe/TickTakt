@@ -268,7 +268,7 @@ export function analyze(project: Project): Analysis {
   const taktSec = computeTakt(project.takt).taktSec;
   const confPct: 90 | 95 | 99 = project.methodology?.confidenceLevelPct ?? 95;
   const precPct = project.methodology?.targetPrecisionPct ?? 5;
-  const amortize = project.methodology?.amortizeByStudyPieces !== false;
+  const amortize = project.methodology?.amortizeByStudyPieces === true;
   const ops: Record<string, OpStats> = {}; const offCycle: Record<string, OffCycleStats> = {};
   const smedOpStats: Record<string, OpStats> = {};
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;

@@ -215,7 +215,7 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['Capacity near <= (%)', meth.capacityNearPct],
     ['Walking speed (m/s)', meth.walkingSpeedMps],
     ['VSM default pace', meth.vsmDefaultPace],
-    ['Study pieces basis (amortize cyclic)', meth.amortizeByStudyPieces !== false],
+    ['Study pieces basis (amortize cyclic)', meth.amortizeByStudyPieces === true],
     ['Total study pieces (auto from batchSize)', a.studyPieces],
     [],
     ['Shared Baton Zones'],
