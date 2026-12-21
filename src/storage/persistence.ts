@@ -56,8 +56,59 @@ const PREFS_KEY = 'prefs';
 export type PanePosition = 'top' | 'bottom' | 'left' | 'right';
 export interface PanePositions { video: PanePosition; timeline: PanePosition; feed: PanePosition; }
 export const defaultPanePositions = (): PanePositions => ({ video: 'top', timeline: 'bottom', feed: 'right' });
-export interface Prefs { theme: 'light' | 'dark'; sidebarCollapsed: boolean; layout: 'split_v' | 'split_h' | 'cinema'; panePositions?: PanePositions; unit: 'sec' | 'cmin' | 'mmss'; autoBackupMin?: number; }
-export const defaultPrefs = (): Prefs => ({ theme: 'light', sidebarCollapsed: false, layout: 'split_v', panePositions: defaultPanePositions(), unit: 'sec', autoBackupMin: 0 });
+export type AppLang = 'fr' | 'en';
+export interface Prefs {
+  theme: 'light' | 'dark';
+  sidebarCollapsed: boolean;
+  layout: 'split_v' | 'split_h' | 'cinema';
+  panePositions?: PanePositions;
+  unit: 'sec' | 'cmin' | 'mmss';
+  autoBackupMin?: number;
+  lang?: AppLang;
+  brightnessPct?: number;
+  density?: 'compact' | 'standard';
+  fontScalePct?: number;
+  colorblindPalette?: boolean;
+  reducedMotion?: boolean;
+  timeDecimals?: 0 | 1 | 2;
+  videoSeekStepSec?: 1 | 2 | 5;
+  defaultVideoRate?: 0.5 | 1 | 1.5 | 2;
+  confirmBeforeDelete?: boolean;
+  sopBlurPixelSize?: 10 | 14 | 20;
+  liveAudioBeep?: boolean;
+  autoCollapseSidebarInCapture?: boolean;
+  defaultPlantName?: string;
+  defaultAuthorName?: string;
+  printFormat?: 'a3' | 'a4';
+  pngExportScale?: 1 | 2 | 3;
+  csvDelimiter?: ';' | ',';
+}
+export const defaultPrefs = (): Prefs => ({
+  theme: 'light',
+  sidebarCollapsed: false,
+  layout: 'split_v',
+  panePositions: defaultPanePositions(),
+  unit: 'sec',
+  autoBackupMin: 0,
+  lang: 'fr',
+  brightnessPct: 100,
+  density: 'standard',
+  fontScalePct: 100,
+  colorblindPalette: false,
+  reducedMotion: false,
+  timeDecimals: 1,
+  videoSeekStepSec: 2,
+  defaultVideoRate: 1,
+  confirmBeforeDelete: true,
+  sopBlurPixelSize: 14,
+  liveAudioBeep: false,
+  autoCollapseSidebarInCapture: false,
+  defaultPlantName: '',
+  defaultAuthorName: '',
+  printFormat: 'a3',
+  pngExportScale: 2,
+  csvDelimiter: ';',
+});
 
 export class ProjectStore {
   constructor(public kv: KV) {}

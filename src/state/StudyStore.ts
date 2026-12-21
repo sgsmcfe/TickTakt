@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
-import { emptyProject, uid } from '../data/defaults';
+import { defaultGovernance, emptyProject, uid } from '../data/defaults';
 import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
-import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, requestPersistentStorage, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
+import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import {
   type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
@@ -241,9 +241,41 @@ export class StudyStore {
   }
   async newProject(name: string) {
     const p = emptyProject(name.trim() || 'New Study');
+    if (this.ui.prefs.defaultAuthorName?.trim()) {
+      p.governance = { ...defaultGovernance(), ...(p.governance ?? {}), author: this.ui.prefs.defaultAuthorName.trim() };
+    }
     p.operators.push({ id: uid('opr'), name: 'Operator 1', code: 'OP1', color: '#2563eb', role: 'line' });
     p.stations.push({ id: uid('st'), name: 'Station 1', code: 'ST1', color: '#0ea5e9', order: 1 });
     await this.loadProjectObject(p); this.setUi({ view: 'phase1' });
+  }
+  async duplicateProject(newName?: string) {
+    const now = Date.now();
+    const copy: Project = JSON.parse(JSON.stringify(this.project));
+    copy.id = uid('study');
+    copy.name = newName?.trim() || `${this.project.name} (Copie)`;
+    copy.updatedAt = now;
+    await this.loadProjectObject(copy);
+    this.toast(`Duplicated study "${copy.name}"`);
+  }
+  async saveProjectAs() {
+    const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
+    if (typeof picker === 'function') {
+      try {
+        const handle = await picker({
+          suggestedName: projectFileName(this.project),
+          types: [{ description: 'TimeStudy JSON', accept: { 'application/json': ['.json'] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(serializeProject(this.project));
+        await writable.close();
+        this.toast(`Saved "${handle.name}"`);
+        return;
+      } catch (e) {
+        if ((e as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+    downloadProjectJson(this.project);
+    this.toast(`Downloaded ${projectFileName(this.project)}`);
   }
   async loadDemo(variant: 'a' | 'b' = 'a') {
     const p = variant === 'b' ? buildDemoProjectB() : buildDemoProject();
@@ -299,6 +331,12 @@ export class StudyStore {
     };
     this.setUi({ prefs });
     if ('autoBackupMin' in patch) this.syncAutoBackupTimer();
+    void this.persistence.setPrefs(prefs).catch(() => {});
+  }
+  resetPrefs() {
+    const prefs = defaultPrefs();
+    this.setUi({ prefs });
+    this.syncAutoBackupTimer();
     void this.persistence.setPrefs(prefs).catch(() => {});
   }
   setPanePosition(pane: 'video' | 'timeline' | 'feed', pos: PanePosition | 'float') {

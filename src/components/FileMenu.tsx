@@ -1,0 +1,277 @@
+import { useEffect, useRef, useState } from 'react';
+import { useStudy } from '../state/StudyContext';
+import { Icon } from './Icons';
+import { downloadStudyWorkbook } from '../export/excelExport';
+import { printReport } from '../export/imageExport';
+import { downloadProjectJson } from '../storage/persistence';
+import { tr } from '../utils/i18n';
+
+export function FileMenu() {
+  const { project, ui, store } = useStudy();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const matrixRef = useRef<HTMLInputElement>(null);
+  const lang = ui.prefs.lang ?? 'fr';
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menuRef} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        id="btn-topbar-file"
+        className={`btn sm ${open ? 'primary' : ''}`}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen(o => !o)}
+      >
+        <Icon name="folder" size={13} /> {tr(lang, 'topbar.file')} ▾
+      </button>
+
+      {/* Keep hidden file inputs mounted so tests & file pickers always find them */}
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        data-testid="input-import-json"
+        onChange={async e => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) {
+            await store.importText(await f.text());
+            setOpen(false);
+          }
+        }}
+      />
+      <input
+        ref={matrixRef}
+        type="file"
+        accept=".csv,.xlsx,.xls"
+        hidden
+        data-testid="input-file-import-matrix"
+        onChange={async e => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) {
+            const data = f.name.toLowerCase().endsWith('.csv') ? await f.text() : await f.arrayBuffer();
+            if (store.importMatrix(data, { label: f.name.replace(/\.[^.]+$/, '') })) {
+              store.setView('ops_setup');
+            }
+            setOpen(false);
+          }
+        }}
+      />
+
+      {open ? (
+        <div
+          id="topbar-file-menu"
+          role="menu"
+          className="card col file-menu-popover"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-new-project"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              setOpen(false);
+              const n = prompt(tr(lang, 'file.promptNew'), 'New Study');
+              if (n !== null) void store.newProject(n);
+            }}
+          >
+            ＋ {tr(lang, 'file.new')}
+          </button>
+
+          <div className="file-menu-section">
+            <label className="small muted" htmlFor="sel-project" style={{ display: 'block', marginBottom: 4 }}>
+              {tr(lang, 'file.openLocal')}
+            </label>
+            <select
+              id="sel-project"
+              aria-label="Project"
+              style={{ width: '100%' }}
+              value={project.id}
+              onChange={e => {
+                void store.openProject(e.target.value);
+                setOpen(false);
+              }}
+            >
+              {ui.projects.some(p => p.id === project.id) ? null : <option value={project.id}>{project.name}</option>}
+              {ui.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-open-file"
+            className="btn sm ghost file-menu-item"
+            onClick={() => importRef.current?.click()}
+          >
+            📂 {tr(lang, 'file.openFile')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-duplicate-project"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              setOpen(false);
+              const n = prompt(tr(lang, 'file.promptDup'), `${project.name} (Copie)`);
+              if (n !== null) void store.duplicateProject(n);
+            }}
+          >
+            ⧉ {tr(lang, 'file.duplicate')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-save-as-json"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              setOpen(false);
+              void store.saveProjectAs();
+            }}
+          >
+            💾 {tr(lang, 'file.saveAs')}
+          </button>
+
+          <div className="file-menu-divider" />
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-import-json"
+            className="btn sm ghost file-menu-item"
+            onClick={() => importRef.current?.click()}
+          >
+            ⬆ {tr(lang, 'file.importJson')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-import-matrix"
+            className="btn sm ghost file-menu-item"
+            onClick={() => matrixRef.current?.click()}
+          >
+            📥 {tr(lang, 'file.importMatrix')}
+          </button>
+
+          <div className="file-menu-divider" />
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-file-export-xlsx"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              try {
+                downloadStudyWorkbook(project);
+                store.toast('Excel workbook downloaded');
+              } catch (e) {
+                store.toast(`Export failed: ${String(e)}`);
+              }
+              setOpen(false);
+            }}
+          >
+            📊 {tr(lang, 'file.exportXlsx')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-file-export-json"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              downloadProjectJson(project);
+              setOpen(false);
+            }}
+          >
+            📄 {tr(lang, 'file.exportJson')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-file-export-print"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              setOpen(false);
+              setTimeout(printReport, 60);
+            }}
+          >
+            🖨 {tr(lang, 'file.exportPrint')}
+          </button>
+
+          <div className="file-menu-divider" />
+          <div className="small muted" style={{ padding: '2px 8px' }}>{tr(lang, 'file.demos')}</div>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-load-demo"
+            className="btn sm ghost file-menu-item"
+            title="Load Demo A — Assembly Line A (15 cycles)"
+            onClick={() => {
+              void store.loadDemo('a');
+              setOpen(false);
+            }}
+          >
+            🏭 {tr(lang, 'file.demoA')}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-load-demo-b"
+            className="btn sm ghost file-menu-item"
+            title="Load Demo B — Ligne EV-Pack Module 400V (Usine Lyon-Vénissieux)"
+            onClick={() => {
+              void store.loadDemo('b');
+              setOpen(false);
+            }}
+          >
+            ⚡ {tr(lang, 'file.demoB')}
+          </button>
+
+          <div className="file-menu-divider" />
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-delete-project"
+            className="btn sm danger file-menu-item"
+            onClick={() => {
+              const needConfirm = ui.prefs.confirmBeforeDelete !== false;
+              if (!needConfirm || confirm(tr(lang, 'file.confirmDel', { name: project.name }))) {
+                void store.deleteProject(project.id);
+                setOpen(false);
+              }
+            }}
+          >
+            <Icon name="trash" size={13} /> {tr(lang, 'file.delete')}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

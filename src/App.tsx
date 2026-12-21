@@ -29,6 +29,9 @@ import { downloadProjectJson } from './storage/persistence';
 import { TooltipOverlay } from './components/TooltipOverlay';
 import { TableColumnResizer } from './components/TableColumnResizer';
 import { Icon } from './components/Icons';
+import { FileMenu } from './components/FileMenu';
+import { SettingsDrawer, type SettingsTab } from './components/SettingsDrawer';
+import { tr, type I18nKey } from './utils/i18n';
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
@@ -49,28 +52,47 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
 
 export function App() {
   const { project, ui, store } = useStudy();
-  useEffect(() => { document.documentElement.dataset.theme = ui.prefs.theme; }, [ui.prefs.theme]);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [presentationMode, setPresentationMode] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const exportRef = useRef<HTMLDivElement>(null);
+  const lang = ui.prefs.lang ?? 'fr';
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = ui.prefs.theme;
+    root.dataset.density = ui.prefs.density ?? 'standard';
+    root.dataset.colorblind = ui.prefs.colorblindPalette ? 'true' : 'false';
+    root.dataset.reducedMotion = ui.prefs.reducedMotion ? 'true' : 'false';
+    root.dataset.presentation = presentationMode ? 'true' : 'false';
+    const bright = Math.max(70, Math.min(115, ui.prefs.brightnessPct ?? 100));
+    const scale = Math.max(90, Math.min(115, ui.prefs.fontScalePct ?? 100));
+    root.style.setProperty('--app-brightness', String(bright / 100));
+    root.style.fontSize = `${(13.5 * scale) / 100}px`;
+  }, [ui.prefs.theme, ui.prefs.density, ui.prefs.colorblindPalette, ui.prefs.reducedMotion, ui.prefs.brightnessPct, ui.prefs.fontScalePct, presentationMode]);
+
   useEffect(() => {
     const h = () => { void store.flushSave(); void store.autosaver.flush(); };
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
   }, [store]);
-  const [cmdOpen, setCmdOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [renameDraft, setRenameDraft] = useState('');
-  const exportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen(o => !o);
+      } else if (e.key === 'Escape' && presentationMode) {
+        setPresentationMode(false);
       }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, []);
+  }, [presentationMode]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -83,9 +105,20 @@ export function App() {
 
   const view = ui.view;
   const pillar = viewPillar(view);
-
   const isCapture = view === 'phase1';
   const sim = project.kaizen.active;
+
+  useEffect(() => {
+    if (ui.prefs.autoCollapseSidebarInCapture && isCapture && !ui.prefs.sidebarCollapsed) {
+      store.setPrefs({ sidebarCollapsed: true });
+    }
+  }, [isCapture, ui.prefs.autoCollapseSidebarInCapture]);
+
+  const openSettings = (tab: SettingsTab = 'appearance') => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
+
   const content = (() => {
     switch (view) {
       case 'ops_setup': return <OperationsSetupView />;
@@ -115,9 +148,10 @@ export function App() {
 
   return (
     <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${sim && !isCapture ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
-      <Sidebar />
+      <Sidebar onOpenSettings={openSettings} />
       <main className="main">
         <div className="topbar">
+          <FileMenu />
           {renaming ? (
             <input
               id="topbar-study-rename"
@@ -138,7 +172,7 @@ export function App() {
               type="button"
               id="topbar-study-name"
               className="btn sm ghost topbar-study-btn"
-              title="Cliquer pour renommer l'étude"
+              title={tr(lang, 'topbar.renameTip')}
               onClick={() => { setRenameDraft(project.name); setRenaming(true); }}
             >
               {project.name} <span className="faint">✎</span>
@@ -147,47 +181,57 @@ export function App() {
           <button
             type="button"
             id="btn-command-palette"
-            title="Rechercher un onglet, une opération, un poste, un muda, une action PDCA… (Ctrl+K)"
+            title={tr(lang, 'topbar.searchTip')}
             onClick={() => setCmdOpen(true)}
           >
             <Icon name="search" size={13} />
-            <span className="topbar-search-placeholder">Rechercher…</span>
-            <span className="badge" id="topbar-current-view">{VIEW_LABELS[view]}</span>
+            <span className="topbar-search-placeholder">{tr(lang, 'topbar.search')}</span>
+            <span className="badge" id="topbar-current-view">{tr(lang, `nav.${view}` as I18nKey) || VIEW_LABELS[view]}</span>
             <span className="kbd">⌘K</span>
           </button>
           <span className="spacer" />
           {!isCapture ? (
             <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
-              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title="View & edit base measured data"><Icon name="ruler" size={13} /> Measured</button>
-              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title="Simulate Kaizen improvements without altering measured data"><Icon name="flask" size={13} /> Simulation</button>
+              <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={13} /> {tr(lang, 'topbar.measured')}</button>
+              <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title={tr(lang, 'topbar.simulationTip')}><Icon name="flask" size={13} /> {tr(lang, 'topbar.simulation')}</button>
             </div>
           ) : (
-            <span className="badge" id="mode-badge-measured" title="Time Study edits raw measured observations"><Icon name="ruler" size={12} /> Measured baseline</span>
+            <span className="badge" id="mode-badge-measured" title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={12} /> {tr(lang, 'topbar.measuredBadge')}</span>
           )}
-          <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-          <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+          <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
+          <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
           <div ref={exportRef} style={{ position: 'relative' }}>
             <button type="button" className={`btn sm ${exportOpen ? 'primary' : ''}`} id="btn-topbar-export"
-              onClick={() => setExportOpen(o => !o)} title="Exporter l'étude">
-              <Icon name="download" size={13} /> Export ▾
+              onClick={() => setExportOpen(o => !o)} title={tr(lang, 'topbar.export')}>
+              <Icon name="download" size={13} /> {tr(lang, 'topbar.export')} ▾
             </button>
             {exportOpen ? (
               <div id="topbar-export-menu" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 70, minWidth: 210, padding: 6, gap: 4 }}>
                 <button type="button" id="btn-topbar-export-xlsx" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
                   onClick={() => { try { downloadStudyWorkbook(project); store.toast('Excel workbook downloaded'); } catch (e) { store.toast(`Export failed: ${String(e)}`); } setExportOpen(false); }}>
-                  📊 Excel (.xlsx)
+                  📊 {tr(lang, 'file.exportXlsx')}
                 </button>
                 <button type="button" id="btn-topbar-export-json" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
                   onClick={() => { downloadProjectJson(project); setExportOpen(false); }}>
-                  💾 Sauvegarde JSON
+                  💾 {tr(lang, 'file.exportJson')}
                 </button>
                 <button type="button" id="btn-topbar-export-print" className="btn sm ghost" style={{ justifyContent: 'flex-start' }}
                   onClick={() => { setExportOpen(false); setTimeout(printReport, 60); }}>
-                  🖨 Imprimer / PDF A3
+                  🖨 {tr(lang, 'file.exportPrint')}
                 </button>
               </div>
             ) : null}
           </div>
+          <button
+            type="button"
+            id="btn-topbar-settings"
+            className={`btn sm ${settingsOpen ? 'primary' : ''}`}
+            title={tr(lang, 'set.title')}
+            aria-label={tr(lang, 'topbar.settings')}
+            onClick={() => openSettings('appearance')}
+          >
+            <Icon name="settings" size={13} /> {tr(lang, 'topbar.settings')}
+          </button>
         </div>
         {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
@@ -215,15 +259,33 @@ export function App() {
                 <button type="button" className="btn sm ghost" id="btn-clear-sim-takt" title="Reset to measured Takt" onClick={() => store.commit(p => setSimTakt(p, undefined))}>×</button>
               ) : null}
             </label>
-            <button className="btn sm" onClick={() => store.setSimulationMode(false)}>Return to Measured</button>
+            <button className="btn sm" onClick={() => store.setSimulationMode(false)}>{tr(lang, 'topbar.simReturn')}</button>
           </div>
         ) : null}
         <div className={`content ${isCapture ? 'flush' : ''}`}>
           <ErrorBoundary resetKey={view}>{content}</ErrorBoundary>
         </div>
       </main>
+      {presentationMode ? (
+        <button
+          type="button"
+          id="btn-exit-presentation"
+          className="btn sm primary no-print"
+          style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 95, boxShadow: 'var(--shadow-lg)' }}
+          onClick={() => setPresentationMode(false)}
+        >
+          ✕ {tr(lang, 'topbar.exitPres')}
+        </button>
+      ) : null}
       <PipVideoModal />
       <TopbarCommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      <SettingsDrawer
+        open={settingsOpen}
+        initialTab={settingsTab}
+        presentationMode={presentationMode}
+        onTogglePresentation={() => setPresentationMode(m => !m)}
+        onClose={() => setSettingsOpen(false)}
+      />
       {ui.editingOpId ? (() => {
         const editingOp = project.operations.find(o => o.id === ui.editingOpId);
         return editingOp ? (

@@ -89,6 +89,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
   });
   it('loads Demo B (EV-Pack 400V Lyon-Vénissieux) via #btn-load-demo-b across Live SMED, Simulation, and 3. PDCA Hub, then switches back to Demo A', async () => {
     const { store, container } = mountApp();
+    fireEvent.click(container.querySelector('#btn-topbar-file')!);
     await act(async () => {
       fireEvent.click(container.querySelector('#btn-load-demo-b')!);
     });
@@ -113,6 +114,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     expect(store.state.project.kaizen.active).toBe(true);
 
     // Switching back to Demo A preserves exact Demo A baseline
+    fireEvent.click(container.querySelector('#btn-topbar-file')!);
     await act(async () => {
       fireEvent.click(container.querySelector('#btn-load-demo')!);
     });

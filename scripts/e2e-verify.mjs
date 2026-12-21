@@ -347,6 +347,7 @@ try {
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
   // 9c. Built-in Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) -> Master 3. PDCA ROI + Yamazumi PNG check
+  await page.click('#btn-topbar-file');
   await page.click('#btn-load-demo-b');
   await page.waitForSelector('#phase1');
   await page.click('#nav-pdca');
@@ -358,12 +359,15 @@ try {
   await page.waitForSelector('#chart-yamazumi');
   const demoBPng = await verifyPngExport(page, '#view-yamazumi .chart-frame', 1800, 840);
   if (demoBPng.pngW !== 1800 || demoBPng.pngH !== 840) throw new Error(`Expected Demo B Yamazumi PNG 1800x840, got ${demoBPng.pngW}x${demoBPng.pngH}`);
+  await page.click('#btn-topbar-file');
   await page.click('#btn-load-demo');
   await page.waitForSelector('#phase1');
 
   // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views
   await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('#btn-topbar-settings');
   await page.click('#btn-theme');
+  await page.click('#btn-close-settings');
   for (const v of ['ops_setup', 'layout', 'overview', 'pert', 'sop', 'smed', 'settings', 'pdca']) {
     await page.click(`#nav-${v}`);
     await page.waitForSelector(`#view-${v}`);
