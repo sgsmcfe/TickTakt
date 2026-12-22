@@ -848,4 +848,51 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#op-editor-popup')).not.toBeNull();
     expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
   });
+
+  it('isolates per-tag Muda notes when checking a second Muda, editing Gemba note, or declaring custom Mudas', () => {
+    const { store, container } = mountApp();
+    const obs0 = store.state.project.observations[0]!;
+    const tag0 = store.state.project.mudaTags[0]!;
+    const tag1 = store.state.project.mudaTags[1]!;
+
+    // 1. Select obs0, toggle first Muda, write Gemba note in #obs-note
+    act(() => {
+      store.setUiFlag({ selectedObsId: obs0.id, obsPopupOpen: false });
+      store.editObs(obs0.id, { mudaTagIds: [], mudaNotes: undefined, kaizenNote: '' });
+      store.toggleMuda(obs0.id, tag0.id);
+    });
+    const noteIn = container.querySelector('#obs-note') as HTMLInputElement;
+    fireEvent.change(noteIn, { target: { value: 'Attente chariot' } });
+    let cur = store.state.project.observations.find(o => o.id === obs0.id)!;
+    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
+
+    // 2. Click second Muda -> tag0 keeps its note, tag1 starts empty (does NOT inherit tag0's note!)
+    act(() => store.toggleMuda(obs0.id, tag1.id));
+    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
+    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
+    expect(cur.mudaNotes?.[tag1.id]).toBe('');
+    const tag1NoteInput = container.querySelector(`[data-muda-note="${tag1.id}"]`) as HTMLInputElement;
+    expect(tag1NoteInput.value).toBe('');
+
+    // 3. Edit tag1's own note -> both notes coexist cleanly
+    fireEvent.change(tag1NoteInput, { target: { value: 'Outil mal rangé' } });
+    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
+    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
+    expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
+    expect(cur.kaizenNote).toBe('Attente chariot · Outil mal rangé');
+
+    // 4. Editing #obs-note when multiple Mudas exist does NOT overwrite per-tag mudaNotes
+    fireEvent.change(container.querySelector('#obs-note') as HTMLInputElement, { target: { value: 'Note libre globale' } });
+    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
+    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
+    expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
+
+    // 5. Declaring a 3rd custom Muda preserves all previous per-tag notes
+    act(() => store.applyDeclaredMuda([obs0.id], { tagName: 'Reprise', note: 'Vis foirée' }));
+    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
+    const customTag = store.state.project.mudaTags.find(t => t.name === 'Reprise')!;
+    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
+    expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
+    expect(cur.mudaNotes?.[customTag.id]).toBe('Vis foirée');
+  });
 });

@@ -954,8 +954,12 @@ export class StudyStore {
             nextDurs[tagId!] = Math.min(dur, Math.round(preset.durationSec * 100) / 100);
           }
           const nextNotes = { ...(o.mudaNotes ?? {}) };
+          if (o.mudaTagIds.length === 1) {
+            const prevTag = o.mudaTagIds[0]!;
+            if (!(prevTag in nextNotes) && (o.kaizenNote ?? '').trim()) nextNotes[prevTag] = o.kaizenNote.trim();
+          }
           if (trimmedNote) nextNotes[tagId!] = trimmedNote;
-          else if (!(tagId! in nextNotes) && (o.kaizenNote ?? '').trim()) nextNotes[tagId!] = '';
+          else if (!(tagId! in nextNotes) && (tags.length > 1 || (o.kaizenNote ?? '').trim())) nextNotes[tagId!] = '';
           const tagNoteList = [...new Set(tags.map(id => (nextNotes[id] ?? '').trim()).filter(Boolean))];
           const kaizenNote = tagNoteList.length ? tagNoteList.join(' · ') : (trimmedNote || o.kaizenNote);
           return {
@@ -1006,12 +1010,13 @@ export class StudyStore {
         }
         const nextTags = o.mudaTagIds.includes(preset.mudaTagId) ? o.mudaTagIds : [...o.mudaTagIds, preset.mudaTagId];
         const nextNotes = { ...(o.mudaNotes ?? {}) };
+        if (o.mudaTagIds.length === 1 && !(o.mudaTagIds[0]! in nextNotes) && (o.kaizenNote ?? '').trim()) {
+          nextNotes[o.mudaTagIds[0]!] = o.kaizenNote.trim();
+        }
         if (trimmed) nextNotes[preset.mudaTagId] = trimmed;
+        else if (nextTags.length > 1) nextNotes[preset.mudaTagId] = '';
         else delete nextNotes[preset.mudaTagId];
-        const mergedNotes = [...new Set(nextTags.map(id => {
-          if (id === preset.mudaTagId) return trimmed;
-          return resolveObsMudaNote(o, id);
-        }).filter(Boolean))];
+        const mergedNotes = [...new Set(nextTags.map(id => (nextNotes[id] ?? '').trim()).filter(Boolean))];
         return {
           ...o,
           mudaTagIds: nextTags,
@@ -1027,11 +1032,15 @@ export class StudyStore {
     if (!o) return;
     const nextTags = o.mudaTagIds.includes(mudaId) ? o.mudaTagIds : [...o.mudaTagIds, mudaId];
     const nextNotes = { ...(o.mudaNotes ?? {}) };
+    if (o.mudaTagIds.length === 1 && !(o.mudaTagIds[0]! in nextNotes) && (o.kaizenNote ?? '').trim() && o.mudaTagIds[0] !== mudaId) {
+      nextNotes[o.mudaTagIds[0]!] = o.kaizenNote.trim();
+    }
     if (note.length > 0) nextNotes[mudaId] = note;
+    else if (nextTags.length > 1) nextNotes[mudaId] = '';
     else delete nextNotes[mudaId];
     const kaizenNote = nextTags.length <= 1
       ? note
-      : [...new Set(nextTags.map(id => (id === mudaId ? note.trim() : resolveObsMudaNote(o, id))).filter(Boolean))].join(' · ');
+      : [...new Set(nextTags.map(id => (nextNotes[id] ?? '').trim()).filter(Boolean))].join(' · ');
     this.editObs(obsId, {
       mudaTagIds: nextTags,
       mudaNotes: Object.keys(nextNotes).length ? nextNotes : undefined,
@@ -1150,9 +1159,28 @@ export class StudyStore {
     const nextTags = has ? o.mudaTagIds.filter(m => m !== mudaId) : [...o.mudaTagIds, mudaId];
     let nextDurs = o.mudaDurations ? { ...o.mudaDurations } : undefined;
     let nextNotes = o.mudaNotes ? { ...o.mudaNotes } : undefined;
-    if (has && nextDurs) { delete nextDurs[mudaId]; if (!Object.keys(nextDurs).length) nextDurs = undefined; }
-    if (has && nextNotes) { delete nextNotes[mudaId]; if (!Object.keys(nextNotes).length) nextNotes = undefined; }
-    this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: nextDurs, mudaNotes: nextNotes });
+    let nextKaizenNote = o.kaizenNote;
+    if (has) {
+      const removedNote = (nextNotes?.[mudaId] ?? '').trim();
+      if (nextDurs) { delete nextDurs[mudaId]; if (!Object.keys(nextDurs).length) nextDurs = undefined; }
+      if (nextNotes) { delete nextNotes[mudaId]; if (!Object.keys(nextNotes).length) nextNotes = undefined; }
+      const remaining = [...new Set(nextTags.map(id => (nextNotes?.[id] ?? '').trim()).filter(Boolean))];
+      if (remaining.length) nextKaizenNote = remaining.join(' · ');
+      else if (nextTags.length === 0 && removedNote && (o.kaizenNote ?? '').trim() === removedNote) nextKaizenNote = '';
+    } else {
+      nextNotes = { ...(o.mudaNotes ?? {}) };
+      if (o.mudaTagIds.length === 0) {
+        if ((o.kaizenNote ?? '').trim()) nextNotes[mudaId] = o.kaizenNote.trim();
+      } else {
+        if (o.mudaTagIds.length === 1) {
+          const prevTag = o.mudaTagIds[0]!;
+          if (!(prevTag in nextNotes) && (o.kaizenNote ?? '').trim()) nextNotes[prevTag] = o.kaizenNote.trim();
+        }
+        if (!(mudaId in nextNotes)) nextNotes[mudaId] = '';
+      }
+      if (!Object.keys(nextNotes).length) nextNotes = undefined;
+    }
+    this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: nextDurs, mudaNotes: nextNotes, kaizenNote: nextKaizenNote });
   }
   setMudaDuration(obsId: string, mudaId: string, sec: number | undefined) {
     const o = this.project.observations.find(x => x.id === obsId); if (!o) return;

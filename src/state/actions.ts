@@ -171,12 +171,10 @@ export function updateObservation(p: Project, id: string, patch: Partial<Observa
       };
       if (patch.kaizenNote !== undefined && patch.mudaNotes === undefined && o.mudaTagIds.length === 1) {
         const tagId = o.mudaTagIds[0]!;
-        if (o.mudaNotes && tagId in o.mudaNotes) {
-          const nextNotes = { ...o.mudaNotes };
-          if (patch.kaizenNote.trim()) nextNotes[tagId] = patch.kaizenNote.trim();
-          else delete nextNotes[tagId];
-          merged.mudaNotes = Object.keys(nextNotes).length ? nextNotes : undefined;
-        }
+        const nextNotes = { ...(o.mudaNotes ?? {}) };
+        if (patch.kaizenNote.trim()) nextNotes[tagId] = patch.kaizenNote.trim();
+        else delete nextNotes[tagId];
+        merged.mudaNotes = Object.keys(nextNotes).length ? nextNotes : undefined;
       }
       return normalizeObs(merged);
     }),
