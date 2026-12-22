@@ -161,9 +161,11 @@ Applied in both Station and Operator views (Measured & Future; in Operator view,
 
 - Groups consecutive cyclic operations sharing `(station, operator)`, dynamically cut at every active buffer's `afterOperationId` (and placing convergent `fromStationId -> toStationId` buffers even across non-adjacent parallel branches); in **Simulation Mode (`future: true`)**, incorporates `kaizen.simSteps`, `kaizen.moves`, `splits`, `stationParallel`, `kaizen.simTaktSec` / active scenario `taktSeconds`, and **steady-state masked machine absorption** ($\sum \text{maskedPart}_i \le \text{machine}_m$ within each process box so `box.total` never double-counts parallel work while preserving `vaSec <= processSec`).
 - **100 % Isolated Simulation Buffers (`resolveEffectiveBuffers`)**: In Simulation, measured buffers (`project.buffers`) are never mutated — `kaizen.vsmBufferOverrides[id]` stores non-destructive partial patches (name, placement `afterOperationId`, `wipMin`, `wipAvg`, `wipMax`, `maxCapacity`, `transferBatchSize`) or `null` for virtual removal (restorable in 1 click), alongside `kaizen.vsmWipOverrides[id]`, `kaizen.simBuffers` (new simulation buffers), and active PDCA `vsmEffect.targetWipAvg` ($\min(\text{wipAvg}, \text{targetWipAvg})$, targeting either measured or Sim buffers). What-If actions (`applySimVsmHalfWip`, `applySimVsmOnePiece`) apply uniformly across all non-removed measured buffers and `simBuffers`.
+- **PERT × Stations Contraction & Converging Branches**: When cyclic operations define PERT predecessors (`effectivePredecessors`), precedences are contracted onto distinct VSM boxes (`box(pred) → box(op)` with cycle guard and transitive reduction), keeping internal parallel ops inside the same station box while rendering converging feeder branches (`hasBranches = true`) in swimlanes. Placed buffers attach to their exact downstream branch (`afterBoxIndex → toBoxIndex`).
 - With pace $P \in \{\text{Takt}, \text{Bottleneck}\}$ and effective buffer WIP $\text{WIP}^{\text{eff}}_j$:
-  $$\text{waitSec}_j = \text{WIP}^{\text{eff}}_j \times P, \qquad \text{LeadTime} = \text{ProcessTime} + \sum_j \text{waitSec}_j$$
-  $$\text{PCE\%} = \min\!\left(100,\; \frac{\text{VA}}{\text{LeadTime}} \times 100\right)$$
+  $$\text{waitSec}_j = \text{WIP}^{\text{eff}}_j \times P, \qquad \text{LeadTime} = \max_{\text{chemin } \pi} \left(\sum_{b \in \pi} b.\text{total} + \sum_{j \in \pi} \text{waitSec}_j\right)$$
+  $$\text{PCE\%} = \min\!\left(100,\; \frac{\text{VA}_{\pi^*}}{\text{LeadTime}} \times 100\right)$$
+  (For linear flows with 1 branch, the critical path $\pi^*$ equals the entire line; `totalProcessSec` always reports the sum of all boxes.)
 
 ---
 

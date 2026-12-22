@@ -318,4 +318,86 @@ describe('Mini-VSM / WIP', () => {
     expect(simProj.buffers).toHaveLength(1);
     expect(simProj.buffers[0]!.wipAvg).toBe(6);
   });
+
+  it('contracts internal parallel PERT ops within the same station into linear VSM boxes (no false branches)', () => {
+    const p = proj();
+    p.takt = { ...p.takt, mode: 'direct', taktSeconds: 20 };
+    p.operators = [{ id: 'o1', name: 'O1', code: '', color: '', role: 'line' }, { id: 'o2', name: 'O2', code: '', color: '', role: 'line' }];
+    p.stations = [{ id: 's1', name: 'S1', code: '', color: '', order: 1 }, { id: 's2', name: 'S2', code: '', color: '', order: 2 }];
+    p.operations = [
+      op('a1', 1, { defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('a2', 2, { defaultStationId: 's1', defaultOperatorId: 'o1', predecessorIds: [] }), // parallel inside S1
+      op('b1', 3, { defaultStationId: 's2', defaultOperatorId: 'o2', predecessorIds: ['a1', 'a2'] }),
+      op('b2', 4, { defaultStationId: 's2', defaultOperatorId: 'o2', predecessorIds: ['a2'] }),
+    ];
+    p.observations = [
+      obs('oa1', 'a1', 'o1', 0, 5, { stationId: 's1' }),
+      obs('oa2', 'a2', 'o1', 5, 10, { stationId: 's1' }),
+      obs('ob1', 'b1', 'o2', 10, 15, { stationId: 's2' }),
+      obs('ob2', 'b2', 'o2', 15, 20, { stationId: 's2' }),
+    ];
+    const v = computeVsm(p, 'takt');
+    expect(v.boxes).toHaveLength(2);
+    expect(v.hasBranches).toBe(false);
+    expect(v.edges).toEqual([{ from: 0, to: 1, critical: true }]);
+    expect(v.processSec).toBeCloseTo(20, 6);
+  });
+
+  it('models converging PERT x Stations branches with critical-path Lead Time, PCE <= 100%, and branch-exact WIP buffers', () => {
+    const p = proj();
+    p.takt = { ...p.takt, mode: 'direct', taktSeconds: 10 };
+    p.operators = [
+      { id: 'o1', name: 'O1', code: '', color: '', role: 'line' },
+      { id: 'o2', name: 'O2', code: '', color: '', role: 'line' },
+      { id: 'o3', name: 'O3', code: '', color: '', role: 'line' },
+    ];
+    p.stations = [
+      { id: 's1', name: 'Main S1', code: '', color: '', order: 1 },
+      { id: 's2', name: 'Merge S2', code: '', color: '', order: 2 },
+      { id: 's3', name: 'SubAssy S3', code: '', color: '', order: 3 },
+    ];
+    p.operations = [
+      op('m1', 1, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }), // 15s
+      op('sub', 2, { category: 'VA', defaultStationId: 's3', defaultOperatorId: 'o3' }), // 10s
+      op('merge', 3, { category: 'VA', defaultStationId: 's2', defaultOperatorId: 'o2', predecessorIds: ['m1', 'sub'] }), // 20s
+    ];
+    p.observations = [
+      obs('om1', 'm1', 'o1', 0, 15, { stationId: 's1' }),
+      obs('osub', 'sub', 'o3', 0, 10, { stationId: 's3' }),
+      obs('omerge', 'merge', 'o2', 20, 40, { stationId: 's2' }),
+    ];
+    // Buffer on feeder branch S3 -> S2 (4 pcs * 10s takt = 40s wait -> feeder = 10 + 40 = 50s > main 15s)
+    p.buffers = [
+      { id: 'bf', name: 'SubAssy WIP', afterOperationId: 'sub', toStationId: 's2', wipMin: 2, wipAvg: 4, wipMax: 6, maxCapacity: 10, transferBatchSize: 1, note: '' },
+    ];
+
+    const v = computeVsm(p, 'takt');
+    expect(v.hasBranches).toBe(true);
+    expect(v.boxes).toHaveLength(3);
+    expect(v.edges).toHaveLength(2);
+
+    const s1Idx = v.boxes.findIndex(b => b.stationId === 's1');
+    const s3Idx = v.boxes.findIndex(b => b.stationId === 's3');
+    const s2Idx = v.boxes.findIndex(b => b.stationId === 's2');
+    expect(v.boxes[s3Idx]!.critical).toBe(true);
+    expect(v.boxes[s2Idx]!.critical).toBe(true);
+    expect(v.boxes[s1Idx]!.critical).toBe(false);
+    expect(v.boxes[s3Idx]!.lane).toBe(0);
+    expect(v.boxes[s1Idx]!.lane).toBe(1);
+    expect(v.boxes[s2Idx]!.col).toBe(1);
+
+    // Critical path: S3 (10s) + bf (40s) + S2 (20s) = 70s; total work = 15 + 10 + 20 = 45s
+    expect(v.leadSec).toBeCloseTo(70, 6);
+    expect(v.processSec).toBeCloseTo(30, 6);
+    expect(v.totalProcessSec).toBeCloseTo(45, 6);
+    expect(v.pcePct).toBeCloseTo((30 / 70) * 100, 6);
+    expect(v.pcePct).toBeLessThanOrEqual(100);
+    expect(v.buffers[0]!.afterBoxIndex).toBe(s3Idx);
+    expect(v.buffers[0]!.toBoxIndex).toBe(s2Idx);
+
+    // Half-WIP: S3 (10 + 20 = 30s) + S2 (20s) = 50s (still > S1 15s + S2 20s = 35s)
+    expect(v.whatIf.halfWip.leadSec).toBeCloseTo(50, 6);
+    // One-piece (WIP = 1 -> 10s wait): S3 (10 + 10 = 20s) + S2 (20s) = 40s
+    expect(v.whatIf.onePiece.leadSec).toBeCloseTo(40, 6);
+  });
 });
