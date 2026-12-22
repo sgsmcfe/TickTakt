@@ -108,6 +108,7 @@ export function SpaghettiView() {
         sim
           ? 'Simulation active — drag/resize blocks to test layout changes, apply Water Spider/Yamazumi moves, or quantify corridor PDCAs without touching measured geometry'
           : 'Operator walking paths generated automatically from station / location coordinates configured in 1. Mesure → Shopfloor Layout',
+        'spaghetti',
       )}
       <div className="kpis">
         <Kpi

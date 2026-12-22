@@ -240,6 +240,7 @@ export function SmedView() {
       {pageTitle(
         'SMED Changeover Analysis',
         'Analyze measured Video/Live changeover steps (IED vs OED, Pit-Crew parallelism, streamlining & EPEI); every improvement flows directly into 3. PDCA',
+        'smed',
       )}
 
       <div className="kpis">

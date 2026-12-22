@@ -7,6 +7,7 @@ import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } 
 import { FloatingPopup } from '../FloatingPopup';
 import { defaultPanePositions } from '../../storage/persistence';
 import { opIndexFromKey } from '../../state/actions';
+import { pageTitle } from '../common';
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -170,6 +171,7 @@ export function Phase1Workspace() {
 
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
+      {pageTitle('Time Study', 'Video & Live Stopwatch capture, A–Z hotkeys, multi-track timeline & feed', 'phase1', true)}
       <ContextBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragTarget.current = null; }}>
         {layout === 'cinema' ? (

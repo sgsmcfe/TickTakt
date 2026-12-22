@@ -76,7 +76,7 @@ export function GanttView() {
   const swDelta = swCurMaxCycle - swMaxCycle;
   return (
     <div id="view-gantt">
-      {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with PERT precedence blocking (B)')}
+      {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with PERT precedence blocking (B)', 'gantt')}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
         <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(swMaxCycle)} tone={swMaxCycle > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} sub={sim && Math.abs(swDelta) > 0.05 ? `Measured ${fmt(swCurMaxCycle)} (${swDelta > 0 ? '−' : '+'}${fmt(Math.abs(swDelta))})` : undefined} />

@@ -202,6 +202,7 @@ export function PertView() {
         sim
           ? 'Simulation active — edit precedence links without altering your measured baseline'
           : 'Drag from a node connector (●) to link A → B, click an arrow to delete it, or edit predecessors in the numbered table below',
+        'pert',
       )}
 
       <div className="kpis">

@@ -75,7 +75,7 @@ export function PdcaView() {
 
   return (
     <div id="view-pdca">
-      {pageTitle('PDCA & Consolidated Kaizen ROI Hub', 'Central hub of every improvement action across Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics & Capacity — toggle Sim ☑ to see live impact and ROI')}
+      {pageTitle('PDCA & Consolidated Kaizen ROI Hub', 'Central hub of every improvement action across Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics & Capacity — toggle Sim ☑ to see live impact and ROI', 'pdca')}
 
       <div className="kpis">
         <Kpi label="Active PDCA actions" value={`${simCount} / ${pdcaList.length}`} tone={simCount ? 'good' : undefined} sub={`${openCount} open · ${closedCount} standardized (A)`} />

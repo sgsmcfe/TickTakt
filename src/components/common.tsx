@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { downloadSvgAsPng } from '../export/imageExport';
+import type { ViewId } from '../state/StudyStore';
 import { Icon } from './Icons';
+import { ModuleHelpButton } from './ModuleHelp';
 
 export const CAT_COLOR: Record<string, string> = { VA: 'var(--va)', NNVA: 'var(--nnva)', MUDA: 'var(--muda)', MACHINE: 'var(--machine)', OFFCYCLE: 'var(--offcycle)' };
 export const CAT_BAR_FG: Record<string, string> = { VA: 'var(--bar-fg-va)', NNVA: 'var(--bar-fg-nnva)', MUDA: 'var(--bar-fg-muda)', MACHINE: 'var(--bar-fg-machine)', OFFCYCLE: 'var(--bar-fg-offcycle)' };
@@ -90,6 +92,14 @@ export function Check({ checked, onChange, label, id, disabled, title }: {
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
 
-export function pageTitle(title: string, sub?: string) {
-  return <div className="page-head"><h2>{title}</h2>{sub ? <span className="muted small">{sub}</span> : null}</div>;
+export function pageTitle(title: string, sub?: string, helpView?: ViewId, compact?: boolean) {
+  return (
+    <div className={`page-head${compact ? ' compact' : ''}`}>
+      <div className="page-head-row">
+        <h2>{title}</h2>
+        {helpView ? <ModuleHelpButton viewId={helpView} /> : null}
+      </div>
+      {sub ? <span className="muted small">{sub}</span> : null}
+    </div>
+  );
 }

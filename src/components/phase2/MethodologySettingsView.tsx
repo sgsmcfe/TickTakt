@@ -130,7 +130,7 @@ export function MethodologySettingsView() {
 
   return (
     <div id="view-settings">
-      {pageTitle('Methodology', 'Industrial engineering calculation rules, LRT parameters, and live impact on your active study')}
+      {pageTitle('Methodology', 'Industrial engineering calculation rules, LRT parameters, and live impact on your active study', 'settings')}
 
       <div className="kpis">
         <Kpi id="kpi-meth-basis" label="Reference basis" value={BASIS_LABELS[m.referenceBasis]} sub={`LRT tol ±${project.lrt.tolerancePct}% / ${project.lrt.toleranceSec}s`} />

@@ -6,7 +6,7 @@ import {
   type OperationKind,
 } from '../../state/actions';
 import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
-import { Card, Seg } from '../common';
+import { Card, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { OperationAdvancedFields } from './SmartInspectorPanel';
 import type { BatchMode, Category, Operation } from '../../types/domain';
@@ -143,6 +143,7 @@ export function OperationsSetupView() {
 
   return (
     <div className="col" id="view-ops_setup" style={{ gap: 12 }}>
+      {pageTitle('Operations & Steps', 'Cyclic & SMED operations, precedence, MOST codes & ergonomic risk setup', 'ops_setup', true)}
       <div className="card">
         <header>
           <b>Operations ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
