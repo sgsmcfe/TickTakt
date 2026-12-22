@@ -8,6 +8,7 @@ export function resolveObsMudaNote(
   tagId: string,
 ): string {
   if (o.mudaNotes && typeof o.mudaNotes[tagId] === 'string') return o.mudaNotes[tagId]!.trim();
+  if (o.mudaTagIds.length > 1 && o.mudaNotes && Object.keys(o.mudaNotes).length > 0) return '';
   return (o.kaizenNote ?? '').trim();
 }
 
