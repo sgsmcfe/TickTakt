@@ -4,6 +4,7 @@ import { computeTakt } from './capacity';
 import { computeOpKaizen, resolveOpMasking } from './yamazumi';
 import { clamp, EPS, safe } from './timeFormat';
 import { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry } from './buffers';
+import { effectivePredecessors } from './pert';
 
 export { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry };
 export type VsmPace = 'takt' | 'bottleneck';
@@ -22,10 +23,14 @@ export interface VsmBox {
   total: number;
   parallel?: number;
   isSim?: boolean;
+  col?: number;
+  lane?: number;
+  critical?: boolean;
 }
 export interface VsmBuffer {
   buffer: WipBuffer;
   afterBoxIndex: number;
+  toBoxIndex?: number;
   baselineWip: number;
   wip: number;
   waitSec: number;
@@ -33,9 +38,16 @@ export interface VsmBuffer {
   isSim?: boolean;
   isModified?: boolean;
 }
+export interface VsmEdge {
+  from: number;
+  to: number;
+  critical: boolean;
+}
 export interface VsmResult {
   boxes: VsmBox[]; buffers: VsmBuffer[]; unplaced: WipBuffer[]; paceSec: number;
+  edges: VsmEdge[]; hasBranches: boolean;
   totalWip: number; processSec: number; vaSec: number; waitSec: number; leadSec: number; pcePct: number;
+  totalProcessSec: number; totalVaSec: number;
   whatIf: { halfWip: { leadSec: number; pcePct: number }; onePiece: { leadSec: number; pcePct: number } };
 }
 
@@ -238,12 +250,213 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     });
   }
   placed.sort((a, b) => a.afterBoxIndex - b.afterBoxIndex);
-  const processSec = boxes.reduce((s, b) => s + b.total, 0); const vaSec = boxes.reduce((s, b) => s + b.va, 0);
-  const waitSec = placed.reduce((s, b) => s + b.waitSec, 0); const leadSec = processSec + waitSec;
-  const pce = (lead: number) => (lead > 0 ? Math.min(100, (vaSec / lead) * 100) : 0);
-  const halfWait = waitSec / 2; const oneWait = placed.reduce((s, b) => s + Math.min(b.wip, 1) * paceSec, 0);
+
+  // Step A: Contract PERT precedence graph onto VSM boxes
+  const nBoxes = boxes.length;
+  const hasExplicitPert = ops.some(op => effectivePredecessors(project, op, future).length > 0);
+  const adj: Set<number>[] = Array.from({ length: nBoxes }, () => new Set<number>());
+  const canReach = (start: number, target: number): boolean => {
+    if (start === target) return true;
+    const seen = new Set<number>([start]);
+    const stack = [start];
+    while (stack.length) {
+      const curNode = stack.pop()!;
+      for (const nxt of adj[curNode] ?? []) {
+        if (nxt === target) return true;
+        if (!seen.has(nxt)) { seen.add(nxt); stack.push(nxt); }
+      }
+    }
+    return false;
+  };
+  const tryAddEdge = (u: number | undefined, v: number | undefined) => {
+    if (u === undefined || v === undefined || u === v || u < 0 || v < 0 || u >= nBoxes || v >= nBoxes) return;
+    if (!adj[u]!.has(v) && !canReach(v, u)) adj[u]!.add(v);
+  };
+
+  if (hasExplicitPert && nBoxes > 1) {
+    for (const op of ops) {
+      const v = opBox.get(op.id);
+      for (const predId of effectivePredecessors(project, op, future)) {
+        tryAddEdge(opBox.get(predId), v);
+      }
+    }
+    if (future && (project.kaizen.simSteps?.length ?? 0) > 0) {
+      for (const step of project.kaizen.simSteps!) {
+        if (step.insertAfterOpId) tryAddEdge(opBox.get(step.insertAfterOpId), opBox.get(step.id));
+      }
+    }
+  }
+
+  let edgeCount = adj.reduce((s, set) => s + set.size, 0);
+  if (edgeCount === 0 && nBoxes > 1) {
+    for (let i = 0; i < nBoxes - 1; i++) adj[i]!.add(i + 1);
+    edgeCount = nBoxes - 1;
+  } else if (edgeCount > 0) {
+    // Transitive reduction: remove direct u -> w if a path u -> ... -> w of length >= 2 exists
+    for (let u = 0; u < nBoxes; u++) {
+      const direct = [...adj[u]!];
+      for (const w of direct) {
+        adj[u]!.delete(w);
+        if (!canReach(u, w)) adj[u]!.add(w);
+      }
+    }
+  }
+
+  const outList: number[][] = adj.map(s => [...s].sort((a, b) => a - b));
+  const inList: number[][] = Array.from({ length: nBoxes }, () => []);
+  for (let u = 0; u < nBoxes; u++) {
+    for (const v of outList[u]!) inList[v]!.push(u);
+  }
+  const sourceCount = inList.filter(arr => arr.length === 0).length;
+  const hasBranches = nBoxes > 1 && (
+    inList.some(arr => arr.length > 1) ||
+    outList.some(arr => arr.length > 1) ||
+    sourceCount >= 2
+  );
+
+  // Step B: Attach placed buffers to their exact downstream branch when known
+  for (const pb of placed) {
+    const succs = outList[pb.afterBoxIndex] ?? [];
+    if (pb.buffer.toStationId) {
+      const matchSucc = succs.find(v => boxes[v]?.stationId === pb.buffer.toStationId);
+      if (matchSucc !== undefined) pb.toBoxIndex = matchSucc;
+    }
+    if (pb.toBoxIndex === undefined && succs.length === 1) {
+      pb.toBoxIndex = succs[0];
+    }
+  }
+
+  // Topological order (guaranteed acyclic)
+  const topo: number[] = [];
+  const inDegRem = inList.map(arr => arr.length);
+  const q: number[] = [];
+  for (let i = 0; i < nBoxes; i++) if (inDegRem[i] === 0) q.push(i);
+  while (q.length) {
+    const u = q.shift()!;
+    topo.push(u);
+    for (const v of outList[u]!) {
+      inDegRem[v]!--;
+      if (inDegRem[v] === 0) q.push(v);
+    }
+  }
+
+  // Step C: Critical Path DP (Lead Time, VA, Process, PCE, What-If)
+  const evalDagPath = (wipValue: (pb: VsmBuffer) => number) => {
+    const edgeWait = (u: number, v: number) => placed
+      .filter(pb => pb.afterBoxIndex === u && (pb.toBoxIndex === undefined || pb.toBoxIndex === v))
+      .reduce((s, pb) => s + wipValue(pb) * paceSec, 0);
+    const sinkWait = (u: number) => (outList[u]!.length === 0
+      ? placed.filter(pb => pb.afterBoxIndex === u).reduce((s, pb) => s + wipValue(pb) * paceSec, 0)
+      : 0);
+
+    const bestEnd = new Array<number>(nBoxes).fill(0);
+    const bestPred = new Array<number>(nBoxes).fill(-1);
+    for (const u of topo) {
+      const preds = inList[u]!;
+      let maxIn = 0;
+      let predChoice = -1;
+      for (const p of preds) {
+        const cand = bestEnd[p]! + edgeWait(p, u);
+        if (predChoice === -1 || cand > maxIn) { maxIn = cand; predChoice = p; }
+      }
+      bestEnd[u] = maxIn + boxes[u]!.total;
+      bestPred[u] = predChoice;
+    }
+
+    let endNode = -1;
+    let leadSec = 0;
+    for (let u = 0; u < nBoxes; u++) {
+      if (outList[u]!.length > 0) continue;
+      const cand = bestEnd[u]! + sinkWait(u);
+      if (endNode === -1 || cand > leadSec) { endNode = u; leadSec = cand; }
+    }
+
+    const critBoxes = new Set<number>();
+    const critEdges = new Set<string>();
+    let curNode = endNode;
+    while (curNode !== -1) {
+      critBoxes.add(curNode);
+      const p = bestPred[curNode]!;
+      if (p !== -1) critEdges.add(`${p}->${curNode}`);
+      curNode = p;
+    }
+
+    const processSec = [...critBoxes].reduce((s, u) => s + boxes[u]!.total, 0);
+    const vaSec = [...critBoxes].reduce((s, u) => s + boxes[u]!.va, 0);
+    const waitSec = Math.max(0, leadSec - processSec);
+    const pcePct = leadSec > 0 ? Math.min(100, (vaSec / leadSec) * 100) : 0;
+    return { leadSec, processSec, vaSec, waitSec, pcePct, critBoxes, critEdges };
+  };
+
+  const mainEval = nBoxes > 0
+    ? evalDagPath(pb => pb.wip)
+    : { leadSec: 0, processSec: 0, vaSec: 0, waitSec: 0, pcePct: 0, critBoxes: new Set<number>(), critEdges: new Set<string>() };
+  const halfEval = nBoxes > 0 ? evalDagPath(pb => pb.wip / 2) : mainEval;
+  const oneEval = nBoxes > 0 ? evalDagPath(pb => Math.min(pb.wip, 1)) : mainEval;
+
+  // Step D: Column & Swimlane coordinates
+  const col = new Array<number>(nBoxes).fill(0);
+  const lane = new Array<number>(nBoxes).fill(0);
+  if (hasBranches) {
+    for (const u of topo) {
+      const preds = inList[u]!;
+      col[u] = preds.length ? Math.max(...preds.map(p => col[p]! + 1)) : 0;
+    }
+    const occupied = new Set<string>();
+    for (const u of topo) {
+      if (mainEval.critBoxes.has(u)) {
+        lane[u] = 0;
+        occupied.add(`${col[u]}:0`);
+      }
+    }
+    for (const u of topo) {
+      if (mainEval.critBoxes.has(u)) continue;
+      const predLane = inList[u]!.length ? lane[inList[u]![0]!]! : 1;
+      let chosen = Math.max(1, predLane);
+      if (occupied.has(`${col[u]}:${chosen}`)) {
+        chosen = 1;
+        while (occupied.has(`${col[u]}:${chosen}`)) chosen++;
+      }
+      lane[u] = chosen;
+      occupied.add(`${col[u]}:${chosen}`);
+    }
+  } else {
+    for (let i = 0; i < nBoxes; i++) { col[i] = i; lane[i] = 0; }
+  }
+
+  for (let i = 0; i < nBoxes; i++) {
+    boxes[i]!.col = col[i];
+    boxes[i]!.lane = lane[i];
+    boxes[i]!.critical = mainEval.critBoxes.has(i);
+  }
+
+  const edges: VsmEdge[] = [];
+  for (let u = 0; u < nBoxes; u++) {
+    for (const v of outList[u]!) {
+      edges.push({ from: u, to: v, critical: mainEval.critEdges.has(`${u}->${v}`) });
+    }
+  }
+
+  const totalProcessSec = boxes.reduce((s, b) => s + b.total, 0);
+  const totalVaSec = boxes.reduce((s, b) => s + b.va, 0);
   return {
-    boxes, buffers: placed, unplaced, paceSec, totalWip: placed.reduce((s, b) => s + b.wip, 0), processSec, vaSec, waitSec, leadSec, pcePct: pce(leadSec),
-    whatIf: { halfWip: { leadSec: processSec + halfWait, pcePct: pce(processSec + halfWait) }, onePiece: { leadSec: processSec + oneWait, pcePct: pce(processSec + oneWait) } },
+    boxes,
+    buffers: placed,
+    unplaced,
+    paceSec,
+    edges,
+    hasBranches,
+    totalWip: placed.reduce((s, b) => s + b.wip, 0),
+    processSec: mainEval.processSec,
+    vaSec: mainEval.vaSec,
+    waitSec: mainEval.waitSec,
+    leadSec: mainEval.leadSec,
+    pcePct: mainEval.pcePct,
+    totalProcessSec,
+    totalVaSec,
+    whatIf: {
+      halfWip: { leadSec: halfEval.leadSec, pcePct: halfEval.pcePct },
+      onePiece: { leadSec: oneEval.leadSec, pcePct: oneEval.pcePct },
+    },
   };
 }

@@ -53,27 +53,67 @@ export function MiniVsmView() {
   const pceGain = v.pcePct - vCur.pcePct;
 
   const BW = 160;
-  const GAP = 84;
+  const GAP = v.hasBranches ? 92 : 84;
   const PAD_X = 24;
-  const COLS = layout === 'wrap' ? Math.min(5, Math.max(1, v.boxes.length)) : Math.max(1, v.boxes.length);
-  const ROWS = Math.max(1, Math.ceil(v.boxes.length / COLS));
-  const W = Math.max(640, COLS * BW + Math.max(0, COLS - 1) * GAP + PAD_X * 2 + 24);
-  const rowY: number[] = [];
-  let curY = 24;
-  for (let r = 0; r < ROWS; r++) {
-    rowY.push(curY);
-    const startIdx = r * COLS;
-    const endIdx = Math.min(v.boxes.length, startIdx + COLS);
-    let rowMaxBufs = 0;
-    for (let idx = startIdx; idx < endIdx; idx++) {
-      rowMaxBufs = Math.max(rowMaxBufs, v.buffers.filter(q => q.afterBoxIndex === idx).length);
-    }
-    const rowH = 120 + (rowMaxBufs > 0 ? 16 + rowMaxBufs * 60 : 12) + 28;
-    curY += rowH;
-  }
-  const H = Math.max(260, curY + 32);
   const quickR = 13;
   const cyclic = cyclicOps(project);
+
+  // Linear (Multi-lignes / 1 ligne) vs Converging PERT x Stations swimlane geometry
+  let W = 640;
+  let H = 260;
+  const linearCols = layout === 'wrap' ? Math.min(5, Math.max(1, v.boxes.length)) : Math.max(1, v.boxes.length);
+  const rowY: number[] = [];
+  const laneY: number[] = [];
+
+  if (v.hasBranches) {
+    const branchCols = Math.max(1, ...v.boxes.map(b => (b.col ?? 0) + 1));
+    const lanes = Math.max(1, ...v.boxes.map(b => (b.lane ?? 0) + 1));
+    W = Math.max(640, branchCols * BW + Math.max(0, branchCols - 1) * GAP + PAD_X * 2 + 24);
+    let curY = 24;
+    for (let l = 0; l < lanes; l++) {
+      laneY.push(curY);
+      const laneBoxIndices = v.boxes.map((b, idx) => ((b.lane ?? 0) === l ? idx : -1)).filter(idx => idx >= 0);
+      let laneMaxBufs = 0;
+      for (const idx of laneBoxIndices) {
+        laneMaxBufs = Math.max(laneMaxBufs, v.buffers.filter(q => q.afterBoxIndex === idx).length);
+      }
+      const laneH = 120 + (laneMaxBufs > 0 ? 16 + laneMaxBufs * 60 : 14) + 26;
+      curY += laneH;
+    }
+    H = Math.max(260, curY + 32);
+  } else {
+    const rows = Math.max(1, Math.ceil(v.boxes.length / linearCols));
+    W = Math.max(640, linearCols * BW + Math.max(0, linearCols - 1) * GAP + PAD_X * 2 + 24);
+    let curY = 24;
+    for (let r = 0; r < rows; r++) {
+      rowY.push(curY);
+      const startIdx = r * linearCols;
+      const endIdx = Math.min(v.boxes.length, startIdx + linearCols);
+      let rowMaxBufs = 0;
+      for (let idx = startIdx; idx < endIdx; idx++) {
+        rowMaxBufs = Math.max(rowMaxBufs, v.buffers.filter(q => q.afterBoxIndex === idx).length);
+      }
+      const rowH = 120 + (rowMaxBufs > 0 ? 16 + rowMaxBufs * 60 : 12) + 28;
+      curY += rowH;
+    }
+    H = Math.max(260, curY + 32);
+  }
+
+  const boxPos = (idx: number) => {
+    const b = v.boxes[idx]!;
+    if (v.hasBranches) {
+      return {
+        x: PAD_X + (b.col ?? 0) * (BW + GAP),
+        y: laneY[b.lane ?? 0] ?? 24,
+      };
+    }
+    const r = Math.floor(idx / linearCols);
+    const c = idx % linearCols;
+    return {
+      x: PAD_X + c * (BW + GAP),
+      y: rowY[r] ?? 24,
+    };
+  };
 
   return (
     <div id="view-vsm">
@@ -94,7 +134,9 @@ export function MiniVsmView() {
           label={sim ? 'Process time (Simulation)' : 'Process time'}
           value={fmt(v.processSec)}
           tone={sim && Math.abs(procSaved) > 0.05 ? (procSaved > 0 ? 'good' : 'warn') : undefined}
-          sub={sim && Math.abs(procSaved) > 0.05 ? `Measured ${fmt(vCur.processSec)} (−${fmt(procSaved)})` : undefined}
+          sub={sim && Math.abs(procSaved) > 0.05
+            ? `Measured ${fmt(vCur.processSec)} (−${fmt(procSaved)})`
+            : v.hasBranches ? `Critical path · Total work ${fmt(v.totalProcessSec)}` : undefined}
         />
         <Kpi
           label={sim ? 'Waiting time (Sim)' : 'Waiting time (WIP × pace)'}
@@ -120,12 +162,18 @@ export function MiniVsmView() {
         title={sim ? 'Value stream (Simulation)' : 'Value stream (current state)'}
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
-            <Seg
-              label="Layout"
-              value={layout}
-              onChange={setLayout}
-              options={[{ v: 'wrap', l: 'Multi-lignes' }, { v: 'single', l: '1 ligne' }]}
-            />
+            {v.hasBranches ? (
+              <span className="badge good" id="badge-vsm-converging" title="Branches issues du croisement PERT × Stations — Lead Time calculé sur le chemin critique">
+                Flux convergent (PERT × Stations · Chemin critique)
+              </span>
+            ) : (
+              <Seg
+                label="Layout"
+                value={layout}
+                onChange={setLayout}
+                options={[{ v: 'wrap', l: 'Multi-lignes' }, { v: 'single', l: '1 ligne' }]}
+              />
+            )}
             <Seg
               label="Pace"
               value={pace}
@@ -142,29 +190,92 @@ export function MiniVsmView() {
                 className="chart"
                 viewBox={`0 0 ${W} ${H}`}
                 id="chart-vsm"
-                style={layout === 'single' && W > 1000 ? { width: W, maxWidth: 'none' } : undefined}
+                style={(v.hasBranches || layout === 'single') && W > 1000 ? { width: W, maxWidth: 'none' } : undefined}
               >
+                {v.hasBranches ? v.edges.map(e => {
+                  const p1 = boxPos(e.from);
+                  const p2 = boxPos(e.to);
+                  const x1 = p1.x + BW;
+                  const y1 = p1.y + 55;
+                  const x2 = p2.x;
+                  const y2 = p2.y + 55;
+                  const midX = x1 + Math.max(22, (x2 - x1) / 2);
+                  const fromBox = v.boxes[e.from]!;
+                  const lastOpId = fromBox.opIds[fromBox.opIds.length - 1];
+                  const edgeColor = e.critical ? 'var(--takt)' : 'var(--text-2)';
+                  const sameLane = Math.abs(y1 - y2) < 1;
+                  const quickX = sameLane ? (x1 + x2) / 2 : midX;
+                  const quickY = sameLane ? y1 : (y1 + y2) / 2;
+                  return (
+                    <g key={`edge-${e.from}-${e.to}`} data-vsm-edge={`${e.from}-${e.to}`} data-critical={e.critical ? 'true' : 'false'}>
+                      {sameLane ? (
+                        <line x1={x1} x2={x2} y1={y1} y2={y2} stroke={edgeColor} strokeWidth={e.critical ? 2.4 : 1.8} strokeDasharray="6 4" />
+                      ) : (
+                        <path
+                          d={`M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`}
+                          fill="none"
+                          stroke={edgeColor}
+                          strokeWidth={e.critical ? 2.4 : 1.8}
+                          strokeDasharray="6 4"
+                        />
+                      )}
+                      <polygon points={`${x2},${y2} ${x2 - 6},${y2 - 4} ${x2 - 6},${y2 + 4}`} fill={edgeColor} />
+                      {sim && lastOpId ? (
+                        <g
+                          className="svg-no-export"
+                          data-vsm-quick-buf={lastOpId}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Insert Sim Buffer after ${fromBox.stationName ?? stName(fromBox.stationId)}`}
+                          transform={`translate(${quickX}, ${quickY})`}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project)}
+                          onKeyDown={ev => {
+                            if (ev.key === 'Enter' || ev.key === ' ') {
+                              ev.preventDefault();
+                              store.commit(p => addSimBuffer(p, { afterOperationId: lastOpId }).project);
+                            }
+                          }}
+                        >
+                          <title>Insert new Simulation Buffer on this branch (baseline untouched)</title>
+                          <circle r={quickR} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />
+                          <text y={5} textAnchor="middle" style={{ fill: 'var(--accent-text)', fontWeight: 700, fontSize: 15 }}>+</text>
+                        </g>
+                      ) : null}
+                    </g>
+                  );
+                }) : null}
                 {v.boxes.map((b, i) => {
-                  const r = Math.floor(i / COLS);
-                  const c = i % COLS;
-                  const x = PAD_X + c * (BW + GAP);
-                  const y = rowY[r] ?? 24;
+                  const pos = boxPos(i);
+                  const x = pos.x;
+                  const y = pos.y;
+                  const r = Math.floor(i / linearCols);
+                  const c = i % linearCols;
                   const bufs = v.buffers.filter(q => q.afterBoxIndex === i);
                   const baseBox = sim ? vCur.boxes.find(cb => cb.stationId === b.stationId && cb.operatorId === b.operatorId) : undefined;
                   const boxSaved = baseBox ? baseBox.total - b.total : 0;
                   const lastOpId = b.opIds[b.opIds.length - 1];
-                  const isWrapEdge = i < v.boxes.length - 1 && c === COLS - 1;
+                  const isWrapEdge = !v.hasBranches && i < v.boxes.length - 1 && c === linearCols - 1;
                   const nextY = rowY[r + 1] ?? (y + 180);
                   const midY = nextY - 14;
                   const connX = isWrapEdge ? x + BW + 14 : x + BW + GAP / 2;
                   const connY = isWrapEdge ? y + 86 : y + 55;
-                  const bufBaseX = isWrapEdge ? x + BW - 18 : x + BW + GAP / 2 - 18;
+                  const bufBaseX = v.hasBranches
+                    ? x + BW + GAP / 2 - 18
+                    : isWrapEdge ? x + BW - 18 : x + BW + GAP / 2 - 18;
+                  const boxStroke = b.isSim
+                    ? 'var(--va)'
+                    : sim && boxSaved > 0.05
+                      ? 'var(--va)'
+                      : v.hasBranches && b.critical
+                        ? 'var(--takt)'
+                        : 'var(--accent)';
                   return (
-                    <g key={b.id} data-vsm-box-row={r}>
+                    <g key={b.id} data-vsm-box-row={v.hasBranches ? (b.lane ?? 0) : r} data-vsm-box-col={v.hasBranches ? (b.col ?? 0) : c}>
                       <rect
                         x={x} y={y} width={BW} height={110} rx={6} fill="var(--panel-2)"
-                        stroke={b.isSim ? 'var(--va)' : sim && boxSaved > 0.05 ? 'var(--va)' : 'var(--accent)'}
-                        strokeWidth={b.isSim || (sim && boxSaved > 0.05) ? 2 : 1.5}
+                        stroke={boxStroke}
+                        strokeWidth={b.isSim || (sim && boxSaved > 0.05) || (v.hasBranches && b.critical) ? 2.2 : 1.5}
                         strokeDasharray={b.isSim ? '5 3' : undefined}
                       />
                       <text x={x + 8} y={y + 20} style={{ fontWeight: 700, fill: 'var(--text)' }}>
@@ -174,7 +285,7 @@ export function MiniVsmView() {
                       <text x={x + 8} y={y + 58}>CT {fmt(b.total)}{sim && boxSaved > 0.05 ? ` (−${fmt(boxSaved)})` : ''}</text>
                       <text x={x + 8} y={y + 74}>VA {fmt(b.va)}{b.maskedSec && b.maskedSec > 0.05 ? ` · // ${fmt(b.maskedSec)}` : ''}</text>
                       <text x={x + 8} y={y + 90}>{b.opIds.length} op(s){b.machine > 0 ? ` · M ${fmt(b.machine)}` : ''}</text>
-                      {i < v.boxes.length - 1 ? (
+                      {!v.hasBranches && i < v.boxes.length - 1 ? (
                         <>
                           {isWrapEdge ? (
                             <>
@@ -248,7 +359,11 @@ export function MiniVsmView() {
                   );
                 })}
                 <line x1={PAD_X} x2={W - PAD_X} y1={H - 14} y2={H - 14} stroke="var(--border-strong)" />
-                <text x={PAD_X} y={H - 20}>Lead {fmt(v.leadSec)} · VA {fmt(v.vaSec)} · PCE {v.pcePct.toFixed(1)}%</text>
+                <text x={PAD_X} y={H - 20}>
+                  {v.hasBranches
+                    ? `Lead (Crit.) ${fmt(v.leadSec)} · VA (Crit.) ${fmt(v.vaSec)} · PCE ${v.pcePct.toFixed(1)}% · Total work ${fmt(v.totalProcessSec)}`
+                    : `Lead ${fmt(v.leadSec)} · VA ${fmt(v.vaSec)} · PCE ${v.pcePct.toFixed(1)}%`}
+                </text>
               </svg>
             </div>
           </ChartFrame>
