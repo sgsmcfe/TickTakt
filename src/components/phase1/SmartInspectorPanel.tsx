@@ -31,54 +31,46 @@ export function DeclaredMudaPicker({
   precomputedPresets?: DeclaredMudaPreset[];
 }) {
   const presets = useMemo(() => precomputedPresets ?? (project ? getDeclaredMudaPresets(project) : []), [precomputedPresets, project]);
-  const grouped = useMemo(() => {
-    const m = new Map<string, { mudaTagId: string; tagName: string; color: string; items: DeclaredMudaPreset[] }>();
-    for (const pr of presets) {
-      let g = m.get(pr.mudaTagId);
-      if (!g) {
-        g = { mudaTagId: pr.mudaTagId, tagName: pr.tagName, color: pr.color, items: [] };
-        m.set(pr.mudaTagId, g);
-      }
-      g.items.push(pr);
-    }
-    return [...m.values()];
-  }, [presets]);
 
-  if (!grouped.length) return null;
+  if (!presets.length) return null;
   return (
-    <div className="col" id={id} style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
-      <span className="small faint">{label}</span>
-      <div className="col" style={{ gap: 5 }}>
-        {grouped.map(g => (
-          <div key={g.mudaTagId} className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
-            <span className="small" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 86 }}>
-              <span className="dot" style={{ background: g.color }} />{g.tagName}
-            </span>
-            {g.items.map(pr => {
-              const isLinked = targetObs.length > 0 && targetObs.every(
-                o => o.mudaTagIds.includes(pr.mudaTagId)
-                  && resolveObsMudaNote(o, pr.mudaTagId).toLowerCase() === pr.note.trim().toLowerCase(),
-              );
-              return (
-                <button
-                  key={pr.key}
-                  type="button"
-                  data-muda-preset={pr.key}
-                  aria-pressed={isLinked}
-                  className={`muda-chip ${isLinked ? 'on' : ''}`}
-                  style={{ minHeight: 24 }}
-                  data-tip={pr.note ? `${pr.tagName}: ${pr.note} (${pr.count}× · moy. ${pr.meanDurationSec.toFixed(1)} s)` : `${pr.tagName} (sans note · ${pr.count}×)`}
-                  onClick={() => onToggle(pr)}
-                >
-                  <span className="dot" style={{ background: pr.color }} />
-                  <span>{isLinked ? '✓ ' : ''}{pr.note || '(sans note)'}</span>
-                  {pr.count > 0 ? <span className="mono faint">×{pr.count}</span> : null}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+    <div
+      className="row"
+      id={id}
+      style={{
+        background: 'var(--panel-2)',
+        padding: '4px 8px',
+        borderRadius: 6,
+        gap: 5,
+        flexWrap: 'nowrap',
+        overflowX: 'auto',
+        scrollbarWidth: 'thin',
+        alignItems: 'center',
+      }}
+    >
+      <span className="small faint" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{label}</span>
+      {presets.map(pr => {
+        const isLinked = targetObs.length > 0 && targetObs.every(
+          o => o.mudaTagIds.includes(pr.mudaTagId)
+            && resolveObsMudaNote(o, pr.mudaTagId).toLowerCase() === pr.note.trim().toLowerCase(),
+        );
+        return (
+          <button
+            key={pr.key}
+            type="button"
+            data-muda-preset={pr.key}
+            aria-pressed={isLinked}
+            className={`muda-chip ${isLinked ? 'on' : ''}`}
+            style={{ minHeight: 24, flexShrink: 0 }}
+            data-tip={pr.note ? `${pr.tagName}: ${pr.note} (${pr.count}× · moy. ${pr.meanDurationSec.toFixed(1)} s)` : `${pr.tagName} (sans note · ${pr.count}×)`}
+            onClick={() => onToggle(pr)}
+          >
+            <span className="dot" style={{ background: pr.color }} />
+            <span>{isLinked ? '✓ ' : ''}{pr.note ? `${pr.tagName} · ${pr.note}` : pr.tagName}</span>
+            {pr.count > 0 ? <span className="mono faint">×{pr.count}</span> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
