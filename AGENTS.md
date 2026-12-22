@@ -16,7 +16,7 @@ Règles bloquantes pour les comptes Antigravity opérant en équipe sur `sgsmcfe
 
 ## 3. Documentation Ciblée par Impact (Zéro Churn)
 Ne modifier que les sections réellement impactées (**0 doc touchée** pour un fix interne, CSS, test ou refactoring) :
-- **Formule / seuil (`src/engine/`)** → section touchée de `docs/MEMOIRE_TECHNIQUE.md` et `docs/FORMULAS_AND_LEAN_METHODOLOGY.md`.
+- **Formule / seuil (`src/engine/`) ou module UI** → mettre à jour `src/data/moduleHelp.ts` (FR + EN, avec **réflexions méthodologiques avancées** et **sources citées inline** au fil du texte — jamais de bibliographie en fin de document), puis exécuter `npm run docs:sync` pour synchroniser `docs/MEMOIRE_TECHNIQUE.md` (100 % EN sur GitHub).
 - **Parcours UI / raccourci** → `docs/USER_GUIDE.md` (+ `README.md` uniquement si capacité majeure, CLI ou feuille `.xlsx` modifiée).
 - **Arborescence / tests** → `docs/ARCHITECTURE.md` (et `docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md` si protocole QA modifié).
 

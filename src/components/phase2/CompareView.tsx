@@ -74,7 +74,7 @@ export function CompareView() {
 
   return (
     <div id="view-compare">
-      {pageTitle('Compare', 'Compare your current study against measured baseline (T0) or a previous Simulation / Baseline JSON snapshot')}
+      {pageTitle('Compare', 'Compare your current study against measured baseline (T0) or a previous Simulation / Baseline JSON snapshot', 'compare')}
 
       <Card
         title="Comparison Mode & Sources"

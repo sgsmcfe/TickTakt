@@ -170,6 +170,7 @@ export function StandardWorkSopView() {
       {pageTitle(
         'Standard Work & SOP Generator (TWI / SWS)',
         'Generate illustrated Work Element Sheets (SOP) and Standardized Work Sheets (SWS) straight from measured cycles',
+        'sop',
       )}
 
       <div className="kpis">

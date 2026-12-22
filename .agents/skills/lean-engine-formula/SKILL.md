@@ -27,11 +27,12 @@ description: >-
 - `src/engine/capacity.ts`: `computeTakt`, `computeCapacity`, `computeShiftModulatedCapacity` (`1x8`..`5x8`).
 - `src/engine/timeFormat.ts`: `parseBasicMost`, `secToCmin`, `secToTmu`, `assignMissingTakeAnchors`.
 
-## 3. UI & Bilingual Formula Documentation Sync (Surgical Only)
+## 3. UI & Module Help / Technical Memoir Sync (Surgical Only)
 - If a user-configurable methodology parameter or displayed formula changes, check `src/components/phase2/MethodologySettingsView.tsx`.
-- When an equation, fallback rule, or threshold changes, locate the exact section with `rg -n` (do **not** read the whole 53 KB file!) and update **only** that section in:
-  - `docs/MEMOIRE_TECHNIQUE.md` (FR)
-  - `docs/FORMULAS_AND_LEAN_METHODOLOGY.md` (EN)
+- When an equation, fallback rule, or threshold changes:
+  - Update the affected module entry in `src/data/moduleHelp.ts` (both `fr` and `en`), always including **advanced methodological reflections** and **inline literature citations at the exact point of use** (never an end-of-document bibliography).
+  - Run `npm run docs:sync` to regenerate the 16-module reference block in `docs/MEMOIRE_TECHNIQUE.md` (100% English authoritative guide; `docs/FORMULAS_AND_LEAN_METHODOLOGY.md` is a redirect bridge).
+  - Update Section 1, 2, or 4 of `docs/MEMOIRE_TECHNIQUE.md` only if architecture, global trade-offs, or validation protocol changed.
   - Escape literal currency symbols (`EUR`, `USD`, or `\$`) near KaTeX `$...$` blocks.
 
 ## 4. Fast Targeted Iteration Command

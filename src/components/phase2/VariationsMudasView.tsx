@@ -124,7 +124,7 @@ export function VariationsMudasView() {
 
   return (
     <div id="view-variations">
-      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per cyclic & SMED operation, dispersion, ILO/Student sample adequacy, Muda Pareto & linked causes')}
+      {pageTitle(`Variations & Mudas${sim ? ' (Simulation)' : ''}`, 'Lowest Repeatable Time (LRT) per cyclic & SMED operation, dispersion, ILO/Student sample adequacy, Muda Pareto & linked causes', 'variations')}
       <div className="kpis">
         <Kpi id="kpi-total-lost" label={sim ? 'Total lost time vs LRT (Sim)' : 'Total lost time vs LRT'} value={fmt(effectiveLostSec)} tone={effectiveLostSec > 0 ? 'warn' : 'good'} sub={sim && totalSimGain > 0 ? `Measured ${fmt(a.totalLostSec)} (−${fmt(totalSimGain)} saved)` : totalSimGain > 0 ? `sim: -${fmt(totalSimGain)} saved` : undefined} />
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />

@@ -122,6 +122,7 @@ export function MiniVsmView() {
         sim
           ? 'Simulation active — modify, place, remove, or create buffers & steps without altering your measured baseline'
           : 'Process boxes from the timed operations, buffers between them, Little\'s Law lead time and process cycle efficiency',
+        'vsm',
       )}
       <div className="kpis">
         <Kpi

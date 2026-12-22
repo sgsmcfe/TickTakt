@@ -43,7 +43,7 @@ export function ExecutiveOverview() {
     : '';
   return (
     <div id="view-overview">
-      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)${methNote}`)}
+      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)${methNote}`, 'overview')}
       {pertViolations.length > 0 ? (
         <div className="card" style={{ borderColor: 'var(--muda)', background: 'var(--muda-soft)', marginBottom: 12 }}>
           <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12 }}>

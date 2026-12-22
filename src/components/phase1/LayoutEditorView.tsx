@@ -132,6 +132,7 @@ export function LayoutEditorView() {
         sim
           ? 'Simulation active — test virtual operators, stations, locations & layout changes without altering your measured floorplan'
           : 'Configure operators, stations, racks, access sides, obstacles, and floorplan scale before timing & Spaghetti analysis',
+        'layout',
       )}
       <div className="kpis">
         <Kpi label="Floor dimensions" value={`${roomW.toFixed(1)} × ${roomH.toFixed(1)} ${unit}`} sub={`${L.gridCols} × ${L.gridRows} cells (${cm} m/cell)`} />
