@@ -1228,8 +1228,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.timestudy.json` importé (T0).',
       howToUse: [
         "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .timestudy.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
-        "Analysez les 8 KPI comparatifs et le tableau opération par opération pour repérer les gains et vérifier qu’aucun poste aval n’est dégradé.",
-        "Utilisez la barre Graphical Comparison (All / Yamazumi / Mini-VSM / Spaghetti) pour inspecter côte à côte les graphiques Base vs Target et changer le regroupement Yamazumi (By Operator / By Station) ou la métrique (LRT / LRT+Var / Mean).",
+        "Cochez ou décochez librement les blocs à afficher (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) ainsi que les options (Δ ≠ 0 only, Off-cycle, Machine) — vos choix sont mémorisés dans les préférences.",
+        "Dépliez « Filters » pour filtrer par Catégorie, Opérateur ou Poste (Yamazumi, Spaghetti et tableau des opérations sont filtrés ; la Mini-VSM conserve le flux complet en mettant en évidence les postes sélectionnés).",
         "Exportez ou imprimez en PDF A3 après déploiement d’un chantier Kaizen (T1) pour prouver visuellement et numériquement les gains par rapport à T0.",
       ],
       formulas: [
@@ -1264,8 +1264,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).',
       howToUse: [
         "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).",
-        "Inspect the 8 KPI Diff cards and per-operation table to confirm local improvements did not shift or worsen a downstream bottleneck.",
-        "Use the Graphical Comparison filter (All / Yamazumi / Mini-VSM / Spaghetti) to inspect Base vs. Target charts side-by-side and switch Yamazumi grouping (By Operator / By Station) or metric (LRT / LRT+Var / Mean).",
+        "Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.",
+        "Expand \"Filters\" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).",
         "Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.",
       ],
       formulas: [
