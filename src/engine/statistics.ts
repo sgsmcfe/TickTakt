@@ -58,6 +58,13 @@ export function referenceBaseSec(
 export const rawDuration = (o: Pick<Observation, 'startSec' | 'endSec'>) => Math.max(0, safe(o.endSec) - safe(o.startSec));
 /** Unit time per piece: raw / max(1, N). */
 export const unitTime = (raw: number, batchSize: number) => Math.max(0, safe(raw)) / Math.max(1, safe(batchSize, 1));
+/** Effective piece count for an observation: 1 when both observation and operation are 'one_piece'. */
+export const effectiveBatchSize = (
+  o: Pick<Observation, 'batchMode' | 'batchSize'>,
+  op?: Pick<Operation, 'batchMode'>,
+) => (o.batchMode === 'one_piece' && (!op || op.batchMode === 'one_piece')
+  ? 1
+  : Math.max(1, Math.round(safe(o.batchSize, 1))));
 
 /** Amortize a raw off-cycle duration to seconds per piece according to its frequency rule. */
 export function offCycleUnitSec(durationSec: number, f: FrequencyConfig | undefined, taktSec: number): number {
@@ -287,6 +294,8 @@ export function analyze(project: Project): Analysis {
     if (arr) arr.push(o.id); else rawSegIdsByGroup.set(gkey, [o.id]);
   }
 
+  const opById = new Map(project.operations.map(op => [op.id, op]));
+
   /** Merge valid observations sharing the same segmentGroupId into a single logical occurrence (sum of durations). */
   const collapseSegments = (list: Observation[]): Observation[] => {
     const out: Observation[] = [];
@@ -299,8 +308,9 @@ export function analyze(project: Project): Analysis {
     for (const segs of groups.values()) {
       segs.sort((a, b) => a.startSec - b.startSec);
       const first = segs[0]!;
+      const segOp = opById.get(first.operationId);
       const totalRaw = segs.reduce((s, x) => s + rawDuration(x), 0);
-      const batchSize = Math.max(1, ...segs.map(x => Math.max(1, safe(x.batchSize, 1))));
+      const batchSize = Math.max(1, ...segs.map(x => effectiveBatchSize(x, segOp)));
       const mudaTagIds = [...new Set(segs.flatMap(x => x.mudaTagIds))];
       let mudaDurations: Record<string, number> | undefined;
       for (const x of segs) {
@@ -354,7 +364,7 @@ export function analyze(project: Project): Analysis {
       vidSet.add(vidKey);
       let opMap = opPiecesByVid.get(vidKey);
       if (!opMap) { opMap = new Map(); opPiecesByVid.set(vidKey, opMap); }
-      const pcs = Math.max(1, Math.round(safe(o.batchSize, 1)));
+      const pcs = effectiveBatchSize(o, op);
       opMap.set(op.id, (opMap.get(op.id) ?? 0) + pcs);
     }
     groupVideosByOp.set(op.id, vidSet);
@@ -460,7 +470,7 @@ export function analyze(project: Project): Analysis {
         }
       }
       if (op.smedType) {
-        const sBatches = obs.map(o => Math.max(1, Math.round(safe(o.batchSize, 1))));
+        const sBatches = obs.map(o => effectiveBatchSize(o, op));
         const sPieces = sBatches.reduce((s, b) => s + b, 0);
         const sUnits = obs.map((o, i) => unitTime(rawDuration(o), sBatches[i]!));
         const sLrt = computeLrt(sUnits, project.lrt);
@@ -508,7 +518,7 @@ export function analyze(project: Project): Analysis {
       continue;
     }
     const obsCount = obs.length;
-    const obsBatches = obs.map(o => Math.max(1, Math.round(safe(o.batchSize, 1))));
+    const obsBatches = obs.map(o => effectiveBatchSize(o, op));
     const pieceCount = obsBatches.reduce((s, b) => s + b, 0);
     const opVideoIds = groupVideosByOp.get(op.id) ?? new Set(obs.map(o => o.videoId || '__default'));
     const refPieces = [...opVideoIds].reduce((s, vidKey) => s + (videoPieces[vidKey] ?? 0), 0);
