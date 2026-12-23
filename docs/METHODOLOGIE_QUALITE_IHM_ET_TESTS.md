@@ -1,8 +1,8 @@
-# Méthodologie de Qualité Logicielle, d'Ergonomie IHM & Validation Industrielle — TimeStudy v1.2.0
+# Méthodologie de Qualité Logicielle, d'Ergonomie IHM & Validation Industrielle — TickTakt v2.0.0
 
 **Copyright © 2026 Simon Guimas** · Documentation sous licence [CC BY-NC-SA 4.0](LICENSE) · Code source sous [PolyForm Shield License 1.0.0](../LICENSE)
 
-Ce document formalise l'architecture de vérification multicouche et les critères scientifiques d'ergonomie **Interaction Homme–Machine (IHM)** appliqués à **TimeStudy v1.2.0**. Il décrit la méthodologie complète exécutée automatiquement par `npm run verify:quiet` / `npm run verify:all`, `npm run test:e2e`, `npm run test:e2e:scenarios` (10 Use Cases E2E) et `npm run test:crash` (Crash-Test Industriel **EV-Pack Module 400V — Usine Lyon-Vénissieux**).
+Ce document formalise l'architecture de vérification multicouche et les critères scientifiques d'ergonomie **Interaction Homme–Machine (IHM)** appliqués à **TickTakt v2.0.0** *(ex-TimeStudy)*. Il décrit la méthodologie complète exécutée automatiquement par `npm run verify:quiet` / `npm run verify:all`, `npm run test:e2e`, `npm run test:e2e:scenarios` (10 Use Cases E2E) et `npm run test:crash` (Crash-Test Industriel **EV-Pack Module 400V** & **AeroDrive e-Axle 800V — Mulhouse**).
 
 ---
 
@@ -10,7 +10,7 @@ Ce document formalise l'architecture de vérification multicouche et les critèr
 
 ### 1.1 Ergonomie Cognitive & Utilisabilité
 
-| Référentiel | Principes retenus | Traduction concrète dans TimeStudy v1.2.0 |
+| Référentiel | Principes retenus | Traduction concrète dans TickTakt v2.0.0 |
 |---|---|---|
 | **ISO 9241-110:2020** (Principes de dialogue) | Adéquation à la tâche, auto-descriptivité, contrôlabilité, conformité aux attentes, tolérance aux erreurs | Architecture en **3 piliers séquentiels** (`1. Mesure · Gemba`, `2. Analyse · Diagnostic`, `3. PDCA · Standard & ROI`) ; séparation stricte **Measured Baseline** vs **Kaizen Simulation Mode** (bandeau persistant `KAIZEN SIMULATION MODE`) |
 | **Critères de Bastien & Scapin (1993, INRIA)** | Guidage, charge de travail, contrôle explicite, adaptabilité, gestion des erreurs, homogénéité | Saisie terrain à 1 clic (`Enter` Auto-Chain, pavé tactile Live ≥ 44 px, raccourcis `A`–`Z` sur 26 opérations visibles, `Shift+Enter`/`Alt+S`, `Alt+0`/`Alt+1–9`/`Alt+O` opérateur Auto ou override + filtre unifié, `Alt+M`, `/` Quick Jump) ; conservation systématique du focus et des unités (`s`, `cmin`, `TMU`, `mm:ss`) |

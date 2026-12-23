@@ -242,7 +242,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
     active: isWindow,
     title: `Lap Feed · ${project.name}`,
     rootId: 'feed-popout-root',
-    windowName: 'TimeStudyFeedWindow',
+    windowName: 'TickTaktFeedWindow',
     theme: ui.prefs.theme,
     width: 440,
     height: 640,
@@ -270,7 +270,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 draggable
                 title="Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements"
                 style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px', flexShrink: 0 }}
-                onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
               >⋮⋮</span>
               <button type="button" className="btn sm ghost" id="btn-float-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
               <button type="button" className="btn sm ghost" id="btn-detach-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'window' })} title="Ouvrir le Feed dans une 2e fenêtre">🗗 Detach</button>

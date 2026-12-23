@@ -18,9 +18,12 @@ export class MemoryKV implements KV {
   async keys() { return [...this.m.keys()]; }
 }
 
+export const DEFAULT_IDB_NAME = 'ticktakt-db';
+export const LEGACY_IDB_NAME = 'timestudy-db';
+
 export class IdbKV implements KV {
   private dbp?: Promise<IDBDatabase>;
-  constructor(private name = 'timestudy-db', private store = 'kv') {}
+  constructor(private name = DEFAULT_IDB_NAME, private store = 'kv') {}
   private db(): Promise<IDBDatabase> {
     if (!this.dbp) {
       this.dbp = new Promise((res, rej) => {
@@ -46,7 +49,33 @@ export class IdbKV implements KV {
 }
 
 export const hasIndexedDb = () => typeof indexedDB !== 'undefined';
-export const makeDefaultKV = (): KV => (hasIndexedDb() ? new IdbKV() : new MemoryKV());
+export const makeDefaultKV = (): KV => (hasIndexedDb() ? new IdbKV(DEFAULT_IDB_NAME) : new MemoryKV());
+
+/**
+ * Non-destructive one-way migration: if the new TickTakt KV store is empty,
+ * copy all keys from the legacy `timestudy-db` store without deleting the legacy store.
+ */
+export async function migrateLegacyKV(target: KV, legacy?: KV): Promise<number> {
+  try {
+    const existing = await target.keys();
+    if (existing.length > 0) return 0;
+    const src = legacy ?? (hasIndexedDb() ? new IdbKV(LEGACY_IDB_NAME) : undefined);
+    if (!src) return 0;
+    const legacyKeys = await src.keys();
+    if (legacyKeys.length === 0) return 0;
+    let copied = 0;
+    for (const k of legacyKeys) {
+      const v = await src.get(k);
+      if (v !== undefined) {
+        await target.set(k, v);
+        copied++;
+      }
+    }
+    return copied;
+  } catch {
+    return 0;
+  }
+}
 
 const PROJECT_PREFIX = 'project:';
 const ACTIVE_KEY = 'activeProjectId';
@@ -91,6 +120,7 @@ export interface Prefs {
   unit: 'sec' | 'cmin' | 'mmss';
   autoBackupMin?: number;
   lang?: AppLang;
+  welcomeDismissed?: boolean;
   brightnessPct?: number;
   density?: 'compact' | 'standard';
   fontScalePct?: number;
@@ -117,7 +147,8 @@ export const defaultPrefs = (): Prefs => ({
   panePositions: defaultPanePositions(),
   unit: 'sec',
   autoBackupMin: 0,
-  lang: 'fr',
+  lang: 'en',
+  welcomeDismissed: false,
   brightnessPct: 100,
   density: 'standard',
   fontScalePct: 100,
@@ -164,7 +195,7 @@ export class ProjectStore {
   async setDirHandle(h: FileSystemDirectoryHandle | undefined) { if (h) await this.kv.set(DIR_KEY, h); else await this.kv.del(DIR_KEY); }
 }
 
-export const projectFileName = (p: Pick<Project, 'name'>) => `${safeFileName(p.name)}.timestudy.json`;
+export const projectFileName = (p: Pick<Project, 'name'>) => `${safeFileName(p.name)}.ticktakt.json`;
 export const serializeProject = (p: Project) => JSON.stringify(p, null, 2);
 export const importProjectText = (text: string) => parseProjectJson(text);
 
@@ -193,7 +224,7 @@ type PermHandle = FileSystemDirectoryHandle & {
   requestPermission?: (d: { mode: 'readwrite' }) => Promise<PermissionState>;
 };
 
-/** Debounced writer of `<slug>.timestudy.json` into a user-picked folder. */
+/** Debounced writer of `<slug>.ticktakt.json` into a user-picked folder (reads legacy `.timestudy.json` transparently). */
 export class FolderAutosaver {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pending: Project | undefined;
@@ -220,7 +251,7 @@ export class FolderAutosaver {
   }
   async chooseFolder(picker?: () => Promise<FileSystemDirectoryHandle>) {
     try {
-      const pick = picker ?? (() => (window as unknown as { showDirectoryPicker: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker({ mode: 'readwrite', id: 'timestudy' }));
+      const pick = picker ?? (() => (window as unknown as { showDirectoryPicker: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker({ mode: 'readwrite', id: 'ticktakt' }));
       const h = await pick();
       this.handle = h; this.folderName = h.name;
       await this.store.setDirHandle(h);

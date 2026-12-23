@@ -145,21 +145,21 @@ export function VariationsMudasView() {
         </Card>
       </div>
       <div style={{ height: 14 }} />
-      <Card title={`Causes Muda liées — Fréquence, Temps moyen & Somme (${a.mudaGroups.length})`} id="muda-groups-panel" flush>
+      <Card title={`Linked Muda Causes — Frequency, Mean & Total (${a.mudaGroups.length})`} id="muda-groups-panel" flush>
         {a.mudaGroups.length ? (
           <div className="tablewrap" style={{ border: 0 }}>
             <table className="t" id="table-muda-groups">
               <thead>
                 <tr>
-                  <th>Type Muda</th>
-                  <th>Note / Cause liée</th>
-                  <th>Opérations</th>
-                  <th className="num">Fréquence</th>
-                  <th className="num">Temps moy. / app.</th>
-                  <th className="num">Somme totale</th>
-                  <th className="num">Impact / pièce</th>
-                  <th>Prises vidéo</th>
-                  <th>Action PDCA (multi-prises)</th>
+                  <th>Muda</th>
+                  <th>Note / Linked cause</th>
+                  <th>Operations</th>
+                  <th className="num">Frequency</th>
+                  <th className="num">Mean / occ.</th>
+                  <th className="num">Total</th>
+                  <th className="num">Impact / pc</th>
+                  <th>Clips</th>
+                  <th>PDCA</th>
                 </tr>
               </thead>
               <tbody>
@@ -168,7 +168,7 @@ export function VariationsMudasView() {
                   return (
                     <tr key={g.key} data-muda-group-row={g.key}>
                       <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
-                      <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{g.note || <span className="faint">(sans note)</span>}</td>
+                      <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{g.note || <span className="faint">(no note)</span>}</td>
                       <td style={{ whiteSpace: 'normal' }}><div className="row wrap" style={{ gap: 6 }}>{g.operationIds.map(id => <span key={id}>{opBadge(id)}</span>)}</div></td>
                       <td className="num" title={`${g.occurrences} apparition(s) sur ${g.refPieces} pièce(s)`}>
                         <b>{g.occurrences}</b> / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)

@@ -1,14 +1,14 @@
 {
-  "name": "timestudy",
+  "name": "ticktakt",
   "private": true,
-  "version": "1.2.0",
-  "description": "100% client-side Lean manufacturing suite (Mesure / Analyse / PDCA — 16 views): Unified Video & Live Time Study + Live Multi-Track Gantt, Shopfloor Layout, Yamazumi (Mixed-Model, RPW, Shojinka), PERT/CPM, SMED & Master PDCA Financial ROI Hub, TWI SOP/SWS, REBA/RULA, Spaghetti A*, Mini-VSM & Shift Capacity Planner.",
-  "homepage": "https://sgsmcfe.github.io/TimeStudy/",
+  "version": "2.0.0",
+  "description": "100% client-side Lean Time Study & line balancing suite (Measure · Analyse · PDCA — 16 views): Video & 0-video Live Stopwatch + Multi-Track Gantt, Shopfloor Layout, Mixed-Model Yamazumi (RPW, Baton Zones, Shojinka), PERT/CPM, SMED Pit-Crew & Master PDCA ROI Hub, TWI SOP/SWS, REBA/RULA, Spaghetti A*, Mini-VSM & Shift Capacity Planner.",
+  "homepage": "https://sgsmcfe.github.io/TickTakt/",
   "license": "SEE LICENSE IN LICENSE",
   "author": "Simon Guimas",
   "repository": {
     "type": "git",
-    "url": "https://github.com/sgsmcfe/TimeStudy.git"
+    "url": "https://github.com/sgsmcfe/TickTakt.git"
   },
   "type": "module",
   "scripts": {

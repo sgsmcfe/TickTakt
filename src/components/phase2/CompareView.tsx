@@ -184,15 +184,15 @@ export function CompareView() {
           </div>
         }
       >
-        <div className="row wrap" style={{ gap: 16, marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
-          <div className="row" style={{ gap: 8 }}>
+        <div className="row wrap" style={{ gap: 14, alignItems: 'center', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
             <span className="small muted"><b>Base (left):</b></span>
             <span className="small">{preset === 't0_vs_sim' ? project.name : (loadedProject?.name ?? '—')}</span>
             <Seg<SideMode> label="Base state" value={baseMode} onChange={setBaseMode}
               options={[{ v: 'measured', l: 'Measured' }, { v: 'sim', l: 'Simulation' }]} />
           </div>
-          <span className="muted">vs</span>
-          <div className="row" style={{ gap: 8 }}>
+          <span className="badge mono">vs</span>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
             <span className="small muted"><b>Target (right):</b></span>
             <span className="small">{project.name}</span>
             <Seg<SideMode> label="Target state" value={targetMode} onChange={setTargetMode}
@@ -219,7 +219,7 @@ export function CompareView() {
             <button
               type="button"
               id="btn-compare-filters-toggle"
-              className={`btn sm ${showAdvFilters || advCount > 0 ? 'primary' : 'ghost'}`}
+              className={`btn sm ${showAdvFilters || advCount > 0 ? 'primary' : ''}`}
               onClick={() => setShowAdvFilters(s => !s)}
             >
               {showAdvFilters ? '▾' : '▸'} Filters{advCount > 0 ? ` (${advCount} hidden)` : ''}
@@ -228,7 +228,7 @@ export function CompareView() {
               <button
                 type="button"
                 id="btn-compare-filters-reset"
-                className="btn sm ghost"
+                className="btn sm"
                 onClick={() => store.setPrefs({ compareFilters: defaultCompareFilters() })}
               >
                 ↺ Reset
@@ -290,7 +290,7 @@ export function CompareView() {
         {diffResult ? (
           <div className="col" style={{ gap: 14 }}>
             {filters.showKpis ? (
-              <div className="tablewrap">
+              <div className="tablewrap" style={{ maxHeight: 'none' }}>
                 <table className="t" id="table-study-diff-kpis">
                   <thead>
                     <tr>
@@ -355,7 +355,7 @@ export function CompareView() {
             ) : null}
           </div>
         ) : (
-          <Empty>Load a Baseline or Previous Simulation <code>.timestudy.json</code> file above to compare against your active study.</Empty>
+          <Empty>Load a Baseline or Previous Simulation <code>.ticktakt.json</code> (or legacy <code>.timestudy.json</code>) file above to compare against your active study.</Empty>
         )}
       </Card>
 

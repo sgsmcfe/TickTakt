@@ -1,6 +1,6 @@
-# AGENTS.md — Gouvernance & Invariants TimeStudy
+# AGENTS.md — Gouvernance & Invariants TickTakt
 
-Règles bloquantes pour les comptes Antigravity opérant en équipe sur `sgsmcfe/TimeStudy`.
+Règles bloquantes pour les comptes Antigravity opérant en équipe sur `sgsmcfe/TickTakt`.
 
 ## 1. Invariants d'Architecture
 1. **100 % Client-Side** : 0 appel réseau sortant ; floutage irréversible côté client (`src/utils/privacyBlur.ts`) avant sérialisation.

@@ -272,7 +272,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     active: isMain && ui.timelinePopout === 'window',
     title: `Timeline · ${project.name}`,
     rootId: 'timeline-popout-root',
-    windowName: 'TimeStudyTimelineWindow',
+    windowName: 'TickTaktTimelineWindow',
     theme: ui.prefs.theme,
     width: 980,
     height: 460,
@@ -583,7 +583,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                   draggable
                   title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
                   style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
-                  onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
+                  onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
                 >⋮⋮</span>
                 <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Détacher la Timeline en fenêtre flottante">▣ Float</button>
                 <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Ouvrir la Timeline dans une 2e fenêtre">🗗 Detach</button>

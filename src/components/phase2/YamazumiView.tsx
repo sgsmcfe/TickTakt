@@ -200,7 +200,7 @@ export function YamazumiView() {
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
         actions={(activeScenario || totalMachineWait > 0.01) ? (
           <div className="row wrap" style={{ gap: 6 }}>
-            {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">⏳ Attente machine : {fmt(totalMachineWait)}</span> : null}
+            {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">Machine wait: {fmt(totalMachineWait)}</span> : null}
             {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}
           </div>
         ) : undefined}>
@@ -215,8 +215,8 @@ export function YamazumiView() {
               { label: 'VA', color: CAT_COLOR.VA! },
               { label: 'NNVA', color: CAT_COLOR.NNVA! },
               { label: 'Muda', color: CAT_COLOR.MUDA! },
-              { label: hasParallelMasking ? 'Machine (hachuré // masqué)' : 'Machine', color: CAT_COLOR.MACHINE! },
-              ...(hasParallelMasking ? [{ label: 'Attente machine', color: 'var(--text-3)' }] : []),
+              { label: hasParallelMasking ? 'Machine (hatched // masked)' : 'Machine', color: CAT_COLOR.MACHINE! },
+              ...(hasParallelMasking ? [{ label: 'Machine wait', color: 'var(--text-3)' }] : []),
               { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! },
               { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' },
               { label: 'Takt', color: 'var(--takt)' },

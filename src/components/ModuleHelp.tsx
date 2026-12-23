@@ -6,7 +6,7 @@ import type { ViewId } from '../state/StudyStore';
 
 type HelpTab = 'method' | 'calc' | 'glossary';
 
-const GITHUB_MEMOIR_BASE = 'https://github.com/sgsmcfe/TimeStudy/blob/main/docs/MEMOIRE_TECHNIQUE.md';
+const GITHUB_MEMOIR_BASE = 'https://github.com/sgsmcfe/TickTakt/blob/main/docs/MEMOIRE_TECHNIQUE.md';
 
 export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
   const { ui } = useStudy();

@@ -1,0 +1,16 @@
+{
+  "name": "TickTakt",
+  "short_name": "TickTakt",
+  "description": "100% local Lean Time Study, Yamazumi, SMED, PERT, Spaghetti A*, Mini-VSM, TWI SOP & PDCA ROI suite.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#efece4",
+  "theme_color": "#1746a2",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

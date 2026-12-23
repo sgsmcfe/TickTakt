@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { defaultGovernance, emptyProject, uid } from '../data/defaults';
-import { buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
+import { buildDemoAeroDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
-import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
+import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import {
   type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
@@ -22,13 +22,13 @@ export type ViewId =
   | 'pdca' | 'sop' | 'compare';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  ops_setup: 'Operations',
-  layout: 'Shopfloor',
-  phase1: 'Time Study (Video & Live)',
-  settings: 'Methodology',
+  ops_setup: 'Operations & Stations',
+  layout: 'Shopfloor Layout',
+  phase1: 'Video & Live Timing',
+  settings: 'Methodology & Rules',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
   yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
-  pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', compare: 'Compare',
+  pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', compare: 'Compare (T0 vs T1)',
 };
 export function viewPillar(v: ViewId): PillarId {
   if (v === 'ops_setup' || v === 'layout' || v === 'phase1') return 'mesure';
@@ -172,6 +172,7 @@ export class StudyStore {
   /* ---------- lifecycle ---------- */
   async init() {
     try {
+      await migrateLegacyKV(this.persistence.kv);
       const prefs = await this.persistence.getPrefs();
       const id = await this.persistence.getActiveId();
       let p = id ? await this.persistence.loadProject(id) : null;
@@ -181,7 +182,9 @@ export class StudyStore {
         p = this.project;
         await this.persistence.saveProject(p);
         if (p.id === DEMO_A_PROJECT_ID) {
+          const demoPro = this.withTakeAnchors({ ...buildDemoAeroDrive(), updatedAt: p.updatedAt - 500 });
           const demoB = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
+          await this.persistence.saveProject(demoPro);
           await this.persistence.saveProject(demoB);
         }
         await this.persistence.setActiveId(p.id);
@@ -244,15 +247,15 @@ export class StudyStore {
     if (this.ui.prefs.defaultAuthorName?.trim()) {
       p.governance = { ...defaultGovernance(), ...(p.governance ?? {}), author: this.ui.prefs.defaultAuthorName.trim() };
     }
-    p.operators.push({ id: uid('opr'), name: 'Operator 1', code: 'OP1', color: '#2563eb', role: 'line' });
-    p.stations.push({ id: uid('st'), name: 'Station 1', code: 'ST1', color: '#0ea5e9', order: 1 });
+    p.operators.push({ id: uid('opr'), name: 'Operator 1', code: 'OP1', color: '#1746a2', role: 'line' });
+    p.stations.push({ id: uid('st'), name: 'Station 1', code: 'ST1', color: '#0369a1', order: 1 });
     await this.loadProjectObject(p); this.setUi({ view: 'phase1' });
   }
   async duplicateProject(newName?: string) {
     const now = Date.now();
     const copy: Project = JSON.parse(JSON.stringify(this.project));
     copy.id = uid('study');
-    copy.name = newName?.trim() || `${this.project.name} (Copie)`;
+    copy.name = newName?.trim() || `${this.project.name} (Copy)`;
     copy.updatedAt = now;
     await this.loadProjectObject(copy);
     this.toast(`Duplicated study "${copy.name}"`);
@@ -263,7 +266,7 @@ export class StudyStore {
       try {
         const handle = await picker({
           suggestedName: projectFileName(this.project),
-          types: [{ description: 'TimeStudy JSON', accept: { 'application/json': ['.json'] } }],
+          types: [{ description: 'TickTakt JSON', accept: { 'application/json': ['.json'] } }],
         });
         const writable = await handle.createWritable();
         await writable.write(serializeProject(this.project));
@@ -277,13 +280,20 @@ export class StudyStore {
     downloadProjectJson(this.project);
     this.toast(`Downloaded ${projectFileName(this.project)}`);
   }
-  async loadDemo(variant: 'a' | 'b' = 'a') {
-    const p = variant === 'b' ? buildDemoProjectB() : buildDemoProject();
+  async loadDemo(variant: 'a' | 'b' | 'pro' = 'a') {
+    const p = variant === 'pro' ? buildDemoAeroDrive() : variant === 'b' ? buildDemoProjectB() : buildDemoProject();
     await this.loadProjectObject(p);
-    this.setUi({ view: 'phase1' });
-    this.toast(variant === 'b' ? 'Loaded Demo B — EV-Pack Module 400V (Lyon-Vénissieux)' : 'Loaded Demo A — Assembly Line A');
+    this.setUi({ view: variant === 'pro' ? 'overview' : 'phase1' });
+    this.toast(
+      variant === 'pro'
+        ? 'Loaded AeroDrive e-Axle 800V — Mulhouse'
+        : variant === 'b'
+          ? 'Loaded Demo B — EV-Pack Module 400V (Lyon-Vénissieux)'
+          : 'Loaded Demo A — Assembly Line A',
+    );
   }
   async loadDemoB() { await this.loadDemo('b'); }
+  async loadDemoPro() { await this.loadDemo('pro'); }
   async openProject(id: string) { const p = await this.persistence.loadProject(id); if (p) await this.loadProjectObject(p); }
   async deleteProject(id: string) {
     await this.persistence.deleteProject(id);

@@ -27,7 +27,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Plan d’atelier (Shopfloor Layout)',
       why: 'En génie industriel, les déplacements opérateurs et les manutentions représentent souvent 15 à 30 % du temps non-valeur ajoutée (Muda de Transport & Mouvement). Modéliser la géométrie réelle de l’atelier dès la phase Mesure évite de sous-estimer les temps de marche dans l’équilibrage et le Standard Work (Ohno, 1988 ; Niebel & Freivalds, Methods, Standards, and Work Design).',
-      whyThisWay: 'TimeStudy discrétise l’atelier sur une grille métrique (0,25 m/cellule) ou impériale (1 ft/cellule) avec des points d’accès orientés (haut/bas/gauche/droite/centre) et des obstacles physiques (convoyeurs, bâtis). Ce choix permet un calcul déterministe de plus court chemin contournant les obstacles plutôt qu’une distance à vol d’oiseau irréaliste (Hart, Nilsson & Raphael, 1968).',
+      whyThisWay: 'TickTakt discrétise l’atelier sur une grille métrique (0,25 m/cellule) ou impériale (1 ft/cellule) avec des points d’accès orientés (haut/bas/gauche/droite/centre) et des obstacles physiques (convoyeurs, bâtis). Ce choix permet un calcul déterministe de plus court chemin contournant les obstacles plutôt qu’une distance à vol d’oiseau irréaliste (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Alimente : Diagramme Spaghetti (distances A* et temps de marche), Standard Work Sheet / SWS (mini-plan du poste) et PDCA (actions de réimplantation).',
       howToUse: [
         "Définissez d’abord la taille de la pièce, l’unité (mètre 0,25 m/cell ou pied 1 ft/cell) et la vitesse de marche (1,2 m/s par défaut) dans la barre d’en-tête.",
@@ -66,7 +66,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'Shopfloor Layout',
       why: 'In industrial engineering, operator walking and material handling frequently account for 15–30% of non-value-added time (Transport & Motion Muda). Capturing physical floor geometry during Pillar 1 Measurement prevents underestimating walking waste in line balancing and Standard Work (Ohno, 1988; Niebel & Freivalds, Methods, Standards, and Work Design).',
-      whyThisWay: 'TimeStudy discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).',
+      whyThisWay: 'TickTakt discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).',
       howToUse: [
         "Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and walking speed (1.2 m/s default) in the header bar first.",
@@ -430,7 +430,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Variations & Mudas',
       why: 'En Lean, la moyenne masque l’instabilité (Mura) et les dérives ponctuelles (Muda). Identifier le temps nominal répétable (LRT), quantifier si l’échantillon est statistiquement suffisant (`N_req`), isoler les valeurs aberrantes et regrouper les causes récurrentes permet d’attaquer les vrais gisements de productivité (Ohno, 1988 ; Kanawaty / BTE-ILO, 1992).',
-      whyThisWay: 'TimeStudy combine le **LRT** (meilleur temps répétable dans une tolérance), le test de **Student `N_req`** (Gosset/Student, 1908) calculé en pièces (`Σ batchSize`), et une double détection d’aberrants **Tukey IQR** (Tukey, 1977) + **Grubbs bilatéral α=0,05** (Grubbs, 1969). Les causes `(Muda + Note)` sont regroupées sans jamais dupliquer par durée et alimentent un `+ PDCA (×k)` unique.',
+      whyThisWay: 'TickTakt combine le **LRT** (meilleur temps répétable dans une tolérance), le test de **Student `N_req`** (Gosset/Student, 1908) calculé en pièces (`Σ batchSize`), et une double détection d’aberrants **Tukey IQR** (Tukey, 1977) + **Grubbs bilatéral α=0,05** (Grubbs, 1969). Les causes `(Muda + Note)` sont regroupées sans jamais dupliquer par durée et alimentent un `+ PDCA (×k)` unique.',
       dataFlow: 'Lit : Observations brutes & Mudas. Alimente : Lecteur PiP Multi-Clips 2×2, Pareto simulé, PDCA (`muda_note`), et LRT de référence pour Yamazumi / SWCT / PERT / VSM.',
       howToUse: [
         "Inspectez le tableau LRT par opération pour repérer les lignes où N < N_req (échantillon insuffisant) ou celles marquées par des Outliers (Tukey/Grubbs).",
@@ -468,7 +468,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'Variations & Mudas',
       why: 'In Lean, averages hide instability (Mura) and sporadic spikes (Muda). Identifying the Lowest Repeatable Time (LRT), checking statistical sample adequacy (`N_req`), isolating outliers, and grouping recurring `(Muda + Note)` causes pinpoints true productivity losses (Ohno, 1988; Kanawaty / BTE-ILO, 1992).',
-      whyThisWay: 'TimeStudy pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.',
+      whyThisWay: 'TickTakt pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.',
       dataFlow: 'Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.',
       howToUse: [
         "Scan the Per-Operation LRT table to spot rows where N < N_req (insufficient sample) or where Outliers (Tukey/Grubbs) are flagged.",
@@ -590,7 +590,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'PERT & Précédences (CPM)',
       why: 'On ne peut pas réaffecter librement les tâches entre opérateurs sans respecter les contraintes physiques d’assemblage (ex. poser le joint avant de visser le couvercle). Le graphe PERT/CPM identifie l’ordre légal et le chemin critique de gamme (Kelley & Walker, 1959, Critical-Path Planning and Scheduling).',
-      whyThisWay: 'TimeStudy calcule les dates au plus tôt (`ES/EF`), au plus tard (`LS/LF`) et la marge (`Slack = LS - ES`) avec détection anti-cycle et support des zones de passage partagé (**Shared Baton Zones ⇄**). Le mode **Logical (1-piece)** vs **Buffered** montre en direct quelles arêtes critiques sont découplées par un buffer WIP, et le mode Simulation isole les tests de gamme dans `kaizen.simPredecessors`.',
+      whyThisWay: 'TickTakt calcule les dates au plus tôt (`ES/EF`), au plus tard (`LS/LF`) et la marge (`Slack = LS - ES`) avec détection anti-cycle et support des zones de passage partagé (**Shared Baton Zones ⇄**). Le mode **Logical (1-piece)** vs **Buffered** montre en direct quelles arêtes critiques sont découplées par un buffer WIP, et le mode Simulation isole les tests de gamme dans `kaizen.simPredecessors`.',
       dataFlow: 'Lit : Opérations & Buffers (Mesuré ou Sim). Contraint : Auto-équilibrage RPW (Yamazumi), ordre SWCT (Gantt) et branches convergentes (Mini-VSM).',
       howToUse: [
         "Lisez le graphe de gauche à droite : les nœuds en surbrillance rouge forment le Chemin Critique (marge nulle) qui fixe le temps de cycle théorique minimal.",
@@ -627,7 +627,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'PERT & Precedence Network (CPM)',
       why: 'Work elements cannot be freely rebalanced across operators without honoring physical assembly order (e.g., seat gasket before torquing cover). PERT/CPM computes legal sequencing and the process critical path (Kelley & Walker, 1959, Critical-Path Planning and Scheduling).',
-      whyThisWay: 'TimeStudy computes Early Start/Finish (`ES/EF`), Late Start/Finish (`LS/LF`), and `Slack = LS - ES` with cycle prevention and **Shared Baton Zones (⇄)**. Toggling **Logical (1-piece)** vs **Buffered** reveals which critical edges are decoupled by WIP buffers, while Simulation isolates edits in `kaizen.simPredecessors`.',
+      whyThisWay: 'TickTakt computes Early Start/Finish (`ES/EF`), Late Start/Finish (`LS/LF`), and `Slack = LS - ES` with cycle prevention and **Shared Baton Zones (⇄)**. Toggling **Logical (1-piece)** vs **Buffered** reveals which critical edges are decoupled by WIP buffers, while Simulation isolates edits in `kaizen.simPredecessors`.',
       dataFlow: 'Reads: Operations & Buffers (Measured or Sim). Constrains: Yamazumi RPW auto-balance, SWCT Gantt order, and Mini-VSM converging branches.',
       howToUse: [
         "Read the network left-to-right: red-highlighted nodes form the Critical Path (Slack = 0), setting the minimum theoretical cycle time.",
@@ -754,7 +754,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Analyse SMED (Single-Minute Exchange of Die)',
       why: 'Réduire les temps de changement de série permet de produire des lots plus petits (baisse des stocks et du Lead Time) tout en libérant des heures machines utiles (Shingo, A Revolution in Manufacturing: The SMED System, 1985).',
-      whyThisWay: 'TimeStudy unifie les tâches SMED mesurées en Vidéo/Live (`Measured (n=…)`) et les estimations. Chaque étape est classée **IED** (Interne : machine arrêtée) vs **OED** (Externe : préparable machine en marche) et affectée à des équipiers parallèles (**Pit-Crew 1..4**), puis le gain réel d’arrêt machine alimente `3. PDCA` et le lot économique **EPEI**.',
+      whyThisWay: 'TickTakt unifie les tâches SMED mesurées en Vidéo/Live (`Measured (n=…)`) et les estimations. Chaque étape est classée **IED** (Interne : machine arrêtée) vs **OED** (Externe : préparable machine en marche) et affectée à des équipiers parallèles (**Pit-Crew 1..4**), puis le gain réel d’arrêt machine alimente `3. PDCA` et le lot économique **EPEI**.',
       dataFlow: 'Lit : Opérations SMED & prises Vidéo/Live. Alimente : PDCA (`smedEffect` et ROI financier sur heures gagnées) et Capacitaire.',
       howToUse: [
         "Vérifiez que vos étapes de changement de série sont mesurées (via Focus = SMED en Vidéo ou Live) et classées en IED (Interne, machine arrêtée) vs OED (Externe, machine en marche).",
@@ -791,7 +791,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'SMED Changeover Analysis',
       why: 'Cutting machine changeover time shrinks minimum batch sizes (slashing WIP and Lead Time) while unlocking productive machine capacity (Shingo, A Revolution in Manufacturing: The SMED System, 1985).',
-      whyThisWay: 'TimeStudy unifies Video/Live measured SMED steps (`Measured (n=…)`) with estimates. Steps are classified **IED** (Internal: machine stopped) vs **OED** (External: while running) and assigned to parallel **Pit-Crew 1..4** lanes; actual downtime reduction feeds `3. PDCA` and **EPEI** batching.',
+      whyThisWay: 'TickTakt unifies Video/Live measured SMED steps (`Measured (n=…)`) with estimates. Steps are classified **IED** (Internal: machine stopped) vs **OED** (External: while running) and assigned to parallel **Pit-Crew 1..4** lanes; actual downtime reduction feeds `3. PDCA` and **EPEI** batching.',
       dataFlow: 'Reads: SMED operations & Video/Live observations. Feeds: PDCA (`smedEffect` & financial ROI) and Capacity.',
       howToUse: [
         "Ensure changeover steps are timed (via Focus = SMED in Video or Live) and classified as IED (Internal, machine stopped) vs. OED (External, machine running).",
@@ -910,7 +910,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Mini-VSM & En-cours (Loi de Little)',
       why: 'La Value Stream Mapping (Rother & Shook, Learning to See, 1999) révèle que 80 à 95 % du délai client (Lead Time) ne vient pas des temps de transformation, mais des stocks tampons (WIP) entre les postes.',
-      whyThisWay: 'Les opérations continues par couple `(Station, Opérateur)` forment des boîtes processus découpées uniquement aux buffers actifs. Lorsque le PERT définit des branches parallèles qui convergent vers un assemblage, TimeStudy contracte le PERT sur les boîtes (méthode VSM multi-flux de Braglia et al., 2006) : les branches s’affichent en couloirs convergents et le Lead Time / PCE est calculé sur le **chemin critique** (`max` des branches) via la **Loi de Little** (Little, 1961), pour que le PCE reste strictement `≤ 100 %`.',
+      whyThisWay: 'Les opérations continues par couple `(Station, Opérateur)` forment des boîtes processus découpées uniquement aux buffers actifs. Lorsque le PERT définit des branches parallèles qui convergent vers un assemblage, TickTakt contracte le PERT sur les boîtes (méthode VSM multi-flux de Braglia et al., 2006) : les branches s’affichent en couloirs convergents et le Lead Time / PCE est calculé sur le **chemin critique** (`max` des branches) via la **Loi de Little** (Little, 1961), pour que le PCE reste strictement `≤ 100 %`.',
       dataFlow: 'Lit : Statistics/Kaizen (boîtes), PERT (branches convergentes), Buffers (`resolveEffectiveBuffers`) et Takt/Bottleneck. Alimente : PDCA (`vsmEffect`), PERT (découplage) et SWCT (attente).',
       howToUse: [
         "Inspectez le flux généré automatiquement depuis vos opérations chronométrées et le graphe PERT (les branches parallèles convergentes s’affichent automatiquement).",
@@ -947,7 +947,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'Mini-VSM & WIP (Little’s Law)',
       why: 'Value Stream Mapping (Rother & Shook, Learning to See, 1999) exposes that 80–95% of customer Lead Time comes not from processing work, but from inventory queues (WIP) waiting between stations.',
-      whyThisWay: 'Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TimeStudy contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.',
+      whyThisWay: 'Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TickTakt contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.',
       dataFlow: 'Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.',
       howToUse: [
         "Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically).",
@@ -1068,7 +1068,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'PDCA & Hub ROI Kaizen Consolidé',
       why: 'Multiplier les chantiers Kaizen sans gouvernance financière centrale conduit au double comptage des gains (additionner un gain Muda + un gain d’équilibrage + un gain SMED sur le même goulot) et fausse les décisions d’investissement CapEx (Liker, 2004 ; Rother & Shook, 1999).',
-      whyThisWay: 'TimeStudy utilise un registre maître unique (`evaluatePdcaPortfolio`) qui réévalue dynamiquement la ligne complète pour le portefeuille actif, garantissant **zéro double comptage** : les économies annuelles dépendent du gain réel de temps goulot / heures main-d’œuvre / heures SMED, tandis que l’effet marginal d’une carte est mesuré par différence avec/sans cette carte.',
+      whyThisWay: 'TickTakt utilise un registre maître unique (`evaluatePdcaPortfolio`) qui réévalue dynamiquement la ligne complète pour le portefeuille actif, garantissant **zéro double comptage** : les économies annuelles dépendent du gain réel de temps goulot / heures main-d’œuvre / heures SMED, tandis que l’effet marginal d’une carte est mesuré par différence avec/sans cette carte.',
       dataFlow: 'Reçoit les actions de : Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomie et Capacité. Alimente : Synthèse Exécutive, Compare T0/T1 et Export Excel.',
       howToUse: [
         "Retrouvez ici toutes les actions Kaizen créées depuis Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomie et Capacité, ou ajoutez une carte manuelle (+ Add PDCA).",
@@ -1105,7 +1105,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'PDCA & Consolidated Kaizen ROI Hub',
       why: 'Running isolated Kaizen sheets often leads to double-counting savings (adding a Muda saving + balancing gain + SMED gain on the same bottleneck) and distorts CapEx payback decisions (Liker, 2004; Rother & Shook, 1999).',
-      whyThisWay: 'TimeStudy runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.',
+      whyThisWay: 'TickTakt runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.',
       dataFlow: 'Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.',
       howToUse: [
         "Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).",
@@ -1176,7 +1176,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Le scoring REBA/RULA repose sur l’évaluation de la posture la plus contraignante par l’ingénieur (ne remplace pas une capture 3D biomécanique).',
       ],
       tips: [
-        'Floutez systématiquement les visages avant d’exporter le `.timestudy.json` ou d’imprimer le dossier A3.',
+        'Floutez systématiquement les visages avant d’exporter le `.ticktakt.json` ou d’imprimer le dossier A3.',
         'Basculez sur l’onglet « Standardized Work Sheet (SWS) » pour imprimer la fiche poste complète.',
       ],
     },
@@ -1212,7 +1212,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'REBA/RULA scores reflect the engineer’s posture rating on representative or peak strain postures rather than 3D motion capture.',
       ],
       tips: [
-        'Always blur faces before sharing `.timestudy.json` files or printing A3 PDFs.',
+        'Always blur faces before sharing `.ticktakt.json` files or printing A3 PDFs.',
         'Switch to the "Standardized Work Sheet (SWS)" tab to print a complete operator workstation sheet.',
       ],
     },
@@ -1225,9 +1225,9 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       title: 'Comparer (T0 vs T1 / Réalisation)',
       why: 'Boucler la boucle PDCA (« Check / Act ») exige de comparer objectivement une étude mesurée après chantier (T1) contre l’état initial (T0) ou contre la simulation promise pour mesurer le taux de réalisation réel (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés, opération par opération (`code` ou `name`), et affiche en parallèle leurs graphiques **Yamazumi**, **Mini-VSM** et **Spaghetti** (Base à gauche, Target à droite) pour visualiser immédiatement le rééquilibrage des postes, la réduction des encours WIP et le raccourcissement des trajets A*.',
-      dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.timestudy.json` importé (T0).',
+      dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.ticktakt.json` importé (T0).',
       howToUse: [
-        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .timestudy.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
+        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .ticktakt.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
         "Cochez ou décochez librement les blocs à afficher (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) ainsi que les options (Δ ≠ 0 only, Off-cycle, Machine) — vos choix sont mémorisés dans les préférences.",
         "Dépliez « Filters » pour filtrer par Catégorie, Opérateur ou Poste (Yamazumi, Spaghetti et tableau des opérations sont filtrés ; la Mini-VSM conserve le flux complet en mettant en évidence les postes sélectionnés).",
         "Exportez ou imprimez en PDF A3 après déploiement d’un chantier Kaizen (T1) pour prouver visuellement et numériquement les gains par rapport à T0.",
@@ -1253,7 +1253,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Pour l’appariement par opération entre deux fichiers distincts, conservez les mêmes codes (`op.code`) ou noms d’opérations.',
       ],
       tips: [
-        'Archivez toujours un `.timestudy.json` T0 avant de modifier physiquement la ligne.',
+        'Archivez toujours un `.ticktakt.json` T0 avant de modifier physiquement la ligne.',
         'Cliquez sur « Compare Measured vs Active Simulation » pour vérifier instantanément le potentiel de votre scénario Kaizen.',
       ],
     },
@@ -1261,9 +1261,9 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       title: 'Compare (T0 vs T1 / Realization)',
       why: 'Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.',
-      dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).',
+      dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.ticktakt.json` (T0).',
       howToUse: [
-        "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).",
+        "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .ticktakt.json to diff two separate field studies (T0 vs. T1).",
         "Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.",
         "Expand \"Filters\" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).",
         "Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.",
@@ -1289,7 +1289,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Per-operation matching across separate files relies on consistent `op.code` or operation names.',
       ],
       tips: [
-        'Always archive a T0 `.timestudy.json` snapshot before physically changing the line.',
+        'Always archive a T0 `.ticktakt.json` snapshot before physically changing the line.',
         'Click "Compare Measured vs Active Simulation" anytime to audit your Kaizen scenario deltas.',
       ],
     },

@@ -14,9 +14,9 @@ description: >-
 Before starting a large task or touching shared hubs (`StudyStore.ts`, `actions.ts`, `domain.ts`, `YamazumiView.tsx`), inspect what the parallel session is touching:
 ```bash
 git fetch origin --quiet
-gh pr list -R sgsmcfe/TimeStudy --state open --json number,title,headRefName
+gh pr list -R sgsmcfe/TickTakt --state open --json number,title,headRefName
 # For each open PR #<N>, list its touched files (zero diff body spam):
-gh pr diff <N> -R sgsmcfe/TimeStudy --name-only
+gh pr diff <N> -R sgsmcfe/TickTakt --name-only
 # Also check un-PR'd active remote branches updated recently:
 git for-each-ref --sort=-committerdate --format='%(refname:short) %(committerdate:relative)' refs/remotes/origin/ | head -n 8
 ```

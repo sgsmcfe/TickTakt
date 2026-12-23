@@ -54,7 +54,7 @@ export function ExecutiveOverview() {
           </div>
         </div>
       ) : null}
-      <div className="kpis">
+      <div className="kpis kpis-4">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
         <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
         <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />

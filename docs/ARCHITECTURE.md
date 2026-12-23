@@ -2,13 +2,14 @@
 
 ## 1. High-Level Design
 
-TimeStudy (`v1.2.0`) is a **100% client-side** React 19 + TypeScript application bundled with Vite. All calculation engines are **stateless, deterministic pure functions** under `src/engine/`, strictly decoupled from React and DOM APIs so they execute under Node.js, fuzz-test cleanly with `fast-check`, and remain backward compatible with `SCHEMA_VERSION = 1`.
+TickTakt (`v2.0.0`, formerly *TimeStudy*) is a **100% client-side** React 19 + TypeScript application bundled with Vite. All calculation engines are **stateless, deterministic pure functions** under `src/engine/`, strictly decoupled from React and DOM APIs so they execute under Node.js, fuzz-test cleanly with `fast-check`, and remain backward compatible with `SCHEMA_VERSION = 1`.
 
 ```
 src/
 ├── types/domain.ts                  # Canonical Project schema (SCHEMA_VERSION = 1; SmedEffect, VsmEffect, PdcaSimLink)
 ├── data/
 │   ├── defaults.ts                  # 8 TIMWOODS Mudas, 5 shift regimes, costing/governance defaults, emptyProject()
+│   ├── demoAeroDrive.ts             # Flagship Demo ("AeroDrive e-Axle 800V — Mulhouse", 6 stations, 6 variants, 24 SMED, 14 PDCA)
 │   ├── demoProject.ts               # Deterministic seeded Demo A ("Assembly Line A", mulberry32) & re-exports
 │   └── demoEvPack.ts                # Built-in Demo B ("EV-Pack Module 400V — Usine Lyon-Vénissieux", 19 ops / 11 PDCA)
 ├── engine/                          # Pure calculation modules (0 React/DOM dependencies)
@@ -26,7 +27,7 @@ src/
 │   ├── vsm.ts                       # Dynamic process boxes (moves/splits/masking/simSteps/scenario & fixed sim takt/active buffer cuts), Little's Law, PCE, What-Ifs
 │   ├── capacity.ts                  # Takt + 1×8..5×8 extrapolation + shift-modulated capacity
 │   └── sanitizer.ts                 # Defensive JSON repair (idempotent round-trips, deterministic `takeSeq`/`takeCode`, `mudaNotes`, `'muda_note'` PDCA cleanup)
-├── storage/persistence.ts           # IndexedDB KV + File System Access debounced autosaver + Brave persistent storage / periodic JSON auto-backup
+├── storage/persistence.ts           # IndexedDB KV (`ticktakt-db`, non-destructive migration from `timestudy-db`) + File System Access debounced autosaver + Brave persistent storage / periodic JSON auto-backup
 ├── export/
 │   ├── excelExport.ts               # 12-sheet SheetJS (.xlsx) workbook generator (`Take Code`, `Linked Muda Causes` table, reconciled via evaluatePdcaPortfolio)
 │   ├── matrixImport.ts              # Time study matrix (.xlsx / .csv) importer & template generator (assigns monotonic `takeSeq`/`takeCode`)
@@ -39,21 +40,21 @@ src/
 │   ├── mediaController.ts           # Unified <video> (with deferred `pendingSeekSec` after load), virtual clock & Live Stopwatch playback controller
 │   ├── videoSnapshot.ts             # Operation-aware capture (offscreen video seek, stage, shop-floor diagram) & photo upload scaling
 │   └── privacyBlur.ts               # Client-side irreversible 14×14 px mosaic privacy pixelation
-├── styles/                          # Kaizen A3 High-Contrast vanilla CSS (tokens.css WCAG AA/AAA light + deep sumi dark, app.css sans-serif, print.css A3)
+├── styles/                          # Paper Stone Light & Deep Sumi Dark vanilla CSS (tokens.css WCAG 2.2 AA/AAA, app.css Inter sans-serif, print.css A3)
 └── components/
-    ├── Icons.tsx                    # Zero-dependency 1.5px engineering SVG icon set & Kaizen A3 BrandMark
+    ├── Icons.tsx                    # Zero-dependency 1.5px engineering SVG icon set, monochrome TickTakt BrandMark & BrandWordmark
     ├── Sidebar.tsx, common.tsx
-    ├── shared/                      # LayoutCanvas (shared by 1. Mesure Layout Editor and 2. Analyse Spaghetti Diagram)
-    ├── phase1/                      # Phase1Workspace (Time Study & SMED focus), LiveStopwatchWorkspace (+ Live Multi-Track Gantt + `DeclaredMudaPicker`), LayoutEditorView, VideoPlayerPanel (+ dual compare & batch relink), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
-    └── phase2/                      # ExecutiveOverview, VariationsMudasView (`#muda-groups-panel`), GanttView, PertView, YamazumiView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView (Master PDCA & ROI Hub), StandardWorkSopView (per-take capture selector), MethodologySettingsView, CompareView, charts, shared (`PipVideoModal` Solo ↔ Grille 2×2 + LRT cluster tabs)
+    ├── shared/                      # LayoutCanvas (shared by 1. Measure Layout Editor and 2. Analyse Spaghetti Diagram)
+    ├── phase1/                      # Phase1Workspace (Video + Live Stopwatch, Time Study & SMED focus), LayoutEditorView, OperationsSetupView, VideoPlayerPanel (+ dual compare & batch relink), SyntheticStage, QuickCaptureBar, MultiTrackTimeline (+ ContextBar), SmartInspectorPanel
+    └── phase2/                      # ExecutiveOverview, VariationsMudasView (`#muda-groups-panel`), GanttView, PertView, YamazumiView, SmedView, SpaghettiView, MiniVsmView, CapacityTaktView, PdcaView (Master PDCA & ROI Hub), StandardWorkSopView (per-take capture selector), MethodologySettingsView, CompareView, CompareVisuals, charts, shared (`PipVideoModal` Solo ↔ Grille 2×2 + LRT cluster tabs)
 ```
 
 ---
 
 ## 2. Persistence & Resilience
 
-1. **Browser IndexedDB (`IdbKV`)**: Stores projects, active project ID, UI preferences (theme, layout, sidebar state), and the serialized `FileSystemDirectoryHandle`. Falls back to `MemoryKV` in headless or restricted environments.
-2. **Local Folder Autosave (`FolderAutosaver`)**: Uses the File System Access API (`showDirectoryPicker`) on Chrome/Edge over `https://` or `localhost`. Writes are serialized sequentially and debounced (~800 ms) into `<sanitized-name>.timestudy.json`. Permission revocation or browser restart gracefully transitions status to `needs_permission` with a 1-click **Reconnect** action.
+1. **Browser IndexedDB (`IdbKV` — `ticktakt-db`)**: Stores projects, active project ID, UI preferences (language, theme, layout, sidebar state), and the serialized `FileSystemDirectoryHandle`. On first load, `migrateLegacyKV()` non-destructively copies existing studies from legacy `timestudy-db` if `ticktakt-db` is empty. Falls back to `MemoryKV` in headless or restricted environments.
+2. **Local Folder Autosave (`FolderAutosaver`)**: Uses the File System Access API (`showDirectoryPicker({ id: 'ticktakt' })`) on Chrome/Edge over `https://` or `localhost`. Writes are serialized sequentially and debounced (~800 ms) into `<sanitized-name>.ticktakt.json` while transparently opening legacy `.timestudy.json` files. Permission revocation or browser restart gracefully transitions status to `needs_permission` with a 1-click **Reconnect** action.
 3. **Defensive JSON Sanitizer (`sanitizeProject`)**: Every imported or loaded JSON payload passes through `sanitizeProject()`:
    - Never throws on arbitrary or truncated JSON.
    - Deduplicates IDs, clamps negative/`NaN`/`Infinity` values, swaps inverted `startSec > endSec`, drops orphaned observations, cleans dangling foreign keys, assigns deterministic missing `takeSeq`/`takeCode` anchors without mutating existing ones, normalizes layout blocks inside grid bounds, preserves omitted optional fields (`SCHEMA_VERSION = 1`), and returns structured `warnings[]`.

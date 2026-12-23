@@ -1,5 +1,5 @@
 /**
- * TimeStudy v1.2.0 — Industrial HMI Crash-Test & Ergonomic Quality Audit
+ * TickTakt v2.0.0 — Industrial HMI Crash-Test & Ergonomic Quality Audit
  *
  * Implements the multi-dimensional QA & HMI verification methodology:
  *   1. Real Industrial Factory Scenario: "Ligne EV-Pack Module 400V — Usine Lyon-Vénissieux"
@@ -372,8 +372,31 @@ try {
       xlsxSheets: wb.SheetNames.length,
     };
     console.log(`   ✔ EV-Pack 400V: ${evStats.pdcaCount} PDCAs across [${evStats.sources.join(', ')}], BN -> ${bnAfter}s (<192.9s), SMED -${smedSavedPct}%, ROI=${evStats.roiText}`);
+
+    // Verify flagship AeroDrive e-Axle 800V study loads cleanly from File menu
+    await page.click('#btn-topbar-file');
+    await page.click('#btn-load-demo-pro');
+    await page.waitForTimeout(120);
+    const aeroStats = await page.evaluate(() => {
+      const p = window.__ticktakt.state.project;
+      return {
+        name: p.name,
+        stations: p.stations.length,
+        operators: p.operators.length,
+        variants: p.variants?.length ?? 0,
+        obs: p.observations.length,
+        smed: p.operations.filter(o => o.frequencyConfig?.mode === 'per_changeover').length,
+        pdca: p.kaizen.pdca?.length ?? 0,
+      };
+    });
+    assert(aeroStats.variants >= 6, `AeroDrive: expected >=6 variants, got ${aeroStats.variants}`);
+    assert(aeroStats.obs >= 150, `AeroDrive: expected >=150 obs, got ${aeroStats.obs}`);
+    assert(aeroStats.smed >= 20, `AeroDrive: expected >=20 SMED steps, got ${aeroStats.smed}`);
+    assert(aeroStats.pdca >= 12, `AeroDrive: expected >=12 PDCA cards, got ${aeroStats.pdca}`);
+    report.scenario.flagshipAeroDrive = aeroStats;
+    console.log(`   ✔ AeroDrive 800V: ${aeroStats.stations} stations, ${aeroStats.variants} variants, ${aeroStats.obs} obs, ${aeroStats.smed} SMED, ${aeroStats.pdca} PDCAs`);
     } else if (crashPhases.has(2) || crashPhases.has(3)) {
-      await page.evaluate(() => window.__timestudy.loadDemoB());
+      await page.evaluate(() => window.__ticktakt.loadDemoPro());
       await page.waitForTimeout(80);
     }
 
@@ -645,32 +668,39 @@ try {
     if (crashPhases.has(5)) {
     console.log('5/5 Running Heavy-Factory Benchmark (100 ops / 1,500 obs) & 80-Action Chaos Monkey...');
     await page.evaluate(() => {
-      const p = window.__timestudy.state.project;
+      const p = window.__ticktakt.state.project;
       const ops = [];
       const obs = [];
       for (let i = 0; i < 100; i++) {
+        const isOff = i >= 90 && i < 99;
+        const isMostFallback = i === 99;
         ops.push({
-          id: `hv-op-${i}`, sequenceOrder: i + 1, name: `Heavy Step ${i + 1}`, code: `HV${i + 1}`,
-          scope: i < 90 ? 'cyclic' : 'off_cycle', category: ['VA', 'NNVA', 'MUDA', 'MACHINE'][i % 4],
-          batchMode: 'one_piece', defaultBatchSize: 1,
+          id: `hv-op-${i}`, sequenceOrder: i + 1, name: isMostFallback ? 'Heavy MOST Fallback (N=0)' : `Heavy Step ${i + 1}`, code: `HV${i + 1}`,
+          scope: isOff ? 'off_cycle' : 'cyclic', category: ['VA', 'NNVA', 'MUDA', 'MACHINE'][i % 4],
+          batchMode: i % 10 === 0 ? 'batch_total' : 'one_piece', defaultBatchSize: i % 10 === 0 ? 4 : 1,
           defaultStationId: p.stations[i % p.stations.length].id,
           defaultOperatorId: p.operators[i % p.operators.length].id,
           defaultMudaTagIds: [], kaizenNote: '',
+          ...(isOff ? { frequencyConfig: { mode: 'per_n_pieces', piecesInterval: 10, timeIntervalSec: 1800 } } : {}),
+          ...(isMostFallback ? { mostCode: 'A1 B0 G1 A1 B0 P3 A0' } : {}),
         });
       }
       let curT = 0;
       for (let j = 0; j < 1500; j++) {
-        const op = ops[j % 100];
-        const d = 4 + ((j * 7) % 13);
+        const op = ops[j % 99]; // Leave hv-op-99 with N=0 for Basic MOST fallback
+        const baseD = 4 + ((j * 7) % 13);
+        const d = j % 75 === 0 ? baseD * 4.5 : baseD; // Trapped Tukey/Grubbs outliers
+        const isInterrupted = j % 40 === 0;
         obs.push({
           id: `hv-obs-${j}`, videoId: p.videos[0]?.id ?? 'hv-vid',
           operationId: op.id, operatorId: op.defaultOperatorId, stationId: op.defaultStationId,
-          startSec: curT, endSec: curT + d, batchSize: 1, excluded: false,
+          startSec: curT, endSec: curT + d, batchSize: op.defaultBatchSize, excluded: false,
+          ...(isInterrupted ? { segments: [{ startSec: curT, endSec: curT + d * 0.45 }, { startSec: curT + d * 0.65, endSec: curT + d }] } : {}),
           mudaTagIds: j % 11 === 0 ? ['muda-motion'] : [],
         });
         curT += d;
       }
-      return window.__timestudy.loadProjectObject({
+      return window.__ticktakt.loadProjectObject({
         ...p,
         name: 'Heavy Stress Plant (100 ops / 1,500 obs)',
         operations: ops,
@@ -729,7 +759,7 @@ try {
   fs.writeFileSync(path.join(OUT_DIR, 'crash-report.json'), JSON.stringify(report, null, 2));
 
   const md = [
-    '# TimeStudy v1.2.0 — Rapport de Crash-Test Industriel & Audit Ergonomique IHM',
+    '# TickTakt v2.0.0 — Rapport de Crash-Test Industriel & Audit Ergonomique IHM',
     '',
     `- **Date** : ${report.finishedAt}`,
     `- **Scénario industriel** : ${report.scenario.name} (✅ ${report.scenario.status})`,
@@ -778,7 +808,7 @@ try {
     throw new Error(`HMI Audit surfaced ${totalHmiIssues} WCAG/ergonomic violations — inspect ${path.join(OUT_DIR, 'crash-report.json')} and fix in src/.`);
   }
 
-  console.log(`\nCRASH-TEST PASSED 100%: EV-Pack 400V, 32 WCAG sweeps, GOMS-KLM, XSS/Fuzz, 1500-obs Perf & Chaos Monkey green.`);
+  console.log(`\nCRASH-TEST PASSED 100%: EV-Pack 400V, AeroDrive 800V, 32 WCAG sweeps, GOMS-KLM, XSS/Fuzz, 1500-obs Perf & Chaos Monkey green.`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');

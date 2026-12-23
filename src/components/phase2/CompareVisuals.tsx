@@ -76,7 +76,7 @@ function MiniVsmCompareSvg({
 
   return (
     <div style={{ overflowX: 'auto' }}>
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} id={id} role="img" aria-label="Mini-VSM comparison chart">
+      <svg className="chart" style={{ minWidth: Math.min(W, 620), width: '100%' }} viewBox={`0 0 ${W} ${H}`} id={id} role="img" aria-label="Mini-VSM comparison chart">
         {vsm.hasBranches
           ? vsm.edges.map(e => {
               const p1 = boxPos(e.from);
@@ -147,12 +147,12 @@ function MiniVsmCompareSvg({
                 strokeWidth={b.critical ? 2 : 1.2}
               />
               <rect x={x} y={y} width={BW} height={24} rx={6} fill={b.critical ? 'var(--takt-soft, var(--muda-soft))' : 'var(--accent-soft)'} />
-              <text x={x + BW / 2} y={y + 16} textAnchor="middle" style={{ fontSize: 11, fontWeight: 700, fill: 'var(--text)' }}>
-                {(b.stationName || `Step ${i + 1}`).slice(0, 19)}
+              <text x={x + BW / 2} y={y + 16} textAnchor="middle" style={{ fontSize: 12, fontWeight: 700, fill: 'var(--text)' }}>
+                {(b.stationName || `Step ${i + 1}`).slice(0, 18)}
               </text>
-              <text x={x + 8} y={y + 42} style={{ fontSize: 10.5, fill: 'var(--muted)' }}>CT: <tspan fontWeight={700} fill="var(--text)">{fmt(b.total)}</tspan></text>
-              <text x={x + 8} y={y + 58} style={{ fontSize: 10.5, fill: 'var(--muted)' }}>VA: <tspan fontWeight={700} fill="var(--va)">{fmt(b.va)}</tspan></text>
-              <text x={x + 8} y={y + 74} style={{ fontSize: 10.5, fill: 'var(--muted)' }}>Ops: <tspan fontWeight={700} fill="var(--text)">{b.opIds.length}</tspan></text>
+              <text x={x + 8} y={y + 42} style={{ fontSize: 11.5, fill: 'var(--muted)' }}>CT: <tspan fontWeight={700} fill="var(--text)">{fmt(b.total)}</tspan></text>
+              <text x={x + 8} y={y + 58} style={{ fontSize: 11.5, fill: 'var(--muted)' }}>VA: <tspan fontWeight={700} fill="var(--va)">{fmt(b.va)}</tspan></text>
+              <text x={x + 8} y={y + 74} style={{ fontSize: 11.5, fill: 'var(--muted)' }}>Ops: <tspan fontWeight={700} fill="var(--text)">{b.opIds.length}</tspan></text>
 
               {bufs.map((q, bi) => {
                 const bx = x + BW + GAP / 2;

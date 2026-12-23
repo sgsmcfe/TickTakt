@@ -75,12 +75,46 @@ export function Icon({ name, size = 15, className = '' }: { name: IconName; size
   );
 }
 
-/** Kaizen A3 circular seal brand mark: 3 Yamazumi bars crossed by a vermilion Takt line. */
-export function BrandMark() {
+/** TickTakt monochrome geometric metronome mark: pyramid, stepped horizontal Yamazumi bars, Takt ticks & pendulum. */
+export function BrandMark({ size = 22 }: { size?: number }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M3.5 12.2V6.8m4.5 5.4V3.4m4.5 8.8V8.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <path d="M2 5.8h12" stroke="var(--takt)" strokeWidth="1.35" strokeDasharray="2.2 1.6" />
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <g stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+        {/* Subtle oscillation arc & lateral Takt ticks */}
+        <path d="M 19.8 6.4 A 11.5 11.5 0 0 1 27.6 13.8" strokeWidth="1.15" strokeDasharray="1.6 2.1" />
+        <line x1="2.2" y1="22.8" x2="5.8" y2="22.8" strokeWidth="1.2" strokeDasharray="1.5 1.5" />
+        <line x1="26.2" y1="22.8" x2="29.8" y2="22.8" strokeWidth="1.2" strokeDasharray="1.5 1.5" />
+        {/* Pyramid body, crown cap, pivot divider, feet & ground */}
+        <polygon points="16,3.2 6.6,26.6 25.4,26.6" strokeWidth="1.5" />
+        <line x1="14" y1="8.2" x2="18" y2="8.2" strokeWidth="1.25" />
+        <line x1="8.2" y1="22.8" x2="23.8" y2="22.8" strokeWidth="1.35" />
+        <path d="M 8.6 26.6 L 9.2 28.8 L 11.8 28.8 L 12.4 26.6" strokeWidth="1.3" />
+        <path d="M 19.6 26.6 L 20.2 28.8 L 22.8 28.8 L 23.4 26.6" strokeWidth="1.3" />
+        <line x1="5.6" y1="28.8" x2="26.4" y2="28.8" strokeWidth="1.3" />
+        {/* Stepped horizontal Yamazumi bars (left of pendulum) */}
+        <line x1="16" y1="8.4" x2="16" y2="20.4" strokeWidth="1.1" />
+        <line x1="13.5" y1="12.6" x2="18.2" y2="12.6" strokeWidth="1.7" />
+        <line x1="12.2" y1="15.6" x2="19.0" y2="15.6" strokeWidth="1.7" />
+        <line x1="10.9" y1="18.6" x2="17.8" y2="18.6" strokeWidth="1.7" />
+        <line x1="9.8" y1="20.8" x2="14.5" y2="20.8" strokeWidth="1.5" />
+        <line x1="20.4" y1="18.6" x2="21.4" y2="18.6" strokeWidth="1.7" />
+        <line x1="19.6" y1="20.8" x2="22.2" y2="20.8" strokeWidth="1.5" />
+        {/* Pendulum rod, sliding weight & pivot */}
+        <line x1="16" y1="22.8" x2="24.6" y2="8.2" strokeWidth="1.8" />
+        <path d="M 21.3 10.6 L 24.7 12.6 L 23.2 15.1 L 19.8 13.1 Z" fill="var(--sidebar, #ffffff)" strokeWidth="1.35" />
+        <circle cx="16" cy="22.8" r="1.9" fill="var(--sidebar, #ffffff)" strokeWidth="1.5" />
+      </g>
     </svg>
   );
 }
+
+/** Clean TickTakt wordmark without subtitle: Tick (400) + Takt (700). */
+export function BrandWordmark({ className = 'brand-name' }: { className?: string }) {
+  return (
+    <span className={className}>
+      <span className="brand-tick">Tick</span>
+      <span className="brand-takt">Takt</span>
+    </span>
+  );
+}
+

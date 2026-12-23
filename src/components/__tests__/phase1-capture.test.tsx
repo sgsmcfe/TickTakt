@@ -21,7 +21,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#phase1 .p1-stack #pane-feed')).not.toBeNull();
 
     // Drag-swapping Timeline and Feed inside split_h preserves split_h layout
-    const dt = { data: {} as Record<string, string>, setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k] ?? ''; }, types: ['text/timestudy-pane'], effectAllowed: 'move' };
+    const dt = { data: {} as Record<string, string>, setData(k: string, v: string) { this.data[k] = v; }, getData(k: string) { return this.data[k] ?? ''; }, types: ['text/ticktakt-pane'], effectAllowed: 'move' };
     fireEvent.dragStart(container.querySelector('[data-pane-drag="timeline"]')!, { dataTransfer: dt });
     fireEvent.drop(container.querySelector('#pane-feed')!, { dataTransfer: dt });
     expect(p1.getAttribute('data-layout')).toBe('split_h');

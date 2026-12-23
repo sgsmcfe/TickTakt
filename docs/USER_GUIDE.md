@@ -1,34 +1,35 @@
-# TimeStudy — User Guide
+# TickTakt — User Guide
 
-This guide walks you through conducting a complete Lean time study (`v1.2.0`)—from shop-floor layout mapping and video or live Gemba stopwatch timing (**including SMED changeover capture**) to statistical validation, Mixed-Model Yamazumi balancing, SMED Pit-Crew & EPEI analysis, REBA/RULA ergonomics, A\* Spaghetti diagrams, Mini-VSM, multi-shift capacity planning, consolidated PDCA ROI tracking, and TWI SOP/SWS generation.
+This guide walks you through conducting a complete Lean time study (`v2.0.0`, formerly *TimeStudy*)—from shop-floor layout mapping and video or live Gemba stopwatch timing (**including SMED changeover capture**) to statistical validation, Mixed-Model Yamazumi balancing, SMED Pit-Crew & EPEI analysis, REBA/RULA ergonomics, A\* Spaghetti diagrams, Mini-VSM, multi-shift capacity planning, consolidated PDCA ROI tracking, and TWI SOP/SWS generation.
 
 ---
 
 ## 1. Getting Started & Local Privacy
 
-### Built-In Demo Projects (`Demo A` & `Demo B`)
-On first launch, TimeStudy loads **Demo A · Assembly Line A** (3 operators, 4 stations, 11 cyclic operations, 3 off-cycle tasks, 15 cycles, 3 WIP buffers, and a shop-floor layout with a conveyor obstacle) paired with a synthetic animated video, while also pre-seeding **Demo B · EV-Pack Module 400V — Usine Lyon-Vénissieux** in your project selector.
-- Click **Demo A** in the bottom-left sidebar (`#btn-load-demo`) to reset/load the default assembly line study.
-- Click **Demo B** in the bottom-left sidebar (`#btn-load-demo-b`) to load the industrial EV-Pack 400V automotive study: 3 stations (including a `Fixed` Class-4 laser monument with a masked operator step), 3 operators, 2 logistics areas with a central `Pilier + Armoire TGBT` A* obstacle, 19 operations (PERT & REBA/TWI SOP), 63 observations across 5 cycles plus both Video & Live SMED sessions, `60 kWh / 82 kWh` Mixed-Model variants, overflowing WIP buffer, `2×8` calculated Takt (`192.86 s`), and a complete **11-card PDCA portfolio (`78,033 EUR/yr` ROI)** ready to explore in Measured Baseline mode (`Sim` toggles directly to the balanced `180.3 s` Future State).
+### Built-In Demo Studies (`AeroDrive 800V`, `Demo A`, `Demo B`)
+On first launch, TickTakt opens in English (`EN`, 1-click `FR` toggle in Settings) with a non-blocking Quick-Start strip (`New study` · `Live stopwatch (0-video)` · `Load AeroDrive 800V`) and pre-seeds 3 complete studies in **`File ▾`**:
+- **Flagship · AeroDrive e-Axle 800V — Mulhouse (`#btn-load-demo-pro`)**: 6 stations (`Fixed` laser monument, `ST3` Shared Baton Zone, `×2` parallel Dyno, Batch `×4` packaging), 5 operators, 6 product variants, converging PERT→VSM, ~180 observations across 12 cycles (with interrupted segments, trapped outliers, Basic MOST `N=0`, 1/3 periodic masking, recurring Muda groups), 24-step SMED Pit-Crew, REBA ≥ 11 ergonomics, and 14 consolidated PDCA actions.
+- **Demo A · Assembly Line A (`#btn-load-demo`)**: compact 15-cycle assembly line (3 operators, 4 stations, 11 cyclic operations, 3 off-cycle tasks, 3 WIP buffers, conveyor obstacle).
+- **Demo B · EV-Pack Module 400V — Usine Lyon-Vénissieux (`#btn-load-demo-b`)**: automotive battery module line (3 stations, 19 operations, Video & Live SMED, 60/82 kWh Mixed-Model, 11 PDCA cards).
 
-### Local Autosave (Chrome / Edge / Brave)
-1. **Browser autosave (IndexedDB)** is always active (~250 ms after every edit) and requests persistent storage (`navigator.storage.persist()`).
-2. **Direct folder autosave**: Click **Choose autosave folder** in the bottom-left sidebar (or in **Exports & Study Diff**) and select a local folder (e.g., `Documents/TimeStudies`). Every change is debounced (~800 ms) and written to `<study-name>.timestudy.json`. When reopening TimeStudy later, click **Reconnect** if the browser prompts for folder write permission.
-3. **On Brave**: Brave disables the File System Access API by default. Either enable `brave://flags/#file-system-access-api` (**Enabled** → **Relaunch**, copyable in 1 click via **Exports & Study Diff → Copy Brave flag URL**) to unlock native folder autosave, or enable **Periodic `.json` auto-backup** (`5 / 10 / 15 min`, triggered only when modified) without changing any browser flag.
+### Local Autosave (Chrome / Edge / Brave) & Zero-Loss Migration
+1. **Browser autosave (IndexedDB)** is always active (~250 ms after every edit) in `ticktakt-db` (automatically migrating legacy studies from `timestudy-db` on first load without deleting legacy data) and requests persistent storage (`navigator.storage.persist()`).
+2. **Direct folder autosave**: Click **Choose local folder** in the bottom-left sidebar (or in **Compare & Exports**) and select a local folder (e.g., `Documents/TickTakt`). Every change is debounced (~800 ms) and written to `<study-name>.ticktakt.json`. Both `.ticktakt.json` and legacy `.timestudy.json` files open seamlessly (`SCHEMA_VERSION = 1`). When reopening TickTakt later, click **Reconnect** if the browser prompts for folder write permission.
+3. **On Brave**: Brave disables the File System Access API by default. Either enable `brave://flags/#file-system-access-api` (**Enabled** → **Relaunch**, copyable in 1 click via **Settings → Storage**) to unlock native folder autosave, or enable **Periodic `.json` auto-backup** (`5 / 10 / 15 min`, triggered only when modified) without changing any browser flag.
 
-### File Menu (`Fichier ▾`) & Settings Drawer (`⚙ Paramètres`)
-- **Topbar `Fichier ▾` (`#btn-topbar-file`)**: Centralizes **New study**, **Open local study** (`#sel-project`), **Open file (`.json`)**, **Duplicate…**, **Save as… (`.json`)**, **Import matrix (`.csv` / `.xlsx`)**, **Export Excel (`.xlsx`)**, **Print / PDF A3**, **Demos A/B**, and **Delete study**.
-- **Topbar `Presentation mode` (`#btn-presentation-mode`) & `⚙ Paramètres` (`#btn-topbar-settings` or bottom-left `#btn-autosave`)**: **Presentation mode** toggles full-screen A3 presentation directly from the topbar; **Settings** opens a 6-tab slide-over drawer covering **Appearance & Gemba** (FR/EN language, Light/Dark theme, Compact/Standard density, text scale `90%–115%`, Okabe-Ito colorblind palette, reduced motion, auto-collapse sidebar in Capture), **Units & Formats** (`s / cmin / TMU / mm:ss`, decimals, metric/imperial distance, currency), **Capture & Field** (seek step, video speed, Live audio beep, delete confirmation, SOP blur size), **Exports & Reports** (default plant/author, A3/A4, PNG scale, CSV delimiter), **Backup & Storage**, and **Keyboard Shortcuts**.
-- **Per-Module `(?)` Help Modal (`#btn-help-<viewId>`)**: Every one of the 16 modules displays a discrete `(?)` button next to its title (visible even in Presentation mode, hidden on PDF print). Clicking it opens a 3-tab modal (**1. Method & Why**, **2. Formulas & Worked Example**, **3. Glossary & Limits**) in French or English (`ui.prefs.lang`) with inline literature citations and a direct link to the corresponding anchor in [`docs/MEMOIRE_TECHNIQUE.md`](./MEMOIRE_TECHNIQUE.md).
+### File Menu (`File ▾`) & Settings Drawer (`⚙ Settings`)
+- **Topbar `File ▾` (`#btn-topbar-file`)**: Centralizes **New study**, **Open local study** (`#sel-project`), **Open file (`.json`)**, **Duplicate…**, **Save as… (`.ticktakt.json`)**, **Import matrix (`.csv` / `.xlsx`)**, **Export Excel (`.xlsx`)**, **Print / PDF A3**, **Built-in demos (AeroDrive 800V / Demo A / Demo B)**, and **Delete study**.
+- **Topbar `Present` (`#btn-presentation-mode`) & `⚙ Settings` (`#btn-topbar-settings` or bottom-left `#btn-autosave`)**: **Present** toggles full-screen presentation directly from the topbar; **Settings** opens a 6-tab slide-over drawer covering **Appearance & Gemba** (EN/FR language, Paper Stone Light / Deep Sumi Dark theme, Compact/Standard density, text scale `90%–115%`, Okabe-Ito colorblind palette, reduced motion, auto-collapse sidebar in Capture), **Units & Formats** (`s / cmin / TMU / mm:ss`, decimals, metric/imperial distance, currency), **Capture & Field** (seek step, video speed, Live audio beep, delete confirmation, SOP blur size), **Exports & Reports** (default plant/author, A3/A4, PNG scale, CSV delimiter), **Backup & Storage**, and **Keyboard Shortcuts**.
+- **Per-Module `(?)` Help Modal (`#btn-help-<viewId>`)**: Every one of the 16 modules displays a discrete `(?)` button next to its title (visible even in Presentation mode, hidden on PDF print). Clicking it opens a 3-tab modal (**1. Method & Why**, **2. Formulas & Worked Example**, **3. Glossary & Limits**) in English or French (`ui.prefs.lang`) with inline literature citations and a direct link to the corresponding anchor in [`docs/MEMOIRE_TECHNIQUE.md`](./MEMOIRE_TECHNIQUE.md).
 
 ### Relinking Local Videos Across Sessions
-To keep `.timestudy.json` files small and instant, video binaries are **never embedded**. When reopening a saved study, all metrics and charts load immediately; click **Relink Video** on a single asset or **Relink multiple…** (`#btn-relink-batch`) to select multiple local video files at once and match each video asset by filename automatically.
+To keep `.ticktakt.json` files small and instant, video binaries are **never embedded**. When reopening a saved study, all metrics and charts load immediately; click **Relink Video** on a single asset or **Relink multiple…** (`#btn-relink-batch`) to select multiple local video files at once and match each video asset by filename automatically.
 
 ---
 
-## 2. Pillar 1 · Mesure — Capture (Time Study & SMED), Layout & Methodology (4 Views)
+## 2. Pillar 1 · Measure — Layout, Operations & Capture (3 Views)
 
-TimeStudy strictly separates shop-floor measurement from analytics and improvement execution via the top **3-Pillar Bar** (`1. Mesure` · `2. Analyse` · `3. PDCA`):
+TickTakt strictly separates shop-floor measurement from analytics and improvement execution via the 3-pillar sidebar (`1. Measure` · `2. Analyse` · `3. PDCA`):
 
 ### Unified Time Study & SMED Capture in Video & Live Modes
 - **Video Timing (`1. Mesure → Video Timing`)**:
@@ -103,7 +104,7 @@ Every diagnostic view lets you inspect measured reality and spawn linked simulat
 - **Standard Work & SOP (TWI / SWS)**:
   - Choose a specific recorded take (`takeCode` selector) to capture an operation snapshot straight from `#view-sop` (offscreen video frame seek, live mounted stage, or automated shop-floor station diagram), open `#pip-modal` clips directly from any SOP card, or **Upload photo**.
   - Protect operator privacy with 1-click **Blur zone** or interactive **Drag Blur** rectangle (`14×14 px` irreversible mosaic), place numbered **+ Callout** pins on key inspection spots, filter by Station or Operator, link `+ PDCA`, or switch to the printable **Standardized Work Sheet (SWS)**.
-- **Exports, Kaizen A3 High-Contrast Visual Identity & Study Diff (T0 vs T1)**: Upload a baseline `.timestudy.json` (or click **Compare Measured vs Active Simulation**) to inspect **8 KPI deltas** (including **SMED downtime / setup**) and per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)** (including `Take Code` on observations/actions and the `Linked Muda Causes` table in `Muda Pareto`), backup `.timestudy.json`, export 2× PNG charts, toggle between Kaizen A3 High-Contrast Engineering Paper light mode and Deep Sumi dark mode in the sidebar footer, or print A3 landscape PDF (**Presentation (A3)**).
+- **Compare & Exports (T0 vs T1)**: Upload a baseline `.ticktakt.json` or legacy `.timestudy.json` (or click **Measured T0 vs Active Sim**) to inspect **8 KPI deltas** (including **SMED downtime / setup**) and per-operation realization %, export a **12-Sheet Excel Workbook (`.xlsx`)** (including `Take Code` on observations/actions and the `Linked Muda Causes` table in `Muda Pareto`), backup `.ticktakt.json`, export 2× PNG charts, switch between Paper Stone Light and Deep Sumi Dark themes in Settings, or print A3 landscape PDF (**Print / PDF A3**).
 
 ---
 

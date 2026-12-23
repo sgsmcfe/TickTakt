@@ -83,11 +83,12 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
 
     const sim = project.kaizen.active;
     const isDark = ui.prefs.theme === 'dark';
+    const isFr = (ui.prefs.lang ?? 'en') === 'fr';
     const actionItems: PaletteItem[] = [
       {
         id: 'act:live',
         group: 'Actions',
-        label: 'Démarrer Live Stopwatch (chronomètre sans vidéo)',
+        label: isFr ? 'Démarrer Chrono Live (sans vidéo)' : 'Start Live Stopwatch (0-video)',
         hint: 'Live',
         keywords: 'live stopwatch chrono timer chronometre',
         run: () => { store.startLiveStopwatch(); onClose(); },
@@ -95,15 +96,15 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
       {
         id: 'act:sim',
         group: 'Actions',
-        label: sim ? 'Revenir en mode Mesuré' : 'Activer le mode Simulation Kaizen',
-        hint: sim ? 'Measured' : 'Simulation',
+        label: sim ? (isFr ? 'Revenir en mode Mesuré' : 'Return to Measured mode') : (isFr ? 'Activer le mode Simulation' : 'Enable Simulation mode'),
+        hint: sim ? (isFr ? 'Mesuré' : 'Measured') : 'Simulation',
         keywords: 'simulation measured kaizen mode',
         run: () => { store.setSimulationMode(!sim); if (viewPillar(ui.view) === 'mesure') store.setView('overview'); onClose(); },
       },
       {
         id: 'act:xlsx',
         group: 'Actions',
-        label: 'Exporter le classeur Excel (.xlsx)',
+        label: isFr ? 'Exporter le classeur Excel (.xlsx)' : 'Export Excel workbook (.xlsx)',
         hint: 'Export',
         keywords: 'export excel xlsx workbook download',
         run: () => { downloadStudyWorkbook(project); onClose(); },
@@ -111,24 +112,24 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
       {
         id: 'act:json',
         group: 'Actions',
-        label: 'Télécharger sauvegarde JSON (.timestudy.json)',
+        label: isFr ? 'Télécharger sauvegarde (.ticktakt.json)' : 'Download backup (.ticktakt.json)',
         hint: 'Backup',
-        keywords: 'export json backup save download sauvegarde',
+        keywords: 'export json backup save download sauvegarde ticktakt',
         run: () => { downloadProjectJson(project); onClose(); },
       },
       {
         id: 'act:print',
         group: 'Actions',
-        label: 'Imprimer / Exporter PDF A3',
-        hint: 'Print',
+        label: isFr ? 'Imprimer / Exporter PDF A3' : 'Print / Export PDF A3',
+        hint: isFr ? 'Imprimer' : 'Print',
         keywords: 'print pdf a3 imprimer rapport report',
         run: () => { onClose(); setTimeout(printReport, 60); },
       },
       {
         id: 'act:theme',
         group: 'Actions',
-        label: isDark ? 'Passer en thème Clair' : 'Passer en thème Sombre',
-        hint: isDark ? 'Light' : 'Dark',
+        label: isDark ? (isFr ? 'Passer en thème Clair' : 'Switch to Light theme') : (isFr ? 'Passer en thème Sombre' : 'Switch to Dark theme'),
+        hint: isDark ? (isFr ? 'Clair' : 'Light') : (isFr ? 'Sombre' : 'Dark'),
         keywords: 'theme dark light sombre clair mode',
         run: () => { store.setPrefs({ theme: isDark ? 'light' : 'dark' }); onClose(); },
       },
@@ -287,7 +288,7 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
   if (!open) return null;
 
   return (
-    <div className="jump-backdrop" id="command-palette" role="dialog" aria-label="Rechercher dans TimeStudy" onClick={onClose}>
+    <div className="jump-backdrop" id="command-palette" role="dialog" aria-label="Search TickTakt" onClick={onClose}>
       <div className="card col" style={{ width: 'min(640px, 94vw)', maxHeight: '74vh', padding: 12, gap: 8 }} onClick={e => e.stopPropagation()}>
         <div className="row" style={{ gap: 8 }}>
           <Icon name="search" size={15} />

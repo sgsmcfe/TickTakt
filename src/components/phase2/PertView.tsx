@@ -257,7 +257,7 @@ export function PertView() {
               ]}
             />
             <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}><Icon name="link" size={13} /> Auto-chain sequence</button>
-            <button type="button" className="btn sm ghost" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>
+            <button type="button" className="btn sm" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>
             {sim && hasSimPredecessors ? (
               <button type="button" className="btn sm ghost" id="btn-pert-reset-sim" onClick={resetSimPert} title="Restore measured PERT links in Simulation">
                 ↺ Reset Sim PERT
@@ -414,7 +414,7 @@ export function PertView() {
                         fill={n.critical ? 'color-mix(in srgb, var(--muda) 16%, var(--panel-2))' : 'var(--panel-2)'}
                       />
                       <text x={7} y={14} fontSize={10.5} fontWeight={700} fill="var(--text)">
-                        {headText.slice(0, 15)}{headText.length > 15 ? '…' : ''}
+                        {headText.slice(0, 12)}{headText.length > 12 ? '…' : ''}
                       </text>
                       <text x={NODE_W - 6} y={14} textAnchor="end" fontSize={10} fontWeight={700} fill={n.critical ? 'var(--muda)' : 'var(--accent)'}>
                         {fmt(n.durationSec)}

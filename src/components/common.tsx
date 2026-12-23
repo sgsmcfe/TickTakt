@@ -96,7 +96,7 @@ export function pageTitle(title: string, sub?: string, helpView?: ViewId, compac
   return (
     <div className={`page-head${compact ? ' compact' : ''}`}>
       <div className="page-head-row">
-        <h2>{title}</h2>
+        <h1 className="page-h1">{title}</h1>
         {helpView ? <ModuleHelpButton viewId={helpView} /> : null}
       </div>
       {sub ? <span className="muted small">{sub}</span> : null}

@@ -18,7 +18,7 @@ export function SettingsDrawer({
   const { project, ui, store } = useStudy();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const prefs = ui.prefs;
-  const lang = prefs.lang ?? 'fr';
+  const lang = prefs.lang ?? 'en';
 
   useEffect(() => {
     if (open) setTab(initialTab);
@@ -282,7 +282,7 @@ export function SettingsDrawer({
               <div className="col" style={{ gap: 6 }}>
                 <span className="small muted"><b>{tr(lang, 'set.printFormat')}</b></span>
                 <div className="seg">
-                  <button type="button" className={(prefs.printFormat ?? 'a3') === 'a3' ? 'on' : ''} onClick={() => store.setPrefs({ printFormat: 'a3' })}>A3 Paysage</button>
+                  <button type="button" className={(prefs.printFormat ?? 'a3') === 'a3' ? 'on' : ''} onClick={() => store.setPrefs({ printFormat: 'a3' })}>{tr(lang, 'set.printA3')}</button>
                   <button type="button" className={prefs.printFormat === 'a4' ? 'on' : ''} onClick={() => store.setPrefs({ printFormat: 'a4' })}>A4</button>
                 </div>
               </div>
@@ -301,8 +301,8 @@ export function SettingsDrawer({
               <div className="col" style={{ gap: 6 }}>
                 <span className="small muted"><b>{tr(lang, 'set.csvSep')}</b></span>
                 <div className="seg">
-                  <button type="button" className={(prefs.csvDelimiter ?? ';') === ';' ? 'on' : ''} onClick={() => store.setPrefs({ csvDelimiter: ';' })}>; (FR / Excel EU)</button>
-                  <button type="button" className={prefs.csvDelimiter === ',' ? 'on' : ''} onClick={() => store.setPrefs({ csvDelimiter: ',' })}>, (US / Standard)</button>
+                  <button type="button" className={(prefs.csvDelimiter ?? ';') === ';' ? 'on' : ''} onClick={() => store.setPrefs({ csvDelimiter: ';' })}>; (EU / FR)</button>
+                  <button type="button" className={prefs.csvDelimiter === ',' ? 'on' : ''} onClick={() => store.setPrefs({ csvDelimiter: ',' })}>, (Standard)</button>
                 </div>
               </div>
             </div>
@@ -311,43 +311,43 @@ export function SettingsDrawer({
           {tab === 'storage' ? (
             <div className="col" style={{ gap: 14 }}>
               <div className="col" style={{ gap: 6 }}>
-                <b>Autosave &amp; Backup</b>
+                <b>{tr(lang, 'set.storageTitle')}</b>
                 <p className="small muted" style={{ margin: 0 }}>
-                  IndexedDB active{as.lastBrowserSavedAt ? ` · ${new Date(as.lastBrowserSavedAt).toLocaleTimeString()}` : ''}.
+                  {tr(lang, 'set.idbActive')}{as.lastBrowserSavedAt ? ` · ${new Date(as.lastBrowserSavedAt).toLocaleTimeString()}` : ''}.
                 </p>
                 {hasFolderApi ? (
                   <div className="col" style={{ gap: 6 }}>
                     <p className="small muted" style={{ margin: 0 }}>
-                      Folder: <b>{as.folder || '— none —'}</b> (<span className="mono">{projectFileName(project)}</span>)
+                      {tr(lang, 'set.folder')}: <b>{as.folder || tr(lang, 'set.none')}</b> (<span className="mono">{projectFileName(project)}</span>)
                     </p>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <button type="button" className="btn sm" id="btn-choose-folder" onClick={() => void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); })}>
-                        <Icon name="folder" size={13} /> Choose folder…
+                        <Icon name="folder" size={13} /> {tr(lang, 'set.chooseFolder')}
                       </button>
-                      {as.status === 'needs_permission' ? <button type="button" className="btn sm primary" onClick={() => void store.autosaver.reconnect()}>Reconnect</button> : null}
-                      {as.folder ? <button type="button" className="btn sm ghost" onClick={() => void store.autosaver.forget()}>Stop</button> : null}
+                      {as.status === 'needs_permission' ? <button type="button" className="btn sm primary" onClick={() => void store.autosaver.reconnect()}>{tr(lang, 'set.reconnect')}</button> : null}
+                      {as.folder ? <button type="button" className="btn sm ghost" onClick={() => void store.autosaver.forget()}>{tr(lang, 'set.stop')}</button> : null}
                     </div>
                   </div>
                 ) : (
                   <div className="col" style={{ gap: 6 }}>
                     <p className="small muted" style={{ margin: 0 }}>
-                      {isBraveBrowser() ? 'Brave disables File System Access by default.' : 'Direct folder sync requires Chrome/Edge or Brave FSA flag.'}
+                      {isBraveBrowser() ? tr(lang, 'set.braveNote') : tr(lang, 'set.fsaNote')}
                     </p>
                     <button type="button" className="btn sm" id="btn-copy-brave-flag" onClick={() => {
                       void navigator.clipboard?.writeText(BRAVE_FSA_FLAG_URL).catch(() => {});
                       store.toast(`Copied ${BRAVE_FSA_FLAG_URL}`);
-                    }}>Copy Brave flag URL</button>
+                    }}>{tr(lang, 'set.copyBrave')}</button>
                   </div>
                 )}
               </div>
 
               <label className="field" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                <span>Auto-backup JSON</span>
+                <span>{tr(lang, 'set.autoBackup')}</span>
                 <select id="sel-auto-backup" aria-label="Periodic JSON auto-backup" value={backupMin} onChange={e => store.setPrefs({ autoBackupMin: Number(e.target.value) || 0 })}>
-                  <option value={0}>Off</option>
-                  <option value={5}>Every 5 min</option>
-                  <option value={10}>Every 10 min</option>
-                  <option value={15}>Every 15 min</option>
+                  <option value={0}>{tr(lang, 'set.off')}</option>
+                  <option value={5}>{tr(lang, 'set.everyMin', { min: '5' })}</option>
+                  <option value={10}>{tr(lang, 'set.everyMin', { min: '10' })}</option>
+                  <option value={15}>{tr(lang, 'set.everyMin', { min: '15' })}</option>
                 </select>
               </label>
 
@@ -362,14 +362,14 @@ export function SettingsDrawer({
           {tab === 'shortcuts' ? (
             <div className="tablewrap">
               <table className="t" style={{ tableLayout: 'fixed', width: '100%' }}>
-                <thead><tr><th style={{ width: 124 }}>Touche</th><th>Action</th></tr></thead>
+                <thead><tr><th style={{ width: 124 }}>{tr(lang, 'set.scKey')}</th><th>{tr(lang, 'set.scAction')}</th></tr></thead>
                 <tbody>
-                  <tr><td><span className="kbd">A</span>–<span className="kbd">Z</span></td><td style={{ whiteSpace: 'normal' }}>Démarrer / arrêter l’opération associée (Capture)</td></tr>
-                  <tr><td><span className="kbd">Espace</span></td><td style={{ whiteSpace: 'normal' }}>Lecture / Pause vidéo ou chrono</td></tr>
-                  <tr><td><span className="kbd">←</span> / <span className="kbd">→</span></td><td style={{ whiteSpace: 'normal' }}>Saut vidéo (±{prefs.videoSeekStepSec ?? 2} s)</td></tr>
-                  <tr><td><span className="kbd">Ctrl+K</span> / <span className="kbd">⌘K</span></td><td style={{ whiteSpace: 'normal' }}>Palette de recherche rapide</td></tr>
-                  <tr><td><span className="kbd">Ctrl+Z</span> / <span className="kbd">Ctrl+Y</span></td><td style={{ whiteSpace: 'normal' }}>Annuler / Rétablir</td></tr>
-                  <tr><td><span className="kbd">Échap</span></td><td style={{ whiteSpace: 'normal' }}>Fermer tiroir / modale / pop-up</td></tr>
+                  <tr><td><span className="kbd">A</span>–<span className="kbd">Z</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scAZ')}</td></tr>
+                  <tr><td><span className="kbd">Space</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scSpace')}</td></tr>
+                  <tr><td><span className="kbd">←</span> / <span className="kbd">→</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scArrows', { s: String(prefs.videoSeekStepSec ?? 2) })}</td></tr>
+                  <tr><td><span className="kbd">Ctrl+K</span> / <span className="kbd">⌘K</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scCmdK')}</td></tr>
+                  <tr><td><span className="kbd">Ctrl+Z</span> / <span className="kbd">Ctrl+Y</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scUndo')}</td></tr>
+                  <tr><td><span className="kbd">Esc</span></td><td style={{ whiteSpace: 'normal' }}>{tr(lang, 'set.scEsc')}</td></tr>
                 </tbody>
               </table>
             </div>

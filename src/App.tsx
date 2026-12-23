@@ -25,7 +25,7 @@ import { OperationEditor } from './components/phase1/SmartInspectorPanel';
 import { TopbarCommandPalette } from './components/TopbarCommandPalette';
 import { TooltipOverlay } from './components/TooltipOverlay';
 import { TableColumnResizer } from './components/TableColumnResizer';
-import { Icon } from './components/Icons';
+import { BrandMark, BrandWordmark, Icon } from './components/Icons';
 import { FileMenu } from './components/FileMenu';
 import { SettingsDrawer, type SettingsTab } from './components/SettingsDrawer';
 import { tr, type I18nKey } from './utils/i18n';
@@ -39,7 +39,7 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
       <div className="empty" role="alert" id="error-boundary">
         <h3>Something went wrong in this view.</h3>
         <p className="small mono">{this.state.error.message}</p>
-        <p className="small">Your data is safe. Try another view, Undo (Ctrl+Z), or export the project as .json.</p>
+        <p className="small">Your data is safe. Try another view, Undo (Ctrl+Z), or export the project as .ticktakt.json.</p>
         <button className="btn" onClick={() => this.setState({ error: null })}>Retry</button>
       </div>
     );
@@ -55,7 +55,7 @@ export function App() {
   const [presentationMode, setPresentationMode] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
-  const lang = ui.prefs.lang ?? 'fr';
+  const lang = ui.prefs.lang ?? 'en';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -91,6 +91,7 @@ export function App() {
   const pillar = viewPillar(view);
   const isCapture = view === 'phase1';
   const sim = project.kaizen.active;
+  const showWelcome = ui.loaded && !ui.prefs.welcomeDismissed && !presentationMode;
 
   useEffect(() => {
     if (ui.prefs.autoCollapseSidebarInCapture && isCapture && !ui.prefs.sidebarCollapsed) {
@@ -156,10 +157,10 @@ export function App() {
               type="button"
               id="topbar-study-name"
               className="btn sm ghost topbar-study-btn"
-              title={tr(lang, 'topbar.renameTip')}
+              title={`${project.name} — ${tr(lang, 'topbar.renameTip')}`}
               onClick={() => { setRenameDraft(project.name); setRenaming(true); }}
             >
-              {project.name} <span className="faint">✎</span>
+              <span className="study-label">{project.name}</span> <span className="faint" aria-hidden="true">✎</span>
             </button>
           )}
           <span className="spacer" />
@@ -192,7 +193,7 @@ export function App() {
             title={tr(lang, 'set.presMode')}
             onClick={() => setPresentationMode(p => !p)}
           >
-            <Icon name="present" size={13} /> Presentation mode
+            <Icon name="present" size={13} /> {tr(lang, 'topbar.present')}
           </button>
           <button
             type="button"
@@ -205,12 +206,28 @@ export function App() {
             <Icon name="settings" size={13} /> {tr(lang, 'topbar.settings')}
           </button>
         </div>
+        {showWelcome ? (
+          <div className="welcome-strip no-print" id="welcome-strip">
+            <span className="muted" style={{ fontWeight: 600 }}>{tr(lang, 'welcome.label')}</span>
+            <button type="button" id="btn-welcome-new" className="btn sm primary" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.newProject('New Study'); }}>
+              <Icon name="video" size={13} /> {tr(lang, 'welcome.newVideo')}
+            </button>
+            <button type="button" id="btn-welcome-live" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); store.startLiveStopwatch(); }}>
+              <Icon name="stopwatch" size={13} /> {tr(lang, 'welcome.live')}
+            </button>
+            <button type="button" id="btn-welcome-pro" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.loadDemo('pro'); }}>
+              <Icon name="yamazumi" size={13} /> {tr(lang, 'welcome.demoPro')}
+            </button>
+            <span className="spacer" />
+            <button type="button" id="btn-welcome-dismiss" className="btn sm ghost" aria-label={tr(lang, 'welcome.dismiss')} onClick={() => store.setPrefs({ welcomeDismissed: true })}>✕</button>
+          </div>
+        ) : null}
         {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>KAIZEN SIMULATION MODE</b> — changes to Takt, steps, buffers, Muda, splits, SMED, VSM &amp; Spaghetti do <b>not</b> alter your measured baseline.</span></span>
+            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
             <span className="spacer" />
             <label className="row small" style={{ gap: 4 }}>
-              <span>Fixed Sim Takt (s)</span>
+              <span>{tr(lang, 'sim.fixedTakt')}</span>
               <input
                 id="in-sim-takt"
                 type="number"
@@ -235,7 +252,24 @@ export function App() {
           </div>
         ) : null}
         <div className={`content ${isCapture ? 'flush' : ''}`}>
+          <div className="print-only print-header">
+            <div className="print-header-brand">
+              <BrandMark size={24} />
+              <BrandWordmark className="brand-name" />
+              <span style={{ color: '#3a3630', fontWeight: 600 }}>· {project.name}</span>
+            </div>
+            <div className="print-header-meta mono">
+              <span>{tr(lang, `nav.${view}` as I18nKey)}</span>
+              <span>{sim ? 'Simulation (T1)' : 'Measured (T0)'}</span>
+              {project.governance?.author ? <span>{project.governance.author}</span> : null}
+              <span>{new Date().toISOString().slice(0, 10)}</span>
+            </div>
+          </div>
           <ErrorBoundary resetKey={view}>{content}</ErrorBoundary>
+          <div className="print-only print-footer mono">
+            <span>TickTakt v2.0.0 · https://sgsmcfe.github.io/TickTakt/</span>
+            <span>© 2026 Simon Guimas · PolyForm Shield 1.0.0</span>
+          </div>
         </div>
       </main>
       {presentationMode ? (

@@ -9,6 +9,7 @@ export const DEMO_CYCLES = 15;
 export const DEMO_DURATION_SEC = DEMO_CYCLES * DEMO_CYCLE_SEC + 20;
 
 export { buildDemoProjectB, DEMO_B_PROJECT_ID, DEMO_B_VIDEO_ID, DEMO_B_LIVE_ID } from './demoEvPack';
+export { buildDemoAeroDrive, DEMO_PRO_PROJECT_ID, DEMO_PRO_VIDEO_ID, DEMO_PRO_LIVE_ID } from './demoAeroDrive';
 
 /** Deterministic PRNG so the demo (and its tests) are 100% reproducible. */
 export function mulberry32(seed: number) {

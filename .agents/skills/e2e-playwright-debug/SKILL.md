@@ -13,7 +13,7 @@ description: >-
 # Playwright E2E Harness, Targeted Slices & Contractual DOM Selectors
 
 ## 1. Three-Script Architecture (`playwright-core` against `vite preview`)
-All 3 scripts require a fresh production bundle (`npm run build` / `npx vite build --logLevel warn`) before running, enforce **0 external network requests**, assert **0 `console.error` / `pageerror` / `NaN` / `Infinity` / `undefined`**, and expose the live store at `window.__timestudy`:
+All 3 scripts require a fresh production bundle (`npm run build` / `npx vite build --logLevel warn`) before running, enforce **0 external network requests**, assert **0 `console.error` / `pageerror` / `NaN` / `Infinity` / `undefined`**, and expose the live store at `window.__ticktakt` (legacy alias `window.__timestudy`):
 
 | Suite | Port | Script | Purpose |
 |---|---:|---|---|

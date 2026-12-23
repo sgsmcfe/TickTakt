@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="sgsmcfe/TimeStudy"
+REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo 'sgsmcfe/TickTakt')"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 

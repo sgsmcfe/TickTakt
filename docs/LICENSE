@@ -25,7 +25,7 @@ Human-readable summary:
 
 Scope Note:
 This license applies solely to the documentation in `docs/`.
-The TimeStudy software source code (outside `docs/`) is licensed separately under the PolyForm Shield License 1.0.0 (Source-Available, non-competing use); see the root `LICENSE` and `NOTICE` files.
+The TickTakt software source code (outside `docs/`) is licensed separately under the PolyForm Shield License 1.0.0 (Source-Available, non-competing use); see the root `LICENSE` and `NOTICE` files.
 
 Commercial Licensing:
 For commercial use of this documentation (e.g., corporate training programs or consulting materials), please contact Simon Guimas via GitHub (https://github.com/sgsmcfe) or LinkedIn (https://fr.linkedin.com/in/simon-guimas).

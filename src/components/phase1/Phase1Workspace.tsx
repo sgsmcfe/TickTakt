@@ -150,14 +150,14 @@ export function Phase1Workspace() {
       className="p1-pane"
       style={dropPane === k ? { outline: '2px dashed var(--accent)', outlineOffset: -2 } : undefined}
       onDragOver={e => {
-        if (e.dataTransfer.types.includes('text/timestudy-pane')) {
+        if (e.dataTransfer.types.includes('text/ticktakt-pane') || e.dataTransfer.types.includes('text/timestudy-pane')) {
           e.preventDefault();
           if (dropPane !== k) setDropPane(k);
         }
       }}
       onDragLeave={() => { if (dropPane === k) setDropPane(null); }}
       onDrop={e => {
-        const from = e.dataTransfer.getData('text/timestudy-pane') as 'video' | 'timeline' | 'feed' | '';
+        const from = (e.dataTransfer.getData('text/ticktakt-pane') || e.dataTransfer.getData('text/timestudy-pane')) as 'video' | 'timeline' | 'feed' | '';
         setDropPane(null);
         if (from === 'video' || from === 'timeline' || from === 'feed') {
           e.preventDefault();

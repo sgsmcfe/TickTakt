@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 380" width="1280" height="380" fill="none">
+  <defs>
+    <mask id="hero-pendulum-cut">
+      <rect x="0" y="0" width="1280" height="380" fill="white" />
+      <line x1="168" y1="226" x2="232" y2="116" stroke="black" stroke-width="19" stroke-linecap="round" />
+      <circle cx="168" cy="226" r="13" fill="black" />
+    </mask>
+  </defs>
+
+  <!-- Solid Paper Stone surface (no grid clutter) with crisp architectural framing -->
+  <rect width="1280" height="380" rx="12" fill="#EFECE4" />
+  <rect x="20" y="20" width="1240" height="340" rx="6" fill="#EFECE4" stroke="#C2B9A9" stroke-width="1.2" />
+  <line x1="56" y1="296" x2="1224" y2="296" stroke="#C2B9A9" stroke-width="1" />
+
+  <!-- Exact TickTakt Monochrome Metronome Mark -->
+  <g stroke="#1746A2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 190 122 A 78 78 0 0 1 245 174" stroke-width="3.2" stroke-dasharray="5.5 7.5" />
+    <line x1="74" y1="226" x2="102" y2="226" stroke-width="3.2" stroke-dasharray="6 6" />
+    <line x1="234" y1="226" x2="262" y2="226" stroke-width="3.2" stroke-dasharray="6 6" />
+    <polygon points="168,90 102,252 234,252" stroke-width="4.4" />
+    <line x1="155" y1="121" x2="181" y2="121" stroke-width="3.6" />
+    <line x1="113" y1="226" x2="223" y2="226" stroke-width="4" />
+    <path d="M 115 252 L 119 264 L 134 264 L 138 252" stroke-width="3.8" />
+    <path d="M 198 252 L 202 264 L 217 264 L 221 252" stroke-width="3.8" />
+    <line x1="96" y1="264" x2="240" y2="264" stroke-width="3.8" />
+    <line x1="78" y1="264" x2="86" y2="264" stroke-width="3.8" />
+    <line x1="250" y1="264" x2="258" y2="264" stroke-width="3.8" />
+    <g mask="url(#hero-pendulum-cut)">
+      <line x1="168" y1="122" x2="168" y2="216" stroke-width="3" />
+      <rect x="153" y="156" width="30" height="8" rx="1.5" fill="#1746A2" stroke="none" />
+      <rect x="146" y="169" width="44" height="8" rx="1.5" fill="#1746A2" stroke="none" />
+      <rect x="139" y="182" width="58" height="8" rx="1.5" fill="#1746A2" stroke="none" />
+      <rect x="131" y="195" width="74" height="8" rx="1.5" fill="#1746A2" stroke="none" />
+      <rect x="124" y="208" width="88" height="8" rx="1.5" fill="#1746A2" stroke="none" />
+    </g>
+    <g transform="translate(168 226) rotate(30)">
+      <rect x="-3.8" y="-104" width="7.6" height="94" rx="1.6" stroke-width="3.4" fill="none" />
+      <polygon points="-13.2,-102 13.2,-102 9.2,-80 -9.2,-80" stroke-width="3.8" fill="#EFECE4" />
+      <rect x="-3.6" y="-120" width="7.2" height="18" rx="1.2" stroke-width="3.4" fill="none" />
+    </g>
+    <circle cx="168" cy="226" r="8.4" stroke-width="4.4" fill="#EFECE4" />
+  </g>
+
+  <!-- Clean Wordmark (Tick 400 + Takt 700, zero subtitle under logo) -->
+  <text x="312" y="176" fill="#1746A2" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="88" letter-spacing="-2.4">
+    <tspan font-weight="400">Tick</tspan><tspan font-weight="700">Takt</tspan>
+  </text>
+
+  <!-- Crisp factual engineering line -->
+  <text x="316" y="224" fill="#141311" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.2">
+    Video &amp; Live Time Study · Mixed-Model Yamazumi · SMED · PERT · Spaghetti A* · TWI SOP · PDCA ROI
+  </text>
+
+  <!-- Instrument hairline metadata bar (no biscuit pills) -->
+  <text x="56" y="334" fill="#3A3630" font-family="JetBrains Mono, Consolas, ui-monospace, monospace" font-size="16" font-weight="600" letter-spacing="0.4">
+    100% LOCAL IN BROWSER   │   ZERO CLOUD UPLOAD   │   3 PILLARS · 16 VIEWS   │   12-SHEET EXCEL   │   14×14 PX PRIVACY BLUR
+  </text>
+</svg>
