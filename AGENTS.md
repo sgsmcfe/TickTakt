@@ -10,8 +10,8 @@ Règles bloquantes pour les comptes Antigravity opérant en équipe sur `sgsmcfe
 5. **TypeScript strict** : `noUncheckedIndexedAccess: true` — 0 erreur `tsc --noEmit`.
 6. **Licences** : code `PolyForm Shield 1.0.0` (`LICENSE`, `NOTICE`), docs `CC BY-NC-SA 4.0` (`docs/LICENSE`), MAJ `THIRD_PARTY_NOTICES.md` si dépendance runtime modifiée.
 
-## 2. Économie de Tokens & 11 Skills (`.agents/skills/`)
-- **Activer le skill dédié** (`lookup_skill`) : PR/CI (`ship-pr`), parallèle 2 comptes/refactor (`team-sharding-refactor`), Simulation/PDCA (`simulation-kaizen-pdca`), Yamazumi/PERT/SWCT (`yamazumi-pert-swct`), formules Lean (`lean-engine-formula`), schéma/XLSX (`schema-store-xlsx`), API store (`studystore-state-api`), Phase 1 (`phase1-capture-timeline`), SOP/REBA/Diff (`sop-ergo-governance`), UI/SVG/WCAG (`ui-kaizen-a3-wcag`), E2E/sélecteurs DOM (`e2e-playwright-debug`).
+## 2. Économie de Tokens & 12 Skills (`.agents/skills/`)
+- **Activer le skill dédié** (`lookup_skill`) : PR/CI (`ship-pr`), parallèle 2 comptes/refactor (`team-sharding-refactor`), Simulation/PDCA (`simulation-kaizen-pdca`), Yamazumi/PERT/SWCT (`yamazumi-pert-swct`), formules Lean (`lean-engine-formula`), aide modules & Mémoire (`module-help-docs`), schéma/XLSX (`schema-store-xlsx`), API store (`studystore-state-api`), Phase 1 (`phase1-capture-timeline`), SOP/REBA/Diff (`sop-ergo-governance`), UI/SVG/WCAG (`ui-kaizen-a3-wcag`), E2E/sélecteurs DOM (`e2e-playwright-debug`).
 - **Lecture chirurgicale** : `rg -n` puis `view_file` borné (`StartLine`..`EndLine`). Ne jamais lire un gros fichier en entier ni coder en dur le nombre de tests dans les `.md`.
 
 ## 3. Documentation Ciblée par Impact (Zéro Churn)
