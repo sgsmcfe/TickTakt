@@ -55,6 +55,13 @@ Industrial engineering software often hides assumptions behind "black-box" avera
 
 **Cross-module data flow:** Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).
 
+**How to use this module properly:**
+1. Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and walking speed (1.2 m/s default) in the header bar first.
+2. Create your Stations, Operators, and material Locations (racks, bins, buffers), then click "Place all missing" to auto-place unpositioned items onto the grid.
+3. Drag and resize each block to its actual floor footprint and set its Access side (Top / Bottom / Left / Right / Center) to the exact side where the operator picks or places parts.
+4. Draw Obstacles (conveyors, pillars, cabinets, fences) so the A* pathfinder computes realistic detours instead of straight-line shortcuts.
+5. Toggle Sim mode (top-right) whenever you want to test a virtual relayout without altering your measured baseline floorplan.
+
 **Key formulas:**
 ```text
 d_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [octile A* heuristic]
@@ -89,6 +96,13 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 **Why this methodological choice?** Separating cyclic work, off-cycle work (every X pieces, time interval, or SMED changeover), batch mode (`batchSize`), and Basic MOST predetermined time gives every downstream engine (Variations, Yamazumi, PERT, VSM) a single source of truth.
 
 **Cross-module data flow:** Feeds: Time Study (A–Z hotkeys & Auto routing), Variations & Mudas, Yamazumi, PERT, SWCT Gantt, SMED, and Mini-VSM.
+
+**How to use this module properly:**
+1. Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step), or bulk-load via Import Matrix (.csv/.xlsx).
+2. Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.
+3. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
+4. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station (immovable monument in Yamazumi), link PERT Predecessors, or override Rating/PFD.
+5. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.
 
 **Key formulas:**
 ```text
@@ -125,6 +139,13 @@ t_unit_batch = t_raw / batchSize
 
 **Cross-module data flow:** Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.
 
+**How to use this module properly:**
+1. Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).
+2. Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).
+3. Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.
+4. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
+5. Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.
+
 **Key formulas:**
 ```text
 raw_duration = max(0, endSec - startSec)
@@ -160,6 +181,12 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 
 **Cross-module data flow:** Governs: all Analysis engines (Variations, Yamazumi, SWCT Gantt, PERT, Mini-VSM, Spaghetti, Capacity) and the PDCA ROI Hub.
 
+**How to use this module properly:**
+1. Pick a Methodology Preset matching your plant standard (e.g., Lean LRT Standard, ISO/ILO Mean, Conservative 95%) or customize individual parameters.
+2. Choose the Reference Basis (LRT, Mean, Min, Max, or LRT + Variation) that drives Yamazumi, SWCT Gantt, PERT, and Mini-VSM.
+3. Tune the LRT bounds (tolerance %, tolerance s, minRepeats), Outlier filter (Tukey IQR or Grubbs), and Sample Adequacy (confidence %, error margin ±%).
+4. Configure Performance Rating (%) and PFD Allowance (%) defaults, then review the live KPI impact summary at the bottom before moving to Pillar 2.
+
 **Key formulas:**
 ```text
 manual_factor = (performanceRatingPct / 100) × (1 + pfdAllowancePct / 100)
@@ -194,6 +221,12 @@ LRT = min { t_i : #{ t_j ∈ [t_i, t_i + max(tolSec, t_i·tolPct/100)] } ≥ min
 
 **Cross-module data flow:** Aggregates: Statistics (LRT & Mudas), Yamazumi (Bottleneck & LBE), Capacity (Takt & Headcount), Mini-VSM (Lead Time), and PDCA (Annual ROI).
 
+**How to use this module properly:**
+1. Check the PERT alert banner at the top first: if any precedence violations are flagged, resolve them before presenting metrics.
+2. Review the 4 executive KPIs: Takt Time, Bottleneck vs. Takt, Line Balance Efficiency (LBE %), and VSM Lead Time / PCE (%).
+3. Toggle Sim (top-right) to contrast the Measured Baseline (T0) against the Kaizen Future State (T1) live.
+4. Use Print / PDF A3 or Presentation mode in the top bar to present the executive summary directly in Gemba or steering reviews.
+
 **Key formulas:**
 ```text
 Theoretical headcount = Total work content / Takt
@@ -225,6 +258,12 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 **Why this methodological choice?** TimeStudy pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.
 
 **Cross-module data flow:** Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.
+
+**How to use this module properly:**
+1. Scan the Per-Operation LRT table to spot rows where N < N_req (insufficient sample) or where Outliers (Tukey/Grubbs) are flagged.
+2. Click any operation row to launch the 2×2 Multi-Clip PiP Viewer and compare the fastest repeatable cycle (LRT) side-by-side against slow cycles.
+3. Inspect the Muda & Unexplained Gap Pareto to isolate the vital few causes driving 80% of lost seconds.
+4. Click "Create PDCA" on any Pareto item (muda_note) to turn a recurring waste cause directly into a quantified Kaizen action.
 
 **Key formulas:**
 ```text
@@ -261,6 +300,12 @@ CV% = (s / x̄) × 100
 
 **Cross-module data flow:** Reads: Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Click any bar to inspect its video clips in `#pip-modal`.
 
+**How to use this module properly:**
+1. Start with View A — Observed Sequence to inspect the actual chronological timeline of a recorded cycle (overlaps, idle gaps, walking).
+2. Switch to View B — Standard Work Combination Table (SWCT) built from reference times (LRT/Kaizen) and PERT precedence links.
+3. Spot Wait / Blocking segments (operator waiting on an automatic machine or upstream predecessor) and compare the Longest Standard Cycle against Takt.
+4. Click any Gantt bar to open its underlying video takes in #pip-modal and verify the sequence visually.
+
 **Key formulas:**
 ```text
 start(op) = max( resource_ready(op),  max_{p ∈ coupled_preds} end(p) )
@@ -295,6 +340,12 @@ masked_start = machine_start + masked_offset   (superimposed inside machine wind
 
 **Cross-module data flow:** Reads: Operations & Buffers (Measured or Sim). Constrains: Yamazumi RPW auto-balance, SWCT Gantt order, and Mini-VSM converging branches.
 
+**How to use this module properly:**
+1. Read the network left-to-right: red-highlighted nodes form the Critical Path (Slack = 0), setting the minimum theoretical cycle time.
+2. To add a precedence constraint (A must finish before B), drag from A connector (●) onto B; cyclic loops are automatically prevented.
+3. Click any arrow to remove a link, or edit predecessors directly in the numbered table below the diagram.
+4. Toggle Sim to test parallelizing tasks without altering measured precedence, then check the ripple effect in Yamazumi and SWCT Gantt.
+
 **Key formulas:**
 ```text
 ES(v) = max_{u ∈ active_preds(v)} EF(u),   EF(u) = ES(u) + dur(u)
@@ -328,6 +379,13 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 **Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
 
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
+
+**How to use this module properly:**
+1. Select the grouping (By Operator or By Station) and metric (LRT, LRT + Variation, Mean, or Max) to compare each stacked bar against the red Takt line.
+2. Toggle Sim mode to unlock Kaizen levers: drag-and-drop operations across stations, run Auto-Balance RPW (respects Fixed Stations and PERT), or test Shared Baton Zones.
+3. Enable Machine Masking (Steady-state or 1-in-K) on MACHINE steps when the operator performs manual work elsewhere during automatic run time.
+4. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios to size headcount to demand.
+5. Create or activate PDCA cards directly from balancing actions to lock savings into the ROI Hub.
 
 **Key formulas:**
 ```text
@@ -365,6 +423,12 @@ LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100
 
 **Cross-module data flow:** Reads: SMED operations & Video/Live observations. Feeds: PDCA (`smedEffect` & financial ROI) and Capacity.
 
+**How to use this module properly:**
+1. Ensure changeover steps are timed (via Focus = SMED in Video or Live) and classified as IED (Internal, machine stopped) vs. OED (External, machine running).
+2. Apply 4-Stage SMED levers in simulation: convert preparable IED tasks into OED (Stage 2) and streamline remaining internal steps (Stage 3: quick-release fixtures).
+3. Test Pit-Crew parallelism (1..K operators) to run simultaneous internal tasks and see the resulting machine downtime reduction.
+4. Tune the EPEI target (changeovers/week or lot size) and click "Create PDCA" to feed recovered machine hours directly into the ROI Hub.
+
 **Key formulas:**
 ```text
 SMED_after = max_{crew ∈ 1..4} Σ_{op ∈ IED_crew} dur_after(op)
@@ -399,6 +463,12 @@ EPEI (days) = (N_SKUs × SMED_after_h) / available_hours_per_day
 
 **Cross-module data flow:** Reads: Shopfloor Layout (blocks & obstacles), Operations (sequence & frequency), and Sim Layout / PDCA. Feeds: PDCA (`walking`) and SWS.
 
+**How to use this module properly:**
+1. Verify that every station and location referenced by operations is placed on the Shopfloor Layout with accurate access sides and obstacles.
+2. Review total walking distance (m or ft), walking seconds per cycle, and the Top Congested Corridors table.
+3. Toggle Sim mode to drag or resize blocks directly on the map and watch A* walking paths recalculate live.
+4. Sync operator moves from Yamazumi or Water Spider, then click "Create PDCA" on a heavy corridor to quantify walking seconds saved.
+
 **Key formulas:**
 ```text
 f(n) = g(n) + h(n)   where  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [admissible octile A*]
@@ -431,6 +501,12 @@ t_walk/piece (s) = d_total/piece / walkingSpeedMps
 **Why this methodological choice?** Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TimeStudy contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.
 
 **Cross-module data flow:** Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.
+
+**How to use this module properly:**
+1. Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically).
+2. Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (Little’s Law) and PCE (%) update immediately.
+3. Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.
+4. Toggle Sim to trim WIP or merge steps, then click "Create PDCA" (vsmEffect) to capture Lead Time and working-capital gains.
 
 **Key formulas:**
 ```text
@@ -466,6 +542,12 @@ PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)
 
 **Cross-module data flow:** Reads: Takt/OEE settings, Yamazumi Bottleneck & Shojinka scenarios. Feeds: PDCA (capacity actions), Mini-VSM (`Pace = takt`), and Executive Overview.
 
+**How to use this module properly:**
+1. Enter Customer Demand (units/day or week), Net Available Time per shift, and target OEE (%) to compute true Takt Time.
+2. Compare the Yamazumi Bottleneck against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).
+3. Inspect the 1×8 to 5×8 Shift Matrix and assign a Shojinka Staffing Scenario per shift to evaluate weekly capacity and utilization.
+4. In Sim mode, test a custom Sim Takt or enable capacity PDCA cards to validate volume ramp-up readiness.
+
 **Key formulas:**
 ```text
 netShiftSec = 60 × max(0, shiftGrossMin - plannedBreaksMin)
@@ -499,6 +581,12 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 **Why this methodological choice?** TimeStudy runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.
 
 **Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.
+
+**How to use this module properly:**
+1. Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).
+2. Fill in CAPEX, Annual OPEX, P / D / C / A status, owner, and due date for each action.
+3. Check "Include in Sim" on candidate actions and toggle Sim (top-right) to inspect consolidated impact on Bottleneck, annual hours saved, ROI (%), and Payback (months).
+4. Promote verified actions to A (Act / Standardized) once deployed on the shopfloor and export the portfolio to Excel (.xlsx).
 
 **Key formulas:**
 ```text
@@ -534,6 +622,12 @@ Payback (months) = (Total_CapEx / Annual_savings) × 12
 
 **Cross-module data flow:** Reads: Operations, Video Takes (`takeCode`), Shopfloor Layout (A* route for SWS), and REBA/RULA. Feeds: PDCA (`ergo`), A3 PDF Print, and Excel.
 
+**How to use this module properly:**
+1. Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.
+2. Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.
+3. Complete the REBA (1–15) / RULA (1–7) 9-factor posture assessment: high-risk scores (REBA >= 8 or RULA >= 5) allow 1-click Ergonomics PDCA card creation.
+4. Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
+
 **Key formulas:**
 ```text
 REBA (1..15) = Table_C( Table_A(Trunk, Neck, Legs) + Load,  Table_B(UpperArm, LowerArm, Wrist) + Coupling ) + Activity
@@ -566,6 +660,12 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 **Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs (Cycle, VA, Muda, Bottleneck, LBE%, VSM Lead Time, Spaghetti Walk, and SMED Setup) and per-operation deltas matched by `code` or `name`, supporting both imported `.timestudy.json` baselines (T0 vs T1) and 1-click **Measured vs. Active Simulation**.
 
 **Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).
+
+**How to use this module properly:**
+1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).
+2. Inspect the 8 KPI Diff cards (Takt, Bottleneck, Total Work, LBE %, VSM Lead Time, Walking Distance, SMED, Hours Saved) with absolute and % deltas.
+3. Review the per-operation comparison table to confirm local improvements did not shift or worsen a downstream bottleneck.
+4. Use this view after deploying Kaizen changes on the shopfloor (T1) to objectively audit realized gains against the initial baseline (T0).
 
 **Key formulas:**
 ```text

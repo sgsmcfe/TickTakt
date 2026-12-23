@@ -34,6 +34,7 @@ describe('ModuleHelp data & MEMOIRE_TECHNIQUE parity', () => {
         expect(loc.why.trim().length).toBeGreaterThan(20);
         expect(loc.whyThisWay.trim().length).toBeGreaterThan(20);
         expect(loc.dataFlow.trim().length).toBeGreaterThan(10);
+        expect(loc.howToUse.length).toBeGreaterThanOrEqual(4);
         expect(loc.formulas.length).toBeGreaterThanOrEqual(1);
         expect(loc.workedExample.title.trim().length).toBeGreaterThan(3);
         expect(loc.workedExample.steps.length).toBeGreaterThanOrEqual(2);
@@ -79,6 +80,7 @@ describe('ModuleHelpButton UI modal', () => {
 
     const modal = document.getElementById('module-help-modal');
     expect(modal).not.toBeNull();
+    expect(screen.getByText('How to use this module properly')).toBeInTheDocument();
     expect(screen.getByText('Why this module?')).toBeInTheDocument();
 
     const ghLink = modal!.querySelector('a.help-github-link') as HTMLAnchorElement | null;

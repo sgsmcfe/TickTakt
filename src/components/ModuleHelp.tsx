@@ -93,7 +93,7 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                     className={`help-tab ${tab === 'method' ? 'active' : ''}`}
                     onClick={() => setTab('method')}
                   >
-                    {lang === 'fr' ? '1. Méthode & Pourquoi' : '1. Method & Why'}
+                    {lang === 'fr' ? '1. Méthode & Mode d’emploi' : '1. Method & How to Use'}
                   </button>
                   <button
                     type="button"
@@ -120,6 +120,14 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                 <div className="help-modal-body">
                   {tab === 'method' ? (
                     <div className="help-section-stack">
+                      <section className="help-block help-example">
+                        <h4>{lang === 'fr' ? 'Comment l’utiliser correctement' : 'How to use this module properly'}</h4>
+                        <ol className="help-example-steps">
+                          {loc.howToUse.map((step, idx) => (
+                            <li key={idx}>{step}</li>
+                          ))}
+                        </ol>
+                      </section>
                       <section className="help-block">
                         <h4>{lang === 'fr' ? 'Pourquoi ce module ?' : 'Why this module?'}</h4>
                         <p>{loc.why}</p>

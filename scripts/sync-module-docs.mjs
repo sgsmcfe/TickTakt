@@ -61,6 +61,11 @@ export function renderModuleHelpMarkdown(moduleHelp) {
     lines.push('');
     lines.push(`**Cross-module data flow:** ${en.dataFlow}`);
     lines.push('');
+    lines.push('**How to use this module properly:**');
+    en.howToUse.forEach((step, idx) => {
+      lines.push(`${idx + 1}. ${step}`);
+    });
+    lines.push('');
     lines.push('**Key formulas:**');
     lines.push('```text');
     for (const f of en.formulas) {

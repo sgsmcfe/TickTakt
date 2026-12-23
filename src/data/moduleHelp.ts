@@ -5,6 +5,7 @@ export interface ModuleHelpLocale {
   why: string;
   whyThisWay: string;
   dataFlow: string;
+  howToUse: string[];
   formulas: string[];
   workedExample: { title: string; steps: string[] };
   glossary: { term: string; def: string }[];
@@ -28,6 +29,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'En génie industriel, les déplacements opérateurs et les manutentions représentent souvent 15 à 30 % du temps non-valeur ajoutée (Muda de Transport & Mouvement). Modéliser la géométrie réelle de l’atelier dès la phase Mesure évite de sous-estimer les temps de marche dans l’équilibrage et le Standard Work (Ohno, 1988 ; Niebel & Freivalds, Methods, Standards, and Work Design).',
       whyThisWay: 'TimeStudy discrétise l’atelier sur une grille métrique (0,25 m/cellule) ou impériale (1 ft/cellule) avec des points d’accès orientés (haut/bas/gauche/droite/centre) et des obstacles physiques (convoyeurs, bâtis). Ce choix permet un calcul déterministe de plus court chemin contournant les obstacles plutôt qu’une distance à vol d’oiseau irréaliste (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Alimente : Diagramme Spaghetti (distances A* et temps de marche), Standard Work Sheet / SWS (mini-plan du poste) et PDCA (actions de réimplantation).',
+      howToUse: [
+        "Définissez d’abord la taille de la pièce, l’unité (mètre 0,25 m/cell ou pied 1 ft/cell) et la vitesse de marche (1,2 m/s par défaut) dans la barre d’en-tête.",
+        "Créez vos Postes (Stations), Opérateurs et Emplacements logistiques (racks, bacs, tampons), puis cliquez sur « Place all missing » pour positionner automatiquement les éléments manquants.",
+        "Glissez-déposez et redimensionnez chaque bloc à sa position réelle, puis orientez son Point d’accès (Top / Bottom / Left / Right / Center) du côté exact de prise ou dépose.",
+        "Ajoutez des Obstacles (convoyeurs, piliers, armoires, barrières) pour forcer le pathfinder A* à calculer les vrais contournements plutôt qu’une ligne droite.",
+        "Activez le mode Sim (en haut à droite) pour tester une réimplantation virtuelle sans modifier votre plan mesuré d’origine.",
+      ],
       formulas: [
         'd_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [heuristique octile A*]',
         'd_m = cells × cellSizeM   (0,25 m métrique · 0,3048 m impérial)',
@@ -60,6 +68,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'In industrial engineering, operator walking and material handling frequently account for 15–30% of non-value-added time (Transport & Motion Muda). Capturing physical floor geometry during Pillar 1 Measurement prevents underestimating walking waste in line balancing and Standard Work (Ohno, 1988; Niebel & Freivalds, Methods, Standards, and Work Design).',
       whyThisWay: 'TimeStudy discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).',
+      howToUse: [
+        "Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and walking speed (1.2 m/s default) in the header bar first.",
+        "Create your Stations, Operators, and material Locations (racks, bins, buffers), then click \"Place all missing\" to auto-place unpositioned items onto the grid.",
+        "Drag and resize each block to its actual floor footprint and set its Access side (Top / Bottom / Left / Right / Center) to the exact side where the operator picks or places parts.",
+        "Draw Obstacles (conveyors, pillars, cabinets, fences) so the A* pathfinder computes realistic detours instead of straight-line shortcuts.",
+        "Toggle Sim mode (top-right) whenever you want to test a virtual relayout without altering your measured baseline floorplan.",
+      ],
       formulas: [
         'd_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [octile A* heuristic]',
         'd_m = cells × cellSizeM   (0.25 m metric · 0.3048 m imperial)',
@@ -97,6 +112,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Un chronométrage fiable exige une décomposition claire en éléments de travail mesurables, rattachés à un poste, un opérateur nominal, une catégorie Lean (VA / NNVA / Muda / Machine) et une fréquence d’occurrence (Kanawaty / BTE-ILO, Introduction to Work Study, 1992).',
       whyThisWay: 'Séparer les tâches cycliques, hors-cycle (périodiques par X pièces, par intervalle de temps ou par changement de série SMED), le mode lot (`batchSize`) et le temps prédéterminé Basic MOST permet à tous les moteurs aval (Variations, Yamazumi, PERT, VSM) de partager une source de vérité unique sans ressaisie.',
       dataFlow: 'Alimente : Chronométrage (raccourcis A–Z et routage Auto), Variations & Mudas, Yamazumi, PERT, Gantt SWCT, SMED et Mini-VSM.',
+      howToUse: [
+        "Choisissez le type d’opération avant d’ajouter : Cyclic / Periodic pour le cycle produit ou SMED pour un changement de série (+ Add SMED step), ou importez en masse via Import Matrix (.csv/.xlsx).",
+        "Renseignez pour chaque ligne la Catégorie Lean (VA, NNVA, MUDA, MACHINE, OFFCYCLE), le poste par défaut, l’opérateur par défaut et le raccourci clavier (A–Z).",
+        "Configurez le Batch Mode avec précision : 1-piece (temps unitaire), Batch total ÷ B (divisé par la taille du lot B), ou Periodic 1/F (exécuté toutes les F pièces).",
+        "Dépliez Advanced pour saisir un code Basic MOST (fallback si n = 0 prise), cocher Fixed Station (monument non déplaçable en Yamazumi), lier des Prédécesseurs PERT ou ajuster l’allure/PFD.",
+        "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier le catalogue mesuré.",
+      ],
       formulas: [
         't_MOST (s) = TMU_total × 0,036   (1 TMU = 0,00001 h = 0,036 s — Maynard / Zandin, 2002)',
         't_offcycle_amorti = t_base / everyPieces   (ou × pace / everyMinutes × 60)',
@@ -129,6 +151,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Reliable time study requires breaking work down into measurable work elements linked to a station, nominal operator, Lean category (VA / NNVA / Muda / Machine), and occurrence frequency (Kanawaty / BTE-ILO, Introduction to Work Study, 1992).',
       whyThisWay: 'Separating cyclic work, off-cycle work (every X pieces, time interval, or SMED changeover), batch mode (`batchSize`), and Basic MOST predetermined time gives every downstream engine (Variations, Yamazumi, PERT, VSM) a single source of truth.',
       dataFlow: 'Feeds: Time Study (A–Z hotkeys & Auto routing), Variations & Mudas, Yamazumi, PERT, SWCT Gantt, SMED, and Mini-VSM.',
+      howToUse: [
+        "Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step), or bulk-load via Import Matrix (.csv/.xlsx).",
+        "Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.",
+        "Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).",
+        "Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station (immovable monument in Yamazumi), link PERT Predecessors, or override Rating/PFD.",
+        "Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.",
+      ],
       formulas: [
         't_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)',
         't_offcycle_amortized = t_base / everyPieces   (or × pace / everyMinutes × 60)',
@@ -166,6 +195,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Capturer les temps au plus près du Gemba — sur vidéo multi-angles ou en direct sans vidéo — permet de mesurer la variabilité réelle cycle par cycle et d’ancrer chaque cause de gaspillage sur une preuve factuelle (Ohno, 1988 ; Niebel & Freivalds).',
       whyThisWay: 'Chaque prise reçoit un identifiant immuable (`takeCode`, ex. `Assembly-T0014`) qui survit aux recalages, découpes (`Split`) et fusions (`segmentGroupId`). Les notes par tag Muda (`mudaNotes`) sont strictement isolées afin qu’un second Muda coché sur la même prise n’écrase jamais la cause du premier.',
       dataFlow: 'Lit : Opérations, Opérateurs, Postes. Alimente : Variations & Mudas, Gantt observé, Yamazumi, SOP (capture photo de prise) et PiP Multi-Clips.',
+      howToUse: [
+        "Sélectionnez votre mode dans la barre de contexte : Video Timing (vidéo locale ou démo) ou Live Stopwatch (0 vidéo requise pour le chronométrage Gemba en direct).",
+        "Réglez le filtre Focus (All, Time Study, SMED) et le routage opérateur (Auto suit l’opérateur par défaut de l’opération ; Override force l’opérateur sélectionné).",
+        "Lancez la lecture ou le chronomètre, puis tapez les raccourcis A–Z (ou cliquez les cartes) à chaque transition ; avec Auto-Chain (Enter), la fin d’un élément démarre immédiatement le suivant.",
+        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le Lap Feed — chaque prise conserve un ancrage immuable (V#-T#### ou LIVE#-T####).",
+        "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster Start / End (±1s) ou coller deux prises adjacentes (Link) dans l’inspecteur.",
+      ],
       formulas: [
         'durée_brute = max(0, endSec - startSec)',
         'temps_unitaire = durée_brute / max(1, batchSize)',
@@ -198,6 +234,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Capturing cycle-by-cycle durations directly from video or live Gemba observation exposes true process variation and anchors every waste cause to verifiable evidence (Ohno, 1988; Niebel & Freivalds).',
       whyThisWay: 'Every observation receives an immutable `takeCode` (e.g., `Assembly-T0014`) preserved across trims, splits, and `segmentGroupId` merges. Per-tag `mudaNotes` are strictly isolated so adding a second Muda tag never overwrites the first tag’s root-cause note.',
       dataFlow: 'Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.',
+      howToUse: [
+        "Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).",
+        "Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).",
+        "Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.",
+        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).",
+        "Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.",
+      ],
       formulas: [
         'raw_duration = max(0, endSec - startSec)',
         'unit_time = raw_duration / max(1, batchSize)',
@@ -235,6 +278,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Selon le contexte industriel (ligne Toyota à flux tiré, usine BTE/ILO à temps alloué, ou grande série stricte), les règles de temps de référence, d’allure, de majoration PFD et de précision statistique changent radicalement les résultats (Kanawaty / BTE-ILO, 1992 ; Liker, The Toyota Way, 2004).',
       whyThisWay: 'Centraliser la base de temps (`LRT / Mean / Median / Min`), l’allure (`rating%`), le PFD (`%`), la table de Student (`N_req`) et les coûts horaires dans un moteur unique garantit la cohérence mathématique entre les 16 vues et le classeur Excel.',
       dataFlow: 'Pilote : tous les moteurs d’Analyse (Variations, Yamazumi, Gantt SWCT, PERT, Mini-VSM, Spaghetti, Capacitaire) et le Hub financier PDCA.',
+      howToUse: [
+        "Choisissez d’abord un Preset méthodologique adapté à votre standard usine (ex. Lean LRT Standard, ISO/ILO Mean, Conservative 95%) ou personnalisez chaque paramètre.",
+        "Sélectionnez la Base de référence (LRT, Mean, Min, Max ou LRT + Variation) qui alimentera Yamazumi, Gantt SWCT, PERT et Mini-VSM.",
+        "Réglez les bornes LRT (tolérance en % et en s, répétitions minimales minRepeats), le filtre Outliers (Tukey IQR ou Grubbs) et les seuils d’échantillonnage (confiance %, erreur ±%).",
+        "Paramétrez les coefficients d’Allure (Rating %) et de Majoration (PFD %), puis vérifiez immédiatement l’impact chiffré en bas de page avant de passer au Pilier 2.",
+      ],
       formulas: [
         'facteur_manuel = (performanceRatingPct / 100) × (1 + pfdAllowancePct / 100)',
         'temps_standard_manuel = temps_base × facteur_manuel   (toujours 1,0 sur MACHINE)',
@@ -266,6 +315,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Depending on the industrial context (Toyota pull flow, classic BTE/ILO work study with allowances, or strict high-volume lines), reference-time rules, rating, PFD allowances, and statistical precision directly govern every KPI (Kanawaty / BTE-ILO, 1992; Liker, The Toyota Way, 2004).',
       whyThisWay: 'Centralizing reference basis (`LRT / Mean / Median / Min`), performance rating, PFD allowance, Student sample targets (`N_req`), and labor costing in one engine ensures 100% mathematical consistency across all 16 views and the Excel workbook.',
       dataFlow: 'Governs: all Analysis engines (Variations, Yamazumi, SWCT Gantt, PERT, Mini-VSM, Spaghetti, Capacity) and the PDCA ROI Hub.',
+      howToUse: [
+        "Pick a Methodology Preset matching your plant standard (e.g., Lean LRT Standard, ISO/ILO Mean, Conservative 95%) or customize individual parameters.",
+        "Choose the Reference Basis (LRT, Mean, Min, Max, or LRT + Variation) that drives Yamazumi, SWCT Gantt, PERT, and Mini-VSM.",
+        "Tune the LRT bounds (tolerance %, tolerance s, minRepeats), Outlier filter (Tukey IQR or Grubbs), and Sample Adequacy (confidence %, error margin ±%).",
+        "Configure Performance Rating (%) and PFD Allowance (%) defaults, then review the live KPI impact summary at the bottom before moving to Pillar 2.",
+      ],
       formulas: [
         'manual_factor = (performanceRatingPct / 100) × (1 + pfdAllowancePct / 100)',
         'manual_standard_time = base_time × manual_factor   (always 1.0 on MACHINE)',
@@ -302,6 +357,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Les décideurs et comités Kaizen ont besoin d’une vue A3 consolidée confrontant l’état mesuré et l’état simulé (Takt, Goulot, Équilibrage LBE, Effectif théorique, Pertes vs LRT et ROI annuel PDCA) avant de valider les investissements (Rother & Shook, 1999 ; Liker, 2004).',
       whyThisWay: 'La vue affiche une matrice 2×2 stricte **Mesuré vs Simulation** calculée en direct depuis les mêmes moteurs purs que chaque vue détaillée : il est impossible d’avoir un écart entre la synthèse et les modules spécialisés.',
       dataFlow: 'Agrège : Statistics (LRT & Mudas), Yamazumi (Goulot & LBE), Capacity (Takt & Effectif), Mini-VSM (Lead Time) et PDCA (ROI annuel).',
+      howToUse: [
+        "Contrôlez d’abord le bandeau d’alerte PERT en haut de page : s’il signale des violations de précédence, corrigez-les avant de présenter les indicateurs.",
+        "Lisez les 4 KPI directeurs : Takt Time, Goulot vs Takt, Équilibrage LBE (%) et Lead Time VSM / PCE (%).",
+        "Basculez l’interrupteur Sim en haut à droite pour comparer instantanément l’état mesuré (T0) et l’état futur Kaizen (T1).",
+        "Utilisez Print / PDF A3 ou Presentation mode dans la barre supérieure pour animer vos revues de direction ou comités Gemba.",
+      ],
       formulas: [
         'Effectif théorique = Contenu travail total / Takt',
         'LBE (%) = (Somme des barres / (Nb barres × Goulot)) × 100',
@@ -331,6 +392,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Decision-makers and Kaizen steering teams need a consolidated A3 cockpit comparing Measured vs. Simulation (Takt, Bottleneck, Line Balance Efficiency, Theoretical Headcount, Lost Time vs. LRT, and Annual PDCA ROI) before approving investments (Rother & Shook, 1999; Liker, 2004).',
       whyThisWay: 'The 2×2 **Measured vs Simulation** matrix calls the exact same pure engines as every detailed module, guaranteeing zero discrepancy between executive KPIs and specialist views.',
       dataFlow: 'Aggregates: Statistics (LRT & Mudas), Yamazumi (Bottleneck & LBE), Capacity (Takt & Headcount), Mini-VSM (Lead Time), and PDCA (Annual ROI).',
+      howToUse: [
+        "Check the PERT alert banner at the top first: if any precedence violations are flagged, resolve them before presenting metrics.",
+        "Review the 4 executive KPIs: Takt Time, Bottleneck vs. Takt, Line Balance Efficiency (LBE %), and VSM Lead Time / PCE (%).",
+        "Toggle Sim (top-right) to contrast the Measured Baseline (T0) against the Kaizen Future State (T1) live.",
+        "Use Print / PDF A3 or Presentation mode in the top bar to present the executive summary directly in Gemba or steering reviews.",
+      ],
       formulas: [
         'Theoretical headcount = Total work content / Takt',
         'LBE (%) = (Sum of bar loads / (Bar count × Bottleneck)) × 100',
@@ -365,6 +432,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'En Lean, la moyenne masque l’instabilité (Mura) et les dérives ponctuelles (Muda). Identifier le temps nominal répétable (LRT), quantifier si l’échantillon est statistiquement suffisant (`N_req`), isoler les valeurs aberrantes et regrouper les causes récurrentes permet d’attaquer les vrais gisements de productivité (Ohno, 1988 ; Kanawaty / BTE-ILO, 1992).',
       whyThisWay: 'TimeStudy combine le **LRT** (meilleur temps répétable dans une tolérance), le test de **Student `N_req`** (Gosset/Student, 1908) calculé en pièces (`Σ batchSize`), et une double détection d’aberrants **Tukey IQR** (Tukey, 1977) + **Grubbs bilatéral α=0,05** (Grubbs, 1969). Les causes `(Muda + Note)` sont regroupées sans jamais dupliquer par durée et alimentent un `+ PDCA (×k)` unique.',
       dataFlow: 'Lit : Observations brutes & Mudas. Alimente : Lecteur PiP Multi-Clips 2×2, Pareto simulé, PDCA (`muda_note`), et LRT de référence pour Yamazumi / SWCT / PERT / VSM.',
+      howToUse: [
+        "Inspectez le tableau LRT par opération pour repérer les lignes où N < N_req (échantillon insuffisant) ou celles marquées par des Outliers (Tukey/Grubbs).",
+        "Cliquez sur une ligne d’opération pour ouvrir le lecteur PiP Multi-Clips 2×2 et comparer visuellement le cycle le plus rapide (LRT) aux cycles lents.",
+        "Analysez le Pareto des Mudas et des écarts inexpliqués pour isoler les 20 % de causes générant 80 % du temps perdu.",
+        "Cliquez sur « Create PDCA » sur une barre du Pareto (muda_note) pour transformer un écart récurrent en action Kaizen chiffrée.",
+      ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [Student-t bilatéral, ε = targetPrecisionPct / 100]',
         'Outlier Tukey : x < Q1 - 1,5·IQR  ou  x > Q3 + 1,5·IQR',
@@ -397,6 +470,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'In Lean, averages hide instability (Mura) and sporadic spikes (Muda). Identifying the Lowest Repeatable Time (LRT), checking statistical sample adequacy (`N_req`), isolating outliers, and grouping recurring `(Muda + Note)` causes pinpoints true productivity losses (Ohno, 1988; Kanawaty / BTE-ILO, 1992).',
       whyThisWay: 'TimeStudy pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.',
       dataFlow: 'Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.',
+      howToUse: [
+        "Scan the Per-Operation LRT table to spot rows where N < N_req (insufficient sample) or where Outliers (Tukey/Grubbs) are flagged.",
+        "Click any operation row to launch the 2×2 Multi-Clip PiP Viewer and compare the fastest repeatable cycle (LRT) side-by-side against slow cycles.",
+        "Inspect the Muda & Unexplained Gap Pareto to isolate the vital few causes driving 80% of lost seconds.",
+        "Click \"Create PDCA\" on any Pareto item (muda_note) to turn a recurring waste cause directly into a quantified Kaizen action.",
+      ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [two-sided Student-t, ε = targetPrecisionPct / 100]',
         'Tukey Outlier: x < Q1 - 1.5·IQR  or  x > Q3 + 1.5·IQR',
@@ -434,6 +513,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'La table de combinaison du travail standardisé (SWCT — Toyota Production System) superpose le travail manuel, le temps machine et le temps de marche/attente face à la ligne de Takt Time pour révéler les attentes bloquantes invisibles en simple somme (Liker, 2004 ; Ohno, 1988).',
       whyThisWay: 'La vue distingue strictement **A · Gantt Observé** (chronologie réelle mesurée sur le terrain) et **B · Cycle Standard SWCT** (séquence reconstruite selon l’ordre topologique PERT). En SWCT, une opération manuelle masquée démarre en parallèle de sa machine (barres hachurées) et les précédences PERT inter-opérateurs insèrent des barres d’attente ocres `Wait` si l’amont n’est pas terminé — sauf si un buffer WIP (`wipAvg > 0`) découple le flux.',
       dataFlow: 'Lit : Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Clique sur une barre pour inspecter ses prises vidéo dans `#pip-modal`.',
+      howToUse: [
+        "Commencez par la vue A — Séquence observée pour vérifier la chronologie réelle des prises sur un cycle donné (chevauchements, temps morts, déplacements).",
+        "Passez à la vue B — Standard Work Combination Table (SWCT) construite depuis les temps de référence (LRT/Kaizen) et les contraintes PERT.",
+        "Repérez les segments Wait / Blocking (attente opérateur devant une machine ou un prédécesseur bloquant) et comparez le Cycle Standard le plus long au Takt.",
+        "Cliquez sur n’importe quelle barre du Gantt pour ouvrir ses clips vidéo dans #pip-modal et valider visuellement le séquencement.",
+      ],
       formulas: [
         'start(op) = max( dispo_ressource(op),  max_{p ∈ pred_non_découplés} end(p) )',
         'wait_blocage = max(0, start(op) - dispo_ressource(op))',
@@ -465,6 +550,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'The Toyota Standard Work Combination Table (SWCT) overlays manual work, automated machine time, and blocking waits against the Takt Time line to expose synchronization losses invisible in simple totals (Liker, 2004; Ohno, 1988).',
       whyThisWay: 'The view strictly separates **A · Observed Gantt** (real shop-floor timestamps) from **B · Standard Cycle SWCT** (rebuilt in PERT topological order). Masked manual tasks run in parallel inside their machine window (dashed), and cross-operator PERT precedences insert ochre `Wait` bars unless decoupled by an active WIP buffer (`wipAvg > 0`).',
       dataFlow: 'Reads: Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Click any bar to inspect its video clips in `#pip-modal`.',
+      howToUse: [
+        "Start with View A — Observed Sequence to inspect the actual chronological timeline of a recorded cycle (overlaps, idle gaps, walking).",
+        "Switch to View B — Standard Work Combination Table (SWCT) built from reference times (LRT/Kaizen) and PERT precedence links.",
+        "Spot Wait / Blocking segments (operator waiting on an automatic machine or upstream predecessor) and compare the Longest Standard Cycle against Takt.",
+        "Click any Gantt bar to open its underlying video takes in #pip-modal and verify the sequence visually.",
+      ],
       formulas: [
         'start(op) = max( resource_ready(op),  max_{p ∈ coupled_preds} end(p) )',
         'blocking_wait = max(0, start(op) - resource_ready(op))',
@@ -501,6 +592,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'On ne peut pas réaffecter librement les tâches entre opérateurs sans respecter les contraintes physiques d’assemblage (ex. poser le joint avant de visser le couvercle). Le graphe PERT/CPM identifie l’ordre légal et le chemin critique de gamme (Kelley & Walker, 1959, Critical-Path Planning and Scheduling).',
       whyThisWay: 'TimeStudy calcule les dates au plus tôt (`ES/EF`), au plus tard (`LS/LF`) et la marge (`Slack = LS - ES`) avec détection anti-cycle et support des zones de passage partagé (**Shared Baton Zones ⇄**). Le mode **Logical (1-piece)** vs **Buffered** montre en direct quelles arêtes critiques sont découplées par un buffer WIP, et le mode Simulation isole les tests de gamme dans `kaizen.simPredecessors`.',
       dataFlow: 'Lit : Opérations & Buffers (Mesuré ou Sim). Contraint : Auto-équilibrage RPW (Yamazumi), ordre SWCT (Gantt) et branches convergentes (Mini-VSM).',
+      howToUse: [
+        "Lisez le graphe de gauche à droite : les nœuds en surbrillance rouge forment le Chemin Critique (marge nulle) qui fixe le temps de cycle théorique minimal.",
+        "Pour créer une contrainte (A doit précéder B), glissez depuis le connecteur (●) de A vers B ; l’application bloque automatiquement toute boucle cyclique.",
+        "Cliquez sur une flèche existante pour la supprimer, ou éditez les prédécesseurs directement dans le tableau numéroté sous le graphe.",
+        "Activez Sim pour tester une mise en parallèle sans modifier les précédences mesurées, puis vérifiez l’impact dans Yamazumi et Gantt SWCT.",
+      ],
       formulas: [
         'ES(v) = max_{u ∈ pred_actifs(v)} EF(u),   EF(u) = ES(u) + dur(u)',
         'LF(u) = min_{v ∈ succ_actifs(u)} LS(v),   LS(u) = LF(u) - dur(u)',
@@ -532,6 +629,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Work elements cannot be freely rebalanced across operators without honoring physical assembly order (e.g., seat gasket before torquing cover). PERT/CPM computes legal sequencing and the process critical path (Kelley & Walker, 1959, Critical-Path Planning and Scheduling).',
       whyThisWay: 'TimeStudy computes Early Start/Finish (`ES/EF`), Late Start/Finish (`LS/LF`), and `Slack = LS - ES` with cycle prevention and **Shared Baton Zones (⇄)**. Toggling **Logical (1-piece)** vs **Buffered** reveals which critical edges are decoupled by WIP buffers, while Simulation isolates edits in `kaizen.simPredecessors`.',
       dataFlow: 'Reads: Operations & Buffers (Measured or Sim). Constrains: Yamazumi RPW auto-balance, SWCT Gantt order, and Mini-VSM converging branches.',
+      howToUse: [
+        "Read the network left-to-right: red-highlighted nodes form the Critical Path (Slack = 0), setting the minimum theoretical cycle time.",
+        "To add a precedence constraint (A must finish before B), drag from A connector (●) onto B; cyclic loops are automatically prevented.",
+        "Click any arrow to remove a link, or edit predecessors directly in the numbered table below the diagram.",
+        "Toggle Sim to test parallelizing tasks without altering measured precedence, then check the ripple effect in Yamazumi and SWCT Gantt.",
+      ],
       formulas: [
         'ES(v) = max_{u ∈ active_preds(v)} EF(u),   EF(u) = ES(u) + dur(u)',
         'LF(u) = min_{v ∈ active_succs(u)} LS(v),   LS(u) = LF(u) - dur(u)',
@@ -568,6 +671,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Le diagramme Yamazumi empile le contenu de travail (VA, NNVA, Muda, Machine, Hors-cycle) par opérateur ou par poste face au Takt Time pour détecter instantanément les goulots, la surcharge (Muri) et les déséquilibres (Mura) (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'En régime établi (2e pièce+), le travail manuel masqué (`maskedByMachineOpId`) est superposé en hachuré à l’intérieur de la fenêtre machine : s’il reste du temps machine libre, il apparaît en **Attente machine** ; seul l’excédent manuel s’empile au-dessus. L’auto-équilibrage utilise **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) en respectant les précédences PERT, les monuments fixes et les délégations **Water Spider** existantes.',
       dataFlow: 'Lit : Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Alimente : PDCA (actions d’équilibrage & ergo), Capacitaire (scénarios Shojinka 1→N) et Mini-VSM.',
+      howToUse: [
+        "Choisissez le regroupement (By Operator ou By Station) et la métrique (LRT, LRT + Variation, Mean ou Max) pour comparer chaque barre empilée à la ligne rouge du Takt.",
+        "Activez le mode Sim pour débloquer les leviers Kaizen : glissez-déposez des opérations entre postes, lancez Auto-Balance RPW (respecte Fixed Stations et PERT) ou Shared Baton Zones.",
+        "Cochez le Masquage machine (Steady-state ou 1-in-K) sur les opérations MACHINE si l’opérateur travaille sur un autre poste pendant le cycle automatique.",
+        "Affectez les tâches périodiques/logistiques au Water Spider (ws-*), puis explorez les Scénarios Shojinka (1→N) pour dimensionner l’effectif optimal selon la demande.",
+        "Créez ou cochez des cartes PDCA directement depuis les actions d’équilibrage pour consolider le gain dans le Hub ROI.",
+      ],
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ descendants_PERT(op)} dur(s)',
         'Temps_effectif_poste_parallèle = dur / stationParallel[stationId]   (1..4)',
@@ -601,6 +711,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'A Yamazumi chart stacks work content (VA, NNVA, Muda, Machine, Off-cycle) by operator or station against Takt Time to expose bottlenecks, overburden (Muri), and unevenness (Mura) at a glance (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.',
       dataFlow: 'Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.',
+      howToUse: [
+        "Select the grouping (By Operator or By Station) and metric (LRT, LRT + Variation, Mean, or Max) to compare each stacked bar against the red Takt line.",
+        "Toggle Sim mode to unlock Kaizen levers: drag-and-drop operations across stations, run Auto-Balance RPW (respects Fixed Stations and PERT), or test Shared Baton Zones.",
+        "Enable Machine Masking (Steady-state or 1-in-K) on MACHINE steps when the operator performs manual work elsewhere during automatic run time.",
+        "Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios to size headcount to demand.",
+        "Create or activate PDCA cards directly from balancing actions to lock savings into the ROI Hub.",
+      ],
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ PERT_descendants(op)} dur(s)',
         'Parallel_station_time = dur / stationParallel[stationId]   (1..4)',
@@ -639,6 +756,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Réduire les temps de changement de série permet de produire des lots plus petits (baisse des stocks et du Lead Time) tout en libérant des heures machines utiles (Shingo, A Revolution in Manufacturing: The SMED System, 1985).',
       whyThisWay: 'TimeStudy unifie les tâches SMED mesurées en Vidéo/Live (`Measured (n=…)`) et les estimations. Chaque étape est classée **IED** (Interne : machine arrêtée) vs **OED** (Externe : préparable machine en marche) et affectée à des équipiers parallèles (**Pit-Crew 1..4**), puis le gain réel d’arrêt machine alimente `3. PDCA` et le lot économique **EPEI**.',
       dataFlow: 'Lit : Opérations SMED & prises Vidéo/Live. Alimente : PDCA (`smedEffect` et ROI financier sur heures gagnées) et Capacitaire.',
+      howToUse: [
+        "Vérifiez que vos étapes de changement de série sont mesurées (via Focus = SMED en Vidéo ou Live) et classées en IED (Interne, machine arrêtée) vs OED (Externe, machine en marche).",
+        "Appliquez les leviers SMED 4 étapes en simulation : convertissez les tâches IED préparables en OED (Stage 2) et réduisez la durée des tâches internes restantes (Stage 3 : bridage rapide).",
+        "Testez le parallélisme Pit-Crew (1..K opérateurs) pour exécuter plusieurs tâches internes simultanément et réduire l’arrêt machine.",
+        "Ajustez le seuil EPEI (changements/semaine ou taille de lot cible), puis cliquez sur « Create PDCA » pour envoyer les heures machine gagnées vers le Hub ROI.",
+      ],
       formulas: [
         'SMED_after = max_{crew ∈ 1..4} Σ_{op ∈ IED_crew} dur_after(op)',
         'Gain_arrêt = SMED_before - SMED_after',
@@ -670,6 +793,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Cutting machine changeover time shrinks minimum batch sizes (slashing WIP and Lead Time) while unlocking productive machine capacity (Shingo, A Revolution in Manufacturing: The SMED System, 1985).',
       whyThisWay: 'TimeStudy unifies Video/Live measured SMED steps (`Measured (n=…)`) with estimates. Steps are classified **IED** (Internal: machine stopped) vs **OED** (External: while running) and assigned to parallel **Pit-Crew 1..4** lanes; actual downtime reduction feeds `3. PDCA` and **EPEI** batching.',
       dataFlow: 'Reads: SMED operations & Video/Live observations. Feeds: PDCA (`smedEffect` & financial ROI) and Capacity.',
+      howToUse: [
+        "Ensure changeover steps are timed (via Focus = SMED in Video or Live) and classified as IED (Internal, machine stopped) vs. OED (External, machine running).",
+        "Apply 4-Stage SMED levers in simulation: convert preparable IED tasks into OED (Stage 2) and streamline remaining internal steps (Stage 3: quick-release fixtures).",
+        "Test Pit-Crew parallelism (1..K operators) to run simultaneous internal tasks and see the resulting machine downtime reduction.",
+        "Tune the EPEI target (changeovers/week or lot size) and click \"Create PDCA\" to feed recovered machine hours directly into the ROI Hub.",
+      ],
       formulas: [
         'SMED_after = max_{crew ∈ 1..4} Σ_{op ∈ IED_crew} dur_after(op)',
         'Downtime_saved = SMED_before - SMED_after',
@@ -706,6 +835,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Visualiser les flux physiques cumulés met immédiatement en évidence les croisements, retours en arrière et déplacements répétitifs (Muda de Transport et Mouvement) qui passent inaperçus sur un tableau de temps (Ohno, 1988 ; Rother & Shook, 1999).',
       whyThisWay: 'Les trajets sont calculés automatiquement depuis les séquences d’opérations et les fréquences hors-cycle sur la géométrie réelle du **Plan d’atelier** grâce au plus court chemin **A\* octile** (Hart, Nilsson & Raphael, 1968). En mode Simulation, vous pouvez déplacer ou redimensionner les blocs (`kaizen.layoutBlocks`) face au fantôme mesuré et tester des réductions de couloirs via `+ PDCA`.',
       dataFlow: 'Lit : Plan d’atelier (blocs & obstacles), Opérations (séquence & fréquence) et Sim Layout / PDCA. Alimente : PDCA (`walking`) et SWS (carte du poste).',
+      howToUse: [
+        "Assurez-vous que tous les postes et emplacements utilisés par les opérations sont placés sur le Plan d’atelier avec des points d’accès et obstacles exacts.",
+        "Consultez la distance totale (m ou ft), les secondes de marche par cycle et le tableau des Corridors les plus chargés.",
+        "Activez le mode Sim pour déplacer ou redimensionner les blocs directement sur la carte et observer en temps réel le recalcul des trajets A*.",
+        "Synchronisez les transferts issus de Yamazumi ou du Water Spider, puis cliquez sur « Create PDCA » sur un corridor critique pour chiffrer les secondes de marche économisées.",
+      ],
       formulas: [
         'f(n) = g(n) + h(n)   où  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [A* octile admissible]',
         'd_total/pièce = Σ_{couloirs} freq_par_pièce × d_A*(couloir)',
@@ -736,6 +871,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Visualizing cumulative physical travel immediately exposes backtracking, crossings, and repetitive walking (Transport & Motion Muda) that remain hidden in tabular time studies (Ohno, 1988; Rother & Shook, 1999).',
       whyThisWay: 'Trips are derived automatically from operation sequences and off-cycle frequencies on the **Shopfloor Layout** using **octile A\*** shortest-path routing around obstacles (Hart, Nilsson & Raphael, 1968). In Simulation Mode, you can drag/resize blocks (`kaizen.layoutBlocks`) against faint measured ghosts and push corridor savings to `+ PDCA`.',
       dataFlow: 'Reads: Shopfloor Layout (blocks & obstacles), Operations (sequence & frequency), and Sim Layout / PDCA. Feeds: PDCA (`walking`) and SWS.',
+      howToUse: [
+        "Verify that every station and location referenced by operations is placed on the Shopfloor Layout with accurate access sides and obstacles.",
+        "Review total walking distance (m or ft), walking seconds per cycle, and the Top Congested Corridors table.",
+        "Toggle Sim mode to drag or resize blocks directly on the map and watch A* walking paths recalculate live.",
+        "Sync operator moves from Yamazumi or Water Spider, then click \"Create PDCA\" on a heavy corridor to quantify walking seconds saved.",
+      ],
       formulas: [
         'f(n) = g(n) + h(n)   where  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [admissible octile A*]',
         'd_total/piece = Σ_{corridors} freq_per_piece × d_A*(corridor)',
@@ -771,6 +912,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'La Value Stream Mapping (Rother & Shook, Learning to See, 1999) révèle que 80 à 95 % du délai client (Lead Time) ne vient pas des temps de transformation, mais des stocks tampons (WIP) entre les postes.',
       whyThisWay: 'Les opérations continues par couple `(Station, Opérateur)` forment des boîtes processus découpées uniquement aux buffers actifs. Lorsque le PERT définit des branches parallèles qui convergent vers un assemblage, TimeStudy contracte le PERT sur les boîtes (méthode VSM multi-flux de Braglia et al., 2006) : les branches s’affichent en couloirs convergents et le Lead Time / PCE est calculé sur le **chemin critique** (`max` des branches) via la **Loi de Little** (Little, 1961), pour que le PCE reste strictement `≤ 100 %`.',
       dataFlow: 'Lit : Statistics/Kaizen (boîtes), PERT (branches convergentes), Buffers (`resolveEffectiveBuffers`) et Takt/Bottleneck. Alimente : PDCA (`vsmEffect`), PERT (découplage) et SWCT (attente).',
+      howToUse: [
+        "Inspectez le flux généré automatiquement depuis vos opérations chronométrées et le graphe PERT (les branches parallèles convergentes s’affichent automatiquement).",
+        "Cliquez entre deux boîtes pour insérer ou éditer un Buffer WIP (nombre de pièces en attente) : le Lead Time (Loi de Little) et le PCE (%) se mettent à jour instantanément.",
+        "Repérez les tampons en dépassement (bordure rouge) et vérifiez quel buffer découple les postes dans le PERT.",
+        "Activez Sim pour réduire les WIP ou fusionner des étapes, puis cliquez sur « Create PDCA » (vsmEffect) pour valoriser la réduction de Lead Time.",
+      ],
       formulas: [
         'waitSec_j = WIP_eff_j × P   (Loi de Little : L = λ·W  ⇒  W = L / λ = WIP × Pace)',
         'LeadTime = max_{chemin π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
@@ -802,6 +949,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Value Stream Mapping (Rother & Shook, Learning to See, 1999) exposes that 80–95% of customer Lead Time comes not from processing work, but from inventory queues (WIP) waiting between stations.',
       whyThisWay: 'Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TimeStudy contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.',
       dataFlow: 'Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.',
+      howToUse: [
+        "Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically).",
+        "Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (Little’s Law) and PCE (%) update immediately.",
+        "Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.",
+        "Toggle Sim to trim WIP or merge steps, then click \"Create PDCA\" (vsmEffect) to capture Lead Time and working-capital gains.",
+      ],
       formulas: [
         'waitSec_j = WIP_eff_j × P   (Little’s Law: L = λ·W  ⇒  W = L / λ = WIP × Pace)',
         'LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
@@ -838,6 +991,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Une ligne bien équilibrée à 95 % de LBE peut tout de même manquer la demande client si son temps net d’ouverture, son TRS/OEE ou son régime de shifts (`1×8` à `5×8`) ne couvrent pas le volume hebdomadaire (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'Le module relie directement le temps d’ouverture net (`gross - breaks`), le TRS/OEE et le goulot issu de Yamazumi (ou des scénarios Shojinka modulés shift par shift via `computeShiftModulatedCapacity`) pour tester sans risque le passage de `1×8` à `2×8` ou `3×8` et vérifier le taux d’utilisation.',
       dataFlow: 'Lit : Paramètres Takt/OEE, Goulot Yamazumi & Scénarios Shojinka. Alimente : PDCA (actions capacitaires), Mini-VSM (`Pace = takt`) et Synthèse Exécutive.',
+      howToUse: [
+        "Saisissez la Demande client (pièces/jour ou semaine), le Temps d’ouverture net par équipe et l’OEE / TRS (%) cible pour calculer le Takt Time réel.",
+        "Comparez le Goulot Yamazumi au Takt et au Temps de cycle cible (ex. 90–95 % du Takt pour absorber les aléas).",
+        "Explorez la matrice des régimes 1×8 à 5×8 et associez un Scénario Shojinka à chaque poste pour évaluer la capacité hebdomadaire et la saturation.",
+        "En mode Sim, testez un Sim Takt personnalisé ou activez des cartes PDCA capacitaires pour valider la montée en cadence.",
+      ],
       formulas: [
         'netShiftSec = 60 × max(0, shiftGrossMin - plannedBreaksMin)',
         'Takt (s) = netShiftSec / (demandPerWeek / shiftsPerWeek)',
@@ -869,6 +1028,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Even a balanced 95% LBE line will miss customer demand if net available shift time, OEE, or shift schedule (`1×8` to `5×8`) cannot absorb weekly volume (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'This module links net shift time (`gross - breaks`), OEE, and the Yamazumi bottleneck (or per-shift Shojinka scenarios via `computeShiftModulatedCapacity`) to test `1×8` through `5×8` regimes and utilization thresholds.',
       dataFlow: 'Reads: Takt/OEE settings, Yamazumi Bottleneck & Shojinka scenarios. Feeds: PDCA (capacity actions), Mini-VSM (`Pace = takt`), and Executive Overview.',
+      howToUse: [
+        "Enter Customer Demand (units/day or week), Net Available Time per shift, and target OEE (%) to compute true Takt Time.",
+        "Compare the Yamazumi Bottleneck against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).",
+        "Inspect the 1×8 to 5×8 Shift Matrix and assign a Shojinka Staffing Scenario per shift to evaluate weekly capacity and utilization.",
+        "In Sim mode, test a custom Sim Takt or enable capacity PDCA cards to validate volume ramp-up readiness.",
+      ],
       formulas: [
         'netShiftSec = 60 × max(0, shiftGrossMin - plannedBreaksMin)',
         'Takt (s) = netShiftSec / (demandPerWeek / shiftsPerWeek)',
@@ -905,6 +1070,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Multiplier les chantiers Kaizen sans gouvernance financière centrale conduit au double comptage des gains (additionner un gain Muda + un gain d’équilibrage + un gain SMED sur le même goulot) et fausse les décisions d’investissement CapEx (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'TimeStudy utilise un registre maître unique (`evaluatePdcaPortfolio`) qui réévalue dynamiquement la ligne complète pour le portefeuille actif, garantissant **zéro double comptage** : les économies annuelles dépendent du gain réel de temps goulot / heures main-d’œuvre / heures SMED, tandis que l’effet marginal d’une carte est mesuré par différence avec/sans cette carte.',
       dataFlow: 'Reçoit les actions de : Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomie et Capacité. Alimente : Synthèse Exécutive, Compare T0/T1 et Export Excel.',
+      howToUse: [
+        "Retrouvez ici toutes les actions Kaizen créées depuis Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomie et Capacité, ou ajoutez une carte manuelle (+ Add PDCA).",
+        "Renseignez pour chaque carte le CAPEX, l’OPEX annuel, le statut P / D / C / A, le responsable et l’échéance.",
+        "Cochez « Include in Sim » sur les actions candidates et activez Sim en haut à droite pour voir l’impact consolidé sur le Goulot, les heures économisées/an, le ROI (%) et le Payback (mois).",
+        "Passez les actions déployées au statut A (Act / Standardized) et exportez le portefeuille vers Excel (.xlsx).",
+      ],
       formulas: [
         'Gain_portefeuille = KPI(baseline) - KPI(Simulation avec toutes cartes Sim☑ actives)',
         'Effet_marginal(carte c) = KPI(Sim sans c) - KPI(Sim avec c)',
@@ -936,6 +1107,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Running isolated Kaizen sheets often leads to double-counting savings (adding a Muda saving + balancing gain + SMED gain on the same bottleneck) and distorts CapEx payback decisions (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'TimeStudy runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.',
       dataFlow: 'Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.',
+      howToUse: [
+        "Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).",
+        "Fill in CAPEX, Annual OPEX, P / D / C / A status, owner, and due date for each action.",
+        "Check \"Include in Sim\" on candidate actions and toggle Sim (top-right) to inspect consolidated impact on Bottleneck, annual hours saved, ROI (%), and Payback (months).",
+        "Promote verified actions to A (Act / Standardized) once deployed on the shopfloor and export the portfolio to Excel (.xlsx).",
+      ],
       formulas: [
         'Portfolio_gain = KPI(baseline) - KPI(Simulation with all active Sim☑ cards)',
         'Marginal_effect(card c) = KPI(Sim without c) - KPI(Sim with c)',
@@ -972,6 +1149,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Sans standardisation visuelle au poste (Standard Work & TWI Job Instruction), toute amélioration Kaizen finit par dériver. Documenter les points clés, les raisons (« Why »), la sécurité, la posture ergonomique et le cheminement SWS ancre durablement le nouveau standard (Liker, 2004 ; Hignett & McAtamney, 2000).',
       whyThisWay: 'Les photos capturées depuis une prise vidéo précise (`takeCode`) ou importées localement peuvent être **floutées irréversiblement en mosaïque 14×14 px** côté navigateur avant toute sauvegarde JSON (protection vie privée RGPD), annotées par pastilles numérotées et enrichies du scoring postural **REBA (1..15)** (Hignett & McAtamney, 2000) ou **RULA (1..7)** (McAtamney & Corlett, 1993).',
       dataFlow: 'Lit : Opérations, Prises Vidéo (`takeCode`), Plan d’atelier (route A* pour SWS) et REBA/RULA. Alimente : PDCA (`ergo`), Impression PDF A3 et Classeur Excel.',
+      howToUse: [
+        "Choisissez le format souhaité : SOP (Work Element Sheet) pour les étapes clés et photos, ou SWS (Standardized Work Sheet) combinant séquence, trajet A* et temps de cycle.",
+        "Capturez une image depuis la vidéo sur une prise donnée (Capture frame) : le floutage mosaïque irréversible côté client protège automatiquement les visages avant toute sauvegarde.",
+        "Complétez le Scoring Ergonomique REBA (1–15) / RULA (1–7) sur 9 facteurs posturaux : un score élevé (REBA >= 8 ou RULA >= 5) permet de créer en 1 clic une carte PDCA Ergonomie.",
+        "Renseignez l’historique de révision (auteur, version, approbateur) et cliquez sur Print / PDF A3 pour afficher la fiche au poste.",
+      ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Tronc, Cou, Jambes) + Charge,  Table_B(Bras, Avant-bras, Poignet) + Prise ) + Activité',
         'Seuils REBA : 1 négligeable · 2–3 faible · 4–7 moyen · 8–10 élevé · 11–15 très élevé (action immédiate)',
@@ -1002,6 +1185,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Without visual standardization at the workstation (Standard Work & TWI Job Instruction), Kaizen gains gradually erode. Capturing Key Points, Reasons (Why), Safety, ergonomic posture, and the SWS floor route locks in the new standard (Liker, 2004; Hignett & McAtamney, 2000).',
       whyThisWay: 'Snapshots captured from any specific `takeCode` video frame or uploaded locally support **client-side irreversible 14×14 px mosaic privacy blur** before JSON serialization, numbered callout pins, and deterministic **REBA (1..15)** (Hignett & McAtamney, 2000) / **RULA (1..7)** (McAtamney & Corlett, 1993) posture scoring.',
       dataFlow: 'Reads: Operations, Video Takes (`takeCode`), Shopfloor Layout (A* route for SWS), and REBA/RULA. Feeds: PDCA (`ergo`), A3 PDF Print, and Excel.',
+      howToUse: [
+        "Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.",
+        "Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.",
+        "Complete the REBA (1–15) / RULA (1–7) 9-factor posture assessment: high-risk scores (REBA >= 8 or RULA >= 5) allow 1-click Ergonomics PDCA card creation.",
+        "Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
+      ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Trunk, Neck, Legs) + Load,  Table_B(UpperArm, LowerArm, Wrist) + Coupling ) + Activity',
         'REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11–15 very high (immediate action)',
@@ -1037,6 +1226,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Boucler la boucle PDCA (« Check / Act ») exige de comparer objectivement une étude mesurée après chantier (T1) contre l’état initial (T0) ou contre la simulation promise pour mesurer le taux de réalisation réel (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés (Cycle, VA, Muda, Goulot, LBE, Lead Time VSM, Temps de marche Spaghetti et Arrêt SMED) ainsi que opération par opération par `code` ou `name`, permettant de comparer soit deux fichiers `.timestudy.json` (T0 vs T1 réel), soit **Mesuré vs Simulation active** en 1 clic.',
       dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.timestudy.json` importé (T0).',
+      howToUse: [
+        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .timestudy.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
+        "Analysez les 8 KPI comparatifs (Takt, Goulot, Cycle total, LBE %, Lead Time VSM, Distance marche, SMED, Heures gagnées) avec deltas absolus et en %.",
+        "Parcourez le tableau détaillé opération par opération pour vérifier qu’aucune amélioration locale n’a dégradé un poste aval.",
+        "Utilisez cette vue après déploiement d’un chantier Kaizen (T1) pour prouver objectivement les gains réalisés par rapport à la mesure initiale (T0).",
+      ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (négatif = réduction de temps/coût ; positif sur LBE = amélioration)',
         'Δ% = ((KPI(T1) - KPI(T0)) / KPI(T0)) × 100',
@@ -1067,6 +1262,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       why: 'Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs (Cycle, VA, Muda, Bottleneck, LBE%, VSM Lead Time, Spaghetti Walk, and SMED Setup) and per-operation deltas matched by `code` or `name`, supporting both imported `.timestudy.json` baselines (T0 vs T1) and 1-click **Measured vs. Active Simulation**.',
       dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).',
+      howToUse: [
+        "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).",
+        "Inspect the 8 KPI Diff cards (Takt, Bottleneck, Total Work, LBE %, VSM Lead Time, Walking Distance, SMED, Hours Saved) with absolute and % deltas.",
+        "Review the per-operation comparison table to confirm local improvements did not shift or worsen a downstream bottleneck.",
+        "Use this view after deploying Kaizen changes on the shopfloor (T1) to objectively audit realized gains against the initial baseline (T0).",
+      ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (negative = time/distance reduction; positive on LBE = improvement)',
         'Δ% = ((KPI(T1) - KPI(T0)) / KPI(T0)) × 100',
