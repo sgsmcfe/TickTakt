@@ -663,8 +663,8 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 **How to use this module properly:**
 1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).
-2. Inspect the 8 KPI Diff cards and per-operation table to confirm local improvements did not shift or worsen a downstream bottleneck.
-3. Use the Graphical Comparison filter (All / Yamazumi / Mini-VSM / Spaghetti) to inspect Base vs. Target charts side-by-side and switch Yamazumi grouping (By Operator / By Station) or metric (LRT / LRT+Var / Mean).
+2. Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.
+3. Expand "Filters" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).
 4. Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.
 
 **Key formulas:**

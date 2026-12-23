@@ -57,6 +57,32 @@ export type PanePosition = 'top' | 'bottom' | 'left' | 'right';
 export interface PanePositions { video: PanePosition; timeline: PanePosition; feed: PanePosition; }
 export const defaultPanePositions = (): PanePositions => ({ video: 'top', timeline: 'bottom', feed: 'right' });
 export type AppLang = 'fr' | 'en';
+export interface CompareFilterPrefs {
+  showKpis: boolean;
+  showOps: boolean;
+  showYamazumi: boolean;
+  showVsm: boolean;
+  showSpaghetti: boolean;
+  onlyChangedOps: boolean;
+  includeOffCycle: boolean;
+  showMachine: boolean;
+  excludedCategories: string[];
+  excludedOperatorIds: string[];
+  excludedStationIds: string[];
+}
+export const defaultCompareFilters = (): CompareFilterPrefs => ({
+  showKpis: true,
+  showOps: true,
+  showYamazumi: true,
+  showVsm: true,
+  showSpaghetti: true,
+  onlyChangedOps: false,
+  includeOffCycle: true,
+  showMachine: true,
+  excludedCategories: [],
+  excludedOperatorIds: [],
+  excludedStationIds: [],
+});
 export interface Prefs {
   theme: 'light' | 'dark';
   sidebarCollapsed: boolean;
@@ -82,6 +108,7 @@ export interface Prefs {
   printFormat?: 'a3' | 'a4';
   pngExportScale?: 1 | 2 | 3;
   csvDelimiter?: ';' | ',';
+  compareFilters?: CompareFilterPrefs;
 }
 export const defaultPrefs = (): Prefs => ({
   theme: 'light',
@@ -108,6 +135,7 @@ export const defaultPrefs = (): Prefs => ({
   printFormat: 'a3',
   pngExportScale: 2,
   csvDelimiter: ';',
+  compareFilters: defaultCompareFilters(),
 });
 
 export class ProjectStore {

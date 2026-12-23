@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react';
 import { Card, ChartFrame, Empty, Legend, Seg } from '../common';
 import { YamazumiChart } from './charts';
 import { analyze } from '../../engine/statistics';
-import { computeYamazumi, type YamMetric, type YamView } from '../../engine/yamazumi';
+import { computeYamazumi, type YamBar, type YamMetric, type YamView } from '../../engine/yamazumi';
 import { computeVsm, type VsmResult } from '../../engine/vsm';
 import { computeSpaghetti, type SpaghettiResult } from '../../engine/spaghetti';
 import { CELL_PX } from '../shared/LayoutCanvas';
+import type { CompareFilterPrefs } from '../../storage/persistence';
 import type { Project } from '../../types/domain';
-
-type VisualFocus = 'all' | 'yamazumi' | 'vsm' | 'spaghetti';
 
 const BLOCK_FILL: Record<string, string> = {
   station: 'var(--accent-soft)',
@@ -36,10 +35,14 @@ function MiniVsmCompareSvg({
   vsm,
   id,
   fmt,
+  excludedOperatorIds,
+  excludedStationIds,
 }: {
   vsm: VsmResult;
   id: string;
   fmt: (s: number) => string;
+  excludedOperatorIds: string[];
+  excludedStationIds: string[];
 }) {
   if (!vsm.boxes.length) {
     return <Empty>No operations timed for Mini-VSM.</Empty>;
@@ -58,6 +61,8 @@ function MiniVsmCompareSvg({
   const W = Math.max(520, cols * BW + Math.max(0, cols - 1) * GAP + PAD_X * 2);
   const ROW_H = 164;
   const H = Math.max(200, lanes * ROW_H + 24);
+
+  const hasHighlightFilter = excludedOperatorIds.length > 0 || excludedStationIds.length > 0;
 
   const boxPos = (idx: number) => {
     const b = vsm.boxes[idx]!;
@@ -125,8 +130,12 @@ function MiniVsmCompareSvg({
         {vsm.boxes.map((b, i) => {
           const { x, y } = boxPos(i);
           const bufs = vsm.buffers.filter(q => q.afterBoxIndex === i);
+          const stationExcluded = b.stationId ? excludedStationIds.includes(b.stationId) : false;
+          const opExcluded = b.operatorId ? excludedOperatorIds.includes(b.operatorId) : false;
+          const dimmed = hasHighlightFilter && (stationExcluded || opExcluded);
+
           return (
-            <g key={b.id}>
+            <g key={b.id} opacity={dimmed ? 0.35 : 1}>
               <rect
                 x={x}
                 y={y}
@@ -177,18 +186,23 @@ function SpaghettiCompareSvg({
   project,
   future,
   spaghetti,
+  excludedStationIds,
   id,
 }: {
   project: Project;
   future: boolean;
   spaghetti: SpaghettiResult;
+  excludedStationIds: string[];
   id: string;
 }) {
   const L = project.layout;
   const blocks = future && project.kaizen.layoutBlocks !== undefined ? project.kaizen.layoutBlocks : L.blocks;
   const W = L.gridCols * CELL_PX;
   const H = L.gridRows * CELL_PX;
-  const maxCount = Math.max(1, ...spaghetti.flows.map(f => f.count));
+  const visibleFlows = excludedStationIds.length
+    ? spaghetti.flows.filter(f => !excludedStationIds.includes(f.from) && !excludedStationIds.includes(f.to))
+    : spaghetti.flows;
+  const maxCount = Math.max(1, ...visibleFlows.map(f => f.count));
 
   if (!blocks.length) {
     return <Empty>No shopfloor blocks configured.</Empty>;
@@ -203,7 +217,7 @@ function SpaghettiCompareSvg({
       </defs>
       <rect width={W} height={H} fill={`url(#grid-${id})`} rx={4} />
       {blocks.map(b => (
-        <g key={b.id}>
+        <g key={b.id} opacity={b.refId && excludedStationIds.includes(b.refId) ? 0.35 : 1}>
           <rect
             x={b.x * CELL_PX}
             y={b.y * CELL_PX}
@@ -225,7 +239,7 @@ function SpaghettiCompareSvg({
           </text>
         </g>
       ))}
-      {spaghetti.flows.map((f, i) => (
+      {visibleFlows.map((f, i) => (
         <polyline
           key={i}
           points={f.points.map(pt => `${(pt.x + 0.5) * CELL_PX},${(pt.y + 0.5) * CELL_PX}`).join(' ')}
@@ -241,6 +255,23 @@ function SpaghettiCompareSvg({
   );
 }
 
+function filterYamBars(bars: YamBar[], view: YamView, filters: CompareFilterPrefs): YamBar[] {
+  const excludedSet = new Set(filters.excludedCategories);
+  if (!filters.includeOffCycle) excludedSet.add('OFFCYCLE');
+  if (!filters.showMachine) excludedSet.add('MACHINE');
+
+  const entityExcluded = view === 'operator' ? filters.excludedOperatorIds : filters.excludedStationIds;
+
+  return bars
+    .filter(b => !entityExcluded.includes(b.key))
+    .map(b => {
+      if (excludedSet.size === 0) return b;
+      const segments = b.segments.filter(s => !excludedSet.has(s.category));
+      const total = segments.filter(s => !s.masked).reduce((acc, s) => acc + s.sec, 0);
+      return { ...b, segments, total };
+    });
+}
+
 export function CompareVisuals({
   baseProject,
   targetProject,
@@ -248,6 +279,7 @@ export function CompareVisuals({
   targetFuture,
   baseLabel,
   targetLabel,
+  filters,
   fmt,
 }: {
   baseProject: Project;
@@ -256,23 +288,47 @@ export function CompareVisuals({
   targetFuture: boolean;
   baseLabel: string;
   targetLabel: string;
+  filters: CompareFilterPrefs;
   fmt: (s: number) => string;
 }) {
-  const [focus, setFocus] = useState<VisualFocus>('all');
   const [yamView, setYamView] = useState<YamView>('operator');
   const [yamMetric, setYamMetric] = useState<YamMetric>('lrt');
 
   const computed = useMemo(() => {
     const a0 = analyze(baseProject);
     const a1 = analyze(targetProject);
-    const y0 = computeYamazumi(baseProject, { view: yamView, metric: yamMetric, includeOffCycle: true, future: baseFuture }, a0);
-    const y1 = computeYamazumi(targetProject, { view: yamView, metric: yamMetric, includeOffCycle: true, future: targetFuture }, a1);
+    const y0Raw = computeYamazumi(baseProject, { view: yamView, metric: yamMetric, includeOffCycle: filters.includeOffCycle, showMachine: filters.showMachine, future: baseFuture }, a0);
+    const y1Raw = computeYamazumi(targetProject, { view: yamView, metric: yamMetric, includeOffCycle: filters.includeOffCycle, showMachine: filters.showMachine, future: targetFuture }, a1);
+    const y0Bars = filterYamBars(y0Raw.bars, yamView, filters);
+    const y1Bars = filterYamBars(y1Raw.bars, yamView, filters);
+    const y0Bottleneck = y0Bars.length ? Math.max(...y0Bars.map(b => b.total)) : 0;
+    const y1Bottleneck = y1Bars.length ? Math.max(...y1Bars.map(b => b.total)) : 0;
+
     const v0 = computeVsm(baseProject, baseProject.methodology?.vsmDefaultPace ?? 'takt', a0, { future: baseFuture });
     const v1 = computeVsm(targetProject, targetProject.methodology?.vsmDefaultPace ?? 'takt', a1, { future: targetFuture });
-    const sp0 = computeSpaghetti(baseProject, { route: 'astar', includeOffCycle: true, future: baseFuture }, a0);
-    const sp1 = computeSpaghetti(targetProject, { route: 'astar', includeOffCycle: true, future: targetFuture }, a1);
-    return { y0, y1, v0, v1, sp0, sp1 };
-  }, [baseProject, targetProject, baseFuture, targetFuture, yamView, yamMetric]);
+
+    const allowedOps0 = filters.excludedOperatorIds.length
+      ? baseProject.operators.map(o => o.id).filter(id => !filters.excludedOperatorIds.includes(id))
+      : undefined;
+    const allowedOps1 = filters.excludedOperatorIds.length
+      ? targetProject.operators.map(o => o.id).filter(id => !filters.excludedOperatorIds.includes(id))
+      : undefined;
+    const sp0 = computeSpaghetti(baseProject, { route: 'astar', includeOffCycle: filters.includeOffCycle, operatorIds: allowedOps0, future: baseFuture }, a0);
+    const sp1 = computeSpaghetti(targetProject, { route: 'astar', includeOffCycle: filters.includeOffCycle, operatorIds: allowedOps1, future: targetFuture }, a1);
+
+    return {
+      y0: { ...y0Raw, bars: y0Bars, filteredBottleneck: y0Bottleneck },
+      y1: { ...y1Raw, bars: y1Bars, filteredBottleneck: y1Bottleneck },
+      v0,
+      v1,
+      sp0,
+      sp1,
+    };
+  }, [baseProject, targetProject, baseFuture, targetFuture, yamView, yamMetric, filters]);
+
+  if (!filters.showYamazumi && !filters.showVsm && !filters.showSpaghetti) {
+    return null;
+  }
 
   const opNameFrom = (p: Project) => (id: string) =>
     p.operations.find(o => o.id === id)?.name
@@ -286,22 +342,7 @@ export function CompareVisuals({
 
   return (
     <div className="col" id="compare-visuals-section" style={{ gap: 14, marginTop: 14 }}>
-      <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
-        <span className="small muted"><b>Graphical Comparison:</b></span>
-        <Seg<VisualFocus>
-          label="Charts"
-          value={focus}
-          onChange={setFocus}
-          options={[
-            { v: 'all', l: 'All (Yamazumi + VSM + Spaghetti)' },
-            { v: 'yamazumi', l: 'Yamazumi' },
-            { v: 'vsm', l: 'Mini-VSM' },
-            { v: 'spaghetti', l: 'Spaghetti' },
-          ]}
-        />
-      </div>
-
-      {focus === 'all' || focus === 'yamazumi' ? (
+      {filters.showYamazumi ? (
         <Card
           id="card-compare-yamazumi"
           title="Yamazumi Visual Comparison"
@@ -328,7 +369,7 @@ export function CompareVisuals({
                 <span className="badge">Base</span>
                 <span className="small"><b>{baseLabel}</b></span>
                 <span className="spacer" />
-                <span className="small mono muted">Bottleneck: <b>{fmt(computed.y0.kpis.bottleneckSec)}</b> · LBE: <b>{computed.y0.kpis.lbePct.toFixed(1)}%</b></span>
+                <span className="small mono muted">Bottleneck: <b>{fmt(computed.y0.filteredBottleneck)}</b> · LBE: <b>{computed.y0.kpis.lbePct.toFixed(1)}%</b></span>
               </div>
               <ChartFrame name="compare-yamazumi-base">
                 <YamazumiChart
@@ -347,8 +388,8 @@ export function CompareVisuals({
                 <span className="small"><b>{targetLabel}</b></span>
                 <span className="spacer" />
                 <span className="small mono muted">
-                  Bottleneck: <b>{fmt(computed.y1.kpis.bottleneckSec)}</b>{' '}
-                  <DeltaPill delta={computed.y1.kpis.bottleneckSec - computed.y0.kpis.bottleneckSec} unit="s" lowerIsBetter fmt={fmt} />
+                  Bottleneck: <b>{fmt(computed.y1.filteredBottleneck)}</b>{' '}
+                  <DeltaPill delta={computed.y1.filteredBottleneck - computed.y0.filteredBottleneck} unit="s" lowerIsBetter fmt={fmt} />
                   {' '}· LBE: <b>{computed.y1.kpis.lbePct.toFixed(1)}%</b>{' '}
                   <DeltaPill delta={computed.y1.kpis.lbePct - computed.y0.kpis.lbePct} unit="%" lowerIsBetter={false} fmt={fmt} />
                 </span>
@@ -374,7 +415,7 @@ export function CompareVisuals({
         </Card>
       ) : null}
 
-      {focus === 'all' || focus === 'vsm' ? (
+      {filters.showVsm ? (
         <Card id="card-compare-vsm" title="Mini-VSM & WIP Visual Comparison">
           <div className="grid2" style={{ gap: 14 }}>
             <div className="col" style={{ gap: 6 }}>
@@ -385,7 +426,13 @@ export function CompareVisuals({
                 <span className="small mono muted">LT: <b>{fmt(computed.v0.leadSec)}</b> · PCE: <b>{computed.v0.pcePct.toFixed(1)}%</b> · WIP: <b>{Math.round(computed.v0.totalWip)}</b></span>
               </div>
               <ChartFrame name="compare-vsm-base">
-                <MiniVsmCompareSvg vsm={computed.v0} id="chart-compare-vsm-base" fmt={fmt} />
+                <MiniVsmCompareSvg
+                  vsm={computed.v0}
+                  id="chart-compare-vsm-base"
+                  fmt={fmt}
+                  excludedOperatorIds={filters.excludedOperatorIds}
+                  excludedStationIds={filters.excludedStationIds}
+                />
               </ChartFrame>
             </div>
 
@@ -402,14 +449,20 @@ export function CompareVisuals({
                 </span>
               </div>
               <ChartFrame name="compare-vsm-target">
-                <MiniVsmCompareSvg vsm={computed.v1} id="chart-compare-vsm-target" fmt={fmt} />
+                <MiniVsmCompareSvg
+                  vsm={computed.v1}
+                  id="chart-compare-vsm-target"
+                  fmt={fmt}
+                  excludedOperatorIds={filters.excludedOperatorIds}
+                  excludedStationIds={filters.excludedStationIds}
+                />
               </ChartFrame>
             </div>
           </div>
         </Card>
       ) : null}
 
-      {focus === 'all' || focus === 'spaghetti' ? (
+      {filters.showSpaghetti ? (
         <Card id="card-compare-spaghetti" title="Spaghetti & Shopfloor Layout Visual Comparison">
           <div className="grid2" style={{ gap: 14 }}>
             <div className="col" style={{ gap: 6 }}>
@@ -420,7 +473,13 @@ export function CompareVisuals({
                 <span className="small mono muted">Walk: <b>{baseDist.toFixed(1)} {baseDistUnit}/pc</b> ({fmt(computed.sp0.walkSecPerPiece)})</span>
               </div>
               <ChartFrame name="compare-spaghetti-base">
-                <SpaghettiCompareSvg project={baseProject} future={baseFuture} spaghetti={computed.sp0} id="chart-compare-spaghetti-base" />
+                <SpaghettiCompareSvg
+                  project={baseProject}
+                  future={baseFuture}
+                  spaghetti={computed.sp0}
+                  excludedStationIds={filters.excludedStationIds}
+                  id="chart-compare-spaghetti-base"
+                />
               </ChartFrame>
             </div>
 
@@ -436,7 +495,13 @@ export function CompareVisuals({
                 </span>
               </div>
               <ChartFrame name="compare-spaghetti-target">
-                <SpaghettiCompareSvg project={targetProject} future={targetFuture} spaghetti={computed.sp1} id="chart-compare-spaghetti-target" />
+                <SpaghettiCompareSvg
+                  project={targetProject}
+                  future={targetFuture}
+                  spaghetti={computed.sp1}
+                  excludedStationIds={filters.excludedStationIds}
+                  id="chart-compare-spaghetti-target"
+                />
               </ChartFrame>
             </div>
           </div>
