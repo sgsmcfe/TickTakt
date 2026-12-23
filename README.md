@@ -25,6 +25,19 @@
 
 TickTakt ships with **3 built-in industrial studies** (`File ▾`), opening directly on **Demo A · E-Drive 800V Assembly Cell** — a complete 16-module reference study (6 stations, 6 operators incl. Water Spider, 5 location kinds, 3 A\* obstacles + Simulation relayout, 2 videos + Live Gemba session, 6 product variants, converging PERT→VSM, 3 Shojinka scenarios, 24-step SMED Pit-Crew, illustrated privacy-blurred TWI SOPs across all 4 REBA bands, and 17 Master PDCA cards spanning all 9 Lean sources) — alongside **Demo B · Assembly Line (15 cycles)** and **Demo C · EV-Pack Module 400V**.
 
+### Video Timing & 0-Video Live Stopwatch (`1. Measure`)
+
+Capture time studies and SMED changeovers directly from local shop-floor videos (zero upload — files play locally via browser object URLs) or switch in 1 click to **0-video Live Stopwatch** mode on the Gemba:
+- **Flexible multi-monitor workspace**: Top/Bottom split, Left/Right split, Cinema focus with slide-over inspector, **Float / Detach 2nd window** (`video`, `timeline`, `feed`), and synchronized side-by-side **Video Compare** (`Before` vs `After`).
+- **One-hand rapid capture (`A`–`Z` / `Enter`)**: 26 visible operations mapped to `A`–`Z`, **`Operator: Auto`** routing (`Alt+0`) vs override (`Alt+1–9`) with unified `Filter operator`, frame-by-frame stepping (`←`/`→` `1/30 s`), and independent `Auto-Chain` / `Auto-Pause`.
+- **Multi-track Gantt timeline & Lap Feed**: drag bar edges, lasso/Ctrl multi-select batch editing, merged interrupted segments, immutable `<VideoPrefix>-T####` take anchors, 1-click `(Muda + Note)` chips, and **2×2 PiP multi-clip replay** (`★ Cluster LRT` / `All` / `Mudas`).
+
+| Video Timing — Multi-Track Timeline, A–Z Capture & Lap Feed | 0-Video Live Stopwatch — Real-Time Gemba Mode |
+|---|---|
+| ![Video Timing Workspace](docs/assets/video-timing-light.png) | ![Live Stopwatch Mode](docs/assets/live-stopwatch-light.png) |
+
+### Line Balancing, SMED & Master PDCA ROI (`2. Analyse` & `3. PDCA`)
+
 | Yamazumi Line Balance (Paper Stone Light) | Yamazumi Line Balance (Deep Sumi Dark) |
 |---|---|
 | ![Yamazumi Light](docs/assets/yamazumi-light.png) | ![Yamazumi Dark](docs/assets/yamazumi-dark.png) |

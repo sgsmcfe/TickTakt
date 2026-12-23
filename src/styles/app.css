@@ -422,7 +422,7 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .transport { display: flex; align-items: center; gap: 5px; padding: 5px 8px; background: var(--transport-bg); color: var(--transport-text); flex-wrap: wrap; border-top: 1px solid var(--transport-border); }
 .transport #sel-video { max-width: 190px; }
 .transport .btn { background: var(--transport-surface); color: var(--transport-text); border-color: var(--transport-border); }
-.transport .btn:hover:not(:disabled) { border-color: var(--accent); }
+.transport .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); color: var(--transport-text); border-color: #7eb6ff; }
 .transport .btn:disabled { background: var(--transport-bg); color: var(--transport-muted); border-color: var(--transport-border); border-style: dashed; opacity: 1; }
 .transport .btn.on { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
 .transport select { background: var(--transport-surface); border-color: var(--transport-border); color: var(--transport-text); }
