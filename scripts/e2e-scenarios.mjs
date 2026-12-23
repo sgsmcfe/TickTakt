@@ -499,7 +499,7 @@ try {
   await runUseCase('UC03', 'Shopfloor Layout Creation (1. Mesure) -> Spaghetti A* (2. Analyse) -> PDCA ROI', async ({ page, step }) => {
     await step(1, 'Load demo study and navigate to 1. Mesure -> Shopfloor Layout', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-layout');
       await page.waitForSelector('#view-layout');
       await page.waitForSelector('#layout-editor');
@@ -648,7 +648,7 @@ try {
   await runUseCase('UC04', 'Unified SMED Capture (Video + Live) -> SMED Analysis -> 100% Gains in 3. PDCA', async ({ page, step }) => {
     await step(1, 'Load demo study and switch Video capture focus to SMED', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.evaluate(() => window.__timestudy.setUiFlag({ captureScope: 'smed' }));
       assert((await page.evaluate(() => window.__timestudy.state.ui.captureScope)) === 'smed', 'Scope not switched to smed');
     });
@@ -773,7 +773,7 @@ try {
   await runUseCase('UC05', 'Variations & Mudas, Presets, Basic MOST, Student N/Req, Outlier Exclusion & Pareto', async ({ page, step }) => {
     await step(1, 'Load demo and open 1. Mesure -> Methodology Settings', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-settings');
       await page.waitForSelector('#view-settings');
     });
@@ -883,7 +883,7 @@ try {
   await runUseCase('UC06', 'Yamazumi Balancing (Metrics, Mixed-Model, Fixed, Water Spider, Baton, Split, Shojinka)', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> Yamazumi & Balance', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-yamazumi');
       await page.waitForSelector('#view-yamazumi');
       await page.waitForSelector('#chart-yamazumi');
@@ -997,7 +997,7 @@ try {
   await runUseCase('UC07', 'PERT/CPM Precedence, SWCT Blocking Wait, Mini-VSM Overflow & WIP PDCA', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> PERT & Precedence', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-pert');
       await page.waitForSelector('#view-pert');
     });
@@ -1093,7 +1093,7 @@ try {
   await runUseCase('UC08', 'Ergonomics REBA/RULA Scoring, + PDCA Ergo, SOP Snapshot, Privacy Blur & TWI Governance', async ({ page, step }) => {
     await step(1, 'Load demo and open Yamazumi REBA Ergonomics module', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-yamazumi');
       await page.click('#chk-yam-ergo');
       await page.waitForSelector('#table-ergo-exposure');
@@ -1195,7 +1195,7 @@ try {
   await runUseCase('UC09', 'Multi-Shift Capacity (1x8..3x8) & Master 3. PDCA Portfolio Financial ROI Hub', async ({ page, step }) => {
     await step(1, 'Load demo and open 2. Analyse -> Takt & Capacity', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-capacity');
       await page.waitForSelector('#view-capacity');
     });
@@ -1313,7 +1313,7 @@ try {
   await runUseCase('UC10', 'Matrix CSV Import, 12-Sheet Excel Binary Verification, Study Diff, Units, Dark, A3 & 16-View Responsive', async ({ page, step }) => {
     await step(1, 'Load demo and trigger rich multi-module Kaizen + SMED actions', async () => {
       await page.click('#btn-topbar-file');
-      await page.click('#btn-load-demo');
+      await page.click('#btn-load-demo-b');
       await page.click('#nav-smed');
       await page.click('#btn-load-smed-template');
       await page.locator('[data-smed-toggle]').first().click();

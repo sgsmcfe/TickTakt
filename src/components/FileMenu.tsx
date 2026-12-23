@@ -209,30 +209,15 @@ export function FileMenu() {
           <button
             type="button"
             role="menuitem"
-            id="btn-load-demo-pro"
+            id="btn-load-demo-a"
             className="btn sm ghost file-menu-item"
-            title="Load AeroDrive e-Axle 800V — Mulhouse (6 variants, 24 SMED steps, 14 PDCA)"
-            onClick={() => {
-              void store.loadDemo('pro');
-              setOpen(false);
-            }}
-          >
-            <span className="file-menu-ico"><Icon name="yamazumi" size={13} /></span>
-            <span>{tr(lang, 'file.demoPro')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            id="btn-load-demo"
-            className="btn sm ghost file-menu-item"
-            title="Load Demo A — Assembly Line A (15 cycles)"
+            title="Load Demo A — E-Drive 800V Assembly Cell (all 16 modules, 6 variants, 24 SMED steps, 17 PDCA)"
             onClick={() => {
               void store.loadDemo('a');
               setOpen(false);
             }}
           >
-            <span className="file-menu-ico"><Icon name="overview" size={13} /></span>
+            <span className="file-menu-ico"><Icon name="yamazumi" size={13} /></span>
             <span>{tr(lang, 'file.demoA')}</span>
           </button>
 
@@ -241,14 +226,29 @@ export function FileMenu() {
             role="menuitem"
             id="btn-load-demo-b"
             className="btn sm ghost file-menu-item"
-            title="Load Demo B — Ligne EV-Pack Module 400V (Usine Lyon-Vénissieux)"
+            title="Load Demo B — Assembly Line (15 cycles)"
             onClick={() => {
               void store.loadDemo('b');
               setOpen(false);
             }}
           >
-            <span className="file-menu-ico"><Icon name="bolt" size={13} /></span>
+            <span className="file-menu-ico"><Icon name="overview" size={13} /></span>
             <span>{tr(lang, 'file.demoB')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-load-demo-c"
+            className="btn sm ghost file-menu-item"
+            title="Load Demo C — EV-Pack Module 400V"
+            onClick={() => {
+              void store.loadDemo('c');
+              setOpen(false);
+            }}
+          >
+            <span className="file-menu-ico"><Icon name="bolt" size={13} /></span>
+            <span>{tr(lang, 'file.demoC')}</span>
           </button>
 
           <div className="file-menu-divider" />

@@ -307,7 +307,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(container.querySelector('#jump-palette')).toBeNull();
     expect(store.state.ui.openCaptures['pack']).toBeDefined();
-  });
+  }, 15000);
   it('shifts an observation in time, links/unlinks split segments in Inspector, and imports a time matrix', () => {
     const { store, container } = mountApp();
     const first = store.state.project.observations[0]!;

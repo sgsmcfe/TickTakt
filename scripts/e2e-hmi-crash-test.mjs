@@ -373,30 +373,39 @@ try {
     };
     console.log(`   ✔ EV-Pack 400V: ${evStats.pdcaCount} PDCAs across [${evStats.sources.join(', ')}], BN -> ${bnAfter}s (<192.9s), SMED -${smedSavedPct}%, ROI=${evStats.roiText}`);
 
-    // Verify flagship AeroDrive e-Axle 800V study loads cleanly from File menu
+    // Verify flagship Demo A (E-Drive 800V Assembly Cell) covers all 16 modules & 9 PDCA sources
     await page.click('#btn-topbar-file');
-    await page.click('#btn-load-demo-pro');
+    await page.click('#btn-load-demo-a');
     await page.waitForTimeout(120);
-    const aeroStats = await page.evaluate(() => {
+    const demoAStats = await page.evaluate(() => {
       const p = window.__ticktakt.state.project;
       return {
         name: p.name,
         stations: p.stations.length,
         operators: p.operators.length,
+        locations: p.locations.length,
+        videos: p.videos.length,
         variants: p.variants?.length ?? 0,
+        scenarios: p.kaizen.scenarios?.length ?? 0,
         obs: p.observations.length,
         smed: p.operations.filter(o => o.frequencyConfig?.mode === 'per_changeover').length,
         pdca: p.kaizen.pdca?.length ?? 0,
+        pdcaSources: [...new Set((p.kaizen.pdca ?? []).map(c => c.source))].length,
+        illustratedSops: p.operations.filter(o => o.sop?.snapshotDataUrl && o.sop?.facesBlurred).length,
       };
     });
-    assert(aeroStats.variants >= 6, `AeroDrive: expected >=6 variants, got ${aeroStats.variants}`);
-    assert(aeroStats.obs >= 150, `AeroDrive: expected >=150 obs, got ${aeroStats.obs}`);
-    assert(aeroStats.smed >= 20, `AeroDrive: expected >=20 SMED steps, got ${aeroStats.smed}`);
-    assert(aeroStats.pdca >= 12, `AeroDrive: expected >=12 PDCA cards, got ${aeroStats.pdca}`);
-    report.scenario.flagshipAeroDrive = aeroStats;
-    console.log(`   ✔ AeroDrive 800V: ${aeroStats.stations} stations, ${aeroStats.variants} variants, ${aeroStats.obs} obs, ${aeroStats.smed} SMED, ${aeroStats.pdca} PDCAs`);
+    assert(demoAStats.variants >= 6, `Demo A: expected >=6 variants, got ${demoAStats.variants}`);
+    assert(demoAStats.videos >= 3, `Demo A: expected >=3 video/live sessions, got ${demoAStats.videos}`);
+    assert(demoAStats.obs >= 200, `Demo A: expected >=200 obs, got ${demoAStats.obs}`);
+    assert(demoAStats.smed >= 24, `Demo A: expected >=24 SMED steps, got ${demoAStats.smed}`);
+    assert(demoAStats.pdca >= 17, `Demo A: expected >=17 PDCA cards, got ${demoAStats.pdca}`);
+    assert(demoAStats.pdcaSources >= 9, `Demo A: expected >=9 PDCA sources, got ${demoAStats.pdcaSources}`);
+    assert(demoAStats.scenarios >= 3, `Demo A: expected >=3 Shojinka scenarios, got ${demoAStats.scenarios}`);
+    assert(demoAStats.illustratedSops >= 2, `Demo A: expected >=2 illustrated SOPs, got ${demoAStats.illustratedSops}`);
+    report.scenario.demoA = demoAStats;
+    console.log(`   ✔ Demo A (E-Drive 800V): ${demoAStats.stations} stations, ${demoAStats.operators} ops, ${demoAStats.variants} variants, ${demoAStats.obs} obs, ${demoAStats.smed} SMED, ${demoAStats.pdca} PDCAs (${demoAStats.pdcaSources} sources)`);
     } else if (crashPhases.has(2) || crashPhases.has(3)) {
-      await page.evaluate(() => window.__ticktakt.loadDemoPro());
+      await page.evaluate(() => window.__ticktakt.loadDemoA());
       await page.waitForTimeout(80);
     }
 
@@ -721,7 +730,7 @@ try {
 
     // Reload clean demo for 80-action deterministic Chaos Monkey
     await page.click('#btn-topbar-file');
-    await page.click('#btn-load-demo');
+    await page.click('#btn-load-demo-b');
     await page.waitForSelector('#phase1');
     let seed = 20261206;
     const rand = n => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % n; };
@@ -808,7 +817,7 @@ try {
     throw new Error(`HMI Audit surfaced ${totalHmiIssues} WCAG/ergonomic violations — inspect ${path.join(OUT_DIR, 'crash-report.json')} and fix in src/.`);
   }
 
-  console.log(`\nCRASH-TEST PASSED 100%: EV-Pack 400V, AeroDrive 800V, 32 WCAG sweeps, GOMS-KLM, XSS/Fuzz, 1500-obs Perf & Chaos Monkey green.`);
+  console.log(`\nCRASH-TEST PASSED 100%: EV-Pack 400V, Demo A E-Drive 800V, 32 WCAG sweeps, GOMS-KLM, XSS/Fuzz, 1500-obs Perf & Chaos Monkey green.`);
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
