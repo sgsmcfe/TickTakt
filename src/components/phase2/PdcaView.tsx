@@ -355,17 +355,17 @@ export function PdcaView() {
       {a.mudaGroups.length ? (
         <>
           <div style={{ height: 14 }} />
-          <Card title={`Causes Muda liées multi-prises (${a.mudaGroups.length}) — action groupée 1-clic`} flush>
+          <Card title={`Linked Multi-Take Muda Causes (${a.mudaGroups.length}) — 1-click grouped action`} flush>
             <div className="tablewrap" style={{ border: 0 }}>
               <table className="t" id="table-pdca-muda-groups">
-                <thead><tr><th>Muda</th><th>Note / Cause</th><th>Opérations</th><th className="num">Fréquence</th><th className="num">Moyenne</th><th className="num">Somme</th><th className="num">Impact / pc</th><th /></tr></thead>
+                <thead><tr><th>Muda</th><th>Note / Cause</th><th>Operations</th><th className="num">Frequency</th><th className="num">Mean</th><th className="num">Total</th><th className="num">Impact / pc</th><th /></tr></thead>
                 <tbody>
                   {a.mudaGroups.map(g => {
                     const existing = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
                     return (
                       <tr key={g.key}>
                         <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
-                        <td style={{ whiteSpace: 'normal' }}>{g.note || <span className="faint">(sans note)</span>}</td>
+                        <td style={{ whiteSpace: 'normal' }}>{g.note || <span className="faint">(no note)</span>}</td>
                         <td style={{ whiteSpace: 'normal' }}>{g.operationIds.map(opName).join(', ')}</td>
                         <td className="num">{g.occurrences} / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)</td>
                         <td className="num">{fmt(g.meanPerOccurrenceSec)}</td>

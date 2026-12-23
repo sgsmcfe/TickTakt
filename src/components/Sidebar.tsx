@@ -1,7 +1,7 @@
 import { useStudy } from '../state/StudyContext';
 import type { ViewId } from '../state/StudyStore';
 import { supportsFolderAutosave } from '../storage/persistence';
-import { BrandMark, Icon, type IconName } from './Icons';
+import { BrandMark, BrandWordmark, Icon, type IconName } from './Icons';
 import type { SettingsTab } from './SettingsDrawer';
 import { tr, type I18nKey } from '../utils/i18n';
 
@@ -18,7 +18,7 @@ const PDCA: ViewId[] = ['pdca', 'sop', 'compare'];
 export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTab) => void }) {
   const { ui, store } = useStudy();
   const collapsed = ui.prefs.sidebarCollapsed;
-  const lang = ui.prefs.lang ?? 'fr';
+  const lang = ui.prefs.lang ?? 'en';
 
   const item = (v: ViewId) => {
     const label = tr(lang, `nav.${v}` as I18nKey);
@@ -32,8 +32,12 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   const hasFolderApi = supportsFolderAutosave();
   const backupMin = ui.prefs.autoBackupMin ?? 0;
   const asLabel = !hasFolderApi
-    ? (backupMin > 0 ? `Autosaved · Browser + ${backupMin}m` : 'Autosaved · Browser')
-    : as.status === 'saved' ? `Autosaved · ${as.folder}` : as.status === 'saving' ? 'Saving…' : as.status === 'needs_permission' ? 'Reconnect autosave folder' : as.status === 'error' ? 'Autosave error' : 'Choose autosave folder';
+    ? (backupMin > 0 ? tr(lang, 'autosave.browserMin', { min: String(backupMin) }) : tr(lang, 'autosave.browser'))
+    : as.status === 'saved' ? tr(lang, 'autosave.folder', { folder: as.folder })
+    : as.status === 'saving' ? tr(lang, 'autosave.saving')
+    : as.status === 'needs_permission' ? tr(lang, 'autosave.reconnect')
+    : as.status === 'error' ? tr(lang, 'autosave.error')
+    : tr(lang, 'autosave.choose');
   const asTone = !hasFolderApi
     ? 'var(--ok)'
     : as.status === 'saved' ? 'var(--ok)' : as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--text-3)';
@@ -41,11 +45,8 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="brand">
-        <span className="logo"><BrandMark /></span>
-        <span className="brand-title nav-label">
-          <span className="brand-name">TimeStudy</span>
-          <span className="brand-sub">{tr(lang, 'brand.sub')}</span>
-        </span>
+        <span className="logo"><BrandMark size={24} /></span>
+        <BrandWordmark className="brand-name nav-label" />
         <span className="spacer" />
         <button
           className="btn sm ghost"
@@ -74,14 +75,14 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
           onClick={() => onOpenSettings?.('storage')}
         >
           <span className="nav-ico"><span className="dot" style={{ background: asTone }} /></span>
-          <span className="nav-label small" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{asLabel}</span>
+          <span className="nav-label small">{asLabel}</span>
         </button>
         <div className="side-legal label">
           <span>© 2026 Simon Guimas</span>
           <span aria-hidden>·</span>
-          <a href="https://github.com/sgsmcfe/TimeStudy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="PolyForm Shield License 1.0.0 — Source-Available (non-competing use)">License</a>
+          <a href="https://github.com/sgsmcfe/TickTakt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" title="PolyForm Shield License 1.0.0">{tr(lang, 'sidebar.license')}</a>
           <span aria-hidden>·</span>
-          <a href="https://github.com/sgsmcfe/TimeStudy" target="_blank" rel="noopener noreferrer" title="TimeStudy source code on GitHub">Source</a>
+          <a href="https://github.com/sgsmcfe/TickTakt" target="_blank" rel="noopener noreferrer" title="TickTakt on GitHub">{tr(lang, 'sidebar.source')}</a>
         </div>
       </div>
     </aside>

@@ -19,7 +19,7 @@ const optStr = (x: unknown) => (typeof x === 'string' && x.length ? x : undefine
  */
 export function sanitizeProject(input: unknown): SanitizeResult {
   const warnings: string[] = [];
-  if (!isObj(input)) return { project: null, warnings: ['File is not a valid TimeStudy project (expected a JSON object).'] };
+  if (!isObj(input)) return { project: null, warnings: ['File is not a valid TickTakt project (expected a JSON object).'] };
   const raw = input;
   const w = (m: string) => { if (warnings.length < 200) warnings.push(m); };
   if (typeof raw.schemaVersion === 'number' && raw.schemaVersion > SCHEMA_VERSION) w(`Project was saved with a newer schema (v${raw.schemaVersion}); unknown fields were ignored.`);

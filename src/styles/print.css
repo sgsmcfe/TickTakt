@@ -2,16 +2,37 @@
   @page { size: A3 landscape; margin: 12mm; }
   html, body, #root { height: auto; overflow: visible; background: #fff !important; }
   body { color: #141311; }
-  .sidebar, .topbar, .toast, .pip, .no-print, .chart-frame .tools, .btn, .tabs { display: none !important; }
+  .sidebar, .topbar, .toast, .pip, .no-print, .chart-frame .tools, .btn, .tabs, .welcome-strip { display: none !important; }
   .app { display: block !important; height: auto; }
   .main, .content { display: block; overflow: visible !important; padding: 0 !important; }
   .card, .kpis, .kpi { box-shadow: none; break-inside: avoid; }
   .tablewrap { max-height: none; overflow: visible; }
   .print-only { display: block !important; }
+  .print-header {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 2px solid #1746a2;
+  }
+  .print-header-brand { display: flex; align-items: center; gap: 10px; color: #1746a2; }
+  .print-header-meta { display: flex; gap: 14px; font-size: 12px; color: #3a3630; }
+  .print-footer {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding-top: 6px;
+    border-top: 1px solid #9e978a;
+    font-size: 12px;
+    color: #555047;
+  }
   :root, [data-theme='dark'] {
     --bg: #fff;
     --panel: #fff;
-    --panel-2: #f4f1ea;
+    --panel-2: #f5f2eb;
     --zebra: #f9f7f2;
     --text: #141311;
     --text-2: #3a3630;
@@ -23,7 +44,7 @@
     --nnva: #b45309;
     --muda: #cf221c;
     --machine: #0369a1;
-    --offcycle: #6d28d9;
+    --offcycle: #0f766e;
     --takt: #c81e1e;
     --ok: #0c6b41;
     --warn: #9a4d00;

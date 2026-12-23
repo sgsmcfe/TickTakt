@@ -211,11 +211,11 @@ export function downloadMatrixTemplate(): void {
     ['Visual check & unload', 5.1, 5.0, 5.2, 5.1, 5.3],
   ];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sample), 'TimeStudy Matrix');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sample), 'TickTakt Matrix');
   const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as Uint8Array;
   const blob = new Blob([buf as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = 'timestudy-matrix-template.xlsx';
+  const a = document.createElement('a'); a.href = url; a.download = 'ticktakt-matrix-template.xlsx';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

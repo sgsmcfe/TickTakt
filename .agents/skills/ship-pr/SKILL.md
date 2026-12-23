@@ -1,7 +1,7 @@
 ---
 name: ship-pr
 description: >-
-  Coordinate multi-account Antigravity Git/GitHub delivery on sgsmcfe/TimeStudy:
+  Coordinate multi-account Antigravity Git/GitHub delivery on sgsmcfe/TickTakt:
   pre-sync against origin/main, run silent impact-graduated verification
   (verify-impact.sh), open a Pull Request, and auto-merge with silent rebase
   recovery (ship.sh). Activate whenever committing, verifying before push, or
@@ -10,12 +10,12 @@ description: >-
 
 # Ship PR — Multi-Account Team Workflow (Low-Token)
 
-`sgsmcfe/TimeStudy` runs with **2 concurrent Antigravity sessions** on a protected `main` branch (`enforce_admins: true`, required status check `verify`, `strict: true`, `delete_branch_on_merge: true`).
+`sgsmcfe/TickTakt` runs with **2 concurrent Antigravity sessions** on a protected `main` branch (`enforce_admins: true`, required status check `verify`, `strict: true`, `delete_branch_on_merge: true`).
 
 ## 1. Pre-Flight Coordination (Before Coding)
 Run once at task start:
 ```bash
-git fetch origin && gh pr list -R sgsmcfe/TimeStudy --state open --json number,title,headRefName
+git fetch origin && gh pr list -R sgsmcfe/TickTakt --state open --json number,title,headRefName
 git checkout -b <type>/<short-topic> origin/main
 ```
 - Never commit or push directly to `main`.

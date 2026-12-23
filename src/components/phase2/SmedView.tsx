@@ -257,7 +257,7 @@ export function SmedView() {
 
       <div className="method-live row wrap" style={{ marginBottom: 14, justifyContent: 'space-between' }}>
         <span>
-          💡 <b>PDCA-Unified Workflow:</b> Measuring steps in <b>1. Mesure (Video or Live)</b> preserves your baseline. Toggling <b>Externalize</b>, <b>Pit-Crew</b> or <b>Streamline</b> creates linked <b>PDCA actions</b> whose time &amp; financial ROI live inside <b>3. PDCA</b>.
+          <b>PDCA-Unified Workflow:</b> Measuring steps in <b>1. Measure (Video or Live)</b> preserves your baseline. Toggling <b>Externalize</b>, <b>Pit-Crew</b> or <b>Streamline</b> creates linked <b>PDCA actions</b> whose time &amp; financial ROI live inside <b>3. PDCA</b>.
         </span>
         <button type="button" className="btn sm primary" id="btn-smed-open-pdca" onClick={() => store.setView('pdca')}>
           View All Gains &amp; ROI in 3. PDCA →
@@ -275,16 +275,16 @@ export function SmedView() {
       }>
         {smed.tasks.length ? (
           <>
-            <div className="tablewrap" style={{ marginBottom: 14 }}>
+            <div className="tablewrap" style={{ marginBottom: 14, maxHeight: 520 }}>
               <table className="t" id="table-smed">
                 <thead>
                   <tr>
                     <th>Changeover step (Step 1)</th>
                     <th className="num">Baseline (Video / Live / Est.)</th>
                     <th className="num">Lot (pcs)</th>
-                    <th>Stage 2 · Externalize (PDCA)</th>
-                    <th>Stage 3 · Crew (PDCA)</th>
-                    <th className="num">Stage 4 · −% (PDCA)</th>
+                    <th>Stage 2 · Externalize</th>
+                    <th>Stage 3 · Crew</th>
+                    <th className="num">Stage 4 · −%</th>
                     <th className="num">{sim ? 'Simulated' : 'Measured'}</th>
                     <th />
                   </tr>
@@ -303,9 +303,9 @@ export function SmedView() {
                       <tr key={t.op.id} data-smed-row={t.op.id}>
                         <td>
                           <div className="col" style={{ gap: 3 }}>
-                            <input type="text" style={{ minWidth: 160, fontWeight: 600 }} aria-label={`SMED step name ${t.op.name}`}
+                            <input type="text" style={{ minWidth: 140, fontWeight: 600 }} aria-label={`SMED step name ${t.op.name}`}
                               value={t.op.name} onChange={e => store.commit(p => updateOperation(p, t.op.id, { name: e.target.value }), `smedname:${t.op.id}`)} />
-                            <input type="text" style={{ minWidth: 160, fontSize: 11 }} aria-label={`SMED Kaizen note ${t.op.name}`}
+                            <input type="text" style={{ minWidth: 140, fontSize: 12 }} aria-label={`SMED Kaizen note ${t.op.name}`}
                               placeholder="Quick-clamp / Pit-crew note…" value={t.op.kaizenNote}
                               onChange={e => store.commit(p => updateOperation(p, t.op.id, { kaizenNote: e.target.value }), `smednote:${t.op.id}`)} />
                           </div>
@@ -325,12 +325,12 @@ export function SmedView() {
                               {hasManual && t.obsCount > 0 ? (
                                 <button type="button" className="btn sm ghost" title="Revert to measured observations"
                                   onClick={() => store.commit(p => updateOperation(p, t.op.id, { frequencyConfig: { ...fc, mode: 'per_changeover', manualDurationSec: undefined } }))}>
-                                  ↺ Use Measured
+                                  ↺ Measured
                                 </button>
                               ) : null}
                             </div>
                             <div className="row" style={{ gap: 4 }}>
-                              <input type="number" min={0} step={5} style={{ width: 64 }} aria-label={`Duration sec ${t.op.name}`}
+                              <input type="number" min={0} step={5} style={{ width: 58 }} aria-label={`Duration sec ${t.op.name}`}
                                 value={hasManual ? fc.manualDurationSec : Math.round(t.beforeSec)}
                                 onChange={e => store.commit(p => updateOperation(p, t.op.id, {
                                   frequencyConfig: { ...fc, mode: 'per_changeover', manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) },
@@ -343,14 +343,14 @@ export function SmedView() {
                           </div>
                         </td>
                         <td className="num">
-                          <input type="number" min={1} style={{ width: 58 }} aria-label={`Lot size ${t.op.name}`}
+                          <input type="number" min={1} style={{ width: 64 }} aria-label={`Lot size ${t.op.name}`}
                             value={fc.piecesInterval}
                             onChange={e => store.commit(p => updateOperation(p, t.op.id, { frequencyConfig: { ...fc, mode: 'per_changeover', piecesInterval: Math.max(1, Number(e.target.value) || 1) } }), `smedlot:${t.op.id}`)} />
                         </td>
                         <td>
                           <button type="button" data-smed-toggle={t.op.id} className={`chip ${extOn || t.smedType === 'external' ? 'on' : ''}`}
                             onClick={() => toggleExternalizePdca(t.op.id, t.op.name, t.op.kaizenNote)}>
-                            {t.smedType === 'external' ? 'External (OED · PDCA ✓)' : extOn ? 'PDCA OED (enable Sim)' : 'Internal (IED) → Make OED'}
+                            {t.smedType === 'external' ? 'OED · PDCA ✓' : extOn ? 'PDCA OED (Sim)' : 'IED → OED'}
                           </button>
                         </td>
                         <td>
@@ -360,7 +360,7 @@ export function SmedView() {
                           </select>
                         </td>
                         <td className="num">
-                          <input type="number" min={0} max={100} style={{ width: 60 }} aria-label={`SMED reduction % ${t.op.name}`} data-smed-pct={t.op.id}
+                          <input type="number" min={0} max={100} style={{ width: 54 }} aria-label={`SMED reduction % ${t.op.name}`} data-smed-pct={t.op.id}
                             value={pctSim} placeholder="0"
                             onChange={e => setStreamlinePdca(t.op.id, t.op.name, e.target.value === '' ? 0 : Number(e.target.value))} />
                         </td>
@@ -391,7 +391,7 @@ export function SmedView() {
         ) : (
           <Empty>
             <div className="col" style={{ gap: 8, alignItems: 'center' }}>
-              <span>No changeover tasks (<code>per_changeover</code>) in this study yet. Time them directly in <b>1. Mesure (Video / Live → SMED)</b>, click <b>+ Add Changeover Task</b>, or load the <b>4-Step Template</b>.</span>
+              <span>No changeover tasks (<code>per_changeover</code>) in this study yet. Time them directly in <b>1. Measure (Video / Live → SMED)</b>, click <b>+ Add Changeover Task</b>, or load the <b>4-Step Template</b>.</span>
               {convertibleOffCycle.length > 0 ? (
                 <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
                   <span className="small muted">Or convert existing off-cycle tasks:</span>

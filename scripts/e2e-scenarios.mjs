@@ -1,5 +1,5 @@
 /**
- * TimeStudy v1.2.0 — Comprehensive 10-Use-Case End-to-End Scenario Simulator
+ * TickTakt v2.0.0 — Comprehensive 10-Use-Case End-to-End Scenario Simulator
  * Simulates 10 realistic Lean engineering workflows (>=15 steps each, >=158 steps total)
  * inside headless Chromium, captures screenshots at every step, verifies zero external
  * network requests, zero console/page errors, zero NaN/undefined DOM artifacts, and
@@ -320,9 +320,10 @@ try {
       await page.waitForSelector('#view-overview');
     });
 
-    await step(15, 'Export .timestudy.json project backup from File menu', async () => {
+    await step(15, 'Export .ticktakt.json project backup from File menu', async () => {
       await page.click('#btn-topbar-file');
       const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-save-as-json')]);
+      assert(dl.suggestedFilename().endsWith('.ticktakt.json'), `Expected .ticktakt.json download, got ${dl.suggestedFilename()}`);
       const p = await dl.path();
       assert(fs.statSync(p).size > 300, 'Exported JSON empty');
     });
@@ -1347,7 +1348,7 @@ try {
         'PERT & Methodology', 'Standard Work SOP', 'SMED & Ergonomics',
       ];
       assert(JSON.stringify(wb.SheetNames) === JSON.stringify(expectedSheets), `Unexpected Excel sheets: ${wb.SheetNames.join(', ')}`);
-      assert((wb.Props?.Title ?? '').includes('TimeStudy'), 'Missing TimeStudy workbook title property');
+      assert((wb.Props?.Title ?? '').includes('TickTakt'), 'Missing TickTakt workbook title property');
       for (const sName of wb.SheetNames) {
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, raw: false });
         for (const r of rows) {
@@ -1483,7 +1484,7 @@ try {
   fs.writeFileSync(path.join(SHOTS_ROOT, 'summary.json'), JSON.stringify(report, null, 2));
 
   const md = [
-    '# TimeStudy v1.2.0 — Rapport de Simulation E2E (10 Use Cases / 158 Étapes)',
+    '# TickTakt v2.0.0 — Rapport de Simulation E2E (10 Use Cases)',
     '',
     `- **Date** : ${report.finishedAt}`,
     `- **Use Cases exécutés** : ${report.useCases.length} / 10 (100 % PASS)`,

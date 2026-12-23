@@ -12,9 +12,10 @@ import {
 } from '../../state/actions';
 import { uid } from '../../data/defaults';
 import type { AccessSide, LayoutBlock, LocationKind } from '../../types/domain';
+import { tr } from '../../utils/i18n';
 
 export function LayoutEditorView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const L = project.layout;
   const sim = project.kaizen.active;
   const [sel, setSel] = useState<string | null>(null);
@@ -275,7 +276,7 @@ export function LayoutEditorView() {
                 <input type="text" id="new-location" className="grow" style={{ minWidth: 0 }} placeholder={sim ? 'New sim location' : 'New location'} value={newLocSetupName} onChange={e => setNewLocSetupName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && newLocSetupName.trim()) { store.commit(p => (sim ? addSimLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project : addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project)); setNewLocSetupName(''); } }} />
                 <select value={newLocKind} style={{ fontSize: 11, maxWidth: 82 }} aria-label="Location kind" onChange={e => setNewLocKind(e.target.value as LocationKind)}>
-                  {['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'].map(k => <option key={k} value={k}>{k}</option>)}
+                  {(['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'] as const).map(k => <option key={k} value={k}>{tr(ui.prefs.lang, `loc.${k}`)}</option>)}
                 </select>
                 <button type="button" className="btn sm" id="btn-add-location" aria-label="Add location" onClick={() => { store.commit(p => (sim ? addSimLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project : addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project)); setNewLocSetupName(''); }}>＋</button>
               </div>

@@ -1,7 +1,7 @@
 ---
 name: module-help-docs
 description: >-
-  Author, audit, or extend TimeStudy's 16-module contextual (?) help system
+  Author, audit, or extend TickTakt's 16-module contextual (?) help system
   (src/data/moduleHelp.ts, src/components/ModuleHelp.tsx), step-by-step usage
   workflows (howToUse), bilingual FR/EN modal tabs, and automatic English sync
   into docs/MEMOIRE_TECHNIQUE.md via npm run docs:sync. Activate whenever adding
@@ -25,7 +25,7 @@ description: >-
 4. **English-Only GitHub Memoir (`docs/MEMOIRE_TECHNIQUE.md`)**: `scripts/sync-module-docs.mjs` extracts `MODULE_HELP[viewId].en` and writes the `<!-- MODULE_HELP_START --> ... <!-- MODULE_HELP_END -->` block. `docs/FORMULAS_AND_LEAN_METHODOLOGY.md` remains a lightweight redirect bridge.
 5. **UI & Accessibility Contract (`src/components/ModuleHelp.tsx`)**:
    - Triggered exclusively via `#btn-help-<viewId>` inside `.page-head` (`.no-print`, `min-width: 26px; min-height: 26px`, explicit `aria-label`, active in Presentation Mode).
-   - Renders `#module-help-modal` via `createPortal(..., document.body)` with `role="dialog"`, `aria-modal="true"`, 3 tabs (`#tab-help-method`, `#tab-help-calc`, `#tab-help-glossary`), Escape/backdrop close, and footer link to `https://github.com/sgsmcfe/TimeStudy/blob/main/docs/MEMOIRE_TECHNIQUE.md#mod-<viewId>`.
+   - Renders `#module-help-modal` via `createPortal(..., document.body)` with `role="dialog"`, `aria-modal="true"`, 3 tabs (`#tab-help-method`, `#tab-help-calc`, `#tab-help-glossary`), Escape/backdrop close, and footer link to `https://github.com/sgsmcfe/TickTakt/blob/main/docs/MEMOIRE_TECHNIQUE.md#mod-<viewId>`.
 
 ## 2. Surgical Editing Workflow (Token-Saving)
 1. **Never read all of `src/data/moduleHelp.ts` at once** (~1,250 lines). Locate the target module with:

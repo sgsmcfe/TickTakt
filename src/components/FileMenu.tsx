@@ -11,7 +11,7 @@ export function FileMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const matrixRef = useRef<HTMLInputElement>(null);
-  const lang = ui.prefs.lang ?? 'fr';
+  const lang = ui.prefs.lang ?? 'en';
 
   useEffect(() => {
     if (!open) return;
@@ -205,6 +205,21 @@ export function FileMenu() {
 
           <div className="file-menu-divider" />
           <div className="small muted" style={{ padding: '2px 8px' }}>{tr(lang, 'file.demos')}</div>
+
+          <button
+            type="button"
+            role="menuitem"
+            id="btn-load-demo-pro"
+            className="btn sm ghost file-menu-item"
+            title="Load AeroDrive e-Axle 800V — Mulhouse (6 variants, 24 SMED steps, 14 PDCA)"
+            onClick={() => {
+              void store.loadDemo('pro');
+              setOpen(false);
+            }}
+          >
+            <span className="file-menu-ico"><Icon name="yamazumi" size={13} /></span>
+            <span>{tr(lang, 'file.demoPro')}</span>
+          </button>
 
           <button
             type="button"

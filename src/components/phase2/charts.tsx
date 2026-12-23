@@ -104,9 +104,19 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
                 <title>{`Mixed-Model range: ${fmt(b.variantMinTotal!)} – ${fmt(b.variantMaxTotal!)}${b.peakVariantCode ? ` (Peak: ${b.peakVariantCode})` : ''}`}</title>
               </g>
             ) : null}
-            <text x={cx} y={y(b.total) - 6} textAnchor="middle" style={{ fontWeight: 700, fill: b.total > taktSec && taktSec > 0 ? 'var(--bad)' : 'var(--text)' }}>{fmt(b.total)}</text>
+            {(() => {
+              const rawY = y(b.total) - 6;
+              const taktY = taktSec > 0 ? y(taktSec) : -999;
+              const lblY = taktSec > 0 && Math.abs(rawY - taktY) < 14 ? (b.total <= taktSec ? taktY - 12 : rawY - 6) : rawY;
+              return (
+                <g>
+                  <rect x={cx - 26} y={lblY - 12} width={52} height={15} rx={3} fill="var(--panel)" opacity={0.92} />
+                  <text x={cx} y={lblY} textAnchor="middle" style={{ fontWeight: 700, fill: b.total > taktSec && taktSec > 0 ? 'var(--bad)' : 'var(--text)' }}>{fmt(b.total)}</text>
+                </g>
+              );
+            })()}
             <text x={cx} y={H - m.b + 16} textAnchor="middle">{trunc(b.label, 18)}</text>
-            {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 31} textAnchor="middle" style={{ fontSize: 11.5 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
+            {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 31} textAnchor="middle" style={{ fontSize: 12 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
           </g>
         );
       })}
@@ -124,7 +134,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
           <line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-3)" strokeWidth="1.4" />
         </pattern>
       </defs>
-      {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><text x={W - m.r} y={y(taktSec) - 5} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
+      {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><rect x={W - m.r - 92} y={y(taktSec) - 20} width={92} height={17} rx={3} fill="var(--panel)" opacity={0.94} /><text x={W - m.r - 4} y={y(taktSec) - 7} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
       {targetSec && targetSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(targetSec)} y2={y(targetSec)} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" /><text x={m.l + 4} y={y(targetSec) - 4} style={{ fill: 'var(--warn)' }}>Target {fmt(targetSec)}</text></g> : null}
     </svg>
   );
@@ -154,7 +164,7 @@ export function ParetoChart({ rows, fmt, id }: { rows: ParetoRow[]; fmt: (s: num
 
 /** Dot plot of every observation per operation vs its LRT (variation chart). */
 export function DispersionChart({ ops, opName, opColor, fmt, onPick, id }: { ops: OpStats[]; opName: (id: string) => string; opColor?: (id: string) => string; fmt: (s: number) => string; onPick?: (obsId: string, opId: string) => void; id?: string }) {
-  const rowH = 26; const W = 900; const m = { l: 230, r: 30, t: 20, b: 30 };
+  const rowH = 26; const W = 940; const m = { l: 274, r: 30, t: 20, b: 30 };
   const H = m.t + m.b + Math.max(1, ops.length) * rowH;
   const max = niceMax(Math.max(1, ...ops.map(o => o.max)) * 1.05);
   const iw = W - m.l - m.r; const x = (v: number) => m.l + (v / max) * iw;
@@ -166,8 +176,8 @@ export function DispersionChart({ ops, opName, opColor, fmt, onPick, id }: { ops
         const c = opColor?.(o.operationId);
         return (
           <g key={o.operationId}>
-            {c ? <circle cx={10} cy={cy} r={4} fill={c} /> : null}
-            <text x={m.l - 8} y={cy + 4} textAnchor="end">{trunc(opName(o.operationId), 32)}</text>
+            {c ? <circle cx={12} cy={cy} r={4} fill={c} /> : null}
+            <text x={24} y={cy + 4} textAnchor="start">{trunc(opName(o.operationId), 28)}<title>{opName(o.operationId)}</title></text>
             <line x1={x(o.min)} x2={x(o.max)} y1={cy} y2={cy} stroke="var(--border-strong)" strokeWidth={6} strokeLinecap="round" />
             <line x1={x(o.lrt)} x2={x(o.lrt)} y1={cy - 9} y2={cy + 9} stroke="var(--va)" strokeWidth={3}><title>{`LRT ${fmt(o.lrt)}`}</title></line>
             {o.obs.map(s => (
@@ -190,7 +200,7 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar,
   lanes: GLane[]; from: number; to: number; fmt: (s: number) => string; refLine?: number; refLabel?: string;
   onMoveBar?: (barId: string, newStartSec: number) => void; id?: string;
 }) {
-  const W = 1000; const m = { l: 190, r: 96, t: 24, b: 28 }; const rowH = 20;
+  const W = 1040; const m = { l: 224, r: 124, t: 24, b: 28 }; const rowH = 20;
   const heights = lanes.map(l => Math.max(1, l.rows ?? 1) * rowH + 8);
   const H = m.t + m.b + heights.reduce((s, h) => s + h, 0);
   const span = Math.max(1e-6, to - from); const iw = W - m.l - m.r;
@@ -221,8 +231,8 @@ export function GanttChart({ lanes, from, to, fmt, refLine, refLabel, onMoveBar,
         return (
           <g key={l.key}>
             <rect x={0} y={y0} width={W} height={heights[i]} fill={i % 2 ? 'var(--zebra)' : 'transparent'} opacity={1} />
-            <text x={m.l - 8} y={y0 + heights[i]! / 2 + 4} textAnchor="end">{trunc(l.label, 28)}</text>
-            {l.suffix ? <text x={W - m.r + 6} y={y0 + heights[i]! / 2 + 4}>{l.suffix}</text> : null}
+            <text x={10} y={y0 + heights[i]! / 2 + 4} textAnchor="start">{trunc(l.label, 25)}<title>{l.label}</title></text>
+            {l.suffix ? <text x={W - m.r + 8} y={y0 + heights[i]! / 2 + 4}>{l.suffix}</text> : null}
             {l.bars.map((b, j) => {
               const bx = x(Math.max(from, b.start)); const bwid = Math.max(2, x(Math.min(to, b.end)) - bx);
               if (b.end < from || b.start > to) return null;

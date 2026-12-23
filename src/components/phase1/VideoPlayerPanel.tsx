@@ -75,7 +75,7 @@ export function VideoPlayerPanel() {
     active: ui.videoPopout === 'window',
     title: `${isLive ? 'Live' : 'Video'} · ${activeSource?.name ?? project.name}`,
     rootId: 'video-popout-root',
-    windowName: 'TimeStudyVideoWindow',
+    windowName: 'TickTaktVideoWindow',
     theme: ui.prefs.theme,
     width: 780,
     height: 480,
@@ -124,7 +124,7 @@ export function VideoPlayerPanel() {
                 draggable
                 title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
                 style={{ cursor: 'grab', userSelect: 'none' }}
-                onDragStart={e => { e.dataTransfer.setData('text/timestudy-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
+                onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
               >⋮⋮</span>
               <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
               <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>

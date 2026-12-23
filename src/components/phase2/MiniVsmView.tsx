@@ -156,7 +156,7 @@ export function MiniVsmView() {
           label={sim ? 'PCE (Sim)' : 'PCE (VA / lead)'}
           value={`${v.pcePct.toFixed(1)}%`}
           tone={sim && pceGain > 0.1 ? 'good' : v.pcePct < 5 ? 'bad' : v.pcePct < 25 ? 'warn' : 'good'}
-          sub={sim && Math.abs(pceGain) > 0.1 ? `Measured ${vCur.pcePct.toFixed(1)}% (+${pceGain.toFixed(1)} pts)` : undefined}
+          sub={sim && Math.abs(pceGain) > 0.1 ? `Measured ${vCur.pcePct.toFixed(1)}% (${pceGain >= 0 ? '+' : ''}${pceGain.toFixed(1)} pts)` : undefined}
         />
       </div>
       <Card
@@ -164,15 +164,15 @@ export function MiniVsmView() {
         actions={
           <div className="row wrap" style={{ gap: 6 }}>
             {v.hasBranches ? (
-              <span className="badge good" id="badge-vsm-converging" title="Branches issues du croisement PERT × Stations — Lead Time calculé sur le chemin critique">
-                Flux convergent (PERT × Stations · Chemin critique)
+              <span className="badge good" id="badge-vsm-converging" title="Converging branches from PERT × Stations — Lead Time follows critical path">
+                Converging flow (PERT × Stations · Critical path)
               </span>
             ) : (
               <Seg
                 label="Layout"
                 value={layout}
                 onChange={setLayout}
-                options={[{ v: 'wrap', l: 'Multi-lignes' }, { v: 'single', l: '1 ligne' }]}
+                options={[{ v: 'wrap', l: 'Multi-line' }, { v: 'single', l: 'Single line' }]}
               />
             )}
             <Seg

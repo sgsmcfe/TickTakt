@@ -176,15 +176,35 @@ export function CapacityTaktView() {
       <div style={{ height: 14 }} />
       <Card title="Weekly capacity (shift-modulated) vs demand">
         <ChartFrame name="capacity-vs-demand">
-          <svg className="chart" viewBox="0 0 800 260" id="chart-capacity">
-            {modulated.map((r, i) => {
-              const x = 70 + i * 140; const h = (r.weeklyNet / maxWeekly) * 180;
-              return <g key={r.regime.id}><rect x={x} y={210 - h} width={80} height={h} fill={r.status === 'meets' ? 'var(--va)' : r.status === 'near' ? 'var(--nnva)' : 'var(--muda)'} opacity={0.85} />
-                <text x={x + 40} y={205 - h} textAnchor="middle">{fmtInt(r.weeklyNet)}</text><text x={x + 40} y={228} textAnchor="middle">{r.regime.label}</text></g>;
-            })}
-            {cap.demandPerWeek > 0 ? <g><line x1={50} x2={780} y1={210 - (cap.demandPerWeek / maxWeekly) * 180} y2={210 - (cap.demandPerWeek / maxWeekly) * 180} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" />
-              <text x={780} y={204 - (cap.demandPerWeek / maxWeekly) * 180} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Demand {fmtInt(cap.demandPerWeek)}/wk</text></g> : null}
-            <line x1={50} x2={780} y1={210} y2={210} className="axis" />
+          <svg className="chart" viewBox="0 0 880 264" id="chart-capacity">
+            {(() => {
+              const demandY = cap.demandPerWeek > 0 ? 210 - (cap.demandPerWeek / maxWeekly) * 180 : -999;
+              return (
+                <>
+                  {modulated.map((r, i) => {
+                    const x = 64 + i * 136; const h = (r.weeklyNet / maxWeekly) * 180;
+                    const rawLblY = 203 - h;
+                    const lblY = Math.abs(rawLblY - demandY) < 14 ? (rawLblY <= demandY ? demandY - 12 : rawLblY + 14) : rawLblY;
+                    return (
+                      <g key={r.regime.id}>
+                        <rect x={x} y={210 - h} width={78} height={h} fill={r.status === 'meets' ? 'var(--va)' : r.status === 'near' ? 'var(--nnva)' : 'var(--muda)'} opacity={0.88} />
+                        <rect x={x + 11} y={lblY - 12} width={56} height={15} rx={3} fill="var(--panel)" opacity={0.92} />
+                        <text x={x + 39} y={lblY} textAnchor="middle" style={{ fontWeight: 600 }}>{fmtInt(r.weeklyNet)}</text>
+                        <text x={x + 39} y={230} textAnchor="middle">{r.regime.label}</text>
+                      </g>
+                    );
+                  })}
+                  {cap.demandPerWeek > 0 ? (
+                    <g>
+                      <line x1={48} x2={752} y1={demandY} y2={demandY} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" />
+                      <rect x={756} y={demandY - 11} width={118} height={22} rx={4} fill="var(--muda-soft)" stroke="var(--takt)" strokeWidth={1.2} />
+                      <text x={815} y={demandY + 4} textAnchor="middle" style={{ fill: 'var(--muda-ink)', fontWeight: 700, fontSize: 11.5 }}>{fmtInt(cap.demandPerWeek)}/wk</text>
+                    </g>
+                  ) : null}
+                  <line x1={48} x2={752} y1={210} y2={210} className="axis" />
+                </>
+              );
+            })()}
           </svg>
         </ChartFrame>
       </Card>

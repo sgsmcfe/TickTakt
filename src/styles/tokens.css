@@ -1,11 +1,11 @@
 :root {
-  /* Kaizen A3 High-Contrast — Japanese Engineering Paper (WCAG AA/AAA Light) */
-  --bg: #e7e1d5;
+  /* TickTakt High-Contrast Light — Paper Stone (WCAG 2.2 AA/AAA) */
+  --bg: #efece4;
   --panel: #ffffff;
-  --panel-2: #f4f1ea;
+  --panel-2: #f5f2eb;
   --zebra: #f9f7f2;
-  --sidebar: #f1ede4;
-  --border: #beb5a5;
+  --sidebar: #e7e1d5;
+  --border: #c2b9a9;
   --border-strong: #7d766b;
 
   --text: #141311;
@@ -15,7 +15,7 @@
   --disabled-bg: #ece8df;
   --disabled-text: #555047;
 
-  /* Crisp Ink Blue Accent */
+  /* Ink Blue Brand Primary */
   --accent: #1746a2;
   --accent-hover: #103580;
   --accent-contrast: #ffffff;
@@ -27,7 +27,7 @@
   --nnva: #e08200;
   --muda: #cf221c;
   --machine: #0369a1;
-  --offcycle: #6d28d9;
+  --offcycle: #0f766e;
   --takt: #c81e1e;
 
   /* Dedicated readable text inks on #ffffff */
@@ -51,8 +51,8 @@
   --muda-ink: #7f1414;
   --machine-soft: #dff0fc;
   --machine-ink: #08446e;
-  --offcycle-soft: #ede6fe;
-  --offcycle-ink: #461b93;
+  --offcycle-soft: #d9f5f2;
+  --offcycle-ink: #0b4a45;
 
   /* Phase 1 Video & Transport stage (high-contrast warm charcoal) */
   --stage-bg: #12110f;
@@ -62,13 +62,13 @@
   --transport-text: #f5f2eb;
   --transport-muted: #c2bab0;
 
-  --shadow: 0 1px 3px rgba(20, 19, 17, .08);
-  --shadow-lg: 0 12px 32px rgba(20, 19, 17, .22);
+  --shadow: 0 1px 3px rgba(20, 19, 17, .07);
+  --shadow-lg: 0 12px 32px rgba(20, 19, 17, .2);
   --radius: 6px;
   --radius-sm: 4px;
 
-  --font: "IBM Plex Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  --font: "Inter", "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 58px;
@@ -76,7 +76,7 @@
 }
 
 [data-theme='dark'] {
-  /* Kaizen A3 High-Contrast — Deep Sumi Ink Studio (WCAG AA/AAA Dark) */
+  /* TickTakt High-Contrast Dark — Deep Sumi (WCAG 2.2 AA/AAA, zero purple-on-dark) */
   --bg: #0e0d0b;
   --panel: #1c1a17;
   --panel-2: #26231e;
@@ -98,12 +98,12 @@
   --accent-soft: #1b2d47;
   --accent-text: #7eb6ff;
 
-  /* Vivid shop-floor / projector Lean semantic fills */
+  /* Vivid shop-floor / projector Lean semantic fills (Mineral Teal for Off-Cycle) */
   --va: #22b573;
   --nnva: #f59e0b;
   --muda: #f04438;
   --machine: #38a3f1;
-  --offcycle: #a78bfa;
+  --offcycle: #2dd4bf;
   --takt: #ff5a52;
 
   /* Bright legible KPI & status text inks on #1c1a17 */
@@ -127,8 +127,8 @@
   --muda-ink: #ffb4ae;
   --machine-soft: #102d44;
   --machine-ink: #9cd4ff;
-  --offcycle-soft: #2c1e4a;
-  --offcycle-ink: #d8c4ff;
+  --offcycle-soft: #0f3532;
+  --offcycle-ink: #8ff5e8;
 
   --stage-bg: #0b0a09;
   --transport-bg: #181613;

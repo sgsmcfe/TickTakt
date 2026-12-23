@@ -1,8 +1,44 @@
-# TimeStudy — Lean Video & Gemba Time Study, Yamazumi, SOP, SMED & Capacity Planner
+<p align="center">
+  <img src="public/hero-ticktakt.svg" alt="TickTakt — Lean Time Study, Yamazumi, SMED, PERT, Spaghetti A* & PDCA ROI" width="100%" />
+</p>
 
-**TimeStudy** (`v1.2.0`) is a **100% client-side** web application built for Lean manufacturing engineers to turn shop-floor videos—or standalone live Gemba stopwatch sessions—into statistically validated time studies, Muda Pareto charts, Standard Work Combination Tables (SWCT), PERT precedence networks, Mixed-Model Yamazumi line-balancing boards, SMED Pit-Crew workshops, A\* Spaghetti diagrams, Mini-VSM analyses, multi-shift capacity plans, a unified Master PDCA & Financial ROI Hub, and TWI SOP/SWS sheets.
+<p align="center">
+  <a href="https://sgsmcfe.github.io/TickTakt/"><img src="https://img.shields.io/badge/Launch-GitHub%20Pages-1746A2?style=flat-square" alt="Launch TickTakt" /></a>
+  <a href="https://github.com/sgsmcfe/TickTakt/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sgsmcfe/TickTakt/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status" /></a>
+  <img src="https://img.shields.io/badge/100%25%20Local-Zero%20Cloud-0C6B41?style=flat-square" alt="100% Local — Zero Cloud" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-555047?style=flat-square" alt="PolyForm Shield 1.0.0" /></a>
+</p>
 
-> **100% Local & Private** — Videos, SOP snapshots, and study files **never leave your computer**. There is no backend server, no cloud upload, zero external network requests, and irreversible client-side mosaic privacy blurring runs directly in the browser.
+# TickTakt — Lean Time Study, Yamazumi, SMED, PERT, Spaghetti A\* & PDCA ROI
+
+**TickTakt** (`v2.0.0`, formerly *TimeStudy*) is a **100% client-side** industrial engineering workbench built by a shop-floor engineer for Lean practitioners. Turn shop-floor videos—or zero-video live Gemba stopwatch sessions—into statistically validated time studies (`LRT`, Student *t* `N_req`, Tukey/Grubbs, Basic MOST), Muda Pareto charts, SWCT Gantt, PERT/CPM precedence networks, Mixed-Model Yamazumi line-balancing boards, SMED Pit-Crew workshops, A\* Spaghetti diagrams, Mini-VSM analyses, multi-shift capacity plans, a unified Master PDCA & Financial ROI Hub, and TWI SOP/SWS sheets.
+
+> **100% Local & Private — Work PC Ready**  
+> Videos, SOP snapshots, and study files **never leave your computer**. Zero backend, zero login, zero cloud upload, zero telemetry, zero external font/icon CDN calls, and **irreversible client-side 14×14 px mosaic privacy blurring** before any frame is serialized.
+
+> **Source-Available (`PolyForm Shield 1.0.0`) — Free for Shop-Floor Use**  
+> Free for personal use, internal factories of any size (local PC, GitHub Pages, or internal intranet), and Lean consultants using it on client engagements. Only reselling, rebranding, or hosting a competing product/SaaS is prohibited without a commercial license.
+
+---
+
+## Visual Tour (AeroDrive e-Axle 800V Built-In Showcase)
+
+TickTakt ships with **3 built-in industrial studies** (`File ▾`): the flagship **AeroDrive e-Axle 800V — Mulhouse** (6 stations, 5 operators, 6 product variants, converging PERT→VSM, 24-step SMED Pit-Crew, REBA ≥ 11, 14 PDCA cards), **Demo A — Assembly Line A**, and **Demo B — EV-Pack Module 400V**.
+
+| Yamazumi Line Balance (Paper Stone Light) | Yamazumi Line Balance (Deep Sumi Dark) |
+|---|---|
+| ![Yamazumi Light](docs/assets/yamazumi-light.png) | ![Yamazumi Dark](docs/assets/yamazumi-dark.png) |
+
+| Master PDCA & Financial ROI Hub | SMED 24-Step Pit-Crew Workshop |
+|---|---|
+| ![PDCA ROI Hub](docs/assets/pdca-roi-light.png) | ![SMED Pit-Crew](docs/assets/smed-pitcrew-light.png) |
+
+<details>
+<summary>Executive Overview (AeroDrive e-Axle 800V)</summary>
+
+![Executive Overview](docs/assets/overview-light.png)
+
+</details>
 
 ---
 
@@ -10,12 +46,12 @@
 
 ### Option 1 — Zero Install (GitHub Pages, Recommended)
 Open directly in **Google Chrome** or **Microsoft Edge**:
-- **https://sgsmcfe.github.io/TimeStudy/**
+- **https://sgsmcfe.github.io/TickTakt/**
 - Works offline after first load; local videos play directly from disk via browser object URLs, and **Autosave to a local folder** works natively over `https://` via the File System Access API.
 
-### Option 2 — One-Click Windows Launcher (`start-timestudy.bat`)
+### Option 2 — One-Click Windows Launcher (`start-ticktakt.bat`)
 If you cloned or downloaded this repository on a Windows PC with Node.js (v18+):
-1. Double-click [`start-timestudy.bat`](start-timestudy.bat).
+1. Double-click [`start-ticktakt.bat`](start-ticktakt.bat) *(legacy [`start-timestudy.bat`](start-timestudy.bat) forwards automatically)*.
 2. It installs dependencies (first run only), builds `dist/`, starts a local preview server on `http://localhost:4173`, and opens your browser.
 
 ### Option 3 — Node.js CLI
@@ -33,114 +69,94 @@ Build `dist/` once (`npm run build`), then serve `dist/` with any static web ser
 python3 -m http.server 8080 --directory dist
 ```
 
+### Seamless Migration from TimeStudy v1.2
+- **IndexedDB auto-migration**: on first launch, TickTakt automatically migrates your existing local studies from `timestudy-db` into `ticktakt-db` without deleting legacy data.
+- **File compatibility (`SCHEMA_VERSION = 1`)**: new exports save as `.ticktakt.json`, while existing `.timestudy.json` files open and diff seamlessly.
+
 ---
 
 ## Core Capabilities (3 Lean Pillars · 16 Views)
 
-TimeStudy is structured around a topbar **3-Pillar Workspace Switcher** (`1. Mesure` · `2. Analyse` · `3. PDCA` — restoring the last active tab in each pillar, or jumping back to each pillar's home view on a second click) and matching sidebar sections:
+TickTakt is organized around a 3-pillar sidebar (`1. Measure` · `2. Analyse` · `3. PDCA`) and a persistent topbar (**Measured ↔ Simulation** isolation toggle, `Ctrl+K` command palette, Presentation mode, 6-tab Settings drawer):
 
-### 1. Mesure · Gemba Capture, Layout & Setup (4 Views)
-- **Video Timing (`#view-phase1`)**:
-  - **3 switchable layouts**: Top/Bottom resizable split (default), Left/Right split, and Cinema Focus with slide-over inspector drawer.
-  - **Unified Time Study & SMED Capture + Mode Switcher**: Switch focus (`All` · `Time Study` · `SMED`) right in the toolbar to time cyclic work or **SMED changeover tasks** directly from video, synchronize two local videos side-by-side (**Compare**), or switch anytime to standalone **Live Stopwatch** (`#btn-switch-live`).
-  - **Non-blocking rapid capture (`A`–`Z`, 26 operations) & `Operator: Auto`**: Click any operation lane (or press **`A`–`Z`** for visible operations `#1–#26`, dynamic re-indexing when filtering; `#27+` unmapped) to start/stop while playing, with optional **Auto-Chain** (**OFF by default in Video mode**) and **Auto-Pause on Stop** (**ON by default in Video mode**, independent from Live mode). **`Operator: Auto`** (default, `Alt+0`) automatically assigns each capture to the operation's `defaultOperatorId` from routing (both direct `A–Z` and `Enter` chaining); selecting an operator chip (`Alt+1–9` / `Alt+O`) enables **override** and unlocks the unified **Filter ops** checkbox (`#chk-filter-op`, OFF by default, disabled in `Auto`).
-  - **One-piece, Batch, Interrupted & Off-cycle work**: Automatic piece-based counts (`N (pcs) = sum(batchSize)`), unit-time normalization (`raw / batchSize`), automatic cyclic amortization across produced study pieces (`videoPieces` / `studyPieces`), merged interrupted work segments (`segmentGroupId`), explicit Muda durations, 3 off-cycle frequency modes (`every X pieces`, `per time interval`, `per changeover`), plus CSV / Excel matrix bulk import.
-  - **Multi-track timeline**: Group by Operation, Operator, or Station (`{videoPieces}/{studyPieces} pcs` lane badges + `A`–`Z` badges); automatic sub-lanes for overlapping observations; immutable unique take anchor IDs per observation (`takeSeq` + `<VideoPrefix>-T0001` `takeCode`, collision-free past 10+ videos and never mutated by timestamp trims, shifts, or splits); drag bar edges to fine-tune timestamps; clickable `♻` `(Muda Tag + Cause Note)` reuse chips with isolated per-tag cause notes (`mudaNotes`); 200-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`).
-  - **Built-in Demo Projects (`Demo A` & `Demo B`)**: Realistic 15-cycle assembly line (**Demo A**) and full industrial automotive line **EV-Pack Module 400V — Usine Lyon-Vénissieux** (**Demo B**, 19 operations, Video & Live SMED, Mixed-Model 60/82 kWh, A* obstacle, REBA/TWI SOP, and 11-card Master PDCA portfolio) switchable in 1 click from the sidebar with synthetic animated shop-floor video.
-- **Live Stopwatch — Standalone Gemba Mode (`#view-live`)**:
-  - **100% decoupled from Video Mode**: Runs on an empty study with **zero video files** using multiple dedicated Live sessions (`isLiveStopwatch`), a clean real-time chronometer stage, explicit `Video Mode` / `Live Mode` switcher, and **unified Focus (`All` · `Time Study` · `SMED`)**.
-  - **Tactile Gemba Operation Pad & Restored Live Multi-Track Gantt**: Tap `>=44 px` operation cards (`A`–`Z` / `Enter` / `Shift+Enter` or `Alt+S` / `/`, with **Auto-Chain ON by default** independently of Video mode) synchronized with `Operator: Auto` routing vs override and the shared **`Filter ops`** checkbox (`#chk-live-filter-op`, OFF by default, disabled in `Auto`), add steps inline without leaving Live mode, watch live Student-t `N / N_req pcs` adequacy pills, tag Mudas/notes (including 1-click grouped `(Muda + Note)` reuse chips and immutable `LIVE#-T####` anchors) in the **Lap Feed**, and inspect laps live on the **synchronized bottom Multi-Track Gantt (`#live-timeline-wrap`)** with group-by, Follow Playhead, and zoom slider.
-- **Shopfloor Layout (`#view-layout`)**:
-  - Build your plant floorplan right inside **1. Mesure**: configure `25 cm` / `1 ft` grid dimensions, place/drag/resize stations, rack/kitting/buffer/QC/scrap locations, and walking obstacles, define access sides (`top/bottom/left/right/center`), upload a background plant blueprint image, or auto-place unmapped blocks (**Place all missing**), then open **Spaghetti Diagram** in 1 click.
-- **Setup & Methodology (`#view-settings`)**:
-  - 3 one-click industrial presets (*Toyota LRT*, *Classic BTE/ILO*, *High-Volume/Strict*), reference basis (`LRT / Mean / Median / Min`), **Study-piece cyclic amortization (`amortizeByStudyPieces`, `#chk-meth-piece-basis`, ON by default)**, Performance Rating & PFD allowances, ILO/Student confidence level (`90/95/99%`) & target precision (`±%`), CV warning threshold, walking speed, time display unit (`s`, `cmin`, `TMU`, `mm:ss`), and Kaizen financial costing parameters.
-  - Supports **Basic MOST** sequence modeling (automatic `10 TMU = 0.36 s` calculator supplying baseline `LRT = Mean = Median = Min` when `N = 0` timed cycles exist), per-operation Rating/PFD overrides, **REBA/RULA** inputs, and `Fixed` station monument anchors.
+### 1. Measure · Gemba Capture, Layout & Setup (3 Views)
+1. **Shopfloor Layout (`layout`)**: `25 cm` / `1 ft` grid floorplan editor with oriented access sides (`top/bottom/left/right/center`), physical obstacles, background blueprint upload, and `Place all missing`.
+2. **Operations & Stations (`ops_setup`)**: Operation catalog (`Cyclic` / `Off-cycle` / `SMED`), Lean categories (`VA` / `NNVA` / `MUDA` / `MACHINE` / `OFFCYCLE`), `1-piece` / `Batch ÷ B` / `Periodic 1/F`, steady-state & 1/K periodic machine masking, Basic MOST (`10 TMU = 0.36 s` fallback at `N = 0`), `Fixed` monument anchors, REBA/RULA inputs, bulk paste, and CSV/Excel matrix import.
+3. **Video & Live Timing (`phase1`)**:
+   - **Video Mode** (Top/Bottom split, Left/Right split, Cinema focus, Float / Detach 2nd window, side-by-side Video Compare) + **0-video Live Stopwatch Mode** (`#btn-switch-live`) with tactile `>= 44 px` operation cards and synchronized bottom Multi-Track Gantt.
+   - **One-hand rapid capture (`A`–`Z` / `Enter` / `Shift+Enter`)** with `Operator: Auto` routing (`Alt+0`) vs override (`Alt+1–9`) and unified `Filter ops`, merged interrupted segments, immutable `<VideoPrefix>-T0001` take anchors, multi-select lasso/batch timeline editing, clickable `♻` `(Muda + Note)` reuse chips, and 200-step Undo/Redo.
 
-### 2. Analyse · Lean Engineering Diagnostics & Sim → PDCA Triggers (9 Views)
-- **Executive Overview**: 2×2 management summary (**Measured vs Simulation**) showing Takt, Bottleneck, Line Balance Efficiency (LBE), Theoretical Headcount, Lost Time vs LRT, **Consolidated Annual PDCA ROI**, Yamazumi, Muda Pareto, Shift Capacity, and Top Kaizen actions.
-- **Variations & Mudas**: Automatic **Lowest Repeatable Time (LRT)**, piece-based sample counts **`N (pcs) / Req`** (`Σ batchSize`, partial `{pieceCount}/{refPieces} pcs` badges & `#chk-var-piece-basis` toggle), **ILO/Student required sample size** (`N_req` & achieved margin `±%`), **Tukey 1.5×IQR + Grubbs outlier detection** (1-click per-op or `#btn-exclude-all-outliers`), inline `Rating %` / `PFD %` & `MOST`/`REBA` badges, Muda Pareto (8 TIMWOODS + custom tags), **Grouped Linked Muda Causes (`#muda-groups-panel` / `#table-muda-groups`)** aggregating occurrences by `(mudaTagId + note)` with **Frequency (`k / P_ref pcs` & `%`)**, **Mean per occurrence**, **Total lost sum**, **Impact (`s/pc`)**, `▶ Prises` multi-clip replay, and 1-click **`+ PDCA (×k)`** spawning 1 unified `muda_note` PDCA action that eliminates all linked occurrences across Pareto, Yamazumi/SWCT/VSM, and financial ROI; **unexplained spike detection**; and multi-clip **Picture-in-Picture (`#pip-modal`)** with `★ Cluster LRT` / `Toutes` / `Mudas` tabs, `Solo ↔ ⊞ Grille 2×2` synchronized 4-up clip playback, exact clip bounds (optional `+1s` context OFF by default), `Open in timeline` seek, and Live Stopwatch cards.
-- **Gantt & SWCT**: Observed real-time Gantt (Operator / Station / Operator@Station, click any bar for `#pip-modal` replay) + Standard Work Combination Table (SWCT) with masked machine time, PERT waiting indicators (`Wait`), WIP buffer decoupling badges, and Takt line.
-- **PERT & Precedence Network**: Directed acyclic graph (DAG) builder with cycle prevention, forward/backward CPM passes (`ES`, `EF`, `LS`, `LF`, `Slack`), Critical Path highlighting, Shared Baton Zone tags, logical vs. WIP-buffer-decoupled toggle, operation clip viewer, and `+ PDCA` triggers.
-- **Yamazumi & Line Balance**: Operator or Station view (clicking any bar segment opens `#pip-modal` on that operation's `★ Cluster LRT` takes in `Solo` or `Grille 2×2`), 4 metrics (`LRT`, `LRT + Variation`, `Mean`, `Max`), **`Study pieces` (`#chk-yam-piece-basis`) toggle & `N (pcs)` column**, off-cycle toggle, Off-Station support column, **Mixed-Model Product Variants** (weighted mix, worst-case peak, min–max whiskers), **RPW + PERT constraint-aware Auto-Balance** (respecting `Fixed` / `Pin` monument anchors and preserving **Water Spider** delegations), **Shared Baton Zones**, **Parallel Stations (`×N`)**, **Shojinka flexible staffing scenarios (`1 → N`)**, **REBA ergonomic color overlay & interactive quick posture presets (9-joint editor + `+ PDCA Ergo`)**, 1-click **Water Spider**, and 2-task splits (`+ PDCA`).
-- **SMED Analysis (`#view-smed`)**: Dedicated 4-stage SMED workshop analyzing measured Video/Live changeover tasks (`Measured (n=…)` vs `Estimate`, with direct multi-clip preview on measured rows), **1-click 4-Step Die Changeover Template**, Internal (**IED**) vs External (**OED**) conversion, multi-crew **Pit-Crew** Gantt, streamlining `−%`, and proportional **EPEI** lot sizing (`Apply EPEI`). Every change generates/updates a linked PDCA card, routing 100% of time & financial gains cleanly to **`3. PDCA`**.
-- **Spaghetti Diagram (`#view-spaghetti`)**: Visual flow map driven by `1. Mesure → Shopfloor Layout` with **8-directional octile A\* aisle routing** vs. straight line, aggregated vs. classic spaghetti, frequency-weighted dashed off-cycle round-trips, walking time KPIs (`m/piece`, `walkSecPerPiece`, `km/shift`), and corridor `+ PDCA` triggers. In **Simulation Mode**, supports interactive drag/resize/remove-obstacle layout overrides (`kaizen.layoutBlocks` with baseline ghost outlines), Yamazumi moves / Water Spider / Muda elimination propagation, and quantified walking PDCA corridor reductions (`simLink.refId`, reflected in Overview, SOP, Excel & Study Diff without touching measured geometry).
-- **Mini-VSM & WIP (`#view-vsm`)**: Switch between **Current** and **Simulation** directly in the chart header; dynamic process boxes cut cleanly at active buffers and respect Yamazumi Simulation moves/splits, active scenario or fixed simulation Takt (`kaizen.simTaktSec`), `kaizen.simSteps`, and steady-state masked machine windows. In Simulation mode, modifying any measured buffer's name, placement, Min/Avg/Max, Capacity, or Transfer batch (`vsmBufferOverrides`), removing buffers virtually (`Removed in Sim` + 1-click restore), or inserting new `Sim Buffers` (via button or inter-box SVG `＋` stripped on PNG export) leaves `project.buffers` untouched while propagating to PERT decoupling, SWCT waiting gaps, unified What-If (`WIP ÷ 2` / `One-Piece Flow`), and buffer `+ PDCA` triggers (`vsmEffect`).
-- **Takt & Shift Capacity**: Direct or demand-calculated Takt, net shift time & OEE, per-shift scenario modulation, extrapolation across **1×8, 2×8, 3×8 (5d), 4×8 (6d / 18 shifts), and 5×8 (7d / 21 shifts)**, and capacity-gap `+ PDCA` triggers.
+### 2. Analyse · Deterministic Lean Engineering Diagnostics (10 Views)
+4. **Methodology & Rules (`settings`)**: 3 industrial presets (*Toyota LRT*, *Classic BTE/ILO*, *High-Volume/Strict*), reference basis (`LRT / Mean / Median / Min`), study-piece cyclic amortization, Rating % & PFD %, ILO/Student confidence (`90/95/99%`), CV alert, walking speed, time unit (`s`, `cmin`, `TMU`, `mm:ss`), and financial costing rates.
+5. **Executive Overview (`overview`)**: Management summary (**Measured vs Simulation**) with 4×2 KPI ledger (Takt, Bottleneck, LBE, Headcount, Lost Time vs LRT, Walk/pc, Lead Time/PCE, SMED, Shift Capacity, Consolidated PDCA ROI) plus live Yamazumi, Muda Pareto, Capacity, and Top Kaizen panels.
+6. **Variations & Mudas (`variations`)**: Automatic **LRT**, piece-based `N (pcs) / N_req` (Student *t*), **Tukey 1.5×IQR + Grubbs** outlier exclusion, Muda Pareto, grouped `(Muda + Note)` cause rollup with single unified `+ PDCA (×k)`, unexplained spike flags, and **2×2 PiP multi-clip video viewer** (`★ Cluster LRT` / `All` / `Mudas`).
+7. **Gantt & SWCT (`gantt`)**: Multi-video stitched observed Gantt + Standard Work Combination Table with masked machine windows, PERT blocking wait (`Wait`), WIP decoupling, and Takt line.
+8. **PERT & Precedence (`pert`)**: Cycle-safe DAG builder, CPM forward/backward passes (`ES`, `EF`, `LS`, `LF`, `Slack`), Critical Path, Shared Baton Zones (`⇄`), Logical vs WIP-Buffered toggle, and `+ PDCA` triggers.
+9. **Yamazumi & Balance (`yamazumi`)**: Operator or Station view (`LRT`, `LRT + Variation`, `Mean`, `Max`), steady-state & occasional machine masking (`Machine wait`), Mixed-Model variants, **RPW + PERT Auto-Balance** honoring `Fixed` monuments & **Water Spider**, Parallel Stations (`×N`), **Shojinka (`1 → N`)**, REBA overlay + 9-joint editor, and `+ PDCA`.
+10. **SMED Analysis (`smed`)**: 4-stage SMED Pit-Crew workshop unifying measured Video/Live changeover takes and estimates, IED→OED externalization, multi-crew parallelism (`1..4`), streamlining `−%`, and proportional **EPEI** lot sizing routed straight to `3. PDCA`.
+11. **Spaghetti Diagram (`spaghetti`)**: 8-directional octile **A\* obstacle-avoiding** floor routing vs straight-line, aggregated vs classic mode, dashed off-cycle round-trips, interactive Simulation relayout (`kaizen.layoutBlocks` with baseline ghost outlines), and corridor `+ PDCA`.
+12. **Mini-VSM & WIP (`vsm`)**: Linear (`Multi-line` / `Single line`) and converging PERT×Stations swimlane VSM via Little's Law (`Lead Time`, `PCE`), non-destructive Simulation buffer edits/removals/insertions, and `+ PDCA`.
+13. **Takt & Capacity (`capacity`)**: Direct or demand-calculated Takt, OEE, shift modulation, extrapolation across **1×8, 2×8, 3×8 (5d), 4×8 (6d), and 5×8 (7d)** regimes, and capacity-gap `+ PDCA`.
 
 ### 3. PDCA · Master ROI Hub, Standard Work & Exports (3 Views)
-- **PDCA & Kaizen ROI Hub (`#view-pdca`)**: **Single consolidated master ledger** connecting every improvement card across `Mudas`, `Yamazumi`, `PERT`, `SMED`, `Spaghetti`, `Mini-VSM`, `Ergonomics`, `Capacity`, and `General` (plus inline `muda_note` cause-group rollups & take clip inspection). Evaluates marginal per-action ROI, source-module rollups, and holistic portfolio totals (**hours/yr saved, annual EUR/USD savings, CapEx, Payback months**) with zero double counting, bidirectional `Sim` toggles, `↗ Open module` deep-links, and direct `"Compare T0 vs T1 / Realization →"` access.
-- **Standard Work & SOP (TWI / SWS)**: TWI Job Instruction SOP cards (*Key Points / How*, *Reasons / Why*, *Safety*, *Quality Check*, *Tools & Parts*), **operation-aware & per-take visual capture** (choose any recorded `takeCode` take or offscreen video seek, mounted stage, or shop-floor blueprint diagram, plus `#pip-modal` clip inspection), **local photo upload**, **client-side irreversible 14×14 px mosaic privacy blur** (1-click zone or interactive drag-to-blur rectangle), numbered SVG/pill **callout annotations**, `+ PDCA` standardization link, and printable **Standardized Work Sheet (SWS)** combining the A\* floor route and step sequence.
-- **Exports & Study Diff (T0 vs T1)**: Compare any exported baseline `.timestudy.json` against a follow-up study—or **Measured vs. Active Kaizen Simulation**—across **8 KPIs** (including `SMED downtime / setup`) and per-operation realization %, plus 12-sheet Excel `.xlsx`, `.timestudy.json`, 2× PNG, and A3 PDF print.
+14. **PDCA & Kaizen ROI (`pdca`)**: Single consolidated master ledger (`evaluatePdcaPortfolio`) connecting every action across all modules with **zero double counting**, leave-one-out marginal ROI, annual EUR/USD savings, CapEx, Payback months, bidirectional `Sim` toggles, and `↗ Open module` links.
+15. **Standard Work & SOP (`sop`)**: TWI Job Instruction SOP cards + printable **Standardized Work Sheet (SWS)** with A\* floor route, per-take offscreen video frame capture, **irreversible client-side 14×14 px mosaic privacy blur** (1-click or drag rectangle), numbered callouts, REBA/RULA scoring, and document revision governance.
+16. **Compare (T0 vs T1) (`compare`)**: Compare Measured T0 vs Active Simulation—or any `.ticktakt.json` / legacy `.timestudy.json` baseline against a follow-up study—across **8 KPIs**, per-operation deltas, and side-by-side Yamazumi, Mini-VSM, and Spaghetti visuals.
 
-### Persistence, File Menu & Settings Drawer
-- **Topbar File Menu (`Fichier ▾`), `Presentation mode` & 6-Tab Settings Drawer (`⚙ Paramètres`)**: Desktop-style file management (New, Open local/file, Duplicate, Save As…, Import matrix `.csv`/`.xlsx`, Export `.xlsx`/PDF A3, Demos A/B, Delete), direct topbar Presentation Mode, and a centralized settings drawer (FR/EN shell, Light/Dark theme, Compact density, `90%–115%` text scale, Okabe-Ito colorblind palette, time/distance/currency units, capture/export defaults, backup & shortcuts) that keeps the sidebar footer clean.
-- **Local Folder Autosave** (Chrome/Edge, plus IndexedDB persistent storage & periodic `.json` auto-backup in Brave): Pick a local folder once; TimeStudy debounces and writes `<study-name>.timestudy.json` automatically (~800 ms after edits), mirrored in browser IndexedDB (`navigator.storage.persist()`).
-- **JSON Backup & Relink Video**: Export/import `.timestudy.json` files with defensive schema sanitization (`SCHEMA_VERSION = 1`) and 1-click single or multi-file batch local video relinking (`#btn-relink-batch`, matching filenames automatically across multi-video studies).
-- **12-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations` (incl. `Take Code`), `Operation Stats` (incl. `N (pcs)`, `Obs Count`, `Ref Pieces`, `Occurrence Ratio`), `Muda Pareto` (incl. `Linked Muda Causes` grouped table with occurrences, frequency, mean, total & per-piece impact), `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM` (incl. effective WIP & `Mode` column), `Capacity & Shifts`, `Kaizen Action Plan` (incl. linked cause / target metadata), `PERT & Methodology` (incl. study-piece amortization & `Total study pieces`), `Standard Work SOP`, `SMED & Ergonomics`.
-- **High-DPI PNG & A3 PDF Print**: 1-click 2× theme-aware PNG export on every chart + print-optimized A3 landscape layout.
-- **Kaizen A3 High-Contrast Visual Identity (WCAG AA/AAA)**: Pure white cards (`#ffffff`) over warm stone engineering paper (`#e7e1d5`) with crisp ink-blue accent (`#1746a2`) + Deep Sumi dark mode (`#0e0d0b` / `#1c1a17` / `#7eb6ff`), vivid shop-floor Lean pigments, 100% technical sans-serif typography (`>= 12px` minimum labels), zebra-striped ledger tables, readable dashed disabled states, hairline KPI ledger, and custom 1.5px SVG engineering iconography (`src/components/Icons.tsx`) with zero external font/icon CDN calls.
+### Exports, Local Persistence & Visual System
+- **12-Sheet Excel Workbook (`.xlsx`)**: `Summary & KPIs`, `Raw Observations`, `Operation Stats`, `Muda Pareto`, `Yamazumi Data`, `Spaghetti & Travel`, `WIP & Mini-VSM`, `Capacity & Shifts`, `Kaizen Action Plan`, `PERT & Methodology`, `Standard Work SOP`, `SMED & Ergonomics`.
+- **High-DPI 2× PNG & Print A3 Landscape**: 1-click 2× theme-aware PNG export on every chart + structured A3 PDF print header/footer.
+- **Local Folder Autosave & JSON**: Chrome/Edge File System Access API writes `<study-name>.ticktakt.json` automatically (~800 ms debounce), mirrored in IndexedDB (`ticktakt-db`) with 1-click batch local video relinking.
+- **Paper Stone Light & Deep Sumi Dark**: High-contrast WCAG 2.2 AA/AAA engineering palette (`#EFECE4` / `#FFFFFF` / `#1746A2` Light; `#0E0D0B` / `#1C1A17` / `#7EB6FF` Dark), `Inter` sans-serif (`>= 12px` floor), optional Okabe-Ito colorblind mode, and `1.5px` custom SVG icons (`src/components/Icons.tsx`).
 
 ---
 
-### UX & Engine Overhaul (Mesure ergonomics)
-- **Detachable video**: Float (in-app pop-up) / Detach (2nd browser window) / Dock buttons on the video panel.
-- **Pop-up inspector** (`#obs-popup`) and **pop-up operation editor** (`#op-editor-popup`) replace the bottom panel; long names are ellipsized with hover tooltips everywhere; all table columns are resizable.
-- **Timeline multi-select** (Ctrl/Shift click, lasso) with batch drag-and-drop across operators/stations, batch edit/shift/delete.
-- **Steady-state (2nd piece+) parallel machine masking in Yamazumi**: in both Station and Operator views (Measured & Future), ops tagged as masked before and after a machine share the same hatched machine window (`maskedChildren` superimposed on the machine height); if machine > masked ops, the difference shows as **Attente machine** (gray, counted in cycle time & KPIs); if masked ops > machine, only the overflow stacks above. Supports 1/K periodic masking (`maskedFrequencyRatio = 1/K`), `maskedOnce` per observation, Kaizen `maskedOverrides`, and Excel `Masked Manual (s)` / `Machine Wait (s)` columns.
-- **Bulk operation add** (paste a list), op buttons moved to the bottom, **grouped `(Muda + Note)` reuse & multi-occurrence PDCA** (`♻` chips, per-tag cause notes, grouped frequency/mean/total table, single `muda_note` PDCA action eliminating all linked occurrences), **multi-clip Grid `2×2` PiP + `★ Cluster LRT` filter**, **immutable `<VideoPrefix>-T0001` take anchors + multi-video batch relink**, **combined PDCA** from multi-selected ops (Yamazumi, Variations, PERT) and **PDCA merge**.
-- **Live stopwatch loops through all steps** (1→N→1), optional operator-only loop and next-step override.
-- **Gantt "All videos"** stitching (+5 s gap), "All Operations" grouping and untimed (empty) lanes; Excel adds `Take Code`, `Linked Muda Causes`, `Masked Once` / `Masked Obs` columns (still 12 sheets).
-
-
-## Keyboard Shortcuts (Mesure — Video & Live Stopwatch)
+## Keyboard Shortcuts (Measure — Video & Live Stopwatch)
 
 | Shortcut | Action |
 |---|---|
-| `A` – `Z` | Start / Stop visible operation `#1–#26` (dynamically maps currently visible list; `#27+` unmapped) |
-| `Enter` | Next step (stops current & starts next, looping; starts Live clock automatically) |
+| `A` – `Z` | Start / Stop visible operation `#1–#26` |
+| `Enter` | Next step (stop current & start next, looping) |
 | `Shift + Enter` / `Alt + S` | Stop current step without chaining |
-| `/` | Open Quick-Jump search palette (ideal for 20–30+ operations) |
-| `Alt + 0` | Switch operator mode to **Auto** (follow each operation's routing `defaultOperatorId`, clears & disables filter) |
-| `Alt + 1–9` | Override active operator (`#1–9`, enables operator filtering) |
-| `Alt + O` | Cycle operator mode (`Auto → OP1 → OP2 → … → Auto`) |
-| `Space` | Play / Pause video or Live Stopwatch clock |
-| `←` / `→` | Previous / Next frame (`1/30 s`) in Video Mode |
-| `Shift + ←` / `Shift + →` | Skip backward / forward `5 s` in Video Mode |
+| `/` | Open Quick-Jump search palette |
+| `Ctrl + K` | Open global Command Palette |
+| `Alt + 0` / `Alt + 1–9` / `Alt + O` | `Operator: Auto` / override `#1–9` / cycle operator |
+| `Space` | Play / Pause video or Live Stopwatch |
+| `←` / `→` (`Shift +`) | Step ±1 frame (`1/30 s`) / skip ±`5 s` in Video Mode |
 | `Alt + M` | Toggle Motion Muda tag on selected observation(s) |
-| `Esc` | Close pop-up / cancel all open captures |
-| `Delete` / `Backspace` | Delete selected observation(s) |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
+| `Esc` / `Delete` | Cancel capture or close pop-up / delete selected observation(s) |
+| `Ctrl + Z` / `Ctrl + Y` | Undo / Redo (200 steps) |
 
 ---
 
 ## Testing & Verification (6 Layers)
 
-TimeStudy is continuously validated across **6 verification layers** (Vitest unit, metamorphic, Monte Carlo & React UI suites + `16`-view Chromium E2E + `10`-Use-Case scenario simulation + **Industrial EV-Pack 400V HMI Crash-Test**):
+TickTakt is verified across **6 automated layers** (strict TypeScript, Vitest unit/metamorphic/Monte Carlo/React UI, 16-view Chromium smoke E2E, 10-Use-Case scenario E2E, and an industrial HMI Crash-Test with 32 WCAG 2.2 AA sweeps, GOMS-KLM/Fitts, XSS/Fuzz, and 1,500-observation stress):
 
 ```bash
-npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess) — 0 errors
-npm run test                # Full Vitest suite (unit, metamorphic MR1-MR5, 1,000-factory Monte Carlo, React UI)
+npm run typecheck           # Strict TypeScript (noUncheckedIndexedAccess)
+npm run test                # Full Vitest suite (unit, MR1-MR5, Monte Carlo, React UI)
 npm run test:coverage       # V8 coverage report on engines, storage, and export
-npm run build               # Production bundle check (dist/)
-npm run verify:quiet        # Low-noise agent check: typecheck + silent Vitest + production build
-npm run verify:impact       # Auto-graduated verification based on git diff against origin/main
+npm run build               # Production bundle build (dist/)
+npm run verify:quiet        # Low-noise check: typecheck + silent Vitest + production build
+npm run verify:impact       # Auto-graduated verification based on git diff vs origin/main
 npm run verify:all          # Verbose typecheck + test + build
-npm run test:e2e            # Smoke E2E across all 16 views, 3 pillars & 12-sheet .xlsx download
-npm run test:e2e:scenarios  # 10 complete Use Cases (or targeted slice via UC_FILTER=UC06)
-npm run test:crash          # EV-Pack 400V, 32 WCAG 2.2 AA sweeps, GOMS-KLM, XSS/Fuzz, Stress & Chaos (or CRASH_PHASE=wcag)
+npm run test:e2e            # Smoke E2E across all 16 views, 3 pillars & 12-sheet .xlsx
+npm run test:e2e:scenarios  # 10 complete Use Cases (filter with UC_FILTER=UC06)
+npm run test:crash          # EV-Pack 400V + AeroDrive 800V + 32 WCAG sweeps + Stress/Chaos
 ```
 
 ---
 
-## Deep Documentation & Governance
+## Documentation & Governance
 
-- [**Méthodologie Qualité IHM & Crash-Test Industriel (FR)**](docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) — Normes ergonomiques (ISO 9241-110, ISO 25010, Bastien & Scapin, Nielsen, Shneiderman), WCAG 2.2 AA (32 balayages, 0 écart), GOMS-KLM/Fitts, matrice 10 Use Cases E2E et résultats du Crash-Test **EV-Pack Module 400V — Usine Lyon-Vénissieux**.
-- [**Benchmark & Roadmap Kaizen (FR)**](docs/BENCHMARK_ET_ROADMAP.md) — Méthodologie de recherche documentaire, benchmark marché (AVIX, Timer Pro, TiCon, UMT Plus, Vision IA) et feuille de route RICE-Lean en 6 lots + unification `v1.2.0`.
-- [**Technical Memoir & Lean Methodology Guide (EN)**](docs/MEMOIRE_TECHNIQUE.md) — Authoritative unified reference covering architecture, invariants, methodological trade-offs, inline literature citations, and all 16 module guides (`LRT`, `N_req` Student, Tukey/Grubbs outliers, Basic MOST, Rating/PFD, Yamazumi Mixed-Model & RPW, SMED, Master PDCA ROI Hub, REBA/RULA, PERT/CPM, Spaghetti A\*, Mini-VSM, Shift Capacity), auto-synced with the in-app `(?)` help modals via `npm run docs:sync`.
-- [**Formulas & Lean Methodology (Merged)**](docs/FORMULAS_AND_LEAN_METHODOLOGY.md) — Redirect bridge to the unified [Technical Memoir (`docs/MEMOIRE_TECHNIQUE.md`)](docs/MEMOIRE_TECHNIQUE.md).
-- [**User Guide (EN)**](docs/USER_GUIDE.md) — Complete operational handbook for `1. Mesure` (Video, Live + Gantt, Layout), `2. Analyse` diagnostics (including SMED), and `3. PDCA` (Master ROI Hub, SOP/SWS, Exports/Diff).
-- [**Architecture & Testing (EN)**](docs/ARCHITECTURE.md) — Codebase map, JSON sanitizer guarantees, 6-layer test strategy, and extension points.
-- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants, domain skills (`.agents/skills/`), impact-targeted documentation policy, graduated verification, and multi-account Antigravity team PR workflow.
+- [**Technical Memoir & Lean Methodology Guide (EN)**](docs/MEMOIRE_TECHNIQUE.md) — Authoritative unified reference covering architecture, invariants, methodological trade-offs, inline literature citations, and all 16 module guides, auto-synced with in-app `(?)` modals via `npm run docs:sync`.
+- [**User Guide (EN)**](docs/USER_GUIDE.md) — Complete operational handbook across `1. Measure`, `2. Analyse`, and `3. PDCA`.
+- [**Architecture & Testing (EN)**](docs/ARCHITECTURE.md) — Codebase map, `SCHEMA_VERSION = 1` sanitizer guarantees, 6-layer test strategy, and extension points.
+- [**Méthodologie Qualité IHM & Crash-Test Industriel (FR)**](docs/METHODOLOGIE_QUALITE_IHM_ET_TESTS.md) — Normes ergonomiques, WCAG 2.2 AA (32 balayages), GOMS-KLM/Fitts, matrice 10 Use Cases E2E et protocole Crash-Test.
+- [**Benchmark & Roadmap Kaizen (FR)**](docs/BENCHMARK_ET_ROADMAP.md) — Benchmark marché (*AVIX*, *Timer Pro*, *TiCon*, *UMT Plus*) et feuille de route.
+- [**Rebrand & Strategy Dossier (`docs/rebrand/`)**](docs/rebrand/00-exploration.md) — Positioning, Design System, Launch Playbook, and Migration Plan (`TimeStudy v1.2 → TickTakt v2.0`).
+- [**Repository Governance (`AGENTS.md`)**](AGENTS.md) — Engineering invariants, domain skills (`.agents/skills/`), and PR delivery workflow.
 
 ---
 
@@ -150,19 +166,19 @@ Copyright © 2026 **Simon Guimas**
 
 - **Software source code** (`src/`, `scripts/`, and build configuration): **Source-Available** under the **[PolyForm Shield License 1.0.0](LICENSE)** (`https://polyformproject.org/licenses/shield/1.0.0`) — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
   - **Allowed free of charge**: personal use, internal factory/enterprise use (local PC, GitHub Pages, or internal IIS/SharePoint intranet), use by Lean engineers or consultants as a working tool, and modifications for non-competing purposes.
-  - **Prohibited without a commercial license**: selling, rebranding, packaging, hosting as a SaaS, or offering any competing product or service (paid or free) that substitutes for TimeStudy.
-- **Documentation** (`docs/`, including the *Mémoire Technique*, *Benchmark & Roadmap*, Lean methodology reference, and User Guide): licensed under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (`CC BY-NC-SA 4.0`)** — see [`docs/LICENSE`](docs/LICENSE).
+  - **Prohibited without a commercial license**: selling, rebranding, packaging, hosting as a SaaS, or offering any competing product or service (paid or free) that substitutes for TickTakt.
+- **Documentation** (`docs/`): licensed under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (`CC BY-NC-SA 4.0`)** — see [`docs/LICENSE`](docs/LICENSE).
 - **Third-party dependencies**: runtime attributions (`React` MIT, `xlsx` / SheetJS Apache-2.0) are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ```text
-Required Notice: Copyright (C) 2026 Simon Guimas (https://github.com/sgsmcfe/TimeStudy)
-Licensor Line of Business: TimeStudy — Lean Video Time Study, Yamazumi, Spaghetti, SMED, SOP/SWS, Ergonomics & Industrial Engineering Software (https://sgsmcfe.github.io/TimeStudy/)
+Required Notice: Copyright (C) 2026 Simon Guimas (https://github.com/sgsmcfe/TickTakt)
+Licensor Line of Business: TickTakt — Lean Video Time Study, Yamazumi, Spaghetti, SMED, SOP/SWS, Ergonomics & Industrial Engineering Software (https://sgsmcfe.github.io/TickTakt/)
 ```
 
 ### AI & Text/Data Mining (TDM) Opt-Out
 Pursuant to Article 4 of EU Directive 2019/790 (DSM), all rights are expressly reserved against automated text and data mining (TDM), AI/ML model training, and AI-assisted competing code reproduction from this repository and its documentation (`docs/`). Machine-readable reservations are published in [`NOTICE`](NOTICE), [`index.html`](index.html) (`tdm-reservation`), and [`public/robots.txt`](public/robots.txt).
 
 ### Commercial Licensing
-If you wish to resell, rebrand, embed TimeStudy into a commercial/competing product or SaaS, or use the documentation in commercial training or consulting materials, a commercial license is available upon request:
+If you wish to resell, rebrand, embed TickTakt into a commercial/competing product or SaaS, or use the documentation in commercial training or consulting materials, a commercial license is available upon request:
 - **GitHub**: [github.com/sgsmcfe](https://github.com/sgsmcfe)
 - **LinkedIn**: [fr.linkedin.com/in/simon-guimas](https://fr.linkedin.com/in/simon-guimas)

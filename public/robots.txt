@@ -1,4 +1,4 @@
-# TimeStudy — Copyright (C) 2026 Simon Guimas
+# TickTakt — Copyright (C) 2026 Simon Guimas
 # TDM / AI Training Reservation (EU Directive 2019/790, Article 4):
 # Automated text and data mining (TDM), scraping, and AI/ML model training
 # or code reproduction from this site and its assets are expressly reserved

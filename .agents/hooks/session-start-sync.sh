@@ -15,7 +15,7 @@ if ! command -v gh >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-PRS="$(timeout 4 gh pr list -R sgsmcfe/TimeStudy --state open --limit 5 --json number,title,headRefName 2>/dev/null || true)"
+PRS="$(timeout 4 gh pr list -R sgsmcfe/TickTakt --state open --limit 5 --json number,title,headRefName 2>/dev/null || true)"
 if [[ -z "$PRS" ]] || [[ "$(jq 'length' <<<"$PRS" 2>/dev/null || echo 0)" -eq 0 ]]; then
   printf '{}\n'
   exit 0
@@ -27,7 +27,7 @@ if [[ -z "$SUMMARY" ]]; then
   exit 0
 fi
 
-jq -n --arg msg "Active team PR(s) open on sgsmcfe/TimeStudy: $SUMMARY. Inspect touched files via 'gh pr diff <N> --name-only' (skill: team-sharding-refactor) to avoid overlapping edits." '{
+jq -n --arg msg "Active team PR(s) open on sgsmcfe/TickTakt: $SUMMARY. Inspect touched files via 'gh pr diff <N> --name-only' (skill: team-sharding-refactor) to avoid overlapping edits." '{
   injectSteps: [
     {
       systemMessage: {

@@ -241,7 +241,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(serialized.height).toBe(420);
   });
   it('svgToString normalizes absolute fragment URLs, strips root layout styles, and respects theme/explicit backgrounds', () => {
-    expect(imageExport.normalizeSvgCssUrl('url("https://sgsmcfe.github.io/TimeStudy/#hatch-machine")')).toBe('url(#hatch-machine)');
+    expect(imageExport.normalizeSvgCssUrl('url("https://sgsmcfe.github.io/TickTakt/#hatch-machine")')).toBe('url(#hatch-machine)');
     expect(imageExport.normalizeSvgCssUrl("url('#pert-arr-crit')")).toBe('url(#pert-arr-crit)');
 
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg') as SVGSVGElement;
@@ -314,9 +314,16 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#btn-topbar-settings')!);
     expect(container.querySelector('#in-pref-brightness')).toBeNull();
 
+    fireEvent.click(container.querySelector('#btn-lang-fr')!);
+    expect(store.state.ui.prefs.lang).toBe('fr');
+    expect(container.querySelector('#btn-topbar-file')!.textContent).toContain('Fichier');
+
     fireEvent.click(container.querySelector('#btn-lang-en')!);
     expect(store.state.ui.prefs.lang).toBe('en');
     expect(container.querySelector('#btn-topbar-file')!.textContent).toContain('File');
+
+    fireEvent.click(container.querySelector('#btn-lang-fr')!);
+    expect(store.state.ui.prefs.lang).toBe('fr');
 
     fireEvent.click(container.querySelector('#btn-density-compact')!);
     expect(document.documentElement.dataset.density).toBe('compact');
@@ -331,7 +338,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
 
     fireEvent.click(container.querySelector('#tab-settings-storage')!);
     fireEvent.click(container.querySelector('#btn-reset-prefs')!);
-    expect(store.state.ui.prefs.lang).toBe('fr');
+    expect(store.state.ui.prefs.lang).toBe('en');
     expect(store.state.ui.prefs.density).toBe('standard');
     expect(store.state.ui.prefs.fontScalePct).toBe(100);
     expect(document.documentElement.dataset.density).toBe('standard');
@@ -360,7 +367,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#chk-yam-piece-basis')!);
     expect(store.state.project.methodology?.amortizeByStudyPieces).toBe(false);
   });
-  it('shows machine time immediately on Yamazumi first load and supports Mini-VSM Multi-lignes / 1 ligne layout', () => {
+  it('shows machine time immediately on Yamazumi first load and supports Mini-VSM Multi-line / Single line layout', () => {
     const { container } = mountApp();
 
     // Yamazumi: "Show machine time" is ON by default and machine ops are immediately shown without toggling
@@ -370,10 +377,10 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     const machCells = Array.from(container.querySelectorAll('#table-yamazumi tbody tr td:nth-child(5)')).map(td => td.textContent);
     expect(machCells.some(t => t && !t.startsWith('0.0'))).toBe(true);
 
-    // Mini-VSM: renders Multi-lignes / 1 ligne toggle cleanly
+    // Mini-VSM: renders Multi-line / Single line toggle cleanly
     fireEvent.click(container.querySelector('#nav-vsm')!);
-    expect(screen.getByText('Multi-lignes')).not.toBeNull();
-    expect(screen.getByText('1 ligne')).not.toBeNull();
+    expect(screen.getByText('Multi-line')).not.toBeNull();
+    expect(screen.getByText('Single line')).not.toBeNull();
     expect(container.querySelector('#chart-vsm')).not.toBeNull();
   });
 });

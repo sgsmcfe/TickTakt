@@ -244,7 +244,7 @@ export function StandardWorkSopView() {
                   {sop.snapshotDataUrl ? (
                     <button type="button" className="btn sm no-print" data-sop-blur={op.id} onClick={() => void applyZoneBlur(op.id, sop.snapshotDataUrl)}><Icon name="eyeOff" size={13} /> Blur zone</button>
                   ) : null}
-                  <button type="button" className="btn sm ghost no-print" data-sop-pdca={op.id}
+                  <button type="button" className="btn sm no-print" data-sop-pdca={op.id}
                     onClick={() => store.addPdcaAction({ title: `Standardize "${op.name}" SOP & Key Points`, source: 'sop', operationIds: [op.id], reductionMode: 'pct', reductionValue: 5 })}>+ PDCA</button>
                 </div>
               }>
@@ -320,7 +320,7 @@ export function StandardWorkSopView() {
                             {(sop.annotations ?? []).map((ann, idx) => (
                               <div key={ann.id} className="row" style={{ gap: 4 }}>
                                 <span className="badge" style={{ background: ann.color || 'var(--muda)', color: '#fff', borderColor: 'transparent' }}>{idx + 1}</span>
-                                <input type="text" className="grow" style={{ fontSize: 11, padding: '2px 6px' }}
+                                <input type="text" className="grow" style={{ fontSize: 12, padding: '2px 6px' }}
                                   aria-label={`Callout ${idx + 1} ${op.name}`}
                                   value={ann.text ?? ''} placeholder="Key check / torque cue..."
                                   onChange={e => updateAnnotationText(op.id, ann.id, e.target.value)} />
@@ -364,7 +364,7 @@ export function StandardWorkSopView() {
         </div>
       ) : (
         <Card title="Standardized Work Sheet (SWS) — Floor Flow & Control Symbols" id="sws-sheet">
-          <div className="grid2">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: 14, alignItems: 'start' }}>
             <div>
               <svg viewBox={`0 0 ${project.layout.gridCols * 14} ${project.layout.gridRows * 14}`} className="chart" style={{ border: '1px solid var(--border)', borderRadius: 4 }}>
                 {project.layout.blocks.map(b => (
@@ -385,7 +385,7 @@ export function StandardWorkSopView() {
                 Total walk: <b>{spag.totalPerPiece.toFixed(1)} m/pc</b> ({fmt(spag.walkSecPerPiece)}) · Cycle: <b>{fmt(totalStepTime)}</b> vs Takt <b>{fmt(takt.taktSec)}</b>
               </p>
             </div>
-            <div className="tablewrap" style={{ maxHeight: 420 }}>
+            <div className="tablewrap" style={{ maxHeight: 460 }}>
               <table className="t">
                 <thead><tr><th>#</th><th>Step</th><th>Station</th><th>Symbols</th><th className="num">Std Time</th></tr></thead>
                 <tbody>

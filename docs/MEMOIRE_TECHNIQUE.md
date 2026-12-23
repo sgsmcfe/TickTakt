@@ -1,6 +1,6 @@
-# TimeStudy — Unified Technical Memoir & Lean Methodology Guide
+# TickTakt — Unified Technical Memoir & Lean Methodology Guide
 
-> **Authoritative Single Source of Truth** — This document unifies TimeStudy's software architecture, mathematical & Lean Industrial Engineering formulas, methodological trade-offs, inline literature references, and the complete 16-module user & engineer reference guide.  
+> **Authoritative Single Source of Truth** — This document unifies TickTakt's software architecture, mathematical & Lean Industrial Engineering formulas, methodological trade-offs, inline literature references, and the complete 16-module user & engineer reference guide.  
 > **100% Client-Side Guarantee**: Zero outbound network calls; all video/audio processing, privacy blurring, calculations, IndexedDB persistence, and Excel/JSON exports execute locally in the browser.
 
 ---
@@ -9,7 +9,7 @@
 
 ### 1.1 Three-Pillar Workflow & Pure Engine Isolation
 
-TimeStudy is organized around **3 pillars** and **16 operational modules** (`ViewId`):
+TickTakt is organized around **3 pillars** and **16 operational modules** (`ViewId`):
 - **Pillar 1 — Measure** (`layout`, `ops_setup`, `phase1`): Floorplan geometry, operation catalog, and synchronized Video or 0-video Live Stopwatch capture.
 - **Pillar 2 — Analyze** (`settings`, `overview`, `variations`, `gantt`, `pert`, `yamazumi`, `smed`, `spaghetti`, `vsm`, `capacity`): Pure deterministic engineering engines computing statistical LRT, precedence networks, line balancing, changeover optimization, A* walking paths, WIP lead time, and shift capacity.
 - **Pillar 3 — PDCA & Standardize** (`pdca`, `sop`, `compare`): Consolidated Kaizen financial ROI hub, TWI Standard Work (SOP/SWS) with REBA/RULA ergonomics, and T0-vs-T1 Study Diff governance.
@@ -17,24 +17,24 @@ TimeStudy is organized around **3 pillars** and **16 operational modules** (`Vie
 **Core Architectural Invariants:**
 1. **Pure Mathematical Engines (`src/engine/*.ts`)**: Zero React, DOM, or browser API imports. Every engine function is deterministic, side-effect-free, and guarded against `NaN`/`Infinity` via Monte Carlo fuzzing (`src/engine/__tests__/robustness.test.ts`).
 2. **Baseline vs. Simulation Isolation**: Toggling Simulation Mode (`project.kaizen`) mutates only the virtual Kaizen overlay (`simSteps`, `simEdits`, `simVsm`, `simLayout`, `simPrecedence`, `pdca`). Measured observations (`project.observations`) and baseline geometry remain immutable.
-3. **Backward-Compatible Schema (`SCHEMA_VERSION = 1`)**: All extensions to `src/types/domain.ts` are optional and repaired idempotently by `sanitizeProject()` (`src/engine/sanitizer.ts`), ensuring older `.timestudy.json` files load cleanly.
+3. **Backward-Compatible Schema (`SCHEMA_VERSION = 1`)**: All extensions to `src/types/domain.ts` are optional and repaired idempotently by `sanitizeProject()` (`src/engine/sanitizer.ts`), ensuring both `.ticktakt.json` and legacy `.timestudy.json` files load cleanly.
 4. **Irreversible Client-Side Privacy**: Video frames captured for SOPs are mosaic-blurred directly on an offscreen `<canvas>` (`src/utils/privacyBlur.ts`) before `toDataURL()` serialization—raw unblurred frames never touch storage or exports.
 
 ### 1.2 StudyStore, Undo/Redo & Local Persistence
 
 - **State Management (`src/state/StudyStore.ts`)**: `store.commit(fn, coalesceKey)` records immutable snapshots for `Ctrl+Z` / `Ctrl+Y` Undo/Redo, coalescing rapid keystrokes or slider drags by key, while `store.setUiFlag(...)` updates volatile UI state without polluting Undo history.
-- **Storage**: Active studies auto-save to browser `IndexedDB` (`src/storage/persistence.ts`) and optionally to a user-selected local folder via the File System Access API (`FolderAutosaver`), with atomic `.timestudy.json` exports and 12-sheet `.xlsx` workbooks (`src/export/excelExport.ts`).
+- **Storage**: Active studies auto-save to browser `IndexedDB` (`ticktakt-db`, with automatic non-destructive migration from legacy `timestudy-db` in `src/storage/persistence.ts`) and optionally to a user-selected local folder via the File System Access API (`FolderAutosaver`), with atomic `.ticktakt.json` exports and 12-sheet `.xlsx` workbooks (`src/export/excelExport.ts`).
 
 ---
 
 ## 2. Reflections & Methodological Trade-offs
 
-Industrial engineering software often hides assumptions behind "black-box" averages. TimeStudy deliberately exposes its methodological choices and trade-offs:
+Industrial engineering software often hides assumptions behind "black-box" averages. TickTakt deliberately exposes its methodological choices and trade-offs:
 
 1. **Lowest Repeatable Time (LRT) vs. Arithmetic Mean**: Arithmetic means reward hidden Muda and micro-stoppages by baking them into the standard time. Using LRT (inspired by Maynard's *Industrial Engineering Handbook* and Ohno's *Toyota Production System*, 1988) establishes the demonstrably achievable repeatable floor, while explicitly separating the *Variation* (gap between Mean/Max and LRT) as actionable Kaizen potential.
-2. **Dual-Metric Line Balancing (`LRT` vs. `LRT + Variation` vs. `Mean`)**: Balancing strictly on LRT risks staffing a line that collapses under real-world dispersion; balancing on `Mean` hides waste. TimeStudy lets engineers switch live between `LRT`, `LRT + Variation`, `Mean`, and `Max` in Yamazumi to size staffing with full transparency.
-3. **Piece-Count Amortization (`BatchMode`) vs. Raw Cycle Totals**: Mixing `one_piece` (1×), `batch_total` ($\div B$), and `periodic` ($\div F$) elements in the same cycle without explicit amortization causes artificial spikes or 7×/N× distortion. TimeStudy computes amortized per-piece contribution per operation so Yamazumi, Mini-VSM, Gantt SWCT, and Capacity stay mathematically consistent.
-4. **Machine Masking & External Work Separation**: Automatic machine time (`MACHINE`) runs in parallel with operator manual work (`VA`/`NNVA`/`MUDA`). TimeStudy models steady-state and occasional machine masking so operator utilization reflects true human workload rather than machine run time, while PERT precedence prevents impossible parallelization.
+2. **Dual-Metric Line Balancing (`LRT` vs. `LRT + Variation` vs. `Mean`)**: Balancing strictly on LRT risks staffing a line that collapses under real-world dispersion; balancing on `Mean` hides waste. TickTakt lets engineers switch live between `LRT`, `LRT + Variation`, `Mean`, and `Max` in Yamazumi to size staffing with full transparency.
+3. **Piece-Count Amortization (`BatchMode`) vs. Raw Cycle Totals**: Mixing `one_piece` (1×), `batch_total` ($\div B$), and `periodic` ($\div F$) elements in the same cycle without explicit amortization causes artificial spikes or 7×/N× distortion. TickTakt computes amortized per-piece contribution per operation so Yamazumi, Mini-VSM, Gantt SWCT, and Capacity stay mathematically consistent.
+4. **Machine Masking & External Work Separation**: Automatic machine time (`MACHINE`) runs in parallel with operator manual work (`VA`/`NNVA`/`MUDA`). TickTakt models steady-state and occasional machine masking so operator utilization reflects true human workload rather than machine run time, while PERT precedence prevents impossible parallelization.
 5. **Conservative Statistical & Ergonomic Screening**: Sample adequacy uses the ILO / Student *t*-distribution formula (Niebel & Freivalds, *Methods, Standards, and Work Design*) with Tukey IQR and Grubbs outlier detection, and REBA/RULA scores (Hignett & McAtamney, 2000; McAtamney & Corlett, 1993) serve as rapid screening indicators rather than replacing certified ergonomist force/biomechanical assessments.
 
 ---
@@ -51,7 +51,7 @@ Industrial engineering software often hides assumptions behind "black-box" avera
 
 **Why this module?** In industrial engineering, operator walking and material handling frequently account for 15–30% of non-value-added time (Transport & Motion Muda). Capturing physical floor geometry during Pillar 1 Measurement prevents underestimating walking waste in line balancing and Standard Work (Ohno, 1988; Niebel & Freivalds, Methods, Standards, and Work Design).
 
-**Why this methodological choice?** TimeStudy discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).
+**Why this methodological choice?** TickTakt discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).
 
 **Cross-module data flow:** Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).
 
@@ -255,7 +255,7 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 
 **Why this module?** In Lean, averages hide instability (Mura) and sporadic spikes (Muda). Identifying the Lowest Repeatable Time (LRT), checking statistical sample adequacy (`N_req`), isolating outliers, and grouping recurring `(Muda + Note)` causes pinpoints true productivity losses (Ohno, 1988; Kanawaty / BTE-ILO, 1992).
 
-**Why this methodological choice?** TimeStudy pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.
+**Why this methodological choice?** TickTakt pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.
 
 **Cross-module data flow:** Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.
 
@@ -336,7 +336,7 @@ masked_start = machine_start + masked_offset   (superimposed inside machine wind
 
 **Why this module?** Work elements cannot be freely rebalanced across operators without honoring physical assembly order (e.g., seat gasket before torquing cover). PERT/CPM computes legal sequencing and the process critical path (Kelley & Walker, 1959, Critical-Path Planning and Scheduling).
 
-**Why this methodological choice?** TimeStudy computes Early Start/Finish (`ES/EF`), Late Start/Finish (`LS/LF`), and `Slack = LS - ES` with cycle prevention and **Shared Baton Zones (⇄)**. Toggling **Logical (1-piece)** vs **Buffered** reveals which critical edges are decoupled by WIP buffers, while Simulation isolates edits in `kaizen.simPredecessors`.
+**Why this methodological choice?** TickTakt computes Early Start/Finish (`ES/EF`), Late Start/Finish (`LS/LF`), and `Slack = LS - ES` with cycle prevention and **Shared Baton Zones (⇄)**. Toggling **Logical (1-piece)** vs **Buffered** reveals which critical edges are decoupled by WIP buffers, while Simulation isolates edits in `kaizen.simPredecessors`.
 
 **Cross-module data flow:** Reads: Operations & Buffers (Measured or Sim). Constrains: Yamazumi RPW auto-balance, SWCT Gantt order, and Mini-VSM converging branches.
 
@@ -419,7 +419,7 @@ LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100
 
 **Why this module?** Cutting machine changeover time shrinks minimum batch sizes (slashing WIP and Lead Time) while unlocking productive machine capacity (Shingo, A Revolution in Manufacturing: The SMED System, 1985).
 
-**Why this methodological choice?** TimeStudy unifies Video/Live measured SMED steps (`Measured (n=…)`) with estimates. Steps are classified **IED** (Internal: machine stopped) vs **OED** (External: while running) and assigned to parallel **Pit-Crew 1..4** lanes; actual downtime reduction feeds `3. PDCA` and **EPEI** batching.
+**Why this methodological choice?** TickTakt unifies Video/Live measured SMED steps (`Measured (n=…)`) with estimates. Steps are classified **IED** (Internal: machine stopped) vs **OED** (External: while running) and assigned to parallel **Pit-Crew 1..4** lanes; actual downtime reduction feeds `3. PDCA` and **EPEI** batching.
 
 **Cross-module data flow:** Reads: SMED operations & Video/Live observations. Feeds: PDCA (`smedEffect` & financial ROI) and Capacity.
 
@@ -498,7 +498,7 @@ t_walk/piece (s) = d_total/piece / walkingSpeedMps
 
 **Why this module?** Value Stream Mapping (Rother & Shook, Learning to See, 1999) exposes that 80–95% of customer Lead Time comes not from processing work, but from inventory queues (WIP) waiting between stations.
 
-**Why this methodological choice?** Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TimeStudy contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.
+**Why this methodological choice?** Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TickTakt contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.
 
 **Cross-module data flow:** Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.
 
@@ -578,7 +578,7 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 
 **Why this module?** Running isolated Kaizen sheets often leads to double-counting savings (adding a Muda saving + balancing gain + SMED gain on the same bottleneck) and distorts CapEx payback decisions (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** TimeStudy runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.
+**Why this methodological choice?** TickTakt runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.
 
 **Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.
 
@@ -648,7 +648,7 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 - REBA/RULA scores reflect the engineer’s posture rating on representative or peak strain postures rather than 3D motion capture.
 
 **Best practices:**
-- Always blur faces before sharing `.timestudy.json` files or printing A3 PDFs.
+- Always blur faces before sharing `.ticktakt.json` files or printing A3 PDFs.
 - Switch to the "Standardized Work Sheet (SWS)" tab to print a complete operator workstation sheet.
 
 <a id="mod-compare"></a>
@@ -659,10 +659,10 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 **Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.
 
-**Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).
+**Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.ticktakt.json` (T0).
 
 **How to use this module properly:**
-1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).
+1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .ticktakt.json to diff two separate field studies (T0 vs. T1).
 2. Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.
 3. Expand "Filters" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).
 4. Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.
@@ -687,7 +687,7 @@ Realization (%) = (Actual_gain_T0_T1 / Target_Simulation_gain) × 100
 - Per-operation matching across separate files relies on consistent `op.code` or operation names.
 
 **Best practices:**
-- Always archive a T0 `.timestudy.json` snapshot before physically changing the line.
+- Always archive a T0 `.ticktakt.json` snapshot before physically changing the line.
 - Click "Compare Measured vs Active Simulation" anytime to audit your Kaizen scenario deltas.
 
 <!-- MODULE_HELP_END -->
@@ -698,12 +698,12 @@ Realization (%) = (Actual_gain_T0_T1 / Target_Simulation_gain) × 100
 
 ### 4.1 Verification Gates
 
-Before any release or PR merge, TimeStudy enforces graduated validation (`npm run verify:impact`):
+Before any release or PR merge, TickTakt enforces graduated validation (`npm run verify:impact`):
 - **Static & Unit Gate (`npm run verify:quiet`)**: `tsc --noEmit` (`noUncheckedIndexedAccess: true`), Vitest unit + Monte Carlo robustness + doc-parity suite, and `vite build`.
 - **End-to-End & HMI Gate (`npm run test:e2e`, `npm run test:e2e:scenarios`, `npm run test:crash`)**: Headless Chromium Playwright verification across all 16 views, multi-station parallel/convergence scenarios, Excel export validation, WCAG 2.2 AA contrast/target-size audits, XSS injection checks, and Light/Dark mode overflow checks.
 
 ### 4.2 Global Modeling Boundaries
 
-1. **Deterministic Static Models**: TimeStudy does not perform stochastic discrete-event simulation (DES) with random arrival queues (e.g., M/M/1 or G/G/k blocking); Little's Law in Mini-VSM assumes steady-state flow (`WIP = TH × CT`).
+1. **Deterministic Static Models**: TickTakt does not perform stochastic discrete-event simulation (DES) with random arrival queues (e.g., M/M/1 or G/G/k blocking); Little's Law in Mini-VSM assumes steady-state flow (`WIP = TH × CT`).
 2. **2D Floorplan Approximation**: Shopfloor A* walking paths assume constant `walkingSpeedMps` (default `1.2 m/s`) on a 2D grid without vertical stairs/mezzanines or dynamic operator-to-operator corridor congestion.
 3. **Financial ROI Independence**: `evaluatePdcaPortfolio()` aggregates saved hours and CAPEX/OPEX across selected PDCA cards; overlapping actions on the same operation should be reviewed by the Kaizen lead to avoid double-counting savings.

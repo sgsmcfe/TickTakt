@@ -1,4 +1,4 @@
-# Benchmark Marché & Feuille de Route — TimeStudy
+# Benchmark Marché & Feuille de Route — TickTakt *(ex-TimeStudy)*
 
 > **Référentiel méthodologique complet de recherche documentaire, comparaison concurrentielle et feuille de route d'amélioration RICE-Lean en 6 lots.**
 >
@@ -18,7 +18,7 @@ flowchart LR
   M1["M1 · Cadrage et Questions RQ1-RQ5"] --> M2["M2 · Collecte Multi-Sources A-D"]
   M2 --> M3["M3 · Filtrage PRISMA et 4 Familles"]
   M3 --> M4["M4 · Grille Ponderee 8D et 36 Criteres"]
-  M4 --> M5["M5 · Benchmark TimeStudy et Analyse Ecarts"]
+  M4 --> M5["M5 · Benchmark TickTakt et Analyse Ecarts"]
   M5 --> M6["M6 · Gouvernance et Priorisation RICE-Lean"]
 ```
 
@@ -30,7 +30,7 @@ flowchart LR
 | **RQ2 — Équilibrage & Flux** | Comment les solutions modélisent-elles les lignes réelles : Yamazumi mono/multi-variantes (*Mixed-Model*), précédences PERT/CPM, temps masqué homme-machine, zones partagées (*Baton Zones*), Shojinka, Spaghetti et VSM ? | Respect des contraintes d'antériorité, temps masqué, buffers WIP, flexibilité d'effectifs, routage sur plan |
 | **RQ3 — Du Diagnostic au Standard Atelier** | Comment s'opère la continuité numérique entre la mesure vidéo et le maintien durable du standard sur le terrain (fiches SOP/WES illustrées, SWCS, SWS, SMED, ergonomie, suivi PDCA et ROI financier) ? | Taux de ré-exploitation des séquences vidéo, cycle d'approbation documentaire, module SMED dédié, chiffrage €/an |
 | **RQ4 — Architecture, RGPD & IA** | Comment concilier assistance par Vision IA / ergonomie sans capteurs et contraintes strictes des usines (RGPD, accords CSE sur la vidéo, réseaux isolés, zéro installation IT, coût total de possession TCO) ? | Traitement local vs cloud, anonymisation des visages, déploiement sans droits admin, TCO annuel par poste/usine |
-| **RQ5 — Positionnement TimeStudy** | Quel est le « fossé défensif » (*moat*) actuel de TimeStudy et quels écarts offrent le meilleur ratio Impact Métier / Complexité Technique en conservant le modèle 100 % client-side ? | Matrice Impact × Fréquence × Local-First / Effort (score RICE-Lean) |
+| **RQ5 — Positionnement TickTakt** | Quel est le « fossé défensif » (*moat*) actuel de TickTakt et quels écarts offrent le meilleur ratio Impact Métier / Complexité Technique en conservant le modèle 100 % client-side ? | Matrice Impact × Fréquence × Local-First / Effort (score RICE-Lean) |
 
 ### Phase M2 — Protocole de Collecte Multi-Sources & Équations Booléennes
 

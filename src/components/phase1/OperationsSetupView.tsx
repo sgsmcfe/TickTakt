@@ -320,7 +320,7 @@ export function OperationsSetupView() {
           <div className="body col" style={{ gap: 10 }}>
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small muted">
-                Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">OP1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Avancé</b>.
+                Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">OP1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Advanced</b>.
               </span>
             </div>
 
@@ -332,14 +332,14 @@ export function OperationsSetupView() {
                     <th style={{ width: 76 }}>Code</th>
                     <th style={{ width: 80 }}>Type</th>
                     <th style={{ width: 82 }}>Cat / SMED</th>
-                    <th style={{ minWidth: 175 }}>Designation</th>
+                    <th style={{ minWidth: 210 }}>Designation</th>
                     <th style={{ width: 112 }}>Station</th>
                     <th style={{ width: 112 }}>Operator</th>
                     <th style={{ width: 112 }}>Location</th>
-                    <th style={{ width: 92 }}>Batch</th>
-                    <th style={{ width: 132 }}>Masked</th>
-                    <th style={{ width: 64 }}>Pcs</th>
-                    <th style={{ width: 132 }}>Actions</th>
+                    <th style={{ width: 96 }}>Batch</th>
+                    <th style={{ width: 144 }}>Masked</th>
+                    <th style={{ width: 68 }}>Pcs</th>
+                    <th style={{ width: 140 }}>Actions</th>
                   </tr>
                   <tr className="ops-filter-row">
                     <th>
@@ -596,8 +596,8 @@ export function OperationsSetupView() {
                                   aria-label={`Masked during machine op ${op.name}`}
                                   data-op-masked={op.id}
                                   value={op.maskedByMachineOpId ?? ''}
-                                  style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                                  data-tip={op.maskedByMachineOpId ? `Masked (${ratioPct}%) during machine op — edit frequency in + Avancé` : 'Not masked (sequential)'}
+                                  style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
+                                  data-tip={op.maskedByMachineOpId ? `Masked (${ratioPct}%) during machine op — edit frequency in + Advanced` : 'Not masked (sequential)'}
                                   onChange={e => store.commit(p => updateOperation(p, op.id, { maskedByMachineOpId: e.target.value || undefined }), `op:${op.id}:mask`)}
                                 >
                                   <option value="">—</option>
@@ -627,12 +627,12 @@ export function OperationsSetupView() {
                                 type="button"
                                 id={`btn-adv-op-${op.id}`}
                                 className={`btn sm ${advOpen ? 'primary' : ''}`}
-                                style={{ minWidth: 82, justifyContent: 'center' }}
+                                style={{ minWidth: 88, justifyContent: 'center' }}
                                 aria-expanded={advOpen}
                                 data-tip="Show / hide advanced parameters (Size, LRT, PERT, Masking %, Frequency, MOST, REBA/SOP, Kaizen note)"
                                 onClick={() => toggleAdv(op.id)}
                               >
-                                {advOpen ? '▾ Avancé' : `+ Avancé${hasAdvancedData(op) ? ' •' : ''}`}
+                                {advOpen ? '▾ Advanced' : `+ Advanced${hasAdvancedData(op) ? ' •' : ''}`}
                               </button>
                               <button
                                 type="button"

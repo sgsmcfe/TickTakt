@@ -119,7 +119,7 @@ export function SpaghettiView() {
           sub={
             hasSimDelta
               ? `Measured ${conv(curRes.totalPerPiece).toFixed(1)} ${unit} (${deltaPerPiece > 0 ? '−' : '+'}${conv(Math.abs(deltaPerPiece)).toFixed(1)} ${unit}) · ${res.walkSecPerPiece.toFixed(1)} s`
-              : `≈ ${res.walkSecPerPiece.toFixed(1)} s @ ${res.walkingSpeedMps.toFixed(2)} m/s · cyclic ${conv(res.cyclicPerPiece).toFixed(1)}`
+              : `≈ ${res.walkSecPerPiece.toFixed(1)} s @ ${res.walkingSpeedMps.toFixed(2)} m/s · cyclic ${conv(res.cyclicPerPiece).toFixed(1)} ${unit}`
           }
         />
         <Kpi
@@ -209,7 +209,7 @@ export function SpaghettiView() {
         <Legend items={[{ label: 'Cyclic flow (width = frequency)', color: 'var(--accent)' }, { label: 'Off-cycle round trip (dashed)', color: 'var(--offcycle)' }, { label: 'Blocked path (fallback)', color: 'var(--bad)' }]} />
       </Card>
       <div style={{ height: 14 }} />
-      <div className="grid2">
+      <div className="col" style={{ gap: 14 }}>
         <Card title="Top corridors — Create quantified PDCA actions" flush>
           <div className="tablewrap" style={{ border: 0 }}>
             <table className="t" id="table-corridors">
