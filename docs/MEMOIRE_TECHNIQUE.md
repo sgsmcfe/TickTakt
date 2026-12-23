@@ -657,15 +657,15 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 **Why this module?** Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs (Cycle, VA, Muda, Bottleneck, LBE%, VSM Lead Time, Spaghetti Walk, and SMED Setup) and per-operation deltas matched by `code` or `name`, supporting both imported `.timestudy.json` baselines (T0 vs T1) and 1-click **Measured vs. Active Simulation**.
+**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.
 
 **Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).
 
 **How to use this module properly:**
 1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).
-2. Inspect the 8 KPI Diff cards (Takt, Bottleneck, Total Work, LBE %, VSM Lead Time, Walking Distance, SMED, Hours Saved) with absolute and % deltas.
-3. Review the per-operation comparison table to confirm local improvements did not shift or worsen a downstream bottleneck.
-4. Use this view after deploying Kaizen changes on the shopfloor (T1) to objectively audit realized gains against the initial baseline (T0).
+2. Inspect the 8 KPI Diff cards and per-operation table to confirm local improvements did not shift or worsen a downstream bottleneck.
+3. Use the Graphical Comparison filter (All / Yamazumi / Mini-VSM / Spaghetti) to inspect Base vs. Target charts side-by-side and switch Yamazumi grouping (By Operator / By Station) or metric (LRT / LRT+Var / Mean).
+4. Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.
 
 **Key formulas:**
 ```text

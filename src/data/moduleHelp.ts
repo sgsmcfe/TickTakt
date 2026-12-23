@@ -1224,13 +1224,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Comparer (T0 vs T1 / Réalisation)',
       why: 'Boucler la boucle PDCA (« Check / Act ») exige de comparer objectivement une étude mesurée après chantier (T1) contre l’état initial (T0) ou contre la simulation promise pour mesurer le taux de réalisation réel (Liker, 2004 ; Rother & Shook, 1999).',
-      whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés (Cycle, VA, Muda, Goulot, LBE, Lead Time VSM, Temps de marche Spaghetti et Arrêt SMED) ainsi que opération par opération par `code` ou `name`, permettant de comparer soit deux fichiers `.timestudy.json` (T0 vs T1 réel), soit **Mesuré vs Simulation active** en 1 clic.',
+      whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés, opération par opération (`code` ou `name`), et affiche en parallèle leurs graphiques **Yamazumi**, **Mini-VSM** et **Spaghetti** (Base à gauche, Target à droite) pour visualiser immédiatement le rééquilibrage des postes, la réduction des encours WIP et le raccourcissement des trajets A*.',
       dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.timestudy.json` importé (T0).',
       howToUse: [
         "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .timestudy.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
-        "Analysez les 8 KPI comparatifs (Takt, Goulot, Cycle total, LBE %, Lead Time VSM, Distance marche, SMED, Heures gagnées) avec deltas absolus et en %.",
-        "Parcourez le tableau détaillé opération par opération pour vérifier qu’aucune amélioration locale n’a dégradé un poste aval.",
-        "Utilisez cette vue après déploiement d’un chantier Kaizen (T1) pour prouver objectivement les gains réalisés par rapport à la mesure initiale (T0).",
+        "Analysez les 8 KPI comparatifs et le tableau opération par opération pour repérer les gains et vérifier qu’aucun poste aval n’est dégradé.",
+        "Utilisez la barre Graphical Comparison (All / Yamazumi / Mini-VSM / Spaghetti) pour inspecter côte à côte les graphiques Base vs Target et changer le regroupement Yamazumi (By Operator / By Station) ou la métrique (LRT / LRT+Var / Mean).",
+        "Exportez ou imprimez en PDF A3 après déploiement d’un chantier Kaizen (T1) pour prouver visuellement et numériquement les gains par rapport à T0.",
       ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (négatif = réduction de temps/coût ; positif sur LBE = amélioration)',
@@ -1260,13 +1260,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'Compare (T0 vs T1 / Realization)',
       why: 'Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).',
-      whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs (Cycle, VA, Muda, Bottleneck, LBE%, VSM Lead Time, Spaghetti Walk, and SMED Setup) and per-operation deltas matched by `code` or `name`, supporting both imported `.timestudy.json` baselines (T0 vs T1) and 1-click **Measured vs. Active Simulation**.',
+      whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.',
       dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.timestudy.json` (T0).',
       howToUse: [
         "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .timestudy.json to diff two separate field studies (T0 vs. T1).",
-        "Inspect the 8 KPI Diff cards (Takt, Bottleneck, Total Work, LBE %, VSM Lead Time, Walking Distance, SMED, Hours Saved) with absolute and % deltas.",
-        "Review the per-operation comparison table to confirm local improvements did not shift or worsen a downstream bottleneck.",
-        "Use this view after deploying Kaizen changes on the shopfloor (T1) to objectively audit realized gains against the initial baseline (T0).",
+        "Inspect the 8 KPI Diff cards and per-operation table to confirm local improvements did not shift or worsen a downstream bottleneck.",
+        "Use the Graphical Comparison filter (All / Yamazumi / Mini-VSM / Spaghetti) to inspect Base vs. Target charts side-by-side and switch Yamazumi grouping (By Operator / By Station) or metric (LRT / LRT+Var / Mean).",
+        "Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.",
       ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (negative = time/distance reduction; positive on LBE = improvement)',
