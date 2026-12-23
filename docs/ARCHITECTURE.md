@@ -34,7 +34,7 @@ src/
 │   └── imageExport.ts               # SVG → 2× theme-aware PNG (fragment URL normalized, `.svg-no-export` stripped) + A3 landscape print helper
 ├── state/
 │   ├── actions.ts                   # Pure project reducers, monotonic `allocateTakeAnchor` (non-destructive across edit/shift/split), A–Z hotkey helpers (`opHotkeyLetter`, `opIndexFromKey`, `opBadgeLabel`), unified Time Study / SMED capture filters & CSV parser
-│   ├── StudyStore.ts                # External store (useSyncExternalStore), 16 ViewIds / 3 PillarIds, Operator Auto (routing) vs override + unified `filterByOperator`, standalone Live sessions, multi-clip `openOpClips`/`openObsClips`/`openObservationInTimeline`, `relinkVideoFiles`, `toggleDeclaredMudaNote`/`setMudaNote`/`upsertMudaNotePdca`, 200-step undo/redo
+│   ├── StudyStore.ts                # External store (useSyncExternalStore), 16 ViewIds / 3 PillarIds, client-side startup deep-links (`?view=&sim=&live=`), Operator Auto (routing) vs override + unified `filterByOperator`, standalone Live sessions, multi-clip `openOpClips`/`openObsClips`/`openObservationInTimeline`, `relinkVideoFiles`, `toggleDeclaredMudaNote`/`setMudaNote`/`upsertMudaNotePdca`, 200-step undo/redo
 │   └── StudyContext.tsx             # React context + media hooks
 ├── utils/
 │   ├── mediaController.ts           # Unified <video> (with deferred `pendingSeekSec` after load), virtual clock & Live Stopwatch playback controller

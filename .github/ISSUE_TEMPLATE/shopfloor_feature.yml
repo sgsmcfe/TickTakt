@@ -1,0 +1,41 @@
+name: Shop-Floor Feature or Lean Formula Request
+description: Propose a new industrial engineering workflow, Lean metric, or usability improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TickTakt is built for real shop-floor work while staying **100% client-side (zero cloud)**. Share the exact industrial problem you are trying to solve.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Shop-Floor Problem / Job-to-Be-Done
+      description: What slows you down today on the line or in your time study analysis?
+      placeholder: "e.g. When balancing a U-shaped cell with shared tools, I need to..."
+    validations:
+      required: true
+  - type: dropdown
+    id: pillar
+    attributes:
+      label: Target Pillar
+      options:
+        - "1. Measure (Video / Live Stopwatch / Layout / Setup)"
+        - "2. Analyse (Stats / Yamazumi / PERT / SMED / Spaghetti / VSM / Capacity)"
+        - "3. PDCA (ROI Hub / SOP & Ergonomics / Compare T0 vs T1)"
+        - "Exports / Import / Persistence"
+    validations:
+      required: true
+  - type: textarea
+    id: standard
+    attributes:
+      label: Reference Methodology or Formula (Optional)
+      description: Cite any industrial standard (ILO/BTE, REFA, Toyota TPS, MOST, REBA/RULA, Little's Law, etc.) or worked example.
+      placeholder: "Formula, rule, or concrete numerical example..."
+  - type: textarea
+    id: output
+    attributes:
+      label: Expected Output / Deliverable
+      placeholder: "What chart, KPI, SOP element, or Excel column would make this immediately actionable?"
+    validations:
+      required: true

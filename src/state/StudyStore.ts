@@ -36,6 +36,29 @@ export function viewPillar(v: ViewId): PillarId {
   return 'analyse';
 }
 
+export interface StartupDeepLink {
+  view?: ViewId;
+  sim?: boolean;
+  live?: boolean;
+}
+
+/** Parse optional client-side deep-link params (?view=yamazumi&sim=1&live=1), ignoring unknown values safely. */
+export function parseStartupDeepLink(search: string): StartupDeepLink {
+  if (!search) return {};
+  const params = new URLSearchParams(search);
+  const rawView = params.get('view') ?? '';
+  const view = Object.prototype.hasOwnProperty.call(VIEW_LABELS, rawView) ? (rawView as ViewId) : undefined;
+  const rawSim = params.get('sim');
+  const sim = rawSim === '1' || rawSim === 'true' ? true : rawSim === '0' || rawSim === 'false' ? false : undefined;
+  const rawLive = params.get('live');
+  const live = rawLive === '1' || rawLive === 'true' ? true : undefined;
+  return {
+    ...(view ? { view } : {}),
+    ...(sim !== undefined ? { sim } : {}),
+    ...(live ? { live } : {}),
+  };
+}
+
 export type PipFilterMode = 'lrt' | 'all' | 'muda' | 'nearby';
 export interface PipClip {
   videoId: string;
@@ -199,7 +222,33 @@ export class StudyStore {
       const projects = await this.persistence.listProjects();
       this.ui = { ...this.ui, loaded: true, projects, autosave: { ...this.ui.autosave, lastBrowserSavedAt: Date.now() } };
     } catch { this.ui = { ...this.ui, loaded: true }; }
+    if (typeof window !== 'undefined' && window.location?.search) {
+      this.applyDeepLink(window.location.search);
+    }
     this.applyProjectToUi(); this.refreshAutosave(); this.syncAutoBackupTimer();
+  }
+
+  /** Apply client-side URL deep-link (?view=&sim=&live=) without mutating measured observations or saved preferences. */
+  applyDeepLink(search: string) {
+    const link = parseStartupDeepLink(search);
+    let changed = false;
+    if (link.sim !== undefined && this.project.kaizen.active !== link.sim) {
+      this.project = { ...this.project, kaizen: { ...this.project.kaizen, active: link.sim } };
+      changed = true;
+    }
+    if (link.view) {
+      this.ui = { ...this.ui, view: link.view, prefs: { ...this.ui.prefs, welcomeDismissed: true } };
+      changed = true;
+    }
+    if (link.live) {
+      const liveVid = this.project.videos.find(v => v.isLiveStopwatch);
+      if (liveVid) {
+        this.ui = { ...this.ui, activeVideoId: liveVid.id };
+        if (this.media.isVirtual) this.media.setLive(true);
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
   }
 
   private persistSoon() {

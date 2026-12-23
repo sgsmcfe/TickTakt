@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" fill="none">
+  <defs>
+    <mask id="tt-logo-dark-cut">
+      <rect x="0" y="0" width="320" height="64" fill="white" />
+      <line x1="36" y1="45.6" x2="53.2" y2="16.4" stroke="black" stroke-width="5.2" stroke-linecap="round" />
+      <circle cx="36" cy="45.6" r="3.8" fill="black" />
+    </mask>
+  </defs>
+  <g stroke="#7EB6FF" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 43.6 12.8 A 23 23 0 0 1 59.2 27.6" stroke-width="1.8" stroke-dasharray="3.2 4.2" />
+    <line x1="8.4" y1="45.6" x2="15.6" y2="45.6" stroke-width="1.8" stroke-dasharray="3 3" />
+    <line x1="56.4" y1="45.6" x2="63.6" y2="45.6" stroke-width="1.8" stroke-dasharray="3 3" />
+    <polygon points="36,6.4 17.2,53.2 54.8,53.2" stroke-width="2.4" />
+    <line x1="32" y1="16.4" x2="40" y2="16.4" stroke-width="2" />
+    <line x1="20.4" y1="45.6" x2="51.6" y2="45.6" stroke-width="2.1" />
+    <path d="M 21.2 53.2 L 22.4 57.6 L 27.6 57.6 L 28.8 53.2" stroke-width="2" />
+    <path d="M 43.2 53.2 L 44.4 57.6 L 49.6 57.6 L 50.8 53.2" stroke-width="2" />
+    <line x1="15.2" y1="57.6" x2="56.8" y2="57.6" stroke-width="2" />
+    <g mask="url(#tt-logo-dark-cut)">
+      <line x1="36" y1="16.8" x2="36" y2="40.8" stroke-width="1.8" />
+      <rect x="30.6" y="24.2" width="10.8" height="2.8" rx="0.8" fill="#7EB6FF" stroke="none" />
+      <rect x="28.2" y="29.4" width="15.6" height="2.8" rx="0.8" fill="#7EB6FF" stroke="none" />
+      <rect x="25.8" y="34.6" width="20.4" height="2.8" rx="0.8" fill="#7EB6FF" stroke="none" />
+      <rect x="23.4" y="39.8" width="25.2" height="2.8" rx="0.8" fill="#7EB6FF" stroke="none" />
+    </g>
+    <line x1="36" y1="45.6" x2="53.2" y2="16.4" stroke-width="2.6" />
+    <path d="M 46.6 21.2 L 53.4 25.2 L 50.4 30.2 L 43.6 26.2 Z" fill="#0D1117" stroke-width="2.1" />
+    <circle cx="36" cy="45.6" r="3.4" fill="#0D1117" stroke-width="2.4" />
+  </g>
+  <text x="80" y="47" fill="#7EB6FF" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="44" letter-spacing="-1.4">
+    <tspan font-weight="400">Tick</tspan><tspan font-weight="700">Takt</tspan>
+  </text>
+</svg>
