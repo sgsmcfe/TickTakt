@@ -1,0 +1,58 @@
+name: Bug Report
+description: Report a calculation error, UI glitch, or export issue in TickTakt.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue. **Reminder**: never attach raw shop-floor videos or identifiable operator photos — use anonymized `.ticktakt.json` snippets or built-in Demo A / B / C steps instead.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Affected Module
+      options:
+        - "1. Measure — Shopfloor Layout"
+        - "1. Measure — Operations & Stations"
+        - "1. Measure — Video & Live Timing"
+        - "2. Analyse — Methodology & Rules"
+        - "2. Analyse — Executive Overview"
+        - "2. Analyse — Variations & Mudas / PiP"
+        - "2. Analyse — Gantt & SWCT"
+        - "2. Analyse — PERT & Precedence"
+        - "2. Analyse — Yamazumi & Balance"
+        - "2. Analyse — SMED Analysis"
+        - "2. Analyse — Spaghetti Diagram"
+        - "2. Analyse — Mini-VSM & WIP"
+        - "2. Analyse — Takt & Capacity"
+        - "3. PDCA — PDCA & Kaizen ROI Hub"
+        - "3. PDCA — Standard Work & SOP / REBA"
+        - "3. PDCA — Compare (T0 vs T1)"
+        - "Exports (Excel 12-sheet / PNG / A3 PDF / JSON)"
+        - "Storage / Autosave / Migration"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser & OS
+      placeholder: "e.g. Microsoft Edge 131 on Windows 11 (Work PC)"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Demo A (or describe study setup)
+        2. Go to '...'
+        3. Click '...'
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+      placeholder: "Describe the expected engineering result or UI behavior and what happened instead."
+    validations:
+      required: true

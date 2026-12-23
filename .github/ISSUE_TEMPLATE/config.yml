@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Methodology Q&A & Shop-Floor Discussions
+    url: https://github.com/sgsmcfe/TickTakt/discussions
+    about: Ask Lean methodology questions, share Kaizen workflows, or discuss ideas with other practitioners.
+  - name: Technical Memoir & Formulas Reference
+    url: https://github.com/sgsmcfe/TickTakt/blob/main/docs/MEMOIRE_TECHNIQUE.md
+    about: Check exact formulas (LRT, Student N_req, RPW, PERT, SMED, A*, Little's Law, REBA/RULA, PDCA ROI) and model boundaries.

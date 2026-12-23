@@ -54,11 +54,11 @@
   <text x="404" y="290" fill="#1746A2" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="112" letter-spacing="-3">
     <tspan font-weight="400">Tick</tspan><tspan font-weight="700">Takt</tspan>
   </text>
-  <text x="408" y="348" fill="#141311" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="20" font-weight="600" letter-spacing="-0.2">
-    Lean Time Study · Yamazumi · SMED · PERT · Spaghetti A* · PDCA ROI
+  <text x="408" y="348" fill="#141311" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="21" font-weight="600" letter-spacing="-0.2">
+    Shop-Floor Video → Yamazumi · Muda Hunting · SMED · € ROI
   </text>
-  <text x="408" y="384" fill="#3A3630" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="17.5" font-weight="400">
-    Video &amp; 0-video Live Stopwatch · 14×14 px privacy blur · 12-sheet Excel
+  <text x="408" y="384" fill="#3A3630" font-family="Inter, Segoe UI, system-ui, -apple-system, sans-serif" font-size="17" font-weight="400">
+    100% Local in Browser · Zero Cloud · 14×14 px Face Blur · 12-Sheet Excel
   </text>
 
   <!-- Bottom instrument footer -->

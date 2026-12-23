@@ -5,7 +5,7 @@ import { buildStudyWorkbook, workbookToBuffer, SHEET_NAMES, safeFileName } from 
 import { buildDemoAeroDrive, buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { emptyProject } from '../../data/defaults';
 import { MemoryKV, ProjectStore, FolderAutosaver, migrateLegacyKV, projectFileName, serializeProject, importProjectText } from '../../storage/persistence';
-import { StudyStore } from '../../state/StudyStore';
+import { StudyStore, parseStartupDeepLink } from '../../state/StudyStore';
 import { analyze } from '../../engine/statistics';
 import { computePert } from '../../engine/pert';
 import { computeVsm } from '../../engine/vsm';
@@ -162,6 +162,29 @@ describe('persistence', () => {
 
     const wb = XLSX.read(workbookToBuffer(buildStudyWorkbook(demoA)), { type: 'array' });
     expect(wb.SheetNames).toEqual([...SHEET_NAMES]);
+  });
+
+  it('parses and applies client-side URL deep-links (?view=&sim=&live=) safely without mutating baseline observations', async () => {
+    expect(parseStartupDeepLink('')).toEqual({});
+    expect(parseStartupDeepLink('?view=yamazumi&sim=1')).toEqual({ view: 'yamazumi', sim: true });
+    expect(parseStartupDeepLink('?view=phase1&live=1&sim=0')).toEqual({ view: 'phase1', sim: false, live: true });
+    expect(parseStartupDeepLink('?view=__proto__&sim=invalid')).toEqual({});
+    expect(parseStartupDeepLink('?view=nonexistent')).toEqual({});
+
+    const store = new StudyStore(new ProjectStore(new MemoryKV()));
+    await store.init();
+    const obsBefore = store.state.project.observations.length;
+
+    store.applyDeepLink('?view=yamazumi&sim=1');
+    expect(store.state.ui.view).toBe('yamazumi');
+    expect(store.state.project.kaizen.active).toBe(true);
+    expect(store.state.ui.prefs.welcomeDismissed).toBe(true);
+    expect(store.state.project.observations.length).toBe(obsBefore);
+
+    store.applyDeepLink('?view=phase1&live=1&sim=0');
+    expect(store.state.ui.view).toBe('phase1');
+    expect(store.state.project.kaizen.active).toBe(false);
+    expect(store.state.ui.activeVideoId).toBe('ed-live1');
   });
 });
 
