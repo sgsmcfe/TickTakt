@@ -4,6 +4,7 @@ import { useFmt } from './shared';
 import { Card, Seg, pageTitle, Empty } from '../common';
 import { sanitizeProject } from '../../engine/sanitizer';
 import { compareStudies } from '../../engine/studyDiff';
+import { CompareVisuals } from './CompareVisuals';
 import type { Project } from '../../types/domain';
 
 type SideMode = 'measured' | 'sim';
@@ -54,7 +55,7 @@ export function CompareView() {
     }
   };
 
-  const diffResult = useMemo(() => {
+  const comparisonData = useMemo(() => {
     const baseSrc = preset === 't0_vs_sim' ? project : loadedProject;
     if (!baseSrc) return null;
     const baseLabel = preset === 't0_vs_sim'
@@ -63,8 +64,15 @@ export function CompareView() {
     const targetLabel = `${project.name} (${targetMode === 'sim' ? 'Active Sim' : 'Measured'})`;
     const pBase: Project = { ...baseSrc, name: baseLabel, kaizen: { ...baseSrc.kaizen, active: baseMode === 'sim' } };
     const pTarget: Project = { ...project, name: targetLabel, kaizen: { ...project.kaizen, active: targetMode === 'sim' } };
-    return compareStudies(pBase, pTarget, { baseFuture: baseMode === 'sim', targetFuture: targetMode === 'sim' });
+    return {
+      pBase,
+      pTarget,
+      baseLabel,
+      targetLabel,
+      diffResult: compareStudies(pBase, pTarget, { baseFuture: baseMode === 'sim', targetFuture: targetMode === 'sim' }),
+    };
   }, [preset, loadedProject, baseMode, targetMode, project]);
+  const diffResult = comparisonData?.diffResult ?? null;
 
   const fmtMetric = (v: number, unit: string) => (unit === 's' ? fmt(v) : `${v.toFixed(1)} ${unit}`);
   const fmtDelta = (d: number, unit: string) => {
@@ -195,6 +203,18 @@ export function CompareView() {
           <Empty>Load a Baseline or Previous Simulation <code>.timestudy.json</code> file above to compare against your active study.</Empty>
         )}
       </Card>
+
+      {comparisonData ? (
+        <CompareVisuals
+          baseProject={comparisonData.pBase}
+          targetProject={comparisonData.pTarget}
+          baseFuture={baseMode === 'sim'}
+          targetFuture={targetMode === 'sim'}
+          baseLabel={comparisonData.baseLabel}
+          targetLabel={comparisonData.targetLabel}
+          fmt={fmt}
+        />
+      ) : null}
     </div>
   );
 }
