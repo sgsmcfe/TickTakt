@@ -83,7 +83,7 @@ try {
     opAuto: document.querySelector('#sel-ctx-operator')?.value === '',
     filterChecked: document.querySelector('#chk-filter-op')?.checked,
     filterDisabled: document.querySelector('#chk-filter-op')?.disabled,
-    firstBadge: document.querySelector('#lane-fetch .badge')?.textContent,
+    firstBadge: document.querySelector('#lane-ed-o1 .badge')?.textContent,
   }));
   if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.filterChecked !== false || videoDefaults.filterDisabled !== true || videoDefaults.firstBadge !== 'A') {
     throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, filter disabled, badge A), got ${JSON.stringify(videoDefaults)}`);
@@ -116,9 +116,9 @@ try {
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
   // Verify Operator override dropdown unlocks Filter ops and dynamically re-indexes A, B..., then Auto resets & disables filter
-  await page.selectOption('#sel-ctx-operator', 'op2');
+  await page.selectOption('#sel-ctx-operator', 'ed-op2');
   const ovrDisabled = await page.isDisabled('#chk-filter-op');
-  if (ovrDisabled) throw new Error('Expected #chk-filter-op enabled after selecting operator override op2');
+  if (ovrDisabled) throw new Error('Expected #chk-filter-op enabled after selecting operator override ed-op2');
   await page.click('#chk-filter-op');
   const filteredFirstBadge = await page.evaluate(() => document.querySelector('#timeline .tl-label .badge')?.textContent);
   if (filteredFirstBadge !== 'A') throw new Error(`Expected filtered first lane badge A, got ${filteredFirstBadge}`);
@@ -346,21 +346,21 @@ try {
   await page.screenshot({ path: path.join(SHOTS, '15-live-stopwatch.png') });
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
-  // 9c. Built-in Demo B (EV-Pack Module 400V — Usine Lyon-Vénissieux) -> Master 3. PDCA ROI + Yamazumi PNG check
+  // 9c. Built-in Demo C (EV-Pack Module 400V) -> Master 3. PDCA ROI + Yamazumi PNG check, then back to Demo A
   await page.click('#btn-topbar-file');
-  await page.click('#btn-load-demo-b');
+  await page.click('#btn-load-demo-c');
   await page.waitForSelector('#phase1');
   await page.click('#nav-pdca');
   await page.waitForSelector('#view-pdca');
-  const demoBRoi = await page.textContent('#kpi-pdca-roi-annual');
-  if (!demoBRoi || !demoBRoi.includes('78,033')) throw new Error(`Expected Demo B ROI 78,033 EUR/yr, got ${demoBRoi}`);
-  await page.screenshot({ path: path.join(SHOTS, '16-demo-b-ev-pack.png') });
+  const demoCRoi = await page.textContent('#kpi-pdca-roi-annual');
+  if (!demoCRoi || !demoCRoi.includes('78,033')) throw new Error(`Expected Demo C ROI 78,033 EUR/yr, got ${demoCRoi}`);
+  await page.screenshot({ path: path.join(SHOTS, '16-demo-c-ev-pack.png') });
   await page.click('#nav-yamazumi');
   await page.waitForSelector('#chart-yamazumi');
-  const demoBPng = await verifyPngExport(page, '#view-yamazumi .chart-frame', 1800, 840);
-  if (demoBPng.pngW !== 1800 || demoBPng.pngH !== 840) throw new Error(`Expected Demo B Yamazumi PNG 1800x840, got ${demoBPng.pngW}x${demoBPng.pngH}`);
+  const demoCPng = await verifyPngExport(page, '#view-yamazumi .chart-frame', 1800, 840);
+  if (demoCPng.pngW !== 1800 || demoCPng.pngH !== 840) throw new Error(`Expected Demo C Yamazumi PNG 1800x840, got ${demoCPng.pngW}x${demoCPng.pngH}`);
   await page.click('#btn-topbar-file');
-  await page.click('#btn-load-demo');
+  await page.click('#btn-load-demo-a');
   await page.waitForSelector('#phase1');
 
   // 10. Dark mode + 1280x720 check across Mesure / Analyse / PDCA views

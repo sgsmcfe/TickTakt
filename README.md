@@ -21,9 +21,9 @@
 
 ---
 
-## Visual Tour (AeroDrive e-Axle 800V Built-In Showcase)
+## Visual Tour (Demo A · E-Drive 800V Assembly Cell)
 
-TickTakt ships with **3 built-in industrial studies** (`File ▾`): the flagship **AeroDrive e-Axle 800V — Mulhouse** (6 stations, 5 operators, 6 product variants, converging PERT→VSM, 24-step SMED Pit-Crew, REBA ≥ 11, 14 PDCA cards), **Demo A — Assembly Line A**, and **Demo B — EV-Pack Module 400V**.
+TickTakt ships with **3 built-in industrial studies** (`File ▾`), opening directly on **Demo A · E-Drive 800V Assembly Cell** — a complete 16-module reference study (6 stations, 6 operators incl. Water Spider, 5 location kinds, 3 A\* obstacles + Simulation relayout, 2 videos + Live Gemba session, 6 product variants, converging PERT→VSM, 3 Shojinka scenarios, 24-step SMED Pit-Crew, illustrated privacy-blurred TWI SOPs across all 4 REBA bands, and 17 Master PDCA cards spanning all 9 Lean sources) — alongside **Demo B · Assembly Line (15 cycles)** and **Demo C · EV-Pack Module 400V**.
 
 | Yamazumi Line Balance (Paper Stone Light) | Yamazumi Line Balance (Deep Sumi Dark) |
 |---|---|
@@ -34,7 +34,7 @@ TickTakt ships with **3 built-in industrial studies** (`File ▾`): the flagship
 | ![PDCA ROI Hub](docs/assets/pdca-roi-light.png) | ![SMED Pit-Crew](docs/assets/smed-pitcrew-light.png) |
 
 <details>
-<summary>Executive Overview (AeroDrive e-Axle 800V)</summary>
+<summary>Executive Overview (Demo A · E-Drive 800V Assembly Cell)</summary>
 
 ![Executive Overview](docs/assets/overview-light.png)
 
@@ -143,7 +143,7 @@ npm run verify:impact       # Auto-graduated verification based on git diff vs o
 npm run verify:all          # Verbose typecheck + test + build
 npm run test:e2e            # Smoke E2E across all 16 views, 3 pillars & 12-sheet .xlsx
 npm run test:e2e:scenarios  # 10 complete Use Cases (filter with UC_FILTER=UC06)
-npm run test:crash          # EV-Pack 400V + AeroDrive 800V + 32 WCAG sweeps + Stress/Chaos
+npm run test:crash          # Demo A E-Drive 800V + Demo C EV-Pack 400V + 32 WCAG sweeps + Stress/Chaos
 ```
 
 ---

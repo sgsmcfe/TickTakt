@@ -9,7 +9,17 @@ export const DEMO_CYCLES = 15;
 export const DEMO_DURATION_SEC = DEMO_CYCLES * DEMO_CYCLE_SEC + 20;
 
 export { buildDemoProjectB, DEMO_B_PROJECT_ID, DEMO_B_VIDEO_ID, DEMO_B_LIVE_ID } from './demoEvPack';
-export { buildDemoAeroDrive, DEMO_PRO_PROJECT_ID, DEMO_PRO_VIDEO_ID, DEMO_PRO_LIVE_ID } from './demoAeroDrive';
+export {
+  buildDemoEDrive,
+  buildDemoAeroDrive,
+  DEMO_EDRIVE_PROJECT_ID,
+  DEMO_EDRIVE_VIDEO_1_ID,
+  DEMO_EDRIVE_VIDEO_2_ID,
+  DEMO_EDRIVE_LIVE_ID,
+  DEMO_PRO_PROJECT_ID,
+  DEMO_PRO_VIDEO_ID,
+  DEMO_PRO_LIVE_ID,
+} from './demoEDrive';
 
 /** Deterministic PRNG so the demo (and its tests) are 100% reproducible. */
 export function mulberry32(seed: number) {
@@ -109,7 +119,7 @@ export function buildDemoProject(): Project {
     blk('b-qc', 'location', 'loc-qc', 'QC Table', 32, 28, 8, 4, 'top', '#be185d'), blk('b-super', 'location', 'loc-super', 'Supermarket', 48, 28, 10, 4, 'top', '#6d28d9'),
   ];
   return {
-    id: DEMO_A_PROJECT_ID, name: 'Demo A · Assembly Line A', description: 'Realistic pre-loaded study: 3 operators, 4 stations, 15 cycles, batch + off-cycle tasks, Muda spikes (2 intentionally untagged), WIP buffers and a 25 cm grid layout.',
+    id: DEMO_A_PROJECT_ID, name: 'Demo B · Assembly Line', description: 'Compact 15-cycle reference study: 3 operators, 4 stations, batch + off-cycle tasks, Muda spikes (2 intentionally untagged), WIP buffers and a 25 cm grid layout.',
     schemaVersion: SCHEMA_VERSION,
     videos: [{ id: DEMO_VIDEO_ID, name: 'Line A — synthetic demo video', durationSec: DEMO_DURATION_SEC, fileName: 'synthetic-demo', isSyntheticDemo: true }],
     stations, locations, operators, operations, observations,

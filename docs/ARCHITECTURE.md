@@ -9,9 +9,9 @@ src/
 ├── types/domain.ts                  # Canonical Project schema (SCHEMA_VERSION = 1; SmedEffect, VsmEffect, PdcaSimLink)
 ├── data/
 │   ├── defaults.ts                  # 8 TIMWOODS Mudas, 5 shift regimes, costing/governance defaults, emptyProject()
-│   ├── demoAeroDrive.ts             # Flagship Demo ("AeroDrive e-Axle 800V — Mulhouse", 6 stations, 6 variants, 24 SMED, 14 PDCA)
-│   ├── demoProject.ts               # Deterministic seeded Demo A ("Assembly Line A", mulberry32) & re-exports
-│   └── demoEvPack.ts                # Built-in Demo B ("EV-Pack Module 400V — Usine Lyon-Vénissieux", 19 ops / 11 PDCA)
+│   ├── demoEDrive.ts                # Default Demo A ("E-Drive 800V Assembly Cell", all 16 modules, 6 variants, 24 SMED, 17 PDCA across 9 sources)
+│   ├── demoProject.ts               # Deterministic seeded Demo B ("Assembly Line", mulberry32) & re-exports
+│   └── demoEvPack.ts                # Built-in Demo C ("EV-Pack Module 400V", 19 ops / 11 PDCA)
 ├── engine/                          # Pure calculation modules (0 React/DOM dependencies)
 │   ├── timeFormat.ts                # Safe math, s / cmin / TMU / mm:ss formatting, Basic MOST parser, immutable multi-video take anchors (`videoAnchorPrefix`, `formatTakeCode`, `assignMissingTakeAnchors`)
 │   ├── statistics.ts                # LRT (with MOST/manual n=0 fallback & `inLrtCluster`), piece-based N = Σ batchSize & cyclic amortization (`amortizeByStudyPieces`), ILO/Student N_req, Tukey IQR/Grubbs outliers, Rating/PFD overrides, Pareto, grouped `(Muda Tag + Note)` presets & `MudaNoteGroup` analytics, isolated per-tag `mudaNotes`, `maskedOnce` propagation

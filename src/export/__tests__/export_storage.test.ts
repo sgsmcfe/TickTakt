@@ -103,8 +103,9 @@ describe('persistence', () => {
     store.setView('layout');
     await saving;
     expect(store.state.ui.view).toBe('layout');
+    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-edrive-800v');
+    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-line-a');
     expect(store.state.ui.projects.map(p => p.id)).toContain('demo-ev-pack-400v');
-    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-aerodrive-800v');
   });
 
   it('migrates legacy timestudy-db KV entries non-destructively and writes .ticktakt.json while reading legacy JSON', async () => {
@@ -128,25 +129,38 @@ describe('persistence', () => {
     expect(parsed.project?.id).toBe(legacyStudy.id);
   });
 
-  it('validates flagship AeroDrive e-Axle 800V demo across all engines and 12-sheet Excel export', () => {
-    const pro = buildDemoAeroDrive({ withKaizen: true });
-    const a = analyze(pro);
-    const pert = computePert(pro, a, { respectBuffers: true });
-    const vsm = computeVsm(pro, 'takt', a, { future: true });
-    const smed = computeSmed(pro, a, { future: true });
-    const portfolio = evaluatePdcaPortfolio(pro, a);
+  it('validates Demo A (E-Drive 800V Assembly Cell) across all 16 modules, 9 PDCA sources, and 12-sheet Excel export', () => {
+    const demoA = buildDemoAeroDrive({ withKaizen: true });
+    const a = analyze(demoA);
+    const pert = computePert(demoA, a, { respectBuffers: true });
+    const vsm = computeVsm(demoA, 'takt', a, { future: true });
+    const smed = computeSmed(demoA, a, { future: true });
+    const portfolio = evaluatePdcaPortfolio(demoA, a);
 
-    expect(pro.variants?.length).toBe(6);
-    expect(a.mudaGroups.length).toBeGreaterThanOrEqual(2);
-    expect(a.ops['ad-o14']?.lrt).toBeGreaterThan(0); // Basic MOST N=0 fallback
+    expect(demoA.id).toBe('demo-edrive-800v');
+    expect(demoA.name).not.toMatch(/Mulhouse/i);
+    expect(demoA.videos.length).toBe(3); // 2 videos + 1 Live Gemba session
+    expect(demoA.operators.some(o => o.role === 'support')).toBe(true);
+    expect(demoA.locations.length).toBe(5);
+    expect(demoA.variants?.length).toBe(6);
+    expect(demoA.kaizen.scenarios?.length).toBe(3); // Shojinka 3/5/6 ops
+    expect(demoA.kaizen.layoutBlocks?.length).toBeGreaterThanOrEqual(14); // Sim relayout
+    expect(demoA.operations.filter(o => o.sop?.snapshotDataUrl && o.sop?.facesBlurred).length).toBeGreaterThanOrEqual(2);
+    expect(a.mudaGroups.length).toBeGreaterThanOrEqual(3);
+    expect(a.unexplainedCount).toBeGreaterThanOrEqual(2);
+    expect(a.ops['ed-o14']?.lrt).toBeGreaterThan(0); // Basic MOST N=0 fallback
     expect(pert.projectDurationSec).toBeGreaterThan(0);
     expect(vsm.hasBranches).toBe(true); // Converging PERT x Stations VSM contraction
     expect(smed.tasks.length).toBe(24);
     expect(smed.internalDowntimeAfterSec).toBeLessThan(smed.internalDowntimeBeforeSec * 0.5);
+    const pdcaSources = new Set((demoA.kaizen.pdca ?? []).map(c => c.source));
+    for (const src of ['muda', 'yamazumi', 'smed', 'vsm', 'spaghetti', 'ergo', 'pert', 'capacity', 'sop'] as const) {
+      expect(pdcaSources.has(src)).toBe(true);
+    }
     expect(portfolio.totalAnnualSavings).toBeGreaterThan(50000);
     expect(Number.isFinite(portfolio.paybackMonths)).toBe(true);
 
-    const wb = XLSX.read(workbookToBuffer(buildStudyWorkbook(pro)), { type: 'array' });
+    const wb = XLSX.read(workbookToBuffer(buildStudyWorkbook(demoA)), { type: 'array' });
     expect(wb.SheetNames).toEqual([...SHEET_NAMES]);
   });
 });

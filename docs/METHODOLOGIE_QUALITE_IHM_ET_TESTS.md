@@ -2,7 +2,7 @@
 
 **Copyright © 2026 Simon Guimas** · Documentation sous licence [CC BY-NC-SA 4.0](LICENSE) · Code source sous [PolyForm Shield License 1.0.0](../LICENSE)
 
-Ce document formalise l'architecture de vérification multicouche et les critères scientifiques d'ergonomie **Interaction Homme–Machine (IHM)** appliqués à **TickTakt v2.0.0** *(ex-TimeStudy)*. Il décrit la méthodologie complète exécutée automatiquement par `npm run verify:quiet` / `npm run verify:all`, `npm run test:e2e`, `npm run test:e2e:scenarios` (10 Use Cases E2E) et `npm run test:crash` (Crash-Test Industriel **EV-Pack Module 400V** & **AeroDrive e-Axle 800V — Mulhouse**).
+Ce document formalise l'architecture de vérification multicouche et les critères scientifiques d'ergonomie **Interaction Homme–Machine (IHM)** appliqués à **TickTakt v2.0.0** *(ex-TimeStudy)*. Il décrit la méthodologie complète exécutée automatiquement par `npm run verify:quiet` / `npm run verify:all`, `npm run test:e2e`, `npm run test:e2e:scenarios` (10 Use Cases E2E) et `npm run test:crash` (Crash-Test Industriel **Demo A · E-Drive 800V Assembly Cell** & **Demo C · EV-Pack Module 400V**).
 
 ---
 
@@ -72,7 +72,7 @@ Résultats exécutés dans Chromium Headless (`1440×900`) — `0` erreur consol
 
 ### 4.1 Paramètres du Scénario Industriel
 
-Le scénario reproduit une ligne d'assemblage automobile de modules batterie 400V structurée sur **3 postes** (`ST1 Pré-assemblage Cellules`, `ST2 Soudage Laser Busbar`, `ST3 Test HV & Étanchéité`), **3 opérateurs** (`OP1`–`OP3`), **2 zones logistiques** (`Rack Cellules A1`, `Magasin Busbars`), un **obstacle physique** (`Pilier + Armoire TGBT` au centre de l'allée) et **19 opérations** (également embarqué directement dans l'application en **Demo B** via `#btn-load-demo-b` et [`src/data/demoEvPack.ts`](../src/data/demoEvPack.ts) pour exploration immédiate sans ressaisie) :
+Le scénario reproduit une ligne d'assemblage automobile de modules batterie 400V structurée sur **3 postes** (`ST1 Pré-assemblage Cellules`, `ST2 Soudage Laser Busbar`, `ST3 Test HV & Étanchéité`), **3 opérateurs** (`OP1`–`OP3`), **2 zones logistiques** (`Rack Cellules A1`, `Magasin Busbars`), un **obstacle physique** (`Pilier + Armoire TGBT` au centre de l'allée) et **19 opérations** (également embarqué directement dans l'application en **Demo C** via `#btn-load-demo-c` et [`src/data/demoEvPack.ts`](../src/data/demoEvPack.ts) pour exploration immédiate sans ressaisie) :
 - **12 opérations cycliques** (`VA`, `NNVA`, `MUDA`, `MACHINE` dont opération masquée `o8` pendant le soudage laser `o7`) sur **5 cycles** avec variante `60 kWh` (`65 %`) / `82 kWh` (`35 %`) et dérive `MUDA` sur le cycle 4 (`+14 s`).
 - **2 tâches hors-cycle périodiques** (`off1`, `off2`) transférables vers un Water Spider.
 - **5 tâches SMED** (`sm1`..`sm5`, `920,0 s` séquentielles au total) mêlant **chronométrages réels Vidéo (`sm1 = 220 s`) & Live (`sm2 = 185 s`, `sm3 = 135 s`)** et **estimations initiales** (`sm4 = 210 s`, `sm5 = 170 s`).

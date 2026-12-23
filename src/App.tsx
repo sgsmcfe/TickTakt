@@ -215,8 +215,8 @@ export function App() {
             <button type="button" id="btn-welcome-live" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); store.startLiveStopwatch(); }}>
               <Icon name="stopwatch" size={13} /> {tr(lang, 'welcome.live')}
             </button>
-            <button type="button" id="btn-welcome-pro" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.loadDemo('pro'); }}>
-              <Icon name="yamazumi" size={13} /> {tr(lang, 'welcome.demoPro')}
+            <button type="button" id="btn-welcome-demo-a" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.loadDemo('a').then(() => store.setView('overview')); }}>
+              <Icon name="yamazumi" size={13} /> {tr(lang, 'welcome.demoA')}
             </button>
             <span className="spacer" />
             <button type="button" id="btn-welcome-dismiss" className="btn sm ghost" aria-label={tr(lang, 'welcome.dismiss')} onClick={() => store.setPrefs({ welcomeDismissed: true })}>✕</button>

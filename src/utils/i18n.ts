@@ -57,7 +57,7 @@ const DICT = {
     'welcome.label': 'Démarrage rapide :',
     'welcome.newVideo': 'Nouvelle étude',
     'welcome.live': 'Chrono Live (0-vidéo)',
-    'welcome.demoPro': 'Charger AeroDrive 800V',
+    'welcome.demoA': 'Ouvrir synthèse Démo A',
     'welcome.dismiss': 'Fermer le démarrage rapide',
 
     // File menu
@@ -72,9 +72,9 @@ const DICT = {
     'file.exportJson': 'Exporter sauvegarde (.ticktakt.json)',
     'file.exportPrint': 'Imprimer / PDF A3',
     'file.demos': 'Études exemples',
-    'file.demoPro': 'AeroDrive e-Axle 800V (Complète)',
-    'file.demoA': 'Démo A · Ligne Assemblage',
-    'file.demoB': 'Démo B · EV-Pack 400V',
+    'file.demoA': 'Démo A · Cellule E-Drive 800V',
+    'file.demoB': 'Démo B · Ligne Assemblage',
+    'file.demoC': 'Démo C · EV-Pack 400V',
     'file.delete': 'Supprimer l’étude',
     'file.promptNew': 'Nom de la nouvelle étude',
     'file.promptDup': 'Nom de la copie',
@@ -208,7 +208,7 @@ const DICT = {
     'welcome.label': 'Quick start:',
     'welcome.newVideo': 'New study',
     'welcome.live': 'Live stopwatch (0-video)',
-    'welcome.demoPro': 'Load AeroDrive 800V',
+    'welcome.demoA': 'Open Demo A overview',
     'welcome.dismiss': 'Dismiss quick start',
 
     // File menu
@@ -223,9 +223,9 @@ const DICT = {
     'file.exportJson': 'Export backup (.ticktakt.json)',
     'file.exportPrint': 'Print / PDF A3',
     'file.demos': 'Sample studies',
-    'file.demoPro': 'AeroDrive e-Axle 800V (Full)',
-    'file.demoA': 'Demo A · Assembly Line',
-    'file.demoB': 'Demo B · EV-Pack 400V',
+    'file.demoA': 'Demo A · E-Drive 800V Cell',
+    'file.demoB': 'Demo B · Assembly Line',
+    'file.demoC': 'Demo C · EV-Pack 400V',
     'file.delete': 'Delete study',
     'file.promptNew': 'Name of the new study',
     'file.promptDup': 'Name of the duplicated study',

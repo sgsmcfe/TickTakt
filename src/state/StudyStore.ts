@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { defaultGovernance, emptyProject, uid } from '../data/defaults';
-import { buildDemoAeroDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
+import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
@@ -93,7 +93,7 @@ export class StudyStore {
   constructor(persistence?: ProjectStore, initial?: Project) {
     this.persistence = persistence ?? new ProjectStore(makeDefaultKV());
     this.autosaver = new FolderAutosaver(this.persistence, () => this.refreshAutosave());
-    this.project = this.withTakeAnchors(initial ?? buildDemoProject());
+    this.project = this.withTakeAnchors(initial ?? buildDemoEDrive());
     this.ui = this.freshUi();
     this.snap = { project: this.project, ui: this.ui };
     this.applyProjectToUi();
@@ -181,11 +181,16 @@ export class StudyStore {
       else {
         p = this.project;
         await this.persistence.saveProject(p);
-        if (p.id === DEMO_A_PROJECT_ID) {
-          const demoPro = this.withTakeAnchors({ ...buildDemoAeroDrive(), updatedAt: p.updatedAt - 500 });
-          const demoB = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
-          await this.persistence.saveProject(demoPro);
+        if (p.id === DEMO_EDRIVE_PROJECT_ID) {
+          const demoB = this.withTakeAnchors({ ...buildDemoProject(), updatedAt: p.updatedAt - 500 });
+          const demoC = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
           await this.persistence.saveProject(demoB);
+          await this.persistence.saveProject(demoC);
+        } else if (p.id === DEMO_A_PROJECT_ID) {
+          const demoA = this.withTakeAnchors({ ...buildDemoEDrive(), updatedAt: p.updatedAt - 500 });
+          const demoC = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
+          await this.persistence.saveProject(demoA);
+          await this.persistence.saveProject(demoC);
         }
         await this.persistence.setActiveId(p.id);
       }
@@ -280,20 +285,26 @@ export class StudyStore {
     downloadProjectJson(this.project);
     this.toast(`Downloaded ${projectFileName(this.project)}`);
   }
-  async loadDemo(variant: 'a' | 'b' | 'pro' = 'a') {
-    const p = variant === 'pro' ? buildDemoAeroDrive() : variant === 'b' ? buildDemoProjectB() : buildDemoProject();
+  async loadDemo(variant: 'a' | 'b' | 'c' | 'pro' = 'a') {
+    const p = (variant === 'a' || variant === 'pro')
+      ? buildDemoEDrive()
+      : variant === 'c'
+        ? buildDemoProjectB()
+        : buildDemoProject();
     await this.loadProjectObject(p);
-    this.setUi({ view: variant === 'pro' ? 'overview' : 'phase1' });
+    this.setUi({ view: 'phase1' });
     this.toast(
-      variant === 'pro'
-        ? 'Loaded AeroDrive e-Axle 800V — Mulhouse'
-        : variant === 'b'
-          ? 'Loaded Demo B — EV-Pack Module 400V (Lyon-Vénissieux)'
-          : 'Loaded Demo A — Assembly Line A',
+      (variant === 'a' || variant === 'pro')
+        ? 'Loaded Demo A — E-Drive 800V Assembly Cell'
+        : variant === 'c'
+          ? 'Loaded Demo C — EV-Pack Module 400V'
+          : 'Loaded Demo B — Assembly Line',
     );
   }
+  async loadDemoA() { await this.loadDemo('a'); }
   async loadDemoB() { await this.loadDemo('b'); }
-  async loadDemoPro() { await this.loadDemo('pro'); }
+  async loadDemoC() { await this.loadDemo('c'); }
+  async loadDemoPro() { await this.loadDemo('a'); }
   async openProject(id: string) { const p = await this.persistence.loadProject(id); if (p) await this.loadProjectObject(p); }
   async deleteProject(id: string) {
     await this.persistence.deleteProject(id);

@@ -87,11 +87,11 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     const hasSnap = store.state.project.operations.some(o => Boolean(o.sop?.snapshotDataUrl));
     expect(hasSnap).toBe(true);
   });
-  it('loads Demo B (EV-Pack 400V Lyon-Vénissieux) via #btn-load-demo-b across Live SMED, Simulation, and 3. PDCA Hub, then switches back to Demo A', async () => {
+  it('loads Demo C (EV-Pack 400V) via #btn-load-demo-c, switches to Demo B via #btn-load-demo-b and Demo A (E-Drive 800V) via #btn-load-demo-a', async () => {
     const { store, container } = mountApp();
     fireEvent.click(container.querySelector('#btn-topbar-file')!);
     await act(async () => {
-      fireEvent.click(container.querySelector('#btn-load-demo-b')!);
+      fireEvent.click(container.querySelector('#btn-load-demo-c')!);
     });
     expect(store.state.project.id).toBe('demo-ev-pack-400v');
     expect(store.state.project.operations).toHaveLength(19);
@@ -113,12 +113,20 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
     expect(store.state.project.kaizen.active).toBe(true);
 
-    // Switching back to Demo A preserves exact Demo A baseline
+    // Switching to Demo B preserves exact Assembly Line baseline
     fireEvent.click(container.querySelector('#btn-topbar-file')!);
     await act(async () => {
-      fireEvent.click(container.querySelector('#btn-load-demo')!);
+      fireEvent.click(container.querySelector('#btn-load-demo-b')!);
     });
     expect(store.state.project.id).toBe('demo-line-a');
+
+    // Switching to Demo A loads the full 16-module E-Drive 800V Assembly Cell
+    fireEvent.click(container.querySelector('#btn-topbar-file')!);
+    await act(async () => {
+      fireEvent.click(container.querySelector('#btn-load-demo-a')!);
+    });
+    expect(store.state.project.id).toBe('demo-edrive-800v');
+    expect(store.state.project.kaizen.pdca?.length).toBeGreaterThanOrEqual(17);
   });
   it('activates Simulation mode cleanly on both Mini-VSM and Spaghetti without altering measured baselines', () => {
     const { store, container } = mountApp();
