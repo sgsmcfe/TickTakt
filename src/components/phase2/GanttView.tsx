@@ -1,35 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
 import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, NumField } from '../common';
 import { Icon } from '../Icons';
 import { GanttChart, type GLane } from './charts';
-import { observedGantt, standardGantt, type GanttGroup } from '../../engine/gantt';
+import { observedGantt, packRows, standardGantt, type GanttGroup } from '../../engine/gantt';
 
 export function GanttView() {
   const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [group, setGroup] = useState<GanttGroup>('operator');
   const [swGroup, setSwGroup] = useState<'operator' | 'station'>('operator');
-  const [selectedVideoId, setVideoId] = useState(ui.activeVideoId || project.videos[0]?.id || '');
+  const [selectedVideoId, setVideoId] = useState('__all');
   const [showEmpty, setShowEmpty] = useState(true);
-  useEffect(() => {
-    if (selectedVideoId !== '__all' && ui.activeVideoId && project.videos.some(v => v.id === ui.activeVideoId)) {
-      setVideoId(ui.activeVideoId);
-    }
-  }, [ui.activeVideoId, project.videos, selectedVideoId]);
   const videoId = selectedVideoId === '__all' || project.videos.some(v => v.id === selectedVideoId)
     ? selectedVideoId
-    : (ui.activeVideoId || project.videos[0]?.id || '');
+    : '__all';
   const [isFull, setIsFull] = useState(true);
   const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
 
   const sim = project.kaizen.active;
+  const cycleRegime = ui.cycleRegime;
   const obsLanes = useMemo(() => observedGantt(project, { videoId, group, includeEmpty: showEmpty }), [project, videoId, group, showEmpty]);
-  const swCur = useMemo(() => standardGantt(project, swGroup, a, { future: false }), [project, swGroup, a]);
-  const sw = useMemo(() => (sim ? standardGantt(project, swGroup, a, { future: true }) : swCur), [project, swGroup, a, sim, swCur]);
+  const swCur = useMemo(() => standardGantt(project, swGroup, a, { future: false, cycleRegime }), [project, swGroup, a, cycleRegime]);
+  const sw = useMemo(() => (sim ? standardGantt(project, swGroup, a, { future: true, cycleRegime }) : swCur), [project, swGroup, a, sim, swCur, cycleRegime]);
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
   const from = isFull ? 0 : Math.min(win.from, Math.max(0, maxT - 5));
   const to = isFull ? maxT : Math.min(maxT, from + Math.max(5, win.len));
@@ -39,36 +35,40 @@ export function GanttView() {
       key: l.key, label: l.label, rows: l.rows, suffix: l.untimed ? '0 obs (untimed)' : `${util.toFixed(0)}% busy`,
       bars: l.items.map(i => ({
         id: i.id, start: i.start, end: i.end, row: i.row,
-        label: `${opName(i.operationId)}${i.masked ? ' (masked once)' : ''}`,
+        label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}`,
         dashed: i.machine || i.masked,
         color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
         onClick: () => store.openOpClips(i.operationId, { filter: 'all', initialObsId: i.id }),
       })),
     };
   });
-  const lanesB: GLane[] = sw.lanes.map(l => ({
-    key: l.key, label: l.label, suffix: fmt(l.totalSec + l.offCycleSec),
-    bars: [
+  const lanesB: GLane[] = sw.lanes.map(l => {
+    const rawBars: (GLane['bars'][number] & { row: number })[] = [
       ...l.items.flatMap(i => {
-        const list: GLane['bars'] = [];
+        const list: (GLane['bars'][number] & { row: number })[] = [];
         if (i.waitSec && i.waitSec > 0) {
           list.push({
-            start: i.start - i.waitSec, end: i.start,
+            start: i.start - i.waitSec, end: i.start, row: 0,
             label: `Wait for ${i.waitForOpId ? opName(i.waitForOpId) : 'predecessor'} (${fmt(i.waitSec)})`,
             color: 'var(--nnva)', dashed: true,
           });
         }
         list.push({
-          start: i.start, end: i.end,
+          start: i.start, end: i.end, row: 0,
           label: `${opName(i.operationId)}${i.labelSuffix ? ` (${i.labelSuffix})` : i.masked ? ' (masked)' : ''}${i.shared ? ' ⇄' : ''}${i.decoupledByBuffer ? ` [WIP: ${i.decoupledByBuffer}]` : ''}`,
           color: CAT_COLOR[i.category] ?? '#888', dashed: i.machine || i.masked,
           onClick: () => store.openOpClips(i.operationId, { filter: 'lrt' }),
         });
         return list;
       }),
-      ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : []),
-    ],
-  }));
+      ...(l.offCycleSec > 0 ? [{ start: l.totalSec, end: l.totalSec + l.offCycleSec, row: 0, label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! }] : []),
+    ];
+    const rowCount = Math.max(1, packRows(rawBars));
+    return {
+      key: l.key, label: l.label, rows: rowCount, suffix: fmt(l.totalSec + l.offCycleSec),
+      bars: rawBars,
+    };
+  });
   const swMaxCycle = Math.max(0, ...sw.lanes.map(l => l.totalSec + l.offCycleSec));
   const swCurMaxCycle = Math.max(0, ...swCur.lanes.map(l => l.totalSec + l.offCycleSec));
   const swMax = Math.max(sw.taktSec, swMaxCycle, 1) * 1.08;
@@ -76,22 +76,22 @@ export function GanttView() {
   const swDelta = swCurMaxCycle - swMaxCycle;
   return (
     <div id="view-gantt">
-      {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with PERT precedence blocking (B)', 'gantt')}
+      {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with 1st/2nd cycle regime (B)', 'gantt')}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
         <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(swMaxCycle)} tone={swMaxCycle > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} sub={sim && Math.abs(swDelta) > 0.05 ? `Measured ${fmt(swCurMaxCycle)} (${swDelta > 0 ? '−' : '+'}${fmt(Math.abs(swDelta))})` : undefined} />
         <Kpi label="Lanes over takt" value={over} tone={over ? 'bad' : 'good'} />
-        <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : 'No wait'} />
+        <Kpi id="kpi-gantt-wait" label="PERT blocking wait" value={fmt(sw.totalWaitSec)} tone={sw.totalWaitSec > 0 ? 'warn' : 'good'} sub={cycleRegime === 'steady' ? 'Steady-state pipeline (2nd+ cycle)' : sw.decoupledEdges.length ? `${sw.decoupledEdges.length} link(s) decoupled by buffer` : '1st cycle cold-start'} />
       </div>
-      <Card title="A · Observed Gantt (Video / Live timestamp)" actions={<div className="row wrap">
+      <Card title="A · Observed Gantt" actions={<div className="row wrap" style={{ gap: 6 }}>
         <select id="sel-gantt-video" aria-label="Video or Live session" value={videoId} onChange={e => { setVideoId(e.target.value); if (e.target.value !== '__all') store.setActive({ activeVideoId: e.target.value }); }}>
-          <option value="__all">📚 All videos &amp; sessions ({project.videos.length})</option>
-          {project.videos.map(v => <option key={v.id} value={v.id}>{v.isLiveStopwatch ? `⏱ ${v.name}` : `🎬 ${v.name}`}</option>)}
+          <option value="__all">All videos &amp; sessions ({project.videos.length})</option>
+          {project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
-        <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'operation', l: 'All Operations' }, { v: 'combined', l: 'Operator@Station' }]} />
-        <Check id="chk-gantt-empty" checked={showEmpty} onChange={setShowEmpty} label="Show untimed" />
-        <NumField label="From (s)" min={0} value={isFull ? 0 : win.from} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, from: v })); }} width={70} />
-        <NumField label="Window (s)" min={5} value={isFull ? Math.round(maxT) : win.len} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, len: v })); }} width={70} />
+        <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'operation', l: 'All Operations' }, { v: 'combined', l: 'Op@St' }]} />
+        <Check id="chk-gantt-empty" checked={showEmpty} onChange={setShowEmpty} label="Untimed" />
+        <NumField label="From" min={0} value={isFull ? 0 : win.from} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, from: v })); }} width={82} />
+        <NumField label="Window" min={5} value={isFull ? Math.round(maxT) : win.len} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, len: v })); }} width={86} />
         <button className={`btn sm ${isFull ? 'primary' : ''}`} onClick={() => { setIsFull(true); setWin({ from: 0, len: maxT }); }}>Full</button>
       </div>}>
         <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} onMoveBar={(id, ns) => store.moveObs(id, ns)} /></ChartFrame>
@@ -99,7 +99,8 @@ export function GanttView() {
         <p className="small faint">Tip: drag any bar horizontally to reposition it in time (Ctrl+Z to undo), or click a bar to replay its clip and tag a Muda.</p>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title={sim ? 'B · Standard cycle (SWCT — Simulation) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap">
+      <Card title={sim ? 'B · Standard cycle (SWCT — Sim) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap" style={{ gap: 6 }}>
+        <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle (start)' }, { v: 'steady', l: '2nd+ cycle (steady)' }]} />
         <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
         <button className="btn sm" onClick={() => store.setView('pert')}><Icon name="pert" size={13} /> Edit PERT links</button>
         {over > 0 || sw.totalWaitSec > 0 ? <button className="btn sm" onClick={() => {
@@ -114,7 +115,7 @@ export function GanttView() {
         }}>+ PDCA</button> : null}
       </div>}>
         <ChartFrame name="standard-work-gantt"><GanttChart id="chart-gantt-swct" lanes={lanesB} from={0} to={swMax} fmt={fmt} refLine={sw.taktSec} refLabel={`Takt ${fmt(sw.taktSec)}`} /></ChartFrame>
-        <p className="small faint">Machine time &amp; masked manual ops run in parallel (dashed). PERT predecessors block downstream ops (ochre Wait) unless decoupled by a WIP buffer.</p>
+        <p className="small faint">1st cycle: cold-start with inter-lane PERT waits and no machine masking. 2nd+ cycle (steady-state): parallel pipeline flow with active machine masking (packed on separate sub-rows).</p>
       </Card>
     </div>
   );

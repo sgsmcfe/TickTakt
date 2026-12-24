@@ -111,7 +111,7 @@ export function CapacityTaktView() {
         <button className="btn sm" onClick={() => store.setView('yamazumi')}>Manage Yamazumi scenarios ({(project.kaizen.scenarios ?? []).length}) →</button>
       } flush>
         <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}>
-          <table className="t" id="table-modulated-capacity">
+          <table className="t" id="table-modulated-capacity" data-sticky-cols="1">
             <thead><tr><th>Regime</th><th>Scenario per shift (Morning / Afternoon / Night)</th><th className="num">Ops / day</th><th className="num">Pcs / day</th><th className="num">Pcs / week</th><th className="num">Pcs / year</th><th className="num">Util.</th><th>Status</th><th /></tr></thead>
             <tbody>
               {modulated.map(m => {
@@ -167,7 +167,7 @@ export function CapacityTaktView() {
       </Card>
       <div style={{ height: 14 }} />
       <Card title={`Standard capacity at bottleneck ${fmt(cap.cycleSec)} (OEE ${t.oeePct}%)`} flush>
-        <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}><table className="t" id="table-capacity"><thead><tr><th>Regime</th><th className="num">Pcs / hour (net)</th><th className="num">Pcs / shift (theo.)</th><th className="num">Pcs / shift (net)</th><th className="num">Pcs / week (net)</th><th className="num">Pcs / month</th><th className="num">Pcs / year</th><th className="num">Utilization</th><th>Status</th><th className="num">Future-state / week</th></tr></thead><tbody>
+        <div className="tablewrap" style={{ border: 0, maxHeight: 'none' }}><table className="t" id="table-capacity" data-sticky-cols="1"><thead><tr><th>Regime</th><th className="num">Pcs / hour (net)</th><th className="num">Pcs / shift (theo.)</th><th className="num">Pcs / shift (net)</th><th className="num">Pcs / week (net)</th><th className="num">Pcs / month</th><th className="num">Pcs / year</th><th className="num">Utilization</th><th>Status</th><th className="num">Future-state / week</th></tr></thead><tbody>
           {cap.rows.map((r, i) => <tr key={r.regime.id} className={r.regime.id === t.activeRegime ? 'sel' : ''}><td><b>{r.regime.label}</b></td>
             <td className="num">{fmtInt(r.perHourNet)}</td><td className="num">{fmtInt(r.perShiftTheo)}</td><td className="num">{fmtInt(r.perShiftNet)}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num">{fmtInt(r.monthlyNet)}</td><td className="num">{fmtInt(r.annualNet)}</td>
             <td className="num">{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</td><td>{statusBadge(r.status)}</td><td className="num">{fmtInt(capF.rows[i]?.weeklyNet ?? 0)}</td></tr>)}

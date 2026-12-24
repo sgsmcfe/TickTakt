@@ -329,14 +329,41 @@ export function SettingsDrawer({
                     </div>
                   </div>
                 ) : (
-                  <div className="col" style={{ gap: 6 }}>
+                  <div className="col" style={{ gap: 8 }}>
                     <p className="small muted" style={{ margin: 0 }}>
-                      {isBraveBrowser() ? tr(lang, 'set.braveNote') : tr(lang, 'set.fsaNote')}
+                      {isBraveBrowser() ? tr(lang, 'set.braveNote') : (
+                        lang === 'fr'
+                          ? 'Firefox / Safari ne prennent pas en charge la sélection directe de dossier disque (showDirectoryPicker). TickTakt active un miroir privé automatique OPFS + la sauvegarde périodique vers Téléchargements.'
+                          : 'Firefox / Safari do not expose direct disk directory pickers (showDirectoryPicker). TickTakt enables an automatic private OPFS mirror plus periodic Downloads backups.'
+                      )}
                     </p>
-                    <button type="button" className="btn sm" id="btn-copy-brave-flag" onClick={() => {
-                      void navigator.clipboard?.writeText(BRAVE_FSA_FLAG_URL).catch(() => {});
-                      store.toast(`Copied ${BRAVE_FSA_FLAG_URL}`);
-                    }}>{tr(lang, 'set.copyBrave')}</button>
+                    <div className="welcome-storage-box" id="opfs-status-box">
+                      <div className="col" style={{ gap: 2 }}>
+                        <span className="row" style={{ gap: 6 }}>
+                          <span className="dot" style={{ background: as.opfsActive ? 'var(--ok)' : 'var(--warn)' }} />
+                          <b>{as.opfsActive ? (lang === 'fr' ? 'Miroir OPFS actif' : 'OPFS mirror active') : (lang === 'fr' ? 'OPFS indisponible' : 'OPFS unavailable')}</b>
+                        </span>
+                        <span className="small muted">
+                          {as.opfsActive
+                            ? `${as.opfsCount} snapshot(s)${as.opfsLastSavedAt ? ` · ${new Date(as.opfsLastSavedAt).toLocaleTimeString()}` : ''}`
+                            : (lang === 'fr' ? 'IndexedDB reste actif.' : 'IndexedDB remains active.')}
+                        </span>
+                      </div>
+                      {as.opfsActive && store.opfsAutosaver.snapshots.length > 0 ? (
+                        <button type="button" className="btn sm" id="btn-export-opfs-latest" onClick={() => {
+                          const latest = store.opfsAutosaver.snapshots[0];
+                          if (latest) void store.opfsAutosaver.downloadSnapshot(latest.name);
+                        }}>
+                          <Icon name="download" size={12} /> {lang === 'fr' ? 'Exporter dernier' : 'Export latest'}
+                        </button>
+                      ) : null}
+                    </div>
+                    {isBraveBrowser() ? (
+                      <button type="button" className="btn sm" id="btn-copy-brave-flag" onClick={() => {
+                        void navigator.clipboard?.writeText(BRAVE_FSA_FLAG_URL).catch(() => {});
+                        store.toast(`Copied ${BRAVE_FSA_FLAG_URL}`);
+                      }}>{tr(lang, 'set.copyBrave')}</button>
+                    ) : null}
                   </div>
                 )}
               </div>

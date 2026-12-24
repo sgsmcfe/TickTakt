@@ -325,19 +325,19 @@ export function OperationsSetupView() {
             </div>
 
             <div className="tablewrap ops-table-wrap">
-              <table className="t" id="ops-inline-table">
+              <table className="t" id="ops-inline-table" data-sticky-cols="3">
                 <thead>
                   <tr>
                     <th style={{ width: 34 }} aria-label="Reorder">⋮⋮</th>
                     <th style={{ width: 76 }}>Code</th>
-                    <th style={{ width: 80 }}>Type</th>
-                    <th style={{ width: 82 }}>Cat / SMED</th>
                     <th style={{ minWidth: 210 }}>Designation</th>
+                    <th style={{ width: 92 }}>Type</th>
+                    <th style={{ width: 96 }}>Cat / SMED</th>
                     <th style={{ width: 112 }}>Station</th>
                     <th style={{ width: 112 }}>Operator</th>
                     <th style={{ width: 112 }}>Location</th>
-                    <th style={{ width: 96 }}>Batch</th>
-                    <th style={{ width: 144 }}>Masked</th>
+                    <th style={{ width: 108 }}>Batch</th>
+                    <th style={{ width: 150 }}>Masked</th>
                     <th style={{ width: 68 }}>Pcs</th>
                     <th style={{ width: 140 }}>Actions</th>
                   </tr>
@@ -349,6 +349,9 @@ export function OperationsSetupView() {
                     </th>
                     <th>
                       <input type="text" aria-label="Filter by code" data-op-filter="code" placeholder="Code…" value={filters.code} onChange={e => setFilter('code', e.target.value)} />
+                    </th>
+                    <th>
+                      <input type="text" aria-label="Filter by designation" data-op-filter="name" placeholder="Filter name…" value={filters.name} onChange={e => setFilter('name', e.target.value)} />
                     </th>
                     <th>
                       <select aria-label="Filter by type" data-op-filter="kind" value={filters.kind} onChange={e => setFilter('kind', e.target.value)}>
@@ -368,9 +371,6 @@ export function OperationsSetupView() {
                         <option value="internal">IED</option>
                         <option value="external">OED</option>
                       </select>
-                    </th>
-                    <th>
-                      <input type="text" aria-label="Filter by designation" data-op-filter="name" placeholder="Filter name…" value={filters.name} onChange={e => setFilter('name', e.target.value)} />
                     </th>
                     <th>
                       <select aria-label="Filter by station" data-op-filter="stationId" value={filters.stationId} onChange={e => setFilter('stationId', e.target.value)}>
@@ -488,6 +488,16 @@ export function OperationsSetupView() {
                             </span>
                           </td>
                           <td>
+                            <input
+                              type="text"
+                              className="inline-input"
+                              aria-label={`Operation name ${op.name}`}
+                              value={op.name}
+                              data-tip={op.name}
+                              onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
+                            />
+                          </td>
+                          <td>
                             <select
                               aria-label={`Type ${op.name}`}
                               data-op-kind={op.id}
@@ -529,16 +539,6 @@ export function OperationsSetupView() {
                                 <option value="MACHINE">MACH</option>
                               </select>
                             )}
-                          </td>
-                          <td>
-                            <input
-                              type="text"
-                              className="inline-input"
-                              aria-label={`Operation name ${op.name}`}
-                              value={op.name}
-                              data-tip={op.name}
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
-                            />
                           </td>
                           <td>
                             <select

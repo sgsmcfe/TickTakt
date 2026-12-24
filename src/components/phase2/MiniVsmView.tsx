@@ -390,7 +390,7 @@ export function MiniVsmView() {
         flush
       >
         {project.buffers.length || (sim && (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
-          <div className="tablewrap" style={{ border: 0, maxHeight: 460 }}><table className="t" id="table-buffers"><thead><tr>
+          <div className="tablewrap" style={{ border: 0, maxHeight: 460 }}><table className="t" id="table-buffers" data-sticky-cols="1"><thead><tr>
             <th>Name</th><th>After operation</th><th className="num">Min</th><th className="num">{sim ? 'Avg (WIP)' : 'Avg'}</th><th className="num">Max</th>
             <th className="num">Capacity</th><th className="num">Transfer batch</th><th>Status</th><th />
           </tr></thead><tbody>

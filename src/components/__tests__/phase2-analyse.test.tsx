@@ -275,7 +275,8 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(sideBtn.textContent).toContain('Autosaved · Browser');
     fireEvent.click(sideBtn);
     expect(container.querySelector('#settings-drawer')).not.toBeNull();
-    expect(container.querySelector('#btn-copy-brave-flag')).not.toBeNull();
+    expect(container.querySelector('#opfs-status-box')).not.toBeNull();
+    expect(container.querySelector('#btn-copy-brave-flag')).toBeNull();
 
     const sel = container.querySelector('#sel-auto-backup') as HTMLSelectElement;
     expect(sel.value).toBe('0');

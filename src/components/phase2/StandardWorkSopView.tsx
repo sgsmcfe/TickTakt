@@ -219,6 +219,15 @@ export function StandardWorkSopView() {
                   <span className="mono" style={{ fontWeight: 700 }}>{fmt(dur)}</span>
                   <span className="small muted">(Σ {fmt(cum)})</span>
                   {reba.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.finalScore}</span> : null}
+                  <button
+                    type="button"
+                    className="btn sm no-print"
+                    data-sop-ergo={op.id}
+                    title="Edit 9-factor REBA / RULA ergonomic posture score"
+                    onClick={() => store.setUiFlag({ editingOpId: op.id })}
+                  >
+                    <Icon name="ergo" size={13} /> REBA/RULA
+                  </button>
                   {sop.facesBlurred ? <span className="badge good"><Icon name="eyeOff" size={11} /> Privacy Blurred</span> : null}
                   {opTakes.length > 1 ? (
                     <select className="no-print" aria-label={`Reference take for ${op.name}`} style={{ fontSize: 11.5 }}
@@ -386,7 +395,7 @@ export function StandardWorkSopView() {
               </p>
             </div>
             <div className="tablewrap" style={{ maxHeight: 460 }}>
-              <table className="t">
+              <table className="t" data-sticky-cols="2">
                 <thead><tr><th>#</th><th>Step</th><th>Station</th><th>Symbols</th><th className="num">Std Time</th></tr></thead>
                 <tbody>
                   {steps.map(({ op, seq, dur, station }) => (

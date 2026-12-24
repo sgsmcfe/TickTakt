@@ -98,6 +98,10 @@ try {
     await page.goto(BASE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('#phase1');
     await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
+    if (await page.locator('#welcome-dialog[open]').count()) {
+      await page.check('#chk-welcome-dont-show');
+      await page.click('#btn-welcome-continue');
+    }
 
     // =========================================================================
     // PART 1: Industrial Scenario "EV-Pack Module 400V — Usine Lyon-Vénissieux"

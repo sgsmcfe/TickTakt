@@ -98,7 +98,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(ctxText).toContain('Location');
     fireEvent.click(container.querySelector('#btn-ctx-options')!);
     expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
-    expect(container.querySelector('#ctx-options-popover #tl-zoom-slider')).not.toBeNull();
+    expect(container.querySelector('#tl-zoom-slider')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-ctx-options')!);
 
     // Float & Dock Timeline

@@ -7,9 +7,9 @@ import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/stati
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
-import { FolderAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
+import { FolderAutosaver, OpfsAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import {
-  type OpenCapture, type CaptureScope, isSmedOp, captureOps, nextCaptureOp,
+  type OpenCapture, type CaptureScope, type LoopScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
   batchUpdateObservations, shiftObservations,
@@ -78,12 +78,14 @@ export interface UiState {
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
-  loopOperatorOnly: boolean; nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number;
+  loopOperatorOnly: boolean; loopScope: LoopScope; videoLoop: boolean; cycleRegime: 'steady' | 'first';
+  nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number;
+  welcomeOpen: boolean;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; filterByStation: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
-  autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number };
+  autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
 }
 export interface Snapshot { project: Project; ui: UiState; }
 
@@ -93,6 +95,7 @@ export class StudyStore {
   readonly media = new MediaController();
   readonly persistence: ProjectStore;
   readonly autosaver: FolderAutosaver;
+  readonly opfsAutosaver: OpfsAutosaver;
   private project: Project;
   private ui: UiState;
   private past: Project[] = [];
@@ -116,6 +119,7 @@ export class StudyStore {
   constructor(persistence?: ProjectStore, initial?: Project) {
     this.persistence = persistence ?? new ProjectStore(makeDefaultKV());
     this.autosaver = new FolderAutosaver(this.persistence, () => this.refreshAutosave());
+    this.opfsAutosaver = new OpfsAutosaver(() => this.refreshAutosave());
     this.project = this.withTakeAnchors(initial ?? buildDemoEDrive());
     this.ui = this.freshUi();
     this.snap = { project: this.project, ui: this.ui };
@@ -127,10 +131,14 @@ export class StudyStore {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
-      loopOperatorOnly: false, tlLabelWidth: 260, tlZoom: 8, pip: null,
+      loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
+      tlLabelWidth: 260, tlZoom: 8, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false, jumpOpen: false,
-      autosave: { status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0 },
+      autosave: {
+        status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0,
+        opfsActive: this.opfsAutosaver.active, opfsLastSavedAt: 0, opfsCount: 0,
+      },
     };
   }
 
@@ -149,8 +157,16 @@ export class StudyStore {
         folder: this.autosaver.folderName,
         lastSavedAt: this.autosaver.lastSavedAt,
         lastBrowserSavedAt: this.ui.autosave.lastBrowserSavedAt,
+        opfsActive: this.opfsAutosaver.active,
+        opfsLastSavedAt: this.opfsAutosaver.lastSavedAt,
+        opfsCount: this.opfsAutosaver.snapshots.length,
       },
     });
+  }
+  openWelcome() { this.setUi({ welcomeOpen: true }); }
+  closeWelcome(dismiss?: boolean) {
+    if (dismiss) this.setPrefs({ welcomeDismissed: true });
+    this.setUi({ welcomeOpen: false });
   }
   private syncAutoBackupTimer() {
     if (this.backupTimer) { clearInterval(this.backupTimer); this.backupTimer = undefined; }
@@ -218,6 +234,7 @@ export class StudyStore {
         await this.persistence.setActiveId(p.id);
       }
       await this.autosaver.restore();
+      void this.opfsAutosaver.refreshSnapshots();
       void requestPersistentStorage();
       const projects = await this.persistence.listProjects();
       this.ui = { ...this.ui, loaded: true, projects, autosave: { ...this.ui.autosave, lastBrowserSavedAt: Date.now() } };
@@ -261,6 +278,7 @@ export class StudyStore {
     try {
       await this.persistence.saveProject(snapshot); await this.persistence.setActiveId(snapshot.id);
       this.autosaver.schedule(snapshot);
+      this.opfsAutosaver.schedule(snapshot);
       const projects = await this.persistence.listProjects();
       this.setUi({ projects, autosave: { ...this.ui.autosave, lastBrowserSavedAt: Date.now() } });
     } catch { this.toast('Could not save to browser storage'); }
@@ -436,7 +454,7 @@ export class StudyStore {
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'jumpOpen' | 'inspectorTab'
+        | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom'
       >
     >,
@@ -459,7 +477,7 @@ export class StudyStore {
       next.tlLabelWidth = Math.max(120, Math.min(700, Math.round(patch.tlLabelWidth)));
     }
     if ('tlZoom' in patch && patch.tlZoom !== undefined) {
-      next.tlZoom = Math.max(2, Math.min(60, Math.round(patch.tlZoom)));
+      next.tlZoom = Math.max(1, Math.min(120, Math.round(patch.tlZoom)));
     }
     this.setUi(next);
   }
@@ -788,13 +806,13 @@ export class StudyStore {
     }
     const filterByOp = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
     const cur = this.getActiveOperatorCapture();
-    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp)?.op;
+    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp, this.ui.loopScope)?.op;
     const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, filterByOp);
     const pool = this.ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
     const ops = pool.length ? pool : list;
     if (!ops.length) return undefined;
     const lastObs = [...this.project.observations].reverse().find(o => (!filterByOp || o.operatorId === this.ui.activeOperatorId) && o.videoId === this.ui.activeVideoId && ops.some(x => x.id === o.operationId));
-    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp)?.op : ops[0];
+    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp, this.ui.loopScope)?.op : ops[0];
   }
   /** Enter key / Next Step button: stop current step for active operator and immediately start their next step (looping). */
   advanceOperatorStep(at?: number) {
@@ -844,7 +862,7 @@ export class StudyStore {
     const clearedManualSmed = !!(recordedOp && isSmedOp(recordedOp) && recordedOp.frequencyConfig?.manualDurationSec !== undefined);
     const effectiveAutoChain = this.ui.autoChain;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : effectiveAutoChain;
-    const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp));
+    const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp) || this.ui.loopScope === 'all');
     const filterLoop = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
     const overrideNext = shouldChain && this.ui.nextStepOverrideOpId
       ? captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId)
@@ -852,7 +870,7 @@ export class StudyStore {
     const next = overrideNext
       ? { op: overrideNext, wrapped: false }
       : shouldChain && canChain
-        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, this.ui.activeOperatorId ?? open.operatorId, filterLoop)
+        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, this.ui.activeOperatorId ?? open.operatorId, filterLoop, this.ui.loopScope)
         : undefined;
     const nextOpen = next && !rest[next.op.id]
       ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, this.ui.activeOperatorId) }

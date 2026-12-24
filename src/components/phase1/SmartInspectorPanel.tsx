@@ -130,7 +130,7 @@ const LapCard = memo(function LapCard({
   return (
     <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
       <div className="row wrap">
-        <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : 'SMED'}</span>
+        <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : (op && op.scope === 'off_cycle' && op.frequencyConfig?.mode === 'per_changeover' ? 'SMED' : 'OFF')}</span>
         {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
         <b className="grow">{op?.name ?? o.operationId}</b>
         <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>

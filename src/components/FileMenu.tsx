@@ -86,6 +86,20 @@ export function FileMenu() {
           <button
             type="button"
             role="menuitem"
+            id="btn-menu-welcome"
+            className="btn sm ghost file-menu-item"
+            onClick={() => {
+              setOpen(false);
+              store.openWelcome();
+            }}
+          >
+            <span className="file-menu-ico"><Icon name="overview" size={13} /></span>
+            <span>{lang === 'fr' ? 'Accueil…' : 'Welcome…'}</span>
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
             id="btn-new-project"
             className="btn sm ghost file-menu-item"
             onClick={() => {

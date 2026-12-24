@@ -302,3 +302,146 @@ export class FolderAutosaver {
     return this.writing;
   }
 }
+
+export const supportsOpfs = () =>
+  typeof navigator !== 'undefined' &&
+  typeof navigator.storage?.getDirectory === 'function';
+
+export interface OpfsSnapshotInfo {
+  name: string;
+  size: number;
+  lastModified: number;
+}
+
+const OPFS_DIR = 'ticktakt-autosave';
+const OPFS_MAX_SNAPSHOTS = 5;
+
+/**
+ * Private-folder autosaver backed by the Origin Private File System (OPFS).
+ * Works 100% client-side in Firefox 111+, Safari 15.2+, Chrome & Edge where
+ * `window.showDirectoryPicker` is unavailable or blocked.
+ */
+export class OpfsAutosaver {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private pending: Project | undefined;
+  private writing: Promise<void> = Promise.resolve();
+  active = false;
+  lastSavedAt = 0;
+  lastError = '';
+  snapshots: OpfsSnapshotInfo[] = [];
+
+  constructor(private onChange: () => void = () => {}, private debounceMs = 1200) {
+    this.active = supportsOpfs();
+  }
+
+  private async getDir(): Promise<FileSystemDirectoryHandle | null> {
+    if (!supportsOpfs()) return null;
+    try {
+      const root = await navigator.storage.getDirectory();
+      return await root.getDirectoryHandle(OPFS_DIR, { create: true });
+    } catch {
+      return null;
+    }
+  }
+
+  async refreshSnapshots(): Promise<OpfsSnapshotInfo[]> {
+    const dir = await this.getDir();
+    if (!dir) { this.snapshots = []; return []; }
+    const list: OpfsSnapshotInfo[] = [];
+    try {
+      const iter = (dir as unknown as { values?: () => AsyncIterable<FileSystemHandle> }).values?.();
+      if (iter) {
+        for await (const entry of iter) {
+          if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+          const f = await (entry as FileSystemFileHandle).getFile();
+          list.push({ name: entry.name, size: f.size, lastModified: f.lastModified });
+        }
+      }
+      list.sort((a, b) => b.lastModified - a.lastModified);
+      this.snapshots = list;
+    } catch {
+      this.snapshots = [];
+    }
+    this.onChange();
+    return this.snapshots;
+  }
+
+  schedule(p: Project) {
+    if (!this.active) return;
+    this.pending = p;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => { void this.flush(); }, this.debounceMs);
+  }
+
+  flush(): Promise<void> {
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
+    const p = this.pending;
+    if (!p || !this.active) return this.writing;
+    this.pending = undefined;
+    this.writing = this.writing.then(async () => {
+      const dir = await this.getDir();
+      if (!dir) return;
+      try {
+        const json = serializeProject(p);
+        const latestName = projectFileName(p);
+        const fh = await dir.getFileHandle(latestName, { create: true });
+        if (typeof fh.createWritable === 'function') {
+          const w = await fh.createWritable();
+          await w.write(json);
+          await w.close();
+        } else {
+          return;
+        }
+        // Keep up to OPFS_MAX_SNAPSHOTS rolling snapshots spaced by >= 60s
+        const now = Date.now();
+        const newestSnap = this.snapshots.find(s => s.name.startsWith('snap-'));
+        if (!newestSnap || now - newestSnap.lastModified >= 60_000) {
+          const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          const snapName = `snap-${stamp}-${safeFileName(p.name)}.json`;
+          const sh = await dir.getFileHandle(snapName, { create: true });
+          const sw = await sh.createWritable();
+          await sw.write(json);
+          await sw.close();
+          await this.refreshSnapshots();
+          const snaps = this.snapshots.filter(s => s.name.startsWith('snap-'));
+          for (const old of snaps.slice(OPFS_MAX_SNAPSHOTS)) {
+            await dir.removeEntry(old.name).catch(() => {});
+          }
+        }
+        this.lastSavedAt = now;
+        this.lastError = '';
+        await this.refreshSnapshots();
+      } catch (e) {
+        this.lastError = String(e);
+        this.onChange();
+      }
+    });
+    return this.writing;
+  }
+
+  async readSnapshot(name: string): Promise<string | null> {
+    const dir = await this.getDir();
+    if (!dir) return null;
+    try {
+      const fh = await dir.getFileHandle(name);
+      return await (await fh.getFile()).text();
+    } catch {
+      return null;
+    }
+  }
+
+  async downloadSnapshot(name: string): Promise<boolean> {
+    const txt = await this.readSnapshot(name);
+    if (!txt) return false;
+    const url = URL.createObjectURL(new Blob([txt], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return true;
+  }
+}
+

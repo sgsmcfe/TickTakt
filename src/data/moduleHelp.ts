@@ -433,10 +433,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'TickTakt combine le **LRT** (meilleur temps répétable dans une tolérance), le test de **Student `N_req`** (Gosset/Student, 1908) calculé en pièces (`Σ batchSize`), et une double détection d’aberrants **Tukey IQR** (Tukey, 1977) + **Grubbs bilatéral α=0,05** (Grubbs, 1969). Les causes `(Muda + Note)` sont regroupées sans jamais dupliquer par durée et alimentent un `+ PDCA (×k)` unique.',
       dataFlow: 'Lit : Observations brutes & Mudas. Alimente : Lecteur PiP Multi-Clips 2×2, Pareto simulé, PDCA (`muda_note`), et LRT de référence pour Yamazumi / SWCT / PERT / VSM.',
       howToUse: [
-        "Inspectez le tableau LRT par opération pour repérer les lignes où N < N_req (échantillon insuffisant) ou celles marquées par des Outliers (Tukey/Grubbs).",
-        "Cliquez sur une ligne d’opération pour ouvrir le lecteur PiP Multi-Clips 2×2 et comparer visuellement le cycle le plus rapide (LRT) aux cycles lents.",
-        "Analysez le Pareto des Mudas et des écarts inexpliqués pour isoler les 20 % de causes générant 80 % du temps perdu.",
-        "Cliquez sur « Create PDCA » sur une barre du Pareto (muda_note) pour transformer un écart récurrent en action Kaizen chiffrée.",
+        "Utilisez le tableau unifié « Variation Analysis & Operation Statistics » : les colonnes `#`, clef `🔧` (paramètres / REBA / RULA), `Code` et `Opération` restent fixes pendant le défilement horizontal.",
+        "Filtrez en direct par recherche, Scope (Cycliques / SMED), Catégorie, Opérateur, Poste, Spikes seuls ou Outliers seuls, et masquez/affichez les colonnes optionnelles via `Columns ▾`.",
+        "Ajustez l’échelle X de la colonne Dispersion (`Global`, `Capped` hors SMED, ou `Per row % vs LRT`) et zoomez la piste (100 %–400 %) pour inspecter les cycles courts sans écrasement.",
+        "Activez le mode Simulation dans la barre supérieure pour visualiser le Pareto simulé et le temps perdu restant après activation des cartes PDCA (`muda_note`).",
       ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [Student-t bilatéral, ε = targetPrecisionPct / 100]',
@@ -471,10 +471,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'TickTakt pairs **LRT** with **Student-t `N_req`** (Gosset/Student, 1908) counted in pieces (`Σ batchSize`), and dual outlier detection via **Tukey IQR** (Tukey, 1977) + **two-sided Grubbs α=0.05** (Grubbs, 1969). `(Muda + Note)` groups deduplicate causes across takes and trigger a single unified `+ PDCA (×k)`.',
       dataFlow: 'Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.',
       howToUse: [
-        "Scan the Per-Operation LRT table to spot rows where N < N_req (insufficient sample) or where Outliers (Tukey/Grubbs) are flagged.",
-        "Click any operation row to launch the 2×2 Multi-Clip PiP Viewer and compare the fastest repeatable cycle (LRT) side-by-side against slow cycles.",
-        "Inspect the Muda & Unexplained Gap Pareto to isolate the vital few causes driving 80% of lost seconds.",
-        "Click \"Create PDCA\" on any Pareto item (muda_note) to turn a recurring waste cause directly into a quantified Kaizen action.",
+        "Use the unified Variation Analysis & Operation Statistics table: `#`, wrench (`REBA/RULA` & settings), `Code`, and `Operation` stay frozen during horizontal scrolling.",
+        "Filter live by search, Scope (Cyclic / SMED), Category, Operator, Station, Spikes only, or Outliers only, and customize visible columns via `Columns ▾`.",
+        "Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED`, or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.",
+        "Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.",
       ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [two-sided Student-t, ε = targetPrecisionPct / 100]',
@@ -514,10 +514,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'La vue distingue strictement **A · Gantt Observé** (chronologie réelle mesurée sur le terrain) et **B · Cycle Standard SWCT** (séquence reconstruite selon l’ordre topologique PERT). En SWCT, une opération manuelle masquée démarre en parallèle de sa machine (barres hachurées) et les précédences PERT inter-opérateurs insèrent des barres d’attente ocres `Wait` si l’amont n’est pas terminé — sauf si un buffer WIP (`wipAvg > 0`) découple le flux.',
       dataFlow: 'Lit : Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Clique sur une barre pour inspecter ses prises vidéo dans `#pip-modal`.',
       howToUse: [
-        "Commencez par la vue A — Séquence observée pour vérifier la chronologie réelle des prises sur un cycle donné (chevauchements, temps morts, déplacements).",
-        "Passez à la vue B — Standard Work Combination Table (SWCT) construite depuis les temps de référence (LRT/Kaizen) et les contraintes PERT.",
-        "Repérez les segments Wait / Blocking (attente opérateur devant une machine ou un prédécesseur bloquant) et comparez le Cycle Standard le plus long au Takt.",
-        "Cliquez sur n’importe quelle barre du Gantt pour ouvrir ses clips vidéo dans #pip-modal et valider visuellement le séquencement.",
+        "La vue A — Gantt observé démarre sur « All videos & sessions » pour afficher l’ensemble des prises ; filtrez par vidéo ou regroupement (Operator / Station / Operations / Op@St) si besoin.",
+        "Dans la vue B — SWCT, basculez entre « 1st cycle (start) » (ligne vide : attentes PERT inter-pistes actives, tâches manuelles non masquées) et « 2nd+ cycle (steady) » (pipeline parallèle avec temps masqué machine actif).",
+        "Repérez les segments Wait (attente devant un prédécesseur bloquant) et comparez le cycle standard le plus long au Takt.",
+        "Activez le mode Simulation dans la barre supérieure pour comparer en direct les mouvements, splits et buffers WIP face à l’état mesuré.",
       ],
       formulas: [
         'start(op) = max( dispo_ressource(op),  max_{p ∈ pred_non_découplés} end(p) )',
@@ -551,10 +551,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'The view strictly separates **A · Observed Gantt** (real shop-floor timestamps) from **B · Standard Cycle SWCT** (rebuilt in PERT topological order). Masked manual tasks run in parallel inside their machine window (dashed), and cross-operator PERT precedences insert ochre `Wait` bars unless decoupled by an active WIP buffer (`wipAvg > 0`).',
       dataFlow: 'Reads: Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Click any bar to inspect its video clips in `#pip-modal`.',
       howToUse: [
-        "Start with View A — Observed Sequence to inspect the actual chronological timeline of a recorded cycle (overlaps, idle gaps, walking).",
-        "Switch to View B — Standard Work Combination Table (SWCT) built from reference times (LRT/Kaizen) and PERT precedence links.",
-        "Spot Wait / Blocking segments (operator waiting on an automatic machine or upstream predecessor) and compare the Longest Standard Cycle against Takt.",
-        "Click any Gantt bar to open its underlying video takes in #pip-modal and verify the sequence visually.",
+        "View A — Observed Gantt opens on \"All videos & sessions\" by default so every take is visible; narrow by video or grouping (Operator / Station / Operations / Op@St) as needed.",
+        "In View B — SWCT, toggle between \"1st cycle (start)\" (cold-start empty line: inter-lane PERT waits active, no machine masking) and \"2nd+ cycle (steady)\" (parallel pipeline with active machine masking packed on separate sub-rows).",
+        "Spot ochre Wait segments caused by blocking predecessors and compare the Longest Standard Cycle against Takt.",
+        "Enable Simulation mode in the top bar to preview moves, splits, and decoupling WIP buffers against the measured baseline.",
       ],
       formulas: [
         'start(op) = max( resource_ready(op),  max_{p ∈ coupled_preds} end(p) )',
@@ -672,11 +672,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'En régime établi (2e pièce+), le travail manuel masqué (`maskedByMachineOpId`) est superposé en hachuré à l’intérieur de la fenêtre machine : s’il reste du temps machine libre, il apparaît en **Attente machine** ; seul l’excédent manuel s’empile au-dessus. L’auto-équilibrage utilise **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) en respectant les précédences PERT, les monuments fixes et les délégations **Water Spider** existantes.',
       dataFlow: 'Lit : Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Alimente : PDCA (actions d’équilibrage & ergo), Capacitaire (scénarios Shojinka 1→N) et Mini-VSM.',
       howToUse: [
-        "Choisissez le regroupement (By Operator ou By Station) et la métrique (LRT, LRT + Variation, Mean ou Max) pour comparer chaque barre empilée à la ligne rouge du Takt.",
-        "Activez le mode Sim pour débloquer les leviers Kaizen : glissez-déposez des opérations entre postes, lancez Auto-Balance RPW (respecte Fixed Stations et PERT) ou Shared Baton Zones.",
-        "Cochez le Masquage machine (Steady-state ou 1-in-K) sur les opérations MACHINE si l’opérateur travaille sur un autre poste pendant le cycle automatique.",
-        "Affectez les tâches périodiques/logistiques au Water Spider (ws-*), puis explorez les Scénarios Shojinka (1→N) pour dimensionner l’effectif optimal selon la demande.",
-        "Créez ou cochez des cartes PDCA directement depuis les actions d’équilibrage pour consolider le gain dans le Hub ROI.",
+        "Choisissez le regroupement (By Operator / By Station), le régime (« 1st cycle » sans masquage machine ou « 2nd+ steady » en régime établi) et la métrique (LRT, LRT + Variation, Mean, Max).",
+        "Activez le mode Sim (isolé de la baseline mesurée) pour glisser-déposer des opérations, éditer les réductions NVA/Muda dans le tableau Kaizen (colonnes `#` et `Operation` fixes), ou lancer Auto-Balance RPW / Shared Baton Zones.",
+        "Cochez « REBA Ergonomics » pour colorer les barres selon le score postural (Hignett & McAtamney, 2000), utiliser les préréglages 1-clic ou le réglage fin 9 facteurs dans `#table-ergo-ops`, et créer une carte `+ PDCA Ergo` si pic ≥ 8 ou moyenne pondérée ≥ 6.",
+        "Affectez les tâches périodiques/logistiques au Water Spider (ws-*), puis explorez les Scénarios Shojinka (1→N) et les variantes Mixed-Model pour dimensionner l’effectif.",
       ],
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ descendants_PERT(op)} dur(s)',
@@ -712,11 +711,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.',
       dataFlow: 'Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.',
       howToUse: [
-        "Select the grouping (By Operator or By Station) and metric (LRT, LRT + Variation, Mean, or Max) to compare each stacked bar against the red Takt line.",
-        "Toggle Sim mode to unlock Kaizen levers: drag-and-drop operations across stations, run Auto-Balance RPW (respects Fixed Stations and PERT), or test Shared Baton Zones.",
-        "Enable Machine Masking (Steady-state or 1-in-K) on MACHINE steps when the operator performs manual work elsewhere during automatic run time.",
-        "Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios to size headcount to demand.",
-        "Create or activate PDCA cards directly from balancing actions to lock savings into the ROI Hub.",
+        "Select grouping (By Operator / By Station), cycle regime (\"1st cycle\" cold-start without masking vs \"2nd+ steady\" with active masking), and metric (LRT, LRT + Variation, Mean, Max).",
+        "Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.",
+        "Check \"REBA Ergonomics\" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.",
+        "Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.",
       ],
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ PERT_descendants(op)} dur(s)',
@@ -1188,7 +1186,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.",
         "Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.",
-        "Complete the REBA (1–15) / RULA (1–7) 9-factor posture assessment: high-risk scores (REBA >= 8 or RULA >= 5) allow 1-click Ergonomics PDCA card creation.",
+        "Click the step's \"REBA/RULA\" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.",
         "Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
       ],
       formulas: [

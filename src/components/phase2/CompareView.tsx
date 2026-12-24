@@ -320,7 +320,7 @@ export function CompareView() {
 
             {filters.showOps ? (
               <div className="tablewrap">
-                <table className="t" id="table-study-diff-ops">
+                <table className="t" id="table-study-diff-ops" data-sticky-cols="1">
                   <thead>
                     <tr>
                       <th>Operation</th>

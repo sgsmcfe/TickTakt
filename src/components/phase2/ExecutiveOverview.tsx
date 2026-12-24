@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Kpi, pageTitle } from '../common';
+import { CAT_COLOR, Card, ChartFrame, Check, Kpi, Legend, pageTitle } from '../common';
 import { ParetoChart, YamazumiChart } from './charts';
-import { computeYamazumi } from '../../engine/yamazumi';
+import { computeSimulatedPareto, computeYamazumi } from '../../engine/yamazumi';
 import { computeSpaghetti } from '../../engine/spaghetti';
 import { computeVsm } from '../../engine/vsm';
 import { computeCapacity, computeTakt } from '../../engine/capacity';
@@ -15,16 +15,40 @@ import { fmtInt } from '../../engine/timeFormat';
 import { Icon } from '../Icons';
 
 export function ExecutiveOverview() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const sim = project.kaizen.active;
+  const [showMixedMeasured, setShowMixedMeasured] = useState(false);
+  const hasVariants = (project.variants?.length ?? 0) > 0;
+  const showMixed = hasVariants && (sim || showMixedMeasured);
   const takt = computeTakt(project.takt);
-  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: sim }, a), [project, sim, a]);
+  const yam = useMemo(
+    () => computeYamazumi(project, {
+      view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true,
+      future: sim, variantMode: showMixed ? 'weighted' : 'off', cycleRegime: ui.cycleRegime,
+    }, a),
+    [project, sim, showMixed, ui.cycleRegime, a],
+  );
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: sim }, a), [project, sim, a]);
   const vsm = useMemo(() => computeVsm(project, project.methodology?.vsmDefaultPace ?? 'takt', a, { future: sim }), [project, sim, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.takt, project.methodology, yam]);
   const smed = useMemo(() => computeSmed(project, a, { future: sim }), [project, a, sim]);
   const portfolio = useMemo(() => evaluatePdcaPortfolio(project, a), [project, a]);
+  const simPareto = useMemo(() => (sim ? computeSimulatedPareto(project, a) : []), [project, a, sim]);
+  const displayedPareto = useMemo(() => {
+    if (!sim) return a.pareto;
+    const rows = simPareto.filter(r => r.afterSec > 1e-6).sort((x, y) => y.afterSec - x.afterSec);
+    const total = rows.reduce((s, r) => s + r.afterSec, 0);
+    let cum = 0;
+    return rows.map(r => {
+      cum += r.afterSec;
+      return { key: r.key, name: r.name, lostSec: r.afterSec, pct: total > 0 ? (r.afterSec / total) * 100 : 0, cumPct: total > 0 ? (cum / total) * 100 : 0, unexplained: r.unexplained };
+    });
+  }, [sim, a.pareto, simPareto]);
+  const displayedLostSec = useMemo(
+    () => (sim ? simPareto.reduce((s, r) => s + r.afterSec, 0) : a.totalLostSec),
+    [sim, simPareto, a.totalLostSec],
+  );
   const active = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const stdFactor = manualStandardFactor(project.methodology);
@@ -54,12 +78,12 @@ export function ExecutiveOverview() {
           </div>
         </div>
       ) : null}
-      <div className="kpis kpis-4">
+      <div className="kpis">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
         <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
         <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />
         <Kpi label="Headcount" value={`${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}`} />
-        <Kpi label="Lost time vs LRT" value={fmt(a.totalLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />
+        <Kpi label={sim ? 'Lost time vs LRT (Sim)' : 'Lost time vs LRT'} value={fmt(displayedLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />
         <Kpi label="Walking / piece" value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
         <Kpi label="Lead time / PCE" value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
         {smed.tasks.length > 0 ? (
@@ -71,11 +95,39 @@ export function ExecutiveOverview() {
         ) : null}
       </div>
       <div className="grid2">
-        <Card title="Yamazumi (operators)" actions={<button className="btn sm" onClick={() => store.setView('yamazumi')}>Open →</button>}>
+        <Card title="Yamazumi (operators)" actions={
+          <div className="row" style={{ gap: 8 }}>
+            {hasVariants && !sim ? (
+              <Check id="chk-overview-mixed" checked={showMixedMeasured} onChange={setShowMixedMeasured} label="Mixed-Model range" />
+            ) : null}
+            <button className="btn sm" onClick={() => store.setView('yamazumi')}>Open →</button>
+          </div>
+        }>
           <ChartFrame name="overview-yamazumi"><YamazumiChart bars={yam.bars} taktSec={takt.taktSec} fmt={fmt} opName={opName} highlightKey={yam.kpis.bottleneckKey} /></ChartFrame>
+          <div style={{ marginTop: 6 }}>
+            <Legend items={[
+              { label: 'VA', color: CAT_COLOR.VA! },
+              { label: 'NNVA', color: CAT_COLOR.NNVA! },
+              { label: 'Muda', color: CAT_COLOR.MUDA! },
+              { label: 'Machine', color: CAT_COLOR.MACHINE! },
+              { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! },
+            ]} />
+            {showMixed ? (
+              <p className="small muted" style={{ margin: '4px 0 0 0' }}>
+                Vertical brackets (<code>I</code>) beside bars show <b>Mixed-Model product variant min–max range</b> across configured variants (not Mudas or observation variance).
+              </p>
+            ) : null}
+          </div>
         </Card>
-        <Card title="Muda Pareto" actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
-          <ChartFrame name="overview-pareto"><ParetoChart rows={a.pareto} fmt={fmt} /></ChartFrame>
+        <Card title={sim ? 'Muda Pareto (Sim)' : 'Muda Pareto'} actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
+          <ChartFrame name="overview-pareto"><ParetoChart rows={displayedPareto} fmt={fmt} /></ChartFrame>
+          <div style={{ marginTop: 6 }}>
+            <Legend items={[
+              { label: 'Tagged Muda', color: 'var(--muda)' },
+              { label: 'Untagged / unexplained', color: 'var(--text-3)' },
+              { label: 'Cumulative %', color: 'var(--accent)' },
+            ]} />
+          </div>
         </Card>
         <Card title="Capacity by regime" actions={<button className="btn sm" onClick={() => store.setView('capacity')}>Open →</button>}>
           <table className="t"><thead><tr><th>Regime</th><th className="num">Pcs / week</th><th className="num">Utilization</th></tr></thead><tbody>
