@@ -28,7 +28,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-555047?style=flat-square" alt="PolyForm Shield 1.0.0" /></a>
 </p>
 
-> ### Try the 60-Second Aha! Walkthrough *(no install, no account, Demo A preloaded)*
+> ### Try the 60-Second Walkthrough *(no install, no account, Demo A preloaded)*
 > 1. Open [**TickTakt Live**](https://sgsmcfe.github.io/TickTakt/) *(**Demo A · E-Drive 800V Assembly Cell** loads automatically)* — press `Space`, then press `A` twice to time a step straight onto the Multi-Track Gantt.
 > 2. Jump to [**Yamazumi & Balance**](https://sgsmcfe.github.io/TickTakt/?view=yamazumi) and toggle **`Simulation`** in the top bar — watch the bottleneck drop from **`157.6 s → 133.9 s`** (cleanly below the **`140.6 s`** Takt).
 > 3. Open [**PDCA & Kaizen ROI**](https://sgsmcfe.github.io/TickTakt/?view=pdca) and uncheck/check any `Sim ☑` card — watch the consolidated **`141,672 EUR/yr`** portfolio (`5.5 mo` payback) recalculate live with **zero double counting**.
