@@ -6,11 +6,14 @@ import { RATES } from '../../utils/mediaController';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { opMatchesLoopScope } from '../../state/actions';
+import { supportsVideoFolderPicker } from '../../storage/videoRelink';
 import { SyntheticStage } from './SyntheticStage';
 import { Icon } from '../Icons';
 
 export function VideoPlayerPanel() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
+  const fr = lang === 'fr';
   const m = useMedia();
   const realVideos = project.videos.filter(v => !v.isLiveStopwatch);
   const liveSessions = project.videos.filter(v => v.isLiveStopwatch);
@@ -22,11 +25,17 @@ export function VideoPlayerPanel() {
   const cmpRef = useRef<HTMLVideoElement>(null);
   const addRef = useRef<HTMLInputElement>(null);
   const relinkRef = useRef<HTMLInputElement>(null);
+  const folderRelinkRef = useRef<HTMLInputElement>(null);
   const synthetic = !!video?.isSyntheticDemo;
 
   const [comparing, setComparing] = useState(false);
   const [compareVideoId, setCompareVideoId] = useState('');
   const [compareOffsetSec, setCompareOffsetSec] = useState(0);
+  const [pathDraft, setPathDraft] = useState('');
+
+  useEffect(() => {
+    setPathDraft(video?.sourcePath ?? video?.fileName ?? '');
+  }, [video?.id, video?.sourcePath, video?.fileName]);
 
   const otherVideos = realVideos.filter(v => v.id !== video?.id);
   const cmpVideo = !isLive && comparing ? (otherVideos.find(v => v.id === compareVideoId) ?? otherVideos[0]) : undefined;
@@ -70,7 +79,25 @@ export function VideoPlayerPanel() {
   const onRelinkFiles = (files: FileList | null) => {
     if (files?.length) store.relinkVideoFiles(files, video?.id);
   };
+  const handleAddClick = () => {
+    void store.pickAndAddVideo().then(handled => {
+      if (!handled) addRef.current?.click();
+    });
+  };
+  const handleRelinkClick = () => {
+    void store.pickAndRelinkVideos(video?.id).then(handled => {
+      if (!handled) relinkRef.current?.click();
+    });
+  };
+  const handleRelinkFolderClick = () => {
+    if (supportsVideoFolderPicker() && !navigator.webdriver) {
+      void store.chooseVideoFolder();
+    } else {
+      folderRelinkRef.current?.click();
+    }
+  };
   const unlinkedCount = realVideos.filter(v => !v.isSyntheticDemo && !ui.videoUrls[v.id]).length;
+  const pendingAutoCount = ui.videoRelink.pendingPermissionCount;
 
   const popoutHost = useDetachedWindow({
     active: ui.videoPopout === 'window',
@@ -198,7 +225,7 @@ export function VideoPlayerPanel() {
           <div className="empty" style={{ color: 'var(--transport-text)' }}>
             <p>No video in this study yet.</p>
             <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" id="btn-add-video-empty" onClick={() => addRef.current?.click()}>＋ Add a video file</button>
+              <button className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>＋ Add a video file</button>
               <button className="btn" id="btn-live-stopwatch-empty" onClick={() => store.startLiveStopwatch()}><Icon name="stopwatch" size={14} /> Open Live Stopwatch (No Video)</button>
             </div>
             <p className="small" style={{ color: 'var(--transport-muted)' }}>Videos stay on your computer — they are never uploaded.</p>
@@ -209,10 +236,78 @@ export function VideoPlayerPanel() {
           <video key={video.id} ref={vref} src={url} id="video-el" playsInline preload="auto" onClick={() => store.media.toggle()}
             onLoadedMetadata={e => store.setVideoDuration(video.id, e.currentTarget.duration)} />
         ) : (
-          <div className="empty" style={{ color: 'var(--transport-text)' }} id="relink-prompt">
-            <p>Video file <b>{video.fileName}</b> is not linked in this browser session.</p>
-            <button className="btn primary" id="btn-relink" onClick={() => relinkRef.current?.click()}><Icon name="link" size={14} /> Relink Video{unlinkedCount > 1 ? `s (${unlinkedCount})` : ''}</button>
-            <p className="small" style={{ color: 'var(--transport-muted)' }}>Select 1 or multiple MP4 files — filenames are matched automatically.</p>
+          <div className="empty" style={{ color: 'var(--transport-text)', gap: 8 }} id="relink-prompt">
+            <p style={{ margin: 0 }}>
+              {fr
+                ? <>La vidéo <b>{video.fileName}</b> n&apos;est pas encore reliée dans cette session.</>
+                : <>Video file <b>{video.fileName}</b> is not linked in this browser session.</>}
+            </p>
+            <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
+              {pendingAutoCount > 0 ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  id="btn-auto-relink"
+                  onClick={() => void store.autoRelinkVideos({ requestPermission: true })}
+                  data-tip={fr ? 'Autoriser l’accès au dossier / fichier mémorisé et relier automatiquement' : 'Grant read permission on remembered folder/handles and auto-relink immediately'}
+                >
+                  <Icon name="link" size={14} /> {fr ? `Relier auto (${pendingAutoCount})` : `Auto-relink (${pendingAutoCount})`}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={pendingAutoCount > 0 ? 'btn' : 'btn primary'}
+                id="btn-relink"
+                onClick={handleRelinkClick}
+              >
+                <Icon name="link" size={14} /> {fr ? `Relier vidéo${unlinkedCount > 1 ? `s (${unlinkedCount})` : ''}` : `Relink Video${unlinkedCount > 1 ? `s (${unlinkedCount})` : ''}`}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                id="btn-relink-folder"
+                onClick={handleRelinkFolderClick}
+                data-tip={fr ? 'Choisir le dossier contenant les vidéos pour un relink automatique par chemin à chaque ouverture' : 'Pick the folder containing your videos for automatic path-based relinking on every open'}
+              >
+                <Icon name="folder" size={14} /> {fr ? 'Dossier vidéos' : 'Video Folder'}
+              </button>
+            </div>
+            <div className="row" style={{ gap: 6, maxWidth: 460, width: '100%', justifyContent: 'center' }}>
+              <input
+                id="input-video-source-path"
+                type="text"
+                className="mono"
+                style={{ flex: 1, minWidth: 180, fontSize: 11.5, padding: '4px 8px', background: 'rgba(255,255,255,.08)', color: 'var(--transport-text)', border: '1px solid var(--transport-border)', borderRadius: 4 }}
+                value={pathDraft}
+                aria-label={fr ? 'Chemin d’accès de la vidéo' : 'Video file path'}
+                placeholder={fr ? 'ex. videos/LigneA/cycle1.mp4' : 'e.g. videos/LineA/cycle1.mp4'}
+                onChange={e => setPathDraft(e.target.value)}
+                onBlur={() => store.setVideoSourcePath(video.id, pathDraft)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    store.setVideoSourcePath(video.id, pathDraft);
+                    void store.autoRelinkVideos({ requestPermission: true });
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn sm"
+                id="btn-retry-path-relink"
+                onClick={() => {
+                  store.setVideoSourcePath(video.id, pathDraft, { silent: true });
+                  void store.autoRelinkVideos({ requestPermission: true });
+                }}
+                data-tip={fr ? 'Enregistrer le chemin et tenter le relink automatique' : 'Save path and retry automatic relink'}
+              >
+                {fr ? 'Tester chemin' : 'Match path'}
+              </button>
+            </div>
+            <p className="small" style={{ color: 'var(--transport-muted)', margin: 0 }}>
+              {fr
+                ? 'Choisissez un dossier vidéos ou des fichiers — le chemin d’accès est mémorisé pour un relink automatique à l’ouverture.'
+                : 'Pick a video folder or files — paths and handles are remembered for automatic relinking on startup and file open.'}
+            </p>
           </div>
         )}
 
@@ -261,7 +356,7 @@ export function VideoPlayerPanel() {
           ) : null}
           {project.videos.length === 0 ? <option value="">(no source)</option> : null}
         </select>
-        <button className="btn sm" id="btn-add-video" onClick={() => addRef.current?.click()} data-tip="Add a video file">＋ Video</button>
+        <button className="btn sm" id="btn-add-video" onClick={handleAddClick} data-tip="Add a video file">＋ Video</button>
         <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch(isLive ? `Live Session ${liveSessions.length + 1}` : undefined)} data-tip={isLive ? 'Create a new Live Stopwatch session' : 'Switch to Live Stopwatch mode (no video needed)'}>
           <Icon name="stopwatch" size={13} /> {isLive ? '＋ Live' : 'Live'}
         </button>
@@ -271,8 +366,13 @@ export function VideoPlayerPanel() {
             <Icon name="trash" size={13} />
           </button>
         ) : null}
+        {!isLive && unlinkedCount > 0 && pendingAutoCount > 0 ? (
+          <button type="button" className="btn sm primary" id="btn-auto-relink-bar" onClick={() => void store.autoRelinkVideos({ requestPermission: true })} data-tip={fr ? 'Relier automatiquement via les chemins / dossiers mémorisés' : 'Auto-relink using remembered paths and folders'}>
+            <Icon name="link" size={13} /> {fr ? `Auto (${pendingAutoCount})` : `Auto (${pendingAutoCount})`}
+          </button>
+        ) : null}
         {!isLive && unlinkedCount > 0 ? (
-          <button type="button" className="btn sm" id="btn-relink-batch" onClick={() => relinkRef.current?.click()} data-tip="Select multiple video files to relink matching filenames in one click">
+          <button type="button" className="btn sm" id="btn-relink-batch" onClick={handleRelinkClick} data-tip="Select multiple video files to relink matching filenames in one click">
             <Icon name="link" size={13} /> Relink ({unlinkedCount})
           </button>
         ) : null}
@@ -369,6 +469,14 @@ export function VideoPlayerPanel() {
 
       <input ref={addRef} data-testid="input-add-video" type="file" accept="video/*" hidden onChange={e => { onAdd(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={relinkRef} type="file" accept="video/*" multiple hidden onChange={e => { onRelinkFiles(e.target.files); e.target.value = ''; }} />
+      <input
+        ref={folderRelinkRef}
+        type="file"
+        multiple
+        hidden
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+        onChange={e => { onRelinkFiles(e.target.files); e.target.value = ''; }}
+      />
     </>
   );
 }
