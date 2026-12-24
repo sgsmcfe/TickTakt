@@ -145,6 +145,7 @@ t_unit_batch = t_raw / batchSize
 3. Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.
 4. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
 5. Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.
+6. Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).
 
 **Key formulas:**
 ```text
@@ -262,8 +263,9 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 **How to use this module properly:**
 1. Use the unified Variation Analysis & Operation Statistics table: `#`, wrench (`REBA/RULA` & settings), `Code`, and `Operation` stay frozen during horizontal scrolling.
 2. Filter live by search, Scope (Cyclic / SMED), Category, Operator, Station, Spikes only, or Outliers only, and customize visible columns via `Columns ▾`.
-3. Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED`, or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.
-4. Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.
+3. Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED` — pinned to actual max + 2% margin — or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.
+4. Toggle `Kaizen notes from video` between `Grouped` (default, deduplicates identical notes across takes with `×N` badge and total/avg lost time) and `Per take` (Excel export remains unchanged).
+5. Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.
 
 **Key formulas:**
 ```text

@@ -177,12 +177,6 @@ export function ContextBar() {
           {ui.drawerOpen ? 'Close Feed' : 'Open Feed'}
         </button>
       ) : null}
-      <div className="row" style={{ gap: 4, flexShrink: 0 }} aria-label="Timeline zoom">
-        <button type="button" id="btn-tl-zoom-out" className="btn sm" aria-label="Zoom out timeline" onClick={() => store.setUiFlag({ tlZoom: Math.max(1, Math.round(ui.tlZoom * 0.75) - (ui.tlZoom > 1 && Math.round(ui.tlZoom * 0.75) === ui.tlZoom ? 1 : 0)) })}>−</button>
-        <input id="tl-zoom-slider" type="range" min={1} max={120} value={ui.tlZoom} aria-label="Timeline zoom" style={{ width: 84 }} onChange={e => store.setUiFlag({ tlZoom: Number(e.target.value) })} />
-        <button type="button" id="btn-tl-zoom-in" className="btn sm" aria-label="Zoom in timeline" onClick={() => store.setUiFlag({ tlZoom: Math.min(120, Math.round(ui.tlZoom * 1.35) + (ui.tlZoom < 120 && Math.round(ui.tlZoom * 1.35) === ui.tlZoom ? 1 : 0)) })}>+</button>
-        <span className="small mono muted" style={{ minWidth: 34, textAlign: 'right' }}>{ui.tlZoom}px/s</span>
-      </div>
       <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)">
           <Icon name="settings" size={12} /> Options ▾
@@ -581,6 +575,59 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             </button>
           ) : null}
         </div>
+        <div className="row" style={{ gap: 4, flexShrink: 0 }} aria-label="Timeline scale">
+          <button
+            type="button"
+            id="btn-tl-zoom-out"
+            className="btn sm"
+            aria-label="Widen timeline scale"
+            title="Widen ruler scale (Ctrl+Wheel down)"
+            onClick={() => {
+              const idx = Math.min(TL_SCALES.length - 1, nearestScaleIdx(zoom) + 1);
+              const s = TL_SCALES[idx]!;
+              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec });
+            }}
+          >−</button>
+          <select
+            id="sel-tl-scale"
+            aria-label="Timeline ruler scale"
+            title="Ruler tick interval (0,5s to 30m)"
+            value={TL_SCALES[nearestScaleIdx(zoom)]!.sec}
+            style={{ width: 64, padding: '2px 4px', fontFamily: 'var(--mono)', fontSize: 12 }}
+            onChange={e => {
+              const sec = Number(e.target.value);
+              if (sec > 0) store.setUiFlag({ tlZoom: TL_PX_PER_TICK / sec });
+            }}
+          >
+            {TL_SCALES.map(s => (
+              <option key={s.sec} value={s.sec}>{s.label}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            id="btn-tl-zoom-in"
+            className="btn sm"
+            aria-label="Tighten timeline scale"
+            title="Finer ruler scale (Ctrl+Wheel up)"
+            onClick={() => {
+              const idx = Math.max(0, nearestScaleIdx(zoom) - 1);
+              const s = TL_SCALES[idx]!;
+              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec });
+            }}
+          >+</button>
+          <button
+            type="button"
+            id="btn-tl-fit"
+            className="btn sm ghost"
+            aria-label="Fit timeline to window"
+            title="Fit full duration into visible timeline width"
+            onClick={() => {
+              const avail = (scrollRef.current?.clientWidth ?? 800) - labelW - 40;
+              const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
+              store.setUiFlag({ tlZoom: next });
+            }}
+          >Fit</button>
+        </div>
         {isMain ? (
           <div className="row" style={{ gap: 4, flexShrink: 0 }}>
             {isPopout ? (
@@ -607,8 +654,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           if (!e.ctrlKey && !e.metaKey) return;
           e.preventDefault();
           const delta = e.deltaY < 0 ? 1.2 : 0.82;
-          const next = Math.max(1, Math.min(120, Math.round(zoom * delta)));
-          if (next !== zoom) store.setUiFlag({ tlZoom: next });
+          const next = Math.max(0.02, Math.min(240, zoom * delta));
+          if (Math.abs(next - zoom) > 1e-4) store.setUiFlag({ tlZoom: next });
         }}>
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>
           <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 8, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
@@ -617,9 +664,17 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} />
             </div>
             <div style={{ position: 'relative', width, cursor: 'pointer' }} onClick={e => seekAt(e.clientX, e.currentTarget)} id="tl-ruler">
-              {Array.from({ length: Math.ceil(duration / tickStep(zoom)) + 1 }, (_, i) => i * tickStep(zoom)).map(t => (
-                <span key={t} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{timecode(t).replace(/\.\d$/, '')}</span>
-              ))}
+              {(() => {
+                const step = tickStep(zoom);
+                const count = Math.min(2000, Math.ceil(duration / step) + 1);
+                return Array.from({ length: count }, (_, i) => {
+                  const t = i * step;
+                  const lbl = step < 1 ? timecode(t) : timecode(t).replace(/\.\d$/, '');
+                  return (
+                    <span key={i} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{lbl}</span>
+                  );
+                });
+              })()}
               <div className="playhead" style={{ left: m.time * zoom }} />
             </div>
           </div>
@@ -739,4 +794,34 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   return timelineContent;
 }
 
-function tickStep(zoom: number) { return zoom >= 30 ? 2 : zoom >= 12 ? 5 : zoom >= 5 ? 10 : 30; }
+const TL_PX_PER_TICK = 80;
+
+const TL_SCALES: readonly { sec: number; label: string }[] = [
+  { sec: 0.5, label: '0,5s' },
+  { sec: 1, label: '1s' },
+  { sec: 5, label: '5s' },
+  { sec: 15, label: '15s' },
+  { sec: 30, label: '30s' },
+  { sec: 60, label: '1m' },
+  { sec: 300, label: '5m' },
+  { sec: 1800, label: '30m' },
+];
+
+function nearestScaleIdx(zoom: number): number {
+  const targetSec = TL_PX_PER_TICK / Math.max(0.01, zoom);
+  const logTarget = Math.log(targetSec);
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < TL_SCALES.length; i++) {
+    const dist = Math.abs(Math.log(TL_SCALES[i]!.sec) - logTarget);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function tickStep(zoom: number): number {
+  return TL_SCALES[nearestScaleIdx(zoom)]!.sec;
+}
