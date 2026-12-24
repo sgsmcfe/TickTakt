@@ -89,6 +89,18 @@ export function CaptureControlsInline() {
         data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
         ■ Stop <span className="kbd">⇧↵</span>
       </button>
+      <button
+        type="button"
+        className={`btn sm ${ui.autoChain ? 'primary' : ''}`}
+        id="btn-auto-mode"
+        aria-pressed={ui.autoChain}
+        aria-label={ui.autoChain ? 'Mode Auto actif (chaînage automatique)' : 'Mode Auto inactif (chaînage automatique)'}
+        style={{ flexShrink: 0 }}
+        data-tip="Mode Auto : enchaîne automatiquement l'opération suivante à l'arrêt d'une étape"
+        onClick={() => store.setUiFlag({ autoChain: !ui.autoChain })}
+      >
+        Auto
+      </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </>
