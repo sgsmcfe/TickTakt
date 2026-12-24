@@ -321,10 +321,10 @@ export function SettingsDrawer({
                       {tr(lang, 'set.folder')}: <b>{as.folder || tr(lang, 'set.none')}</b> (<span className="mono">{projectFileName(project)}</span>)
                     </p>
                     <div className="row wrap" style={{ gap: 6 }}>
-                      <button type="button" className="btn sm" id="btn-choose-folder" onClick={() => void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); })}>
+                      <button type="button" className="btn sm" id="btn-choose-folder" onClick={() => void store.chooseAutosaveFolder()}>
                         <Icon name="folder" size={13} /> {tr(lang, 'set.chooseFolder')}
                       </button>
-                      {as.status === 'needs_permission' ? <button type="button" className="btn sm primary" onClick={() => void store.autosaver.reconnect()}>{tr(lang, 'set.reconnect')}</button> : null}
+                      {as.status === 'needs_permission' ? <button type="button" className="btn sm primary" onClick={() => void store.reconnectAutosaveFolder()}>{tr(lang, 'set.reconnect')}</button> : null}
                       {as.folder ? <button type="button" className="btn sm ghost" onClick={() => void store.autosaver.forget()}>{tr(lang, 'set.stop')}</button> : null}
                     </div>
                   </div>
@@ -365,6 +365,49 @@ export function SettingsDrawer({
                       }}>{tr(lang, 'set.copyBrave')}</button>
                     ) : null}
                   </div>
+                )}
+              </div>
+
+              <div className="col" style={{ gap: 6, borderTop: '1px solid var(--border)', paddingTop: 12 }} id="video-relink-settings">
+                <b>{lang === 'fr' ? 'Relink automatique des vidéos' : 'Automatic video relinking'}</b>
+                <p className="small muted" style={{ margin: 0 }}>
+                  {lang === 'fr'
+                    ? 'À l’ouverture du logiciel ou d’un fichier .ticktakt.json, TickTakt relie automatiquement les vidéos via leur chemin enregistré (dossier vidéos + dossier projet).'
+                    : 'On app startup or when opening a .ticktakt.json file, TickTakt automatically relinks videos via their saved path (video folder + project folder).'}
+                </p>
+                {hasFolderApi ? (
+                  <div className="col" style={{ gap: 6 }}>
+                    <p className="small muted" style={{ margin: 0 }}>
+                      {lang === 'fr' ? 'Dossier vidéos' : 'Video folder'}:{' '}
+                      <b>{ui.videoRelink.folder || tr(lang, 'set.none')}</b>
+                      {ui.videoRelink.status === 'needs_permission' ? ` (${lang === 'fr' ? 'autorisation requise' : 'permission needed'})` : ''}
+                    </p>
+                    <div className="row wrap" style={{ gap: 6 }}>
+                      <button type="button" className="btn sm" id="btn-choose-video-folder" onClick={() => void store.chooseVideoFolder()}>
+                        <Icon name="folder" size={13} /> {lang === 'fr' ? 'Choisir dossier vidéos…' : 'Choose video folder…'}
+                      </button>
+                      {ui.videoRelink.status === 'needs_permission' || ui.videoRelink.pendingPermissionCount > 0 ? (
+                        <button type="button" className="btn sm primary" id="btn-reconnect-video-folder" onClick={() => void store.autoRelinkVideos({ requestPermission: true })}>
+                          <Icon name="link" size={13} /> {lang === 'fr' ? 'Reconnecter & relier' : 'Reconnect & relink'}
+                        </button>
+                      ) : (
+                        <button type="button" className="btn sm" id="btn-run-auto-relink" onClick={() => void store.autoRelinkVideos({ requestPermission: true })}>
+                          <Icon name="link" size={13} /> {lang === 'fr' ? 'Relier maintenant' : 'Relink now'}
+                        </button>
+                      )}
+                      {ui.videoRelink.folder ? (
+                        <button type="button" className="btn sm ghost" id="btn-forget-video-folder" onClick={() => void store.forgetVideoFolder()}>
+                          {tr(lang, 'set.stop')}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="small muted" style={{ margin: 0 }}>
+                    {lang === 'fr'
+                      ? 'Sur ce navigateur, utilisez le bouton « Dossier vidéos » dans Phase 1 pour relier toutes les vidéos par chemin relatif.'
+                      : 'On this browser, use the "Video Folder" button in Phase 1 to relink all videos by relative path.'}
+                  </p>
                 )}
               </div>
 

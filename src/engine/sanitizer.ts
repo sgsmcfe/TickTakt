@@ -30,10 +30,22 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return out;
   };
 
-  const videos = dedupe(arr(raw.videos).map(v => ({
-    id: str(v.id), name: str(v.name, 'Video'), durationSec: Math.max(0, num(v.durationSec, 0)), fileName: str(v.fileName), isSyntheticDemo: v.isSyntheticDemo === true,
-    ...(v.isLiveStopwatch === true ? { isLiveStopwatch: true } : {}),
-  })), 'video');
+  const cleanVideoPath = (v: unknown): string | undefined => {
+    const s = optStr(v);
+    if (!s) return undefined;
+    const norm = s.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\.\//, '').trim();
+    return norm || undefined;
+  };
+  const videos = dedupe(arr(raw.videos).map(v => {
+    const sourcePath = cleanVideoPath(v.sourcePath);
+    const rawSize = typeof v.fileSize === 'number' && Number.isFinite(v.fileSize) && v.fileSize > 0 ? Math.round(v.fileSize) : undefined;
+    return {
+      id: str(v.id), name: str(v.name, 'Video'), durationSec: Math.max(0, num(v.durationSec, 0)), fileName: str(v.fileName), isSyntheticDemo: v.isSyntheticDemo === true,
+      ...(v.isLiveStopwatch === true ? { isLiveStopwatch: true } : {}),
+      ...(sourcePath ? { sourcePath } : {}),
+      ...(rawSize !== undefined ? { fileSize: rawSize } : {}),
+    };
+  }), 'video');
   const stations = dedupe(arr(raw.stations).map((s, i) => ({
     id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
     ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),

@@ -259,7 +259,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
                 </span>
               </div>
               {hasFolderApi ? (
-                <button type="button" className="btn sm" onClick={() => void store.autosaver.chooseFolder().then(ok => { if (ok) void store.flushSave(); })}>
+                <button type="button" className="btn sm" onClick={() => void store.chooseAutosaveFolder()}>
                   <Icon name="folder" size={13} /> {t.folderBtn}
                 </button>
               ) : (

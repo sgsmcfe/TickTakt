@@ -8,6 +8,7 @@ import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, OpfsAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
+import { VideoRelinkManager, matchFilesToVideos, normalizeVideoPath, supportsFilePicker, type AutoRelinkMatch, type VideoFolderStatus } from '../storage/videoRelink';
 import {
   type OpenCapture, type CaptureScope, type LoopScope, isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
@@ -86,6 +87,7 @@ export interface UiState {
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; filterByStation: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
+  videoRelink: { folder: string; status: VideoFolderStatus; pendingPermissionCount: number; lastAutoRelinkedCount: number };
 }
 export interface Snapshot { project: Project; ui: UiState; }
 
@@ -96,6 +98,7 @@ export class StudyStore {
   readonly persistence: ProjectStore;
   readonly autosaver: FolderAutosaver;
   readonly opfsAutosaver: OpfsAutosaver;
+  readonly videoRelinker: VideoRelinkManager;
   private project: Project;
   private ui: UiState;
   private past: Project[] = [];
@@ -120,6 +123,7 @@ export class StudyStore {
     this.persistence = persistence ?? new ProjectStore(makeDefaultKV());
     this.autosaver = new FolderAutosaver(this.persistence, () => this.refreshAutosave());
     this.opfsAutosaver = new OpfsAutosaver(() => this.refreshAutosave());
+    this.videoRelinker = new VideoRelinkManager(this.persistence.kv, () => this.refreshVideoRelink());
     this.project = this.withTakeAnchors(initial ?? buildDemoEDrive());
     this.ui = this.freshUi();
     this.snap = { project: this.project, ui: this.ui };
@@ -138,6 +142,12 @@ export class StudyStore {
       autosave: {
         status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0,
         opfsActive: this.opfsAutosaver.active, opfsLastSavedAt: 0, opfsCount: 0,
+      },
+      videoRelink: {
+        folder: this.videoRelinker.videoDirName,
+        status: this.videoRelinker.videoDirStatus,
+        pendingPermissionCount: 0,
+        lastAutoRelinkedCount: 0,
       },
     };
   }
@@ -160,6 +170,16 @@ export class StudyStore {
         opfsActive: this.opfsAutosaver.active,
         opfsLastSavedAt: this.opfsAutosaver.lastSavedAt,
         opfsCount: this.opfsAutosaver.snapshots.length,
+      },
+    });
+  }
+  private refreshVideoRelink() {
+    this.setUi({
+      videoRelink: {
+        folder: this.videoRelinker.videoDirName,
+        status: this.videoRelinker.videoDirStatus,
+        pendingPermissionCount: this.videoRelinker.pendingPermissionCount,
+        lastAutoRelinkedCount: this.ui.videoRelink.lastAutoRelinkedCount,
       },
     });
   }
@@ -234,6 +254,7 @@ export class StudyStore {
         await this.persistence.setActiveId(p.id);
       }
       await this.autosaver.restore();
+      await this.videoRelinker.restore();
       void this.opfsAutosaver.refreshSnapshots();
       void requestPersistentStorage();
       const projects = await this.persistence.listProjects();
@@ -242,7 +263,8 @@ export class StudyStore {
     if (typeof window !== 'undefined' && window.location?.search) {
       this.applyDeepLink(window.location.search);
     }
-    this.applyProjectToUi(); this.refreshAutosave(); this.syncAutoBackupTimer();
+    this.applyProjectToUi(); this.refreshAutosave(); this.refreshVideoRelink(); this.syncAutoBackupTimer();
+    await this.autoRelinkVideos({ silent: true });
   }
 
   /** Apply client-side URL deep-link (?view=&sim=&live=) without mutating measured observations or saved preferences. */
@@ -313,6 +335,7 @@ export class StudyStore {
     this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
+    await this.autoRelinkVideos({ silent: true });
   }
   async newProject(name: string) {
     const p = emptyProject(name.trim() || 'New Study');
@@ -638,6 +661,149 @@ export class StudyStore {
   }
 
   /* ---------- video & live stopwatch sessions ---------- */
+  private extraRelinkDirs(): FileSystemDirectoryHandle[] {
+    return this.autosaver.handle ? [this.autosaver.handle] : [];
+  }
+
+  private applyRelinkMatches(matches: AutoRelinkMatch[], opts: { recordMetadata?: boolean } = {}): number {
+    if (!matches.length) return 0;
+    const nextUrls = { ...this.ui.videoUrls };
+    const metaById = new Map<string, { sourcePath?: string; fileSize?: number }>();
+    for (const m of matches) {
+      const old = nextUrls[m.videoId];
+      if (old) URL.revokeObjectURL(old);
+      nextUrls[m.videoId] = URL.createObjectURL(m.file);
+      if (opts.recordMetadata !== false) {
+        metaById.set(m.videoId, {
+          ...(m.sourcePath ? { sourcePath: normalizeVideoPath(m.sourcePath) } : {}),
+          ...(m.fileSize && m.fileSize > 0 ? { fileSize: m.fileSize } : {}),
+        });
+      }
+    }
+
+    let projectChanged = false;
+    if (metaById.size > 0) {
+      const nextVideos = this.project.videos.map(v => {
+        const meta = metaById.get(v.id);
+        if (!meta) return v;
+        const nextPath = meta.sourcePath || v.sourcePath;
+        const nextSize = meta.fileSize ?? v.fileSize;
+        if (nextPath === v.sourcePath && nextSize === v.fileSize) return v;
+        projectChanged = true;
+        return {
+          ...v,
+          ...(nextPath ? { sourcePath: nextPath } : {}),
+          ...(nextSize !== undefined ? { fileSize: nextSize } : {}),
+        };
+      });
+      if (projectChanged) {
+        this.project = { ...this.project, videos: nextVideos };
+      }
+    }
+
+    this.ui = {
+      ...this.ui,
+      videoUrls: nextUrls,
+      videoRelink: {
+        ...this.ui.videoRelink,
+        folder: this.videoRelinker.videoDirName,
+        status: this.videoRelinker.videoDirStatus,
+        pendingPermissionCount: this.videoRelinker.pendingPermissionCount,
+        lastAutoRelinkedCount: matches.length,
+      },
+    };
+    this.emit();
+    if (projectChanged) this.persistSoon();
+    return matches.length;
+  }
+
+  /**
+   * Automatically relink unlinked videos in the active project using saved FileSystemFileHandles
+   * and/or path resolution inside the saved Video Folder and Project Autosave Folder.
+   */
+  async autoRelinkVideos(opts: { requestPermission?: boolean; silent?: boolean } = {}): Promise<number> {
+    const res = await this.videoRelinker.autoRelinkProject(
+      this.project.videos,
+      this.ui.videoUrls,
+      this.extraRelinkDirs(),
+      { requestPermission: opts.requestPermission },
+    );
+    const count = this.applyRelinkMatches(res.matched);
+    if (count > 0) {
+      const fr = this.ui.prefs.lang === 'fr';
+      this.toast(
+        fr
+          ? `${count} vidéo${count > 1 ? 's' : ''} reliée${count > 1 ? 's' : ''} automatiquement`
+          : `Auto-relinked ${count} video file${count > 1 ? 's' : ''}`,
+      );
+    } else if (!opts.silent) {
+      const fr = this.ui.prefs.lang === 'fr';
+      if (res.needsPermissionCount > 0) {
+        this.toast(fr ? 'Autorisation dossier/fichier requise pour relier les vidéos' : 'Folder/file permission required to auto-relink videos');
+      } else {
+        this.toast(fr ? 'Aucune vidéo correspondante trouvée via le chemin enregistré' : 'No matching video found via saved path or folder');
+      }
+    }
+    return count;
+  }
+
+  async chooseAutosaveFolder(): Promise<boolean> {
+    const ok = await this.autosaver.chooseFolder();
+    if (ok) {
+      await this.flushSave();
+      await this.autoRelinkVideos({ silent: true });
+    }
+    return ok;
+  }
+
+  async reconnectAutosaveFolder(): Promise<boolean> {
+    const ok = await this.autosaver.reconnect();
+    if (ok) {
+      await this.autoRelinkVideos({ silent: true });
+    }
+    return ok;
+  }
+
+  async chooseVideoFolder(picker?: () => Promise<FileSystemDirectoryHandle>): Promise<boolean> {
+    const ok = await this.videoRelinker.chooseVideoFolder(picker);
+    if (ok) {
+      await this.autoRelinkVideos({ silent: false });
+    }
+    return ok;
+  }
+
+  async reconnectVideoFolder(): Promise<boolean> {
+    const ok = await this.videoRelinker.reconnectVideoFolder();
+    if (ok) {
+      await this.autoRelinkVideos({ silent: false });
+    }
+    return ok;
+  }
+
+  async forgetVideoFolder(): Promise<void> {
+    await this.videoRelinker.forgetVideoFolder();
+  }
+
+  setVideoSourcePath(videoId: string, sourcePath: string, opts: { silent?: boolean } = {}) {
+    const norm = normalizeVideoPath(sourcePath);
+    const cur = this.project.videos.find(v => v.id === videoId);
+    if (!cur || (cur.sourcePath ?? '') === norm) return;
+    this.commit(p => ({
+      ...p,
+      videos: p.videos.map(v => {
+        if (v.id !== videoId) return v;
+        if (!norm) {
+          const { sourcePath: _dropped, ...rest } = v;
+          return rest;
+        }
+        return { ...v, sourcePath: norm };
+      }),
+    }));
+    if (!opts.silent && norm && !this.ui.videoUrls[videoId]) {
+      void this.autoRelinkVideos({ silent: true });
+    }
+  }
+
   attachVideoFile(videoId: string, file: File): string {
     const old = this.ui.videoUrls[videoId]; if (old) URL.revokeObjectURL(old);
     const url = URL.createObjectURL(file);
@@ -647,38 +813,144 @@ export class StudyStore {
   relinkVideoFiles(files: FileList | File[], fallbackVideoId?: string): number {
     const list = Array.from(files);
     if (!list.length) return 0;
-    const nextUrls = { ...this.ui.videoUrls };
     const targets = this.project.videos.filter(v => !v.isLiveStopwatch && !v.isSyntheticDemo);
-    let relinked = 0;
-    for (const f of list) {
-      const lower = f.name.trim().toLowerCase();
-      const matched = targets.filter(v => v.fileName.trim().toLowerCase() === lower);
-      for (const v of matched) {
-        const old = nextUrls[v.id];
-        if (old) URL.revokeObjectURL(old);
-        nextUrls[v.id] = URL.createObjectURL(f);
-        relinked += 1;
-      }
+    const matched = matchFilesToVideos(list, targets);
+    const matches: AutoRelinkMatch[] = matched.map(m => ({
+      videoId: m.videoId,
+      file: m.file,
+      sourcePath: m.sourcePath,
+      fileSize: m.fileSize,
+    }));
+    if (matches.length === 0 && list.length === 1 && fallbackVideoId) {
+      const f = list[0]!;
+      const rel = normalizeVideoPath((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name);
+      matches.push({ videoId: fallbackVideoId, file: f, sourcePath: rel || f.name, fileSize: f.size });
     }
-    if (relinked === 0 && list.length === 1 && fallbackVideoId) {
-      const old = nextUrls[fallbackVideoId];
-      if (old) URL.revokeObjectURL(old);
-      nextUrls[fallbackVideoId] = URL.createObjectURL(list[0]!);
-      relinked = 1;
-    }
-    if (relinked > 0) {
-      this.setUi({ videoUrls: nextUrls });
+    if (matches.length > 0) {
+      const relinked = this.applyRelinkMatches(matches);
       this.toast(`Relinked ${relinked} video file${relinked > 1 ? 's' : ''}`);
-    } else {
-      this.toast('No matching video filename found in selection');
+      return relinked;
     }
-    return relinked;
+    this.toast('No matching video filename found in selection');
+    return 0;
   }
-  addVideo(file: File, durationSec: number): string {
+
+  /** Pick video file(s) via File System Access API so handles persist across restarts for automatic relink. */
+  async pickAndRelinkVideos(fallbackVideoId?: string): Promise<boolean> {
+    if (!supportsFilePicker() || (typeof navigator !== 'undefined' && navigator.webdriver)) return false;
+    const picker = (window as unknown as {
+      showOpenFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle[]>;
+    }).showOpenFilePicker;
+    if (typeof picker !== 'function') return false;
+    try {
+      const handles = await picker({
+        multiple: true,
+        id: 'ticktakt-videos',
+        types: [{
+          description: 'Videos',
+          accept: { 'video/*': ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.ogv'] },
+        }],
+      });
+      if (!handles.length) return true;
+      const filesWithHandles = await Promise.all(handles.map(async handle => ({ handle, file: await handle.getFile() })));
+      const targets = this.project.videos.filter(v => !v.isLiveStopwatch && !v.isSyntheticDemo);
+      const matched = matchFilesToVideos(filesWithHandles.map(x => x.file), targets);
+      const handleByFile = new Map(filesWithHandles.map(x => [x.file, x.handle]));
+
+      const matches: AutoRelinkMatch[] = [];
+      for (const m of matched) {
+        const handle = handleByFile.get(m.file);
+        const resolvedPath = handle
+          ? await this.videoRelinker.rememberVideoHandle(m.videoId, handle, this.extraRelinkDirs(), m.sourcePath)
+          : m.sourcePath;
+        matches.push({
+          videoId: m.videoId,
+          file: m.file,
+          sourcePath: resolvedPath ?? m.sourcePath,
+          fileSize: m.fileSize,
+          ...(handle ? { handle } : {}),
+        });
+      }
+      if (matches.length === 0 && filesWithHandles.length === 1 && fallbackVideoId) {
+        const item = filesWithHandles[0]!;
+        const resolvedPath = await this.videoRelinker.rememberVideoHandle(fallbackVideoId, item.handle, this.extraRelinkDirs(), item.file.name);
+        matches.push({
+          videoId: fallbackVideoId,
+          file: item.file,
+          sourcePath: resolvedPath ?? item.file.name,
+          fileSize: item.file.size,
+          handle: item.handle,
+        });
+      }
+      if (matches.length > 0) {
+        const relinked = this.applyRelinkMatches(matches);
+        this.toast(`Relinked ${relinked} video file${relinked > 1 ? 's' : ''}`);
+      } else {
+        this.toast('No matching video filename found in selection');
+      }
+      return true;
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return true;
+      return false;
+    }
+  }
+
+  /** Pick a single video file via File System Access API so its handle persists for automatic relink. */
+  async pickAndAddVideo(): Promise<boolean> {
+    if (!supportsFilePicker() || (typeof navigator !== 'undefined' && navigator.webdriver)) return false;
+    const picker = (window as unknown as {
+      showOpenFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle[]>;
+    }).showOpenFilePicker;
+    if (typeof picker !== 'function') return false;
+    try {
+      const handles = await picker({
+        multiple: false,
+        id: 'ticktakt-videos',
+        types: [{
+          description: 'Videos',
+          accept: { 'video/*': ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.ogv'] },
+        }],
+      });
+      const handle = handles[0];
+      if (!handle) return true;
+      const file = await handle.getFile();
+      this.media.attach(null);
+      this.addVideo(file, 0, { handle });
+      return true;
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return true;
+      return false;
+    }
+  }
+
+  addVideo(file: File, durationSec: number, opts?: { handle?: FileSystemFileHandle; sourcePath?: string }): string {
     const id = uid('vid');
-    this.commit(p => touch({ ...p, videos: [...p.videos, { id, name: file.name.replace(/\.[^.]+$/, ''), durationSec: Math.max(0, durationSec), fileName: file.name, isSyntheticDemo: false }] }));
+    const rel = normalizeVideoPath(opts?.sourcePath || (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name);
+    const fileSize = file.size > 0 ? file.size : undefined;
+    this.commit(p => touch({
+      ...p,
+      videos: [
+        ...p.videos,
+        {
+          id,
+          name: file.name.replace(/\.[^.]+$/, ''),
+          durationSec: Math.max(0, durationSec),
+          fileName: file.name,
+          isSyntheticDemo: false,
+          ...(rel ? { sourcePath: rel } : {}),
+          ...(fileSize !== undefined ? { fileSize } : {}),
+        },
+      ],
+    }));
     this.attachVideoFile(id, file);
     this.setActive({ activeVideoId: id });
+    if (opts?.handle) {
+      void this.videoRelinker.rememberVideoHandle(id, opts.handle, this.extraRelinkDirs(), rel).then(resolved => {
+        if (resolved && resolved !== rel) {
+          this.setVideoSourcePath(id, resolved, { silent: true });
+        }
+      });
+    }
     return id;
   }
   createNewLiveSession(name?: string): string {
@@ -760,6 +1032,14 @@ export class StudyStore {
     if (v && Math.abs(v.durationSec - d) > 0.05) this.commit(p => ({ ...p, videos: p.videos.map(x => (x.id === videoId ? { ...x, durationSec: d } : x)) }));
   }
   removeVideo(videoId: string) {
+    const old = this.ui.videoUrls[videoId];
+    if (old) {
+      URL.revokeObjectURL(old);
+      const nextUrls = { ...this.ui.videoUrls };
+      delete nextUrls[videoId];
+      this.setUi({ videoUrls: nextUrls });
+    }
+    void this.videoRelinker.forgetVideoHandle(videoId);
     this.commit(p => touch({ ...p, videos: p.videos.filter(v => v.id !== videoId), observations: p.observations.filter(o => o.videoId !== videoId) }));
   }
 

@@ -12,6 +12,10 @@ export interface VideoAsset {
   id: string; name: string; durationSec: number; fileName: string; isSyntheticDemo: boolean;
   /** True when created as a live stopwatch session without an attached video file. */
   isLiveStopwatch?: boolean;
+  /** Optional relative or local file path hint used for automatic video relinking on startup or file open. */
+  sourcePath?: string;
+  /** Optional file size in bytes to disambiguate identically named videos during automatic relinking. */
+  fileSize?: number;
 }
 export interface Station {
   id: string; name: string; code: string; color: string; order: number;
