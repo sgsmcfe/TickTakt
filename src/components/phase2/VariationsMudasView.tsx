@@ -58,6 +58,7 @@ export function VariationsMudasView() {
 
   const [selOps, setSelOps] = useState<string[]>([]);
   const [newMuda, setNewMuda] = useState('');
+  const [kaizenMode, setKaizenMode] = useState<'grouped' | 'per_take'>('grouped');
 
   const allSortedOps = useMemo(() => sortedOps(project), [project]);
   const seqByOpId = useMemo(() => {
@@ -165,7 +166,7 @@ export function VariationsMudasView() {
     });
   }, [sim, totalSimGain, a.pareto, simPareto]);
 
-  const scaleMax = useMemo(() => {
+  const dataMax = useMemo(() => {
     const source = scaleMode === 'capped'
       ? opsStats.filter(s => {
           const op = project.operations.find(o => o.id === s.operationId);
@@ -173,11 +174,52 @@ export function VariationsMudasView() {
         })
       : opsStats;
     const fallback = source.length ? source : opsStats;
-    const m = Math.max(1, ...fallback.map(s => s.max));
-    const p = Math.pow(10, Math.floor(Math.log10(m)));
-    const n = m / p;
-    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+    return Math.max(1, ...fallback.map(s => s.max));
   }, [opsStats, scaleMode, project.operations]);
+  // 2% visual breathing room so the farthest dot radius never clips against the right edge
+  const scaleMax = dataMax * 1.02;
+
+  const groupedKaizen = useMemo(() => {
+    const map = new Map<string, {
+      key: string;
+      operationId: string;
+      note: string;
+      mudaNames: string[];
+      count: number;
+      totalLostSec: number;
+      avgLostSec: number;
+      obsIds: string[];
+      takes: { takeCode: string; observationId?: string }[];
+    }>();
+    for (const k of a.kaizen) {
+      const normNote = (k.note ?? '').trim();
+      const sortedMudas = [...k.mudaNames].sort();
+      const key = `${k.operationId}||${normNote}||${sortedMudas.join('|')}`;
+      let g = map.get(key);
+      if (!g) {
+        g = {
+          key,
+          operationId: k.operationId,
+          note: k.note,
+          mudaNames: sortedMudas,
+          count: 0,
+          totalLostSec: 0,
+          avgLostSec: 0,
+          obsIds: [],
+          takes: [],
+        };
+        map.set(key, g);
+      }
+      g.count += 1;
+      g.totalLostSec += k.lostSec;
+      if (k.observationId && !g.obsIds.includes(k.observationId)) g.obsIds.push(k.observationId);
+      if (k.takeCode) g.takes.push({ takeCode: k.takeCode, observationId: k.observationId });
+    }
+    return [...map.values()].map(g => ({
+      ...g,
+      avgLostSec: g.count ? g.totalLostSec / g.count : 0,
+    }));
+  }, [a.kaizen]);
 
   const trackW = Math.round(280 * (zoomPct / 100));
   const trackPad = 10;
@@ -222,8 +264,8 @@ export function VariationsMudasView() {
       <svg id="chart-dispersion" width={trackW} height={18} style={{ display: 'block' }} role="img" aria-label="Dispersion time axis">
         <line x1={trackPad} y1={16} x2={trackPad + trackInner} y2={16} stroke="var(--border-strong)" strokeWidth={1} />
         {Array.from({ length: steps + 1 }, (_, i) => {
-          const val = (scaleMax / steps) * i;
-          const tx = Math.round(trackPad + (i / steps) * trackInner);
+          const val = (dataMax / steps) * i;
+          const tx = Math.round(trackPad + (val / scaleMax) * trackInner);
           const anchor = i === 0 ? 'start' : i === steps ? 'end' : 'middle';
           return (
             <g key={i}>
@@ -575,11 +617,95 @@ export function VariationsMudasView() {
         </div>
       </Card>
       <div style={{ height: 14 }} />
-      <Card title={`Kaizen notes from video (${a.kaizen.length})`} flush>
-        {a.kaizen.length ? <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-kaizen" data-sticky-cols="1"><thead><tr><th>Operation</th><th>Take</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead><tbody>
-          {a.kaizen.map((k, i) => <tr key={i}><td>{opBadge(k.operationId)}</td><td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td><td>{k.mudaNames.join(', ')}</td><td style={{ whiteSpace: 'normal' }}>{k.note}</td><td className="num">{fmt(k.lostSec)}</td>
-            <td><div className="row" style={{ gap: 4 }}>{k.observationId ? <button className="btn sm" onClick={() => store.openObsClips([k.observationId!], `${opName(k.operationId)} · Kaizen`, k.observationId, 'nearby')}>▶</button> : null}<button className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button></div></td></tr>)}
-        </tbody></table></div> : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
+      <Card
+        title={kaizenMode === 'grouped' ? `Kaizen notes from video (${groupedKaizen.length} / ${a.kaizen.length})` : `Kaizen notes from video (${a.kaizen.length})`}
+        actions={
+          <div className="seg" role="group" aria-label="Kaizen notes view mode">
+            <button type="button" id="btn-kaizen-grouped" className={kaizenMode === 'grouped' ? 'on' : ''} aria-pressed={kaizenMode === 'grouped'} onClick={() => setKaizenMode('grouped')}>Grouped</button>
+            <button type="button" id="btn-kaizen-pertake" className={kaizenMode === 'per_take' ? 'on' : ''} aria-pressed={kaizenMode === 'per_take'} onClick={() => setKaizenMode('per_take')}>Per take</button>
+          </div>
+        }
+        flush
+      >
+        {a.kaizen.length ? (
+          <div className="tablewrap" style={{ border: 0 }}>
+            <table className="t" id="table-kaizen" data-sticky-cols="1">
+              <thead>
+                <tr>
+                  <th>Operation</th>
+                  <th>Take</th>
+                  <th>Muda</th>
+                  <th>Note</th>
+                  <th className="num">Lost</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {kaizenMode === 'grouped'
+                  ? groupedKaizen.map(g => (
+                      <tr key={g.key}>
+                        <td>{opBadge(g.operationId)}</td>
+                        <td style={{ whiteSpace: 'normal' }}>
+                          {g.takes.length ? (
+                            <div className="row wrap" style={{ gap: 3 }}>
+                              {g.takes.slice(0, 4).map((t, ti) =>
+                                t.observationId ? (
+                                  <button
+                                    key={`${t.takeCode}-${ti}`}
+                                    type="button"
+                                    className="badge mono"
+                                    style={{ cursor: 'pointer' }}
+                                    title={`Open clip ${t.takeCode}`}
+                                    onClick={() => store.openObsClips([t.observationId!], `${opName(g.operationId)} · ${t.takeCode}`, t.observationId, 'nearby')}
+                                  >{t.takeCode}</button>
+                                ) : (
+                                  <span key={`${t.takeCode}-${ti}`} className="badge mono">{t.takeCode}</span>
+                                ),
+                              )}
+                              {g.takes.length > 4 ? <span className="badge faint">+{g.takes.length - 4}</span> : null}
+                            </div>
+                          ) : '—'}
+                        </td>
+                        <td>{g.mudaNames.join(', ')}</td>
+                        <td style={{ whiteSpace: 'normal' }}>
+                          {g.note}
+                          {g.count > 1 ? <> <span className="badge mono" title={`${g.count} occurrences`}>×{g.count}</span></> : null}
+                        </td>
+                        <td className="num">
+                          <div>{fmt(g.totalLostSec)}</div>
+                          {g.count > 1 ? <div className="small faint mono">avg {fmt(g.avgLostSec)}</div> : null}
+                        </td>
+                        <td>
+                          <div className="row" style={{ gap: 4 }}>
+                            {g.obsIds.length ? (
+                              <button type="button" className="btn sm" title={`Watch ${g.obsIds.length} clip(s)`} onClick={() => store.openObsClips(g.obsIds, `${opName(g.operationId)} · Kaizen`, g.obsIds[0], 'nearby')}>
+                                ▶{g.obsIds.length > 1 ? ` (${g.obsIds.length})` : ''}
+                              </button>
+                            ) : null}
+                            <button type="button" className="btn sm" onClick={() => store.addPdcaAction({ title: g.note || `Fix ${opName(g.operationId)}`, source: 'muda', operationIds: [g.operationId], reductionMode: 'sec', reductionValue: +(g.totalLostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: g.operationId } })}>+ PDCA</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  : a.kaizen.map((k, i) => (
+                      <tr key={i}>
+                        <td>{opBadge(k.operationId)}</td>
+                        <td>{k.takeCode ? <span className="badge mono">{k.takeCode}</span> : '—'}</td>
+                        <td>{k.mudaNames.join(', ')}</td>
+                        <td style={{ whiteSpace: 'normal' }}>{k.note}</td>
+                        <td className="num">{fmt(k.lostSec)}</td>
+                        <td>
+                          <div className="row" style={{ gap: 4 }}>
+                            {k.observationId ? <button type="button" className="btn sm" onClick={() => store.openObsClips([k.observationId!], `${opName(k.operationId)} · Kaizen`, k.observationId, 'nearby')}>▶</button> : null}
+                            <button type="button" className="btn sm" onClick={() => store.addPdcaAction({ title: k.note || `Fix ${opName(k.operationId)}`, source: 'muda', operationIds: [k.operationId], reductionMode: 'sec', reductionValue: +(k.lostSec || 1).toFixed(1), simLink: { kind: 'op_reduction', refId: k.operationId } })}>+ PDCA</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <Empty>No Kaizen notes or Muda tags yet.</Empty>}
       </Card>
       <div style={{ height: 14 }} />
       <Card title={`Muda Tags (${project.mudaTags.length})`} id="card-muda-tags">

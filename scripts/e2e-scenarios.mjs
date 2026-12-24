@@ -423,14 +423,12 @@ try {
       assert(colHeader === 'Operation', `Expected Operation column header, got "${colHeader}"`);
     });
 
-    await step(8, 'Toggle Follow Playhead and adjust Live Gantt zoom slider', async () => {
+    await step(8, 'Toggle Follow Playhead and adjust Live Gantt scale selector', async () => {
       await page.click('#btn-ctx-options');
       await page.click('#chk-follow-playhead');
       await page.click('#chk-follow-playhead');
-      const slider = page.locator('#tl-zoom-slider');
-      await slider.fill('20');
-      await slider.dispatchEvent('change');
       await page.click('#btn-ctx-options');
+      await page.locator('#sel-tl-scale').selectOption('5');
     });
 
     await step(9, 'Verify Timeline Pause icon (#btn-tl-pause) toggles Live clock without discarding laps', async () => {

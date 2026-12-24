@@ -201,6 +201,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Lancez la lecture ou le chronomètre, puis tapez les raccourcis A–Z (ou cliquez les cartes) à chaque transition ; avec Auto-Chain (Enter), la fin d’un élément démarre immédiatement le suivant.",
         "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le Lap Feed — chaque prise conserve un ancrage immuable (V#-T#### ou LIVE#-T####).",
         "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster Start / End (±1s) ou coller deux prises adjacentes (Link) dans l’inspecteur.",
+        "Ajustez l’échelle de la règle directement dans l’en-tête de la fenêtre Timeline (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit` ou `Ctrl+Molette`).",
       ],
       formulas: [
         'durée_brute = max(0, endSec - startSec)',
@@ -240,6 +241,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.",
         "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).",
         "Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.",
+        "Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).",
       ],
       formulas: [
         'raw_duration = max(0, endSec - startSec)',
@@ -435,7 +437,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Utilisez le tableau unifié « Variation Analysis & Operation Statistics » : les colonnes `#`, clef `🔧` (paramètres / REBA / RULA), `Code` et `Opération` restent fixes pendant le défilement horizontal.",
         "Filtrez en direct par recherche, Scope (Cycliques / SMED), Catégorie, Opérateur, Poste, Spikes seuls ou Outliers seuls, et masquez/affichez les colonnes optionnelles via `Columns ▾`.",
-        "Ajustez l’échelle X de la colonne Dispersion (`Global`, `Capped` hors SMED, ou `Per row % vs LRT`) et zoomez la piste (100 %–400 %) pour inspecter les cycles courts sans écrasement.",
+        "Ajustez l’échelle X de la colonne Dispersion (`Global`, `Capped` hors SMED — calée sur la valeur max réelle + 2 % de marge — ou `Per row % vs LRT`) et zoomez la piste (100 %–400 %) pour inspecter les cycles courts sans écrasement.",
+        "Basculez `Kaizen notes from video` entre `Grouped` (par défaut, regroupe les notes identiques sur plusieurs prises avec badge `×N` et temps perdu cumulé/moyen) et `Per take` (l’export Excel reste inchangé).",
         "Activez le mode Simulation dans la barre supérieure pour visualiser le Pareto simulé et le temps perdu restant après activation des cartes PDCA (`muda_note`).",
       ],
       formulas: [
@@ -473,7 +476,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Use the unified Variation Analysis & Operation Statistics table: `#`, wrench (`REBA/RULA` & settings), `Code`, and `Operation` stay frozen during horizontal scrolling.",
         "Filter live by search, Scope (Cyclic / SMED), Category, Operator, Station, Spikes only, or Outliers only, and customize visible columns via `Columns ▾`.",
-        "Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED`, or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.",
+        "Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED` — pinned to actual max + 2% margin — or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.",
+        "Toggle `Kaizen notes from video` between `Grouped` (default, deduplicates identical notes across takes with `×N` badge and total/avg lost time) and `Per take` (Excel export remains unchanged).",
         "Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.",
       ],
       formulas: [

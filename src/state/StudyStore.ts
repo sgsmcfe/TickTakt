@@ -477,7 +477,7 @@ export class StudyStore {
       next.tlLabelWidth = Math.max(120, Math.min(700, Math.round(patch.tlLabelWidth)));
     }
     if ('tlZoom' in patch && patch.tlZoom !== undefined) {
-      next.tlZoom = Math.max(1, Math.min(120, Math.round(patch.tlZoom)));
+      next.tlZoom = Math.max(0.02, Math.min(240, patch.tlZoom));
     }
     this.setUi(next);
   }
