@@ -312,6 +312,16 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
+  useEffect(() => {
+    if (!ui.tlAutoScale) return;
+    const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
+    if (avail <= 0) return;
+    const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
+    if (Math.abs(next - zoom) > 1e-4) {
+      store.setUiFlag({ tlZoom: next });
+    }
+  }, [ui.tlAutoScale, tlContainerW, labelW, duration, zoom, store]);
+
   const visibleOps = useMemo(
     () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
     [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
@@ -585,7 +595,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             onClick={() => {
               const idx = Math.min(TL_SCALES.length - 1, nearestScaleIdx(zoom) + 1);
               const s = TL_SCALES[idx]!;
-              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec });
+              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec, tlAutoScale: false });
             }}
           >−</button>
           <select
@@ -596,7 +606,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             style={{ width: 64, padding: '2px 4px', fontFamily: 'var(--mono)', fontSize: 12 }}
             onChange={e => {
               const sec = Number(e.target.value);
-              if (sec > 0) store.setUiFlag({ tlZoom: TL_PX_PER_TICK / sec });
+              if (sec > 0) store.setUiFlag({ tlZoom: TL_PX_PER_TICK / sec, tlAutoScale: false });
             }}
           >
             {TL_SCALES.map(s => (
@@ -612,7 +622,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             onClick={() => {
               const idx = Math.max(0, nearestScaleIdx(zoom) - 1);
               const s = TL_SCALES[idx]!;
-              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec });
+              store.setUiFlag({ tlZoom: TL_PX_PER_TICK / s.sec, tlAutoScale: false });
             }}
           >+</button>
           <button
@@ -624,9 +634,26 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             onClick={() => {
               const avail = (scrollRef.current?.clientWidth ?? 800) - labelW - 40;
               const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
-              store.setUiFlag({ tlZoom: next });
+              store.setUiFlag({ tlZoom: next, tlAutoScale: false });
             }}
           >Fit</button>
+          <button
+            type="button"
+            id="btn-tl-auto"
+            className={`btn sm ${ui.tlAutoScale ? 'primary' : 'ghost'}`}
+            aria-pressed={ui.tlAutoScale}
+            aria-label={ui.tlAutoScale ? 'Auto scale timeline enabled' : 'Auto scale timeline disabled'}
+            title="Auto-scale timeline: keeps full duration fitted automatically as width or duration changes"
+            onClick={() => {
+              if (ui.tlAutoScale) {
+                store.setUiFlag({ tlAutoScale: false });
+              } else {
+                const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
+                const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
+                store.setUiFlag({ tlAutoScale: true, tlZoom: next });
+              }
+            }}
+          >Auto</button>
         </div>
         {isMain ? (
           <div className="row" style={{ gap: 4, flexShrink: 0 }}>
@@ -655,7 +682,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           e.preventDefault();
           const delta = e.deltaY < 0 ? 1.2 : 0.82;
           const next = Math.max(0.02, Math.min(240, zoom * delta));
-          if (Math.abs(next - zoom) > 1e-4) store.setUiFlag({ tlZoom: next });
+          if (Math.abs(next - zoom) > 1e-4) store.setUiFlag({ tlZoom: next, tlAutoScale: false });
         }}>
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>
           <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 8, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>

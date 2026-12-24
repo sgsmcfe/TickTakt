@@ -80,7 +80,7 @@ export interface UiState {
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; loopScope: LoopScope; videoLoop: boolean; cycleRegime: 'steady' | 'first';
-  nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number;
+  nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number; tlAutoScale: boolean;
   welcomeOpen: boolean;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
@@ -136,7 +136,7 @@ export class StudyStore {
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
-      tlLabelWidth: 260, tlZoom: 8, welcomeOpen: false, pip: null,
+      tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false, jumpOpen: false,
       autosave: {
@@ -478,7 +478,7 @@ export class StudyStore {
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
-        | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom'
+        | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
       >
     >,
   ) {
