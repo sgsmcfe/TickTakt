@@ -478,20 +478,20 @@ export function PertView() {
           }}>✅ + Combined PDCA ({selOps.length} ops)</button>
       ) : undefined}>
         <div className="tablewrap" style={{ border: 0 }}>
-          <table className="t" id="table-pert">
+          <table className="t" id="table-pert" data-sticky-cols="3">
             <thead>
               <tr>
-                <th style={{ width: 28 }}>
+                <th style={{ width: 32 }}>
                   <label className="check" title="Select all PERT nodes">
                     <input type="checkbox" aria-label="Select all PERT operations"
                       checked={pert.nodes.length > 0 && pert.nodes.every(x => selOps.includes(x.op.id))}
                       onChange={e => setSelOps(e.target.checked ? pert.nodes.map(x => x.op.id) : [])} />
                   </label>
                 </th>
-                <th>#</th>
-                <th>Operation (B)</th>
+                <th style={{ width: 46 }}>#</th>
+                <th style={{ width: 240, maxWidth: 240 }}>Operation (B)</th>
                 <th className="num">Duration</th>
-                <th>Predecessors (A → B)</th>
+                <th style={{ whiteSpace: 'nowrap' }}>Predecessors (A → B)</th>
                 <th className="num">ES / EF</th>
                 <th className="num">LS / LF</th>
                 <th className="num">Slack</th>
@@ -550,10 +550,12 @@ export function PertView() {
                       </label>
                     </td>
                     <td><span className="badge mono">#{rowRank ?? '—'}</span></td>
-                    <td>
-                      <b>{n.op.name}</b>
-                      {n.sharedStation ? <span className="badge" style={{ marginLeft: 6 }} title="Shared Baton Zone station">⇄ Shared</span> : null}
-                      {sim && n.durationSec <= 1e-6 && curDur > 0 ? <span className="badge good" style={{ marginLeft: 6 }}>Eliminated</span> : null}
+                    <td style={{ maxWidth: 240 }}>
+                      <div className="row" style={{ gap: 4 }}>
+                        <b title={n.op.name} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.op.name}</b>
+                        {n.sharedStation ? <span className="badge" title="Shared Baton Zone station">⇄ Shared</span> : null}
+                        {sim && n.durationSec <= 1e-6 && curDur > 0 ? <span className="badge good">Eliminated</span> : null}
+                      </div>
                     </td>
                     <td className="num">
                       {hasDurDelta ? (
@@ -563,8 +565,8 @@ export function PertView() {
                         </span>
                       ) : fmt(n.durationSec)}
                     </td>
-                    <td style={{ whiteSpace: 'normal' }}>
-                      <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <div className="row" style={{ gap: 4, alignItems: 'center', flexWrap: 'nowrap' }}>
                         {pinnedActive.map(renderChip)}
                         {candidates.length > WIN_SIZE ? (
                           <button

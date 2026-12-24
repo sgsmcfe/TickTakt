@@ -62,6 +62,14 @@ try {
   await page.waitForSelector('#phase1');
   await page.waitForSelector('#synthetic-stage');
   await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
+  // 0. Native Welcome dialog check & dismiss
+  const welcomeOpen = await page.locator('#welcome-dialog[open]').count();
+  if (welcomeOpen > 0) {
+    await page.click('#tab-welcome-guide');
+    await page.click('#tab-welcome-start');
+    await page.check('#chk-welcome-dont-show');
+    await page.click('#btn-welcome-continue');
+  }
 
   // 1. Phase 1 screenshot & layouts
   await page.screenshot({ path: path.join(SHOTS, '01-phase1.png') });

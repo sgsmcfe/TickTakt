@@ -164,6 +164,10 @@ try {
       await page.goto(BASE_URL, { waitUntil: 'networkidle' });
       await page.waitForSelector('#phase1');
       await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
+      if (await page.locator('#welcome-dialog[open]').count()) {
+        await page.check('#chk-welcome-dont-show');
+        await page.click('#btn-welcome-continue');
+      }
       await fn({ page, step, setPrompt: v => { nextDialogReply = v; } });
       if (ucErrors.length) throw new Error(`${ucCode} errors: ${ucErrors.join(' | ')}`);
       assert(steps.length >= 15, `${ucCode} executed ${steps.length} steps (< 15 required)`);

@@ -260,10 +260,10 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 **Cross-module data flow:** Reads: Raw observations & Mudas. Feeds: 2×2 Multi-Clip PiP Viewer, Simulated Pareto, PDCA (`muda_note`), and baseline LRT for Yamazumi / SWCT / PERT / VSM.
 
 **How to use this module properly:**
-1. Scan the Per-Operation LRT table to spot rows where N < N_req (insufficient sample) or where Outliers (Tukey/Grubbs) are flagged.
-2. Click any operation row to launch the 2×2 Multi-Clip PiP Viewer and compare the fastest repeatable cycle (LRT) side-by-side against slow cycles.
-3. Inspect the Muda & Unexplained Gap Pareto to isolate the vital few causes driving 80% of lost seconds.
-4. Click "Create PDCA" on any Pareto item (muda_note) to turn a recurring waste cause directly into a quantified Kaizen action.
+1. Use the unified Variation Analysis & Operation Statistics table: `#`, wrench (`REBA/RULA` & settings), `Code`, and `Operation` stay frozen during horizontal scrolling.
+2. Filter live by search, Scope (Cyclic / SMED), Category, Operator, Station, Spikes only, or Outliers only, and customize visible columns via `Columns ▾`.
+3. Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED`, or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.
+4. Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.
 
 **Key formulas:**
 ```text
@@ -301,10 +301,10 @@ CV% = (s / x̄) × 100
 **Cross-module data flow:** Reads: Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Click any bar to inspect its video clips in `#pip-modal`.
 
 **How to use this module properly:**
-1. Start with View A — Observed Sequence to inspect the actual chronological timeline of a recorded cycle (overlaps, idle gaps, walking).
-2. Switch to View B — Standard Work Combination Table (SWCT) built from reference times (LRT/Kaizen) and PERT precedence links.
-3. Spot Wait / Blocking segments (operator waiting on an automatic machine or upstream predecessor) and compare the Longest Standard Cycle against Takt.
-4. Click any Gantt bar to open its underlying video takes in #pip-modal and verify the sequence visually.
+1. View A — Observed Gantt opens on "All videos & sessions" by default so every take is visible; narrow by video or grouping (Operator / Station / Operations / Op@St) as needed.
+2. In View B — SWCT, toggle between "1st cycle (start)" (cold-start empty line: inter-lane PERT waits active, no machine masking) and "2nd+ cycle (steady)" (parallel pipeline with active machine masking packed on separate sub-rows).
+3. Spot ochre Wait segments caused by blocking predecessors and compare the Longest Standard Cycle against Takt.
+4. Enable Simulation mode in the top bar to preview moves, splits, and decoupling WIP buffers against the measured baseline.
 
 **Key formulas:**
 ```text
@@ -381,11 +381,10 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
 
 **How to use this module properly:**
-1. Select the grouping (By Operator or By Station) and metric (LRT, LRT + Variation, Mean, or Max) to compare each stacked bar against the red Takt line.
-2. Toggle Sim mode to unlock Kaizen levers: drag-and-drop operations across stations, run Auto-Balance RPW (respects Fixed Stations and PERT), or test Shared Baton Zones.
-3. Enable Machine Masking (Steady-state or 1-in-K) on MACHINE steps when the operator performs manual work elsewhere during automatic run time.
-4. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios to size headcount to demand.
-5. Create or activate PDCA cards directly from balancing actions to lock savings into the ROI Hub.
+1. Select grouping (By Operator / By Station), cycle regime ("1st cycle" cold-start without masking vs "2nd+ steady" with active masking), and metric (LRT, LRT + Variation, Mean, Max).
+2. Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.
+3. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
+4. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
 
 **Key formulas:**
 ```text
@@ -625,7 +624,7 @@ Payback (months) = (Total_CapEx / Annual_savings) × 12
 **How to use this module properly:**
 1. Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.
 2. Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.
-3. Complete the REBA (1–15) / RULA (1–7) 9-factor posture assessment: high-risk scores (REBA >= 8 or RULA >= 5) allow 1-click Ergonomics PDCA card creation.
+3. Click the step's "REBA/RULA" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.
 4. Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
 
 **Key formulas:**

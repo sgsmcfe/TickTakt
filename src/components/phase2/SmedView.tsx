@@ -276,7 +276,7 @@ export function SmedView() {
         {smed.tasks.length ? (
           <>
             <div className="tablewrap" style={{ marginBottom: 14, maxHeight: 520 }}>
-              <table className="t" id="table-smed">
+              <table className="t" id="table-smed" data-sticky-cols="1">
                 <thead>
                   <tr>
                     <th>Changeover step (Step 1)</th>

@@ -28,7 +28,7 @@ const REBA_PRESETS: { key: 'neutral' | 'light' | 'heavy' | 'critical'; label: st
 ];
 
 export function YamazumiView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [view, setView] = useState<YamView>('operator');
   const [metric, setMetric] = useState<YamMetric>('lrt');
@@ -43,13 +43,14 @@ export function YamazumiView() {
 
   const k = project.kaizen;
   const future = k.active;
+  const cycleRegime = ui.cycleRegime;
   const amortizePieces = project.methodology?.amortizeByStudyPieces === true;
   const showMachine = machine;
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off' }, a), [project, view, metric, off, showMachine, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off' }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off', cycleRegime }, a), [project, view, metric, off, showMachine, cycleRegime, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off', cycleRegime }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, cycleRegime, a]);
   const shown = future ? fut : cur;
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
@@ -169,6 +170,7 @@ export function YamazumiView() {
       {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation, flexible staffing scenarios & PDCA', 'yamazumi')}
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
+        <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle' }, { v: 'steady', l: '2nd+ steady' }]} />
         <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
         <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
         <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
@@ -757,10 +759,10 @@ export function YamazumiView() {
               <b className="small">Quick Posture Scoring &amp; Fine-Tuning (REBA · Manual Operations)</b>
             </div>
             <div className="tablewrap" style={{ border: 0 }}>
-              <table className="t" id="table-ergo-ops">
-                <thead><tr><th>Operation</th><th>REBA Score</th><th>1-Click Posture Preset</th><th>Fine-tune</th><th /></tr></thead>
+              <table className="t" id="table-ergo-ops" data-sticky-cols="2">
+                <thead><tr><th style={{ width: 48 }}>#</th><th>Operation</th><th>REBA Score</th><th>1-Click Posture Preset</th><th>Fine-tune</th><th /></tr></thead>
                 <tbody>
-                  {sortedOps(project).filter(o => o.category !== 'MACHINE').map(op => {
+                  {sortedOps(project).filter(o => o.category !== 'MACHINE').map((op, idx) => {
                     const curErgo = op.ergo ?? DEFAULT_ERGO;
                     const curReba = op.ergo ? computeReba(op.ergo) : undefined;
                     const expanded = expandedErgoOpId === op.id;
@@ -768,7 +770,9 @@ export function YamazumiView() {
                       store.commit(pr => updateOperation(pr, op.id, { ergo: { ...(op.ergo ?? DEFAULT_ERGO), [field]: val } }), `ergo:${op.id}:${field}`);
                     return (
                       <tr key={op.id} data-ergo-row={op.id}>
+                        <td className="mono small muted">#{idx + 1}</td>
                         <td>
+                          {op.code ? <span className="badge mono faint" style={{ marginRight: 4 }}>{op.code}</span> : null}
                           <b>{op.name}</b>
                           {expanded ? (
                             <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>

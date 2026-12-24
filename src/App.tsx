@@ -28,6 +28,7 @@ import { TableColumnResizer } from './components/TableColumnResizer';
 import { BrandMark, BrandWordmark, Icon } from './components/Icons';
 import { FileMenu } from './components/FileMenu';
 import { SettingsDrawer, type SettingsTab } from './components/SettingsDrawer';
+import { WelcomeModal } from './components/WelcomeModal';
 import { tr, type I18nKey } from './utils/i18n';
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
@@ -91,7 +92,8 @@ export function App() {
   const pillar = viewPillar(view);
   const isCapture = view === 'phase1';
   const sim = project.kaizen.active;
-  const showWelcome = ui.loaded && !ui.prefs.welcomeDismissed && !presentationMode;
+  const [welcomeSessionClosed, setWelcomeSessionClosed] = useState(false);
+  const showWelcome = ui.welcomeOpen || (ui.loaded && !ui.prefs.welcomeDismissed && !welcomeSessionClosed && !presentationMode);
 
   useEffect(() => {
     if (ui.prefs.autoCollapseSidebarInCapture && isCapture && !ui.prefs.sidebarCollapsed) {
@@ -206,22 +208,6 @@ export function App() {
             <Icon name="settings" size={13} /> {tr(lang, 'topbar.settings')}
           </button>
         </div>
-        {showWelcome ? (
-          <div className="welcome-strip no-print" id="welcome-strip">
-            <span className="muted" style={{ fontWeight: 600 }}>{tr(lang, 'welcome.label')}</span>
-            <button type="button" id="btn-welcome-new" className="btn sm primary" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.newProject('New Study'); }}>
-              <Icon name="video" size={13} /> {tr(lang, 'welcome.newVideo')}
-            </button>
-            <button type="button" id="btn-welcome-live" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); store.startLiveStopwatch(); }}>
-              <Icon name="stopwatch" size={13} /> {tr(lang, 'welcome.live')}
-            </button>
-            <button type="button" id="btn-welcome-demo-a" className="btn sm" onClick={() => { store.setPrefs({ welcomeDismissed: true }); void store.loadDemo('a').then(() => store.setView('overview')); }}>
-              <Icon name="yamazumi" size={13} /> {tr(lang, 'welcome.demoA')}
-            </button>
-            <span className="spacer" />
-            <button type="button" id="btn-welcome-dismiss" className="btn sm ghost" aria-label={tr(lang, 'welcome.dismiss')} onClick={() => store.setPrefs({ welcomeDismissed: true })}>✕</button>
-          </div>
-        ) : null}
         {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
             <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
@@ -289,6 +275,13 @@ export function App() {
         open={settingsOpen}
         initialTab={settingsTab}
         onClose={() => setSettingsOpen(false)}
+      />
+      <WelcomeModal
+        open={showWelcome}
+        onClose={(dismiss) => {
+          setWelcomeSessionClosed(true);
+          store.closeWelcome(dismiss);
+        }}
       />
       {ui.editingOpId ? (() => {
         const editingOp = project.operations.find(o => o.id === ui.editingOpId);

@@ -121,7 +121,7 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
     note: 'Neutral posture within ergonomic comfort envelope (REBA 2)',
   };
 
-  const sopImgSt1 = makeWorkstationSopSvg('ST1 · Stator Core Indexing Cradle', 'OP01 · 26 kg Lift', '#1746a2', 'Dual Lift Pins + Datum Flush Check (< 0.2 mm)');
+  const sopImgSt1 = makeWorkstationSopSvg('ST1 · Stator Core Indexing Cradle', 'OP01 · 26 kg Lift', '#1746a2', 'Dual Lift Pins + Datum Flush Check (&lt; 0.2 mm)');
   const sopImgSt3 = makeWorkstationSopSvg('ST3 · 60 kN Housing Marriage Press', 'OP07 · Fixed Monument', '#0f766e', 'Keyway Alignment + EPDM Seal + Two-Hand Start');
 
   const cyclicOps: Operation[] = [

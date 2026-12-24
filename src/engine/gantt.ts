@@ -57,7 +57,7 @@ export function observedGantt(project: Project, o: { videoId?: string; group: Ga
     if ((o.from !== undefined && e < o.from) || (o.to !== undefined && s > o.to)) continue;
     const k = keyOf(x); if (!lanes.has(k)) lanes.set(k, { label: labelOf(x), items: [] });
     const op = opById.get(x.operationId);
-    const isMaskedOnce = !!x.maskedOnce || !!x.maskedByMachineOpId;
+    const isMaskedOnce = !!x.maskedOnce || !!x.maskedByMachineOpId || !!op?.maskedByMachineOpId;
     lanes.get(k)!.items.push({ id: x.id, operationId: x.operationId, operatorId: x.operatorId, stationId: x.stationId, start: s, end: e, row: 0, category: op?.category ?? 'VA', scope: op?.scope ?? 'cyclic', machine: op?.category === 'MACHINE', ...(isMaskedOnce ? { masked: true } : {}) });
   }
   const out = [...lanes.entries()].map(([key, l]) => {
@@ -83,9 +83,11 @@ export interface SwctResult {
   decoupledEdges: { fromOpId: string; toOpId: string; bufferName: string }[];
 }
 
-/** Standard cycle: sequential manual work per lane; enforces PERT precedence blocking unless decoupled by a WIP buffer. */
-export function standardGantt(project: Project, group: 'operator' | 'station', analysis: Analysis = analyze(project), opts?: { future?: boolean; includeEmpty?: boolean }): SwctResult {
+/** Standard cycle: sequential manual work per lane; enforces PERT precedence blocking unless decoupled by a WIP buffer or in steady-state pipeline. */
+export function standardGantt(project: Project, group: 'operator' | 'station', analysis: Analysis = analyze(project), opts?: { future?: boolean; includeEmpty?: boolean; cycleRegime?: 'steady' | 'first' }): SwctResult {
   const future = !!opts?.future;
+  const disableMasking = opts?.cycleRegime === 'first';
+  const pipelineSteady = opts?.cycleRegime === 'steady';
   const k = future ? project.kaizen : undefined;
   const lanes = new Map<string, SwctLane>();
   const clocks = new Map<string, number>();
@@ -168,37 +170,43 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     }
   }
 
-  for (const op of cyclicOrdered) {
-    if (k?.eliminateMuda && op.category === 'MUDA') continue;
-    if (op.category === 'MACHINE') continue;
-    const key = opKeyMap.get(op.id)!;
-    const split = k?.splits?.[op.id];
-    const validSplit = split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100
-      && (group === 'operator' ? !stationIdSet.has(split.targetBar) : !operatorIdSet.has(split.targetBar));
-    if (validSplit) continue; // Split tasks are scheduled as sequential parts across lanes
-    const mCfg = resolveOpMasking(project, op, future);
-    if (!mCfg || mCfg.ratio <= EPS) continue;
-    if (machineLaneByOp.get(mCfg.machineOpId) !== key) continue;
-    const ratio = clamp(mCfg.ratio, 0, 1);
-    const dur = opDurMap.get(op.id) ?? 0;
-    const maskedDur = dur * ratio;
-    if (maskedDur <= EPS) continue;
-    const stId = primaryStation(project, op);
-    const isShared = !!stId && sharedStationIds.has(stId);
-    const freqSuffix = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
-    opMaskRatio.set(op.id, ratio);
-    maskedTasksByMachine.get(mCfg.machineOpId)!.push({ op, laneKey: key, maskedDur, freqSuffix, isShared });
+  if (!disableMasking) {
+    for (const op of cyclicOrdered) {
+      if (k?.eliminateMuda && op.category === 'MUDA') continue;
+      if (op.category === 'MACHINE') continue;
+      const key = opKeyMap.get(op.id)!;
+      const split = k?.splits?.[op.id];
+      const validSplit = split && split.targetBar && split.targetBar !== key && split.secondPct > 0 && split.secondPct < 100
+        && (group === 'operator' ? !stationIdSet.has(split.targetBar) : !operatorIdSet.has(split.targetBar));
+      if (validSplit) continue; // Split tasks are scheduled as sequential parts across lanes
+      const mCfg = resolveOpMasking(project, op, future);
+      if (!mCfg || mCfg.ratio <= EPS) continue;
+      if (machineLaneByOp.get(mCfg.machineOpId) !== key) continue;
+      const ratio = clamp(mCfg.ratio, 0, 1);
+      const dur = opDurMap.get(op.id) ?? 0;
+      const maskedDur = dur * ratio;
+      if (maskedDur <= EPS) continue;
+      const stId = primaryStation(project, op);
+      const isShared = !!stId && sharedStationIds.has(stId);
+      const freqSuffix = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
+      opMaskRatio.set(op.id, ratio);
+      maskedTasksByMachine.get(mCfg.machineOpId)!.push({ op, laneKey: key, maskedDur, freqSuffix, isShared });
+    }
   }
 
-  // Pass 2: Schedule sequential work & machine windows with zero non-masked overlaps
+  // Pass 2: Schedule sequential work & machine windows
   const opEnd = new Map<string, number>();
-  const resolvePredReady = (op: typeof project.operations[number]) => {
+  const resolvePredReady = (op: typeof project.operations[number], ignoreOpId?: string) => {
     let predReady = 0;
     let waitForOpId: string | undefined;
     let decoupledByBuffer: string | undefined;
+    const myKey = opKeyMap.get(op.id);
     for (const pid of op.predecessorIds ?? []) {
+      if (pid === ignoreOpId) continue;
       const predOp = opById.get(pid);
       if (!predOp) continue;
+      // In explicit steady-state pipeline (2nd+ cycle), cross-lane precedence runs in parallel
+      if (pipelineSteady && myKey && opKeyMap.get(pid) && opKeyMap.get(pid) !== myKey) continue;
       const buf = isDecoupledByBuffer(project, predOp, op, future);
       if (buf) {
         decoupledByBuffer = buf.name;
@@ -235,12 +243,11 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
         ...(waitSec > 0 ? { waitSec, waitForOpId } : {}),
         ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
       });
-      opEnd.set(op.id, machEnd);
 
-      // Place masked manual tasks sequentially inside [start, machEnd] (overflow continues after machEnd)
+      // Place masked manual tasks sequentially inside [start, machEnd] (ignore self-machine predecessor)
       let mCursor = start;
       for (const mt of maskedTasksByMachine.get(op.id) ?? []) {
-        const mInfo = resolvePredReady(mt.op);
+        const mInfo = resolvePredReady(mt.op, op.id);
         const mStart = Math.max(mCursor, mInfo.predReady);
         const mEnd = mStart + mt.maskedDur;
         lane.items.push({
@@ -251,6 +258,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
         opEnd.set(mt.op.id, Math.max(opEnd.get(mt.op.id) ?? 0, mEnd));
         mCursor = mEnd;
       }
+      opEnd.set(op.id, machEnd);
       clocks.set(key, Math.max(machEnd, mCursor));
       continue;
     }

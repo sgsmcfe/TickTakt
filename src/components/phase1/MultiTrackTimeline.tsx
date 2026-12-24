@@ -177,18 +177,28 @@ export function ContextBar() {
           {ui.drawerOpen ? 'Close Feed' : 'Open Feed'}
         </button>
       ) : null}
+      <div className="row" style={{ gap: 4, flexShrink: 0 }} aria-label="Timeline zoom">
+        <button type="button" id="btn-tl-zoom-out" className="btn sm" aria-label="Zoom out timeline" onClick={() => store.setUiFlag({ tlZoom: Math.max(1, Math.round(ui.tlZoom * 0.75) - (ui.tlZoom > 1 && Math.round(ui.tlZoom * 0.75) === ui.tlZoom ? 1 : 0)) })}>−</button>
+        <input id="tl-zoom-slider" type="range" min={1} max={120} value={ui.tlZoom} aria-label="Timeline zoom" style={{ width: 84 }} onChange={e => store.setUiFlag({ tlZoom: Number(e.target.value) })} />
+        <button type="button" id="btn-tl-zoom-in" className="btn sm" aria-label="Zoom in timeline" onClick={() => store.setUiFlag({ tlZoom: Math.min(120, Math.round(ui.tlZoom * 1.35) + (ui.tlZoom < 120 && Math.round(ui.tlZoom * 1.35) === ui.tlZoom ? 1 : 0)) })}>+</button>
+        <span className="small mono muted" style={{ minWidth: 34, textAlign: 'right' }}>{ui.tlZoom}px/s</span>
+      </div>
       <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Zoom)">
-          ⚙ Options ▾
+        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)">
+          <Icon name="settings" size={12} /> Options ▾
         </button>
         {optOpen ? (
-          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
+          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 240, padding: 10, gap: 8 }}>
             <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain next step" />
             <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
             <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
             <label className="row small" style={{ gap: 6, justifyContent: 'space-between' }}>
-              <span className="muted">Timeline zoom</span>
-              <input id="tl-zoom-slider" type="range" min={2} max={60} value={ui.tlZoom} aria-label="Timeline zoom" style={{ width: 110 }} onChange={e => store.setUiFlag({ tlZoom: Number(e.target.value) })} />
+              <span className="muted">Capture scope</span>
+              <select id="sel-capture-scope" value={ui.captureScope} onChange={e => store.setUiFlag({ captureScope: e.target.value as 'all' | 'time_study' | 'smed' })}>
+                <option value="all">All ops</option>
+                <option value="time_study">Time study</option>
+                <option value="smed">SMED only</option>
+              </select>
             </label>
           </div>
         ) : null}
@@ -592,16 +602,23 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           </div>
         ) : null}
       </div>
-      <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <div className="p1-tl" ref={scrollRef} id={id} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onWheel={e => {
+          if (!e.ctrlKey && !e.metaKey) return;
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 1.2 : 0.82;
+          const next = Math.max(1, Math.min(120, Math.round(zoom * delta)));
+          if (next !== zoom) store.setUiFlag({ tlZoom: next });
+        }}>
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>
-          <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 4, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
-            <div className="tl-label" style={{ width: labelW, flex: 'none', background: 'var(--panel-2)', position: 'sticky', left: 0, zIndex: 5 }}>
+          <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 8, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
+            <div className="tl-label" style={{ width: labelW, flex: 'none', background: 'var(--panel-2)', position: 'sticky', left: 0, zIndex: 9 }}>
               <b className="small">Operation</b>
               <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} />
             </div>
             <div style={{ position: 'relative', width, cursor: 'pointer' }} onClick={e => seekAt(e.clientX, e.currentTarget)} id="tl-ruler">
               {Array.from({ length: Math.ceil(duration / tickStep(zoom)) + 1 }, (_, i) => i * tickStep(zoom)).map(t => (
-                <span key={t} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 8 }}>{timecode(t).replace(/\.\d$/, '')}</span>
+                <span key={t} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{timecode(t).replace(/\.\d$/, '')}</span>
               ))}
               <div className="playhead" style={{ left: m.time * zoom }} />
             </div>
@@ -611,25 +628,27 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             const recording = l.opId ? !!ui.openCaptures[l.opId] : false;
             const op = l.opId ? opById.get(l.opId) : undefined;
             const isSmed = op ? isSmedOp(op) : false;
+            const smedType = isSmed ? (op?.smedType === 'external' ? 'EXT' : 'INT') : '';
             const dropTarget = hoverLaneKey === l.key;
             const hasMultiVidDiff = l.totalStudyPieces > l.videoPieces;
             const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
             const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
             const hasSelected = l.obs.some(o => o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id));
+            const smedBg = isSmed ? 'repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--nnva) 8%, transparent) 6px 12px)' : undefined;
             return (
               <div
                 key={l.key}
                 ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
                 className={hasSelected ? 'tl-lane-sel' : undefined}
-                style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : undefined }}
+                style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : smedBg }}
               >
-                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none' }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
+                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: isSmed ? '3px solid var(--nnva)' : undefined }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
                   data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
-                  {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: l.color }} />}
+                  {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
                   {hotkey ? <span className="badge mono" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
-                  {isSmed ? <span className="badge nnva" data-tip="SMED changeover step">SMED</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
+                  {isSmed ? <span className="badge nnva" data-tip="SMED changeover step"><Icon name="bolt" size={10} /> SMED {smedType}</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
                   <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
                     {`${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`}
                   </span>
@@ -662,13 +681,13 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                     const opx = opById.get(o.operationId);
                     const opr = oprById.get(o.operatorId);
                     const st = o.stationId ? stById.get(o.stationId) : undefined;
-                    const bg = operatorColor(o.operatorId);
-                    const fg = readableFg(bg ?? '#64748b');
+                    const bg = isSmed ? 'var(--nnva)' : operatorColor(o.operatorId);
+                    const fg = isSmed ? 'var(--bar-fg-nnva)' : readableFg(bg ?? '#64748b');
                     const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
                     const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
-                    const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isMasked ? ' · ⚙ Masked' : ''}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
+                    const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
                     return (
-                      <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''}`} data-obs={o.id}
+                      <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''} ${isSmed ? 'smed-bar' : ''}`} data-obs={o.id}
                         style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, color: fg, lineHeight: `${ROW_H - 6}px` }}
                         data-tip={tip}
                         onPointerDown={e => startDrag(e, o, 'move', l.key)}
@@ -678,7 +697,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                           onSelectObs?.(o.id);
                           store.media.seek(o.startSec);
                         }}>
-                        {isMasked ? '⚙ ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}
+                        {isSmed ? <><Icon name="bolt" size={9} />{' '}</> : null}{isMasked ? 'M ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}
                         {sel ? <><span className="handle" style={{ left: 0 }} onPointerDown={e => startDrag(e, o, 'start', l.key)} /><span className="handle" style={{ right: 0 }} onPointerDown={e => startDrag(e, o, 'end', l.key)} /></> : null}
                       </div>
                     );

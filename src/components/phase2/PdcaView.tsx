@@ -113,7 +113,7 @@ export function PdcaView() {
         </div>
 
         <div className="tablewrap">
-          <table className="t" id="table-pdca-consolidation">
+          <table className="t" id="table-pdca-consolidation" data-sticky-cols="1">
             <thead>
               <tr>
                 <th>Source Module</th>
@@ -357,7 +357,7 @@ export function PdcaView() {
           <div style={{ height: 14 }} />
           <Card title={`Linked Multi-Take Muda Causes (${a.mudaGroups.length}) — 1-click grouped action`} flush>
             <div className="tablewrap" style={{ border: 0 }}>
-              <table className="t" id="table-pdca-muda-groups">
+              <table className="t" id="table-pdca-muda-groups" data-sticky-cols="1">
                 <thead><tr><th>Muda</th><th>Note / Cause</th><th>Operations</th><th className="num">Frequency</th><th className="num">Mean</th><th className="num">Total</th><th className="num">Impact / pc</th><th /></tr></thead>
                 <tbody>
                   {a.mudaGroups.map(g => {

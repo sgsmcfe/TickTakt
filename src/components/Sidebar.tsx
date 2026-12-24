@@ -32,7 +32,9 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   const hasFolderApi = supportsFolderAutosave();
   const backupMin = ui.prefs.autoBackupMin ?? 0;
   const asLabel = !hasFolderApi
-    ? (backupMin > 0 ? tr(lang, 'autosave.browserMin', { min: String(backupMin) }) : tr(lang, 'autosave.browser'))
+    ? (backupMin > 0
+      ? tr(lang, 'autosave.browserMin', { min: String(backupMin) })
+      : as.opfsActive ? (lang === 'fr' ? 'Autosave OPFS' : 'OPFS autosave') : tr(lang, 'autosave.browser'))
     : as.status === 'saved' ? tr(lang, 'autosave.folder', { folder: as.folder })
     : as.status === 'saving' ? tr(lang, 'autosave.saving')
     : as.status === 'needs_permission' ? tr(lang, 'autosave.reconnect')
@@ -45,8 +47,16 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   return (
     <aside className="sidebar" aria-label="Main navigation">
       <div className="brand">
-        <span className="logo"><BrandMark size={24} /></span>
-        <BrandWordmark className="brand-name nav-label" />
+        <button
+          type="button"
+          className="welcome-brand-btn"
+          title={lang === 'fr' ? 'Ouvrir l’écran d’accueil' : 'Open welcome dialog'}
+          aria-label={lang === 'fr' ? 'Ouvrir l’écran d’accueil' : 'Open welcome dialog'}
+          onClick={() => store.openWelcome()}
+        >
+          <span className="logo"><BrandMark size={24} /></span>
+          <BrandWordmark className="brand-name nav-label" />
+        </button>
         <span className="spacer" />
         <button
           className="btn sm ghost"

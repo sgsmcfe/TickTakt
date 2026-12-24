@@ -7,6 +7,7 @@ import { resolveEffectiveBuffers } from '../engine/buffers';
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
 
 export type CaptureScope = 'all' | 'time_study' | 'smed';
+export type LoopScope = 'cyclic' | 'cyclic_smed' | 'all';
 
 export type OperationKind = 'cyclic' | 'off_cycle' | 'smed';
 
@@ -15,6 +16,11 @@ export const isSmedOp = (o: Operation): boolean =>
 
 export const getOperationKind = (o: Operation): OperationKind =>
   o.scope === 'cyclic' ? 'cyclic' : isSmedOp(o) ? 'smed' : 'off_cycle';
+
+export const opMatchesLoopScope = (o: Operation, loopScope: LoopScope): boolean =>
+  loopScope === 'all' ? true
+    : loopScope === 'cyclic_smed' ? (o.scope === 'cyclic' || isSmedOp(o))
+    : o.scope === 'cyclic';
 
 export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 
@@ -81,14 +87,28 @@ export function nextCyclicOp(p: Project, opId: string, operatorId?: string): { o
   return { op: ops[j]!, wrapped: j === 0 };
 }
 
-/** Unified next-step resolver for Auto-Chain across both Time Study (cyclic) and SMED changeover steps. */
+/** Unified next-step resolver for Auto-Chain across Time Study (cyclic), SMED changeover steps, and LoopScope. */
 export function nextCaptureOp(
   p: Project,
   opId: string | undefined,
   scope: CaptureScope,
   operatorId?: string,
   filterByOp = !!operatorId,
+  loopScope?: LoopScope,
 ): { op: Operation; wrapped: boolean } | undefined {
+  // Explicit loopScope override when requested by user in Video Timing
+  if (loopScope && scope !== 'smed') {
+    const base = (filterByOp && operatorId ? opsForOperator(p, operatorId) : sortedOps(p))
+      .filter(o => opMatchesLoopScope(o, loopScope));
+    const pool = scope === 'time_study' ? base.filter(o => !isSmedOp(o)) : base;
+    if (pool.length) {
+      if (!opId) return { op: pool[0]!, wrapped: false };
+      const i = pool.findIndex(o => o.id === opId);
+      if (i < 0) return { op: pool[0]!, wrapped: false };
+      const j = (i + 1) % pool.length;
+      return { op: pool[j]!, wrapped: j === 0 };
+    }
+  }
   const cur = opId ? p.operations.find(o => o.id === opId) : undefined;
   const smedList = captureOps(p, 'smed', operatorId, filterByOp);
   if (scope === 'smed' || (scope === 'all' && cur && isSmedOp(cur))) {

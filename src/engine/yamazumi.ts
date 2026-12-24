@@ -17,6 +17,8 @@ export interface YamOptions {
   scenario?: StaffingScenario;
   /** Mixed-Model mode: 'weighted' (mix %), 'peak' (worst-case variant per op), or a specific ProductVariant.id */
   variantMode?: 'weighted' | 'peak' | string;
+  /** 'steady' (2nd cycle+, machine masking active — default) or 'first' (1st cycle cold-start, no masking) */
+  cycleRegime?: 'steady' | 'first';
 }
 export interface YamMaskedChild {
   operationId: string;
@@ -419,8 +421,8 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const effVar = rawVar * vm;
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
 
-    // Steady-state 2nd-piece masking: any cyclic manual op masked behind a shown MACHINE on the same bar
-    const mCfg = resolveOpMasking(project, op, !!k);
+    // Steady-state 2nd-piece masking: disabled in 1st cycle ('first') cold-start mode
+    const mCfg = opts.cycleRegime === 'first' ? undefined : resolveOpMasking(project, op, !!k);
     const mInfo = mCfg ? machineTimeByOp.get(mCfg.machineOpId) : undefined;
     const isMaskedOnBar = !!mCfg && mCfg.ratio > EPS && !!mInfo && mInfo.barKey === key && isMachineShown(mCfg.machineOpId);
 
@@ -554,6 +556,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       else if (step.category === 'MACHINE') b.machine += dur;
       if (step.category !== 'MACHINE') b.manual += dur;
       b.total += dur;
+      if (hasVariants) {
+        if (b.variantMinTotal !== undefined) b.variantMinTotal += dur;
+        if (b.variantMaxTotal !== undefined) b.variantMaxTotal += dur;
+      }
     }
   }
   const list = order.map(x => bars.get(x)!).filter(b => b.key !== UNASSIGNED || b.total > 0);

@@ -5,6 +5,7 @@ import { useMedia, useStudy } from '../../state/StudyContext';
 import { RATES } from '../../utils/mediaController';
 import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
+import { opMatchesLoopScope } from '../../state/actions';
 import { SyntheticStage } from './SyntheticStage';
 import { Icon } from '../Icons';
 
@@ -100,6 +101,33 @@ export function VideoPlayerPanel() {
     for (const o of sessionObs) if (o.cycleIndex !== undefined) s.add(o.cycleIndex);
     return s.size || (sessionObs.length > 0 ? 1 : 0);
   }, [sessionObs]);
+
+  const loopRange = useMemo<[number, number] | null>(() => {
+    if (!ui.videoLoop || isLive || !video) return null;
+    if (ui.selectedObsId) {
+      const sel = sessionObs.find(o => o.id === ui.selectedObsId);
+      if (sel && sel.endSec > sel.startSec + 0.05) return [sel.startSec, sel.endSec];
+    }
+    const opById = new Map(project.operations.map(o => [o.id, o]));
+    const scoped = sessionObs.filter(o => {
+      const op = opById.get(o.operationId);
+      return op ? opMatchesLoopScope(op, ui.loopScope) : false;
+    });
+    if (scoped.length > 0) {
+      const start = Math.min(...scoped.map(o => o.startSec));
+      const end = Math.max(...scoped.map(o => o.endSec));
+      if (end > start + 0.05) return [start, end];
+    }
+    return m.duration > 0.1 ? [0, m.duration] : null;
+  }, [ui.videoLoop, ui.selectedObsId, ui.loopScope, isLive, video, sessionObs, project.operations, m.duration]);
+
+  useEffect(() => {
+    if (!ui.videoLoop || !m.playing || !loopRange) return;
+    const [ls, le] = loopRange;
+    if (m.time >= le - 0.06 || m.time < ls - 0.25) {
+      store.media.seek(ls);
+    }
+  }, [ui.videoLoop, m.playing, m.time, loopRange, store.media]);
   const elapsed = curCap ? Math.max(0, m.time - curCap.startSec) : 0;
   const detached = ui.videoPopout !== 'docked';
 
@@ -282,6 +310,27 @@ export function VideoPlayerPanel() {
             <span className="mono" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
             <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
               {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
+            </select>
+            <button
+              type="button"
+              id="btn-video-loop"
+              className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
+              aria-pressed={ui.videoLoop}
+              onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
+              data-tip="Loop playback over selected clip or active loop scope range (Cyclic / Cyclic+SMED / All)"
+            >
+              Loop
+            </button>
+            <select
+              id="sel-loop-scope"
+              aria-label="Loop scope"
+              value={ui.loopScope}
+              onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
+              data-tip="Scope used by both Enter capture loop and video playback loop"
+            >
+              <option value="cyclic">Cyclic</option>
+              <option value="cyclic_smed">Cyclic+SMED</option>
+              <option value="all">All ops</option>
             </select>
           </>
         )}
