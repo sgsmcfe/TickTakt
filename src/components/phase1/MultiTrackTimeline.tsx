@@ -361,15 +361,17 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
+  const autoZoom = useMemo(
+    () => computeAutoScaleZoom(project.observations, ui.activeVideoId, project.operations),
+    [project.observations, ui.activeVideoId, project.operations],
+  );
+
   useEffect(() => {
     if (!ui.tlAutoScale) return;
-    const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
-    if (avail <= 0) return;
-    const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
-    if (Math.abs(next - zoom) > 1e-4) {
-      store.setUiFlag({ tlZoom: next });
+    if (Math.abs(autoZoom - zoom) > 1e-4) {
+      store.setUiFlag({ tlZoom: autoZoom });
     }
-  }, [ui.tlAutoScale, tlContainerW, labelW, duration, zoom, store]);
+  }, [ui.tlAutoScale, autoZoom, zoom, store]);
 
   const visibleOps = useMemo(
     () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
@@ -693,14 +695,12 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             className={`btn sm ${ui.tlAutoScale ? 'primary' : 'ghost'}`}
             aria-pressed={ui.tlAutoScale}
             aria-label={ui.tlAutoScale ? 'Auto scale timeline enabled' : 'Auto scale timeline disabled'}
-            title="Auto-scale timeline: keeps full duration fitted automatically as width or duration changes"
+            title="Auto-scale: picks the best tick scale for entering and editing operation times"
             onClick={() => {
               if (ui.tlAutoScale) {
                 store.setUiFlag({ tlAutoScale: false });
               } else {
-                const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
-                const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
-                store.setUiFlag({ tlAutoScale: true, tlZoom: next });
+                store.setUiFlag({ tlAutoScale: true, tlZoom: autoZoom });
               }
             }}
           >Auto</button>
@@ -901,4 +901,34 @@ function nearestScaleIdx(zoom: number): number {
 
 function tickStep(zoom: number): number {
   return TL_SCALES[nearestScaleIdx(zoom)]!.sec;
+}
+
+export function computeAutoScaleZoom(
+  observations: readonly Observation[],
+  activeVideoId: string,
+  operations: readonly { manualLrtOverrideSec?: number }[] = [],
+): number {
+  const fromVideo = observations
+    .filter(o => o.videoId === activeVideoId && !o.excluded && o.endSec - o.startSec > 0.05)
+    .map(o => o.endSec - o.startSec);
+  const fromProject = fromVideo.length
+    ? fromVideo
+    : observations
+      .filter(o => !o.excluded && o.endSec - o.startSec > 0.05)
+      .map(o => o.endSec - o.startSec);
+  const durations = fromProject.length
+    ? fromProject
+    : operations
+      .map(op => op.manualLrtOverrideSec ?? 0)
+      .filter(d => d > 0.05);
+
+  let medSec = 5;
+  if (durations.length > 0) {
+    const sorted = [...durations].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    medSec = sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  }
+  const targetZoom = 75 / Math.max(0.2, medSec);
+  const scale = TL_SCALES[nearestScaleIdx(targetZoom)]!;
+  return TL_PX_PER_TICK / scale.sec;
 }
