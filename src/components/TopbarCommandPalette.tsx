@@ -5,7 +5,9 @@ import { downloadStudyWorkbook } from '../export/excelExport';
 import { downloadProjectJson } from '../storage/persistence';
 import { sortedOps } from '../state/actions';
 import { printReport } from '../export/imageExport';
+import { useNativeDialog } from './common';
 import { Icon } from './Icons';
+import { tr } from '../utils/i18n';
 
 interface PaletteItem {
   id: string;
@@ -41,17 +43,13 @@ const VIEW_KEYWORDS: Record<ViewId, string> = {
   compare: 'compare diff baseline t0 t1 simulation json ecart',
 };
 
-const PILLAR_TAG: Record<string, string> = {
-  mesure: '1. Mesure',
-  analyse: '2. Analyse',
-  pdca: '3. PDCA',
-};
-
 export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const [query, setQuery] = useState('');
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useNativeDialog(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -70,10 +68,11 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
     const mudaMap = new Map(project.mudaTags.map(m => [m.id, m.name]));
 
     const viewItems: PaletteItem[] = ALL_VIEWS.map(v => {
-      const p = PILLAR_TAG[viewPillar(v)] ?? '';
+      const pk = viewPillar(v);
+      const p = pk === 'mesure' ? tr(lang, 'pillar.mesure') : pk === 'analyse' ? tr(lang, 'pillar.analyse') : tr(lang, 'pillar.pdca');
       return {
         id: `view:${v}`,
-        group: 'Onglets',
+        group: lang === 'fr' ? 'Onglets' : 'Tabs',
         label: VIEW_LABELS[v],
         hint: p,
         keywords: `${VIEW_LABELS[v]} ${v} ${p} ${VIEW_KEYWORDS[v]}`.toLowerCase(),
@@ -288,8 +287,8 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
   if (!open) return null;
 
   return (
-    <div className="jump-backdrop" id="command-palette" role="dialog" aria-label="Search TickTakt" onClick={onClose}>
-      <div className="card col" style={{ width: 'min(640px, 94vw)', maxHeight: '74vh', padding: 12, gap: 8 }} onClick={e => e.stopPropagation()}>
+    <dialog ref={dialogRef} className="tt-dialog" id="command-palette" aria-label="Search TickTakt">
+      <div className="card col" style={{ width: 'min(640px, 94vw)', maxHeight: '74vh', padding: 12, gap: 8, border: 0 }}>
         <div className="row" style={{ gap: 8 }}>
           <Icon name="search" size={15} />
           <input
@@ -297,7 +296,7 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
             id="command-palette-input"
             className="grow"
             type="text"
-            placeholder="Rechercher onglets, opérations, postes, opérateurs, mudas, PDCA, mesures, vidéos…"
+            placeholder={lang === 'fr' ? 'Rechercher onglets, opérations, postes, opérateurs, mudas, PDCA, mesures, vidéos…' : 'Search tabs, operations, stations, operators, mudas, PDCA, takes, videos…'}
             value={query}
             onChange={e => { setQuery(e.target.value); setIdx(0); }}
             onKeyDown={e => {
@@ -311,7 +310,7 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
         </div>
         <div className="col" style={{ overflow: 'auto', gap: 3 }}>
           {filtered.length === 0 ? (
-            <p className="muted small" style={{ padding: 8 }}>Aucun résultat pour « {query} »</p>
+            <p className="muted small" style={{ padding: 8 }}>{lang === 'fr' ? `Aucun résultat pour « ${query} »` : `No results for "${query}"`}</p>
           ) : filtered.map((it, i) => (
             <button
               key={it.id}
@@ -330,6 +329,6 @@ export function TopbarCommandPalette({ open, onClose }: { open: boolean; onClose
           ))}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

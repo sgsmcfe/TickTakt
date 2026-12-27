@@ -55,6 +55,55 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   );
 }
 
+function QuickManualTakeButton() {
+  const { project, ui, store } = useStudy();
+  const [open, setOpen] = useState(false);
+  const [opId, setOpId] = useState('');
+  const [durStr, setDurStr] = useState('5');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const ops = useMemo(() => captureOps(project, ui.captureScope), [project, ui.captureScope]);
+  const effectiveOpId = opId && ops.some(o => o.id === opId) ? opId : (ops[0]?.id ?? '');
+
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('mousedown', h);
+    return () => window.removeEventListener('mousedown', h);
+  }, [open]);
+
+  if (!ops.length) return null;
+  const submit = () => {
+    const dur = Number(durStr);
+    if (!effectiveOpId || !Number.isFinite(dur) || dur <= 0) return;
+    store.addManualObservation(effectiveOpId, dur);
+    setOpen(false);
+  };
+  return (
+    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
+      <button type="button" className={`btn sm ${open ? 'primary' : ''}`} id="btn-quick-add-take" onClick={() => setOpen(o => !o)} data-tip="Log a manual observation duration without running the live timer">
+        ＋ Take
+      </button>
+      {open ? (
+        <div id="quick-take-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
+          <label className="field">Operation
+            <select id="sel-quick-take-op" value={effectiveOpId} onChange={e => setOpId(e.target.value)}>
+              {ops.map(o => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
+            </select>
+          </label>
+          <label className="field">Duration (s)
+            <input id="in-quick-take-dur" type="number" min={0.1} step={0.1} value={durStr} onChange={e => setDurStr(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') setOpen(false); }} />
+          </label>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className="btn sm primary" id="btn-quick-take-save" onClick={submit}>Add take</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type PanePos = 'top' | 'bottom' | 'left' | 'right';
 interface LayoutPreset {
   id: string;
@@ -156,7 +205,7 @@ export function ContextBar() {
         onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
         label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
       </div>
-      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0 }}><span className="rec-dot" />{open} rec <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
+      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}><span className="rec-dot" />{open} rec <button type="button" className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
         <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
           ↙ Video
@@ -199,12 +248,12 @@ export function ContextBar() {
       </div>
       <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
-          title="Dispositions visuelles des 3 blocs (ou glisser-déposer ⋮⋮ entre blocs)">
-          ⊞ Disposition ▾
+          title="Visual layouts for the 3 panes (or drag ⋮⋮ between panes)">
+          ⊞ Layout ▾
         </button>
         {menuOpen ? (
           <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, width: 290, padding: 10, gap: 8 }}>
-            <div className="small muted">Dispositions (glisser ⋮⋮ entre volets)</div>
+            <div className="small muted">Layouts (drag ⋮⋮ between panes)</div>
             <div className="layout-preset-grid">
               {LAYOUT_PRESETS.map(pr => {
                 const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && (pr.layout === 'cinema' || pos.feed === pr.positions.feed);
@@ -579,6 +628,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
             </button>
           )}
+          <QuickManualTakeButton />
           {ui.selectedObsIds.length > 1 ? (
             <button type="button" className="btn sm primary" id="btn-open-batch-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ obsPopupOpen: true })}>
               ✎ {ui.selectedObsIds.length} selected
@@ -658,19 +708,19 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         {isMain ? (
           <div className="row" style={{ gap: 4, flexShrink: 0 }}>
             {isPopout ? (
-              <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Rattacher la Timeline">↙ Dock</button>
+              <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Dock Timeline back">↙ Dock</button>
             ) : (
               <>
                 <span
                   className="btn sm ghost"
                   data-pane-drag="timeline"
                   draggable
-                  title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
+                  title="Drag onto Video or Feed to swap pane positions"
                   style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
                   onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
                 >⋮⋮</span>
-                <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Détacher la Timeline en fenêtre flottante">▣ Float</button>
-                <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Ouvrir la Timeline dans une 2e fenêtre">🗗 Detach</button>
+                <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Detach Timeline into a floating window">▣ Float</button>
+                <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Open Timeline in a separate 2nd window">🗗 Detach</button>
               </>
             )}
           </div>
@@ -793,7 +843,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             );
           })}
           {lassoBox ? <div className="tl-lasso" id="tl-lasso" style={lassoBox} /> : null}
-          {lanes.length === 0 ? <div className="empty">No lanes yet — add operations, operators or stations in the right panel (Line Setup).</div> : null}
+          {lanes.length === 0 ? <div className="empty">No operations yet — add them in Operations &amp; Steps or click + Op above.</div> : null}
         </div>
       </div>
     </div>

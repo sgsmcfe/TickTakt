@@ -1,6 +1,6 @@
 import type { Project } from '../types/domain';
 import { analyze, referenceBaseSec } from './statistics';
-import { computeOpKaizen, computeYamazumi } from './yamazumi';
+import { computeOpKaizen, computeSimulatedPareto, computeYamazumi } from './yamazumi';
 import { computeSpaghetti } from './spaghetti';
 import { computeVsm } from './vsm';
 import { computeSmed } from './smed';
@@ -47,20 +47,28 @@ export interface StudyDiffResult {
 export function compareStudies(
   base: Project,
   target: Project,
-  opts?: { baseFuture?: boolean; targetFuture?: boolean },
+  opts?: { baseFuture?: boolean; targetFuture?: boolean; includeOffCycle?: boolean; showMachine?: boolean },
 ): StudyDiffResult {
   const a0 = analyze(base);
   const a1 = analyze(target);
   const baseFut = opts?.baseFuture ?? false;
   const tgtFut = opts?.targetFuture ?? target.kaizen.active;
-  const y0 = computeYamazumi(base, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: baseFut }, a0);
-  const y1 = computeYamazumi(target, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: tgtFut }, a1);
-  const sp0 = computeSpaghetti(base, { route: 'astar', includeOffCycle: true, future: baseFut }, a0);
-  const sp1 = computeSpaghetti(target, { route: 'astar', includeOffCycle: true, future: tgtFut }, a1);
+  const includeOffCycle = opts?.includeOffCycle ?? true;
+  const showMachine = opts?.showMachine;
+  const y0 = computeYamazumi(base, { view: 'operator', metric: 'lrt', includeOffCycle, showMachine, future: baseFut }, a0);
+  const y1 = computeYamazumi(target, { view: 'operator', metric: 'lrt', includeOffCycle, showMachine, future: tgtFut }, a1);
+  const sp0 = computeSpaghetti(base, { route: 'astar', includeOffCycle, future: baseFut }, a0);
+  const sp1 = computeSpaghetti(target, { route: 'astar', includeOffCycle, future: tgtFut }, a1);
   const v0 = computeVsm(base, base.methodology?.vsmDefaultPace ?? 'takt', a0, { future: baseFut });
   const v1 = computeVsm(target, target.methodology?.vsmDefaultPace ?? 'takt', a1, { future: tgtFut });
   const sm0 = computeSmed(base, a0, { future: baseFut });
   const sm1 = computeSmed(target, a1, { future: tgtFut });
+  const lost0 = baseFut
+    ? computeSimulatedPareto(base, a0).reduce((s, r) => s + r.afterSec, 0)
+    : a0.totalLostSec;
+  const lost1 = tgtFut
+    ? computeSimulatedPareto(target, a1).reduce((s, r) => s + r.afterSec, 0)
+    : a1.totalLostSec;
 
   const mkKpi = (label: string, unit: string, baseVal: number, targetVal: number, lowerIsBetter: boolean): KpiDelta => {
     const delta = targetVal - baseVal;
@@ -73,7 +81,7 @@ export function compareStudies(
     mkKpi('Bottleneck cycle', 's', y0.kpis.bottleneckSec, y1.kpis.bottleneckSec, true),
     mkKpi('Line balance efficiency', '%', y0.kpis.lbePct, y1.kpis.lbePct, false),
     mkKpi('Theoretical headcount', 'ops', y0.kpis.headcountRaw, y1.kpis.headcountRaw, true),
-    mkKpi('Muda lost vs LRT', 's', a0.totalLostSec, a1.totalLostSec, true),
+    mkKpi('Muda lost vs LRT', 's', lost0, lost1, true),
     mkKpi('Walking per piece', 'm', sp0.totalPerPiece, sp1.totalPerPiece, true),
     mkKpi('Lead time', 's', v0.leadSec, v1.leadSec, true),
     mkKpi('Process Cycle Efficiency', '%', v0.pcePct, v1.pcePct, false),
@@ -87,14 +95,14 @@ export function compareStudies(
     .sort((x, y) => x.sequenceOrder - y.sequenceOrder)
     .map(op0 => {
       const baseSec = op0.scope === 'off_cycle'
-        ? (baseFut ? computeOpKaizen(base, op0, 'lrt', a0, true).afterSec : (a0.offCycle[op0.id]?.unitSec ?? 0))
+        ? computeOpKaizen(base, op0, 'lrt', a0, baseFut).afterSec
         : (baseFut ? computeOpKaizen(base, op0, 'lrt', a0, true).afterSec : referenceBaseSec(a0.ops[op0.id], op0, base.methodology));
       const simPrev = computeOpKaizen(base, op0, 'lrt', a0, true);
       const simulatedSec = simPrev.afterSec;
       const op1 = targetById.get(op0.id) ?? targetByName.get(op0.name.trim().toLowerCase());
       const actualSec = op1
         ? (op1.scope === 'off_cycle'
-          ? (tgtFut ? computeOpKaizen(target, op1, 'lrt', a1, true).afterSec : (a1.offCycle[op1.id]?.unitSec ?? 0))
+          ? computeOpKaizen(target, op1, 'lrt', a1, tgtFut).afterSec
           : (tgtFut ? computeOpKaizen(target, op1, 'lrt', a1, true).afterSec : referenceBaseSec(a1.ops[op1.id], op1, target.methodology)))
         : 0;
       const deltaSec = actualSec - baseSec;

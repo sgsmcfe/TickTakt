@@ -135,7 +135,19 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
         </pattern>
       </defs>
       {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><rect x={W - m.r - 92} y={y(taktSec) - 20} width={92} height={17} rx={3} fill="var(--panel)" opacity={0.94} /><text x={W - m.r - 4} y={y(taktSec) - 7} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
-      {targetSec && targetSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(targetSec)} y2={y(targetSec)} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" /><rect x={m.l + 2} y={y(targetSec) - 18} width={96} height={16} rx={3} fill="var(--panel)" opacity={0.94} /><text x={m.l + 6} y={y(targetSec) - 5} style={{ fill: 'var(--warn)', fontWeight: 700 }}>Target {fmt(targetSec)}</text></g> : null}
+      {targetSec && targetSec > 0 ? (() => {
+        const ty = y(targetSec);
+        const nearTakt = taktSec > 0 && Math.abs(ty - y(taktSec)) < 22;
+        const boxY = nearTakt ? ty + 4 : ty - 18;
+        const txtY = nearTakt ? ty + 16 : ty - 5;
+        return (
+          <g>
+            <line x1={m.l} x2={W - m.r} y1={ty} y2={ty} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" />
+            <rect x={W - m.r - 98} y={boxY} width={96} height={16} rx={3} fill="var(--panel)" opacity={0.94} />
+            <text x={W - m.r - 6} y={txtY} textAnchor="end" style={{ fill: 'var(--warn)', fontWeight: 700 }}>Target {fmt(targetSec)}</text>
+          </g>
+        );
+      })() : null}
     </svg>
   );
 }

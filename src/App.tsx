@@ -58,16 +58,21 @@ export function App() {
   const [renameDraft, setRenameDraft] = useState('');
   const lang = ui.prefs.lang ?? 'en';
 
+  const view = ui.view;
+  const viewLabel = tr(lang, `nav.${view}` as I18nKey) || VIEW_LABELS[view];
+
   useEffect(() => {
     const root = document.documentElement;
+    root.lang = lang;
     root.dataset.theme = ui.prefs.theme;
     root.dataset.density = ui.prefs.density ?? 'standard';
     root.dataset.colorblind = ui.prefs.colorblindPalette ? 'true' : 'false';
     root.dataset.reducedMotion = ui.prefs.reducedMotion ? 'true' : 'false';
     root.dataset.presentation = presentationMode ? 'true' : 'false';
     const scale = Math.max(90, Math.min(115, ui.prefs.fontScalePct ?? 100));
-    root.style.fontSize = `${(14 * scale) / 100}px`;
-  }, [ui.prefs.theme, ui.prefs.density, ui.prefs.colorblindPalette, ui.prefs.reducedMotion, ui.prefs.fontScalePct, presentationMode]);
+    root.style.fontSize = `${(87.5 * scale) / 100}%`;
+    document.title = `${viewLabel} | TickTakt`;
+  }, [lang, viewLabel, ui.prefs.theme, ui.prefs.density, ui.prefs.colorblindPalette, ui.prefs.reducedMotion, ui.prefs.fontScalePct, presentationMode]);
 
   useEffect(() => {
     const h = () => { void store.flushSave(); void store.autosaver.flush(); };
@@ -88,7 +93,6 @@ export function App() {
     return () => window.removeEventListener('keydown', h);
   }, [presentationMode]);
 
-  const view = ui.view;
   const pillar = viewPillar(view);
   const isCapture = view === 'phase1';
   const sim = project.kaizen.active;
@@ -135,8 +139,9 @@ export function App() {
 
   return (
     <div className={`app ${ui.prefs.sidebarCollapsed ? 'collapsed' : ''} ${sim && !isCapture ? 'sim-active' : ''}`} data-view={view} data-pillar={pillar} data-mode={sim ? 'simulation' : 'measured'}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar onOpenSettings={openSettings} />
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
         <div className="topbar">
           <FileMenu />
           {renaming ? (
@@ -186,16 +191,17 @@ export function App() {
           ) : (
             <span className="badge" id="mode-badge-measured" title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={12} /> {tr(lang, 'topbar.measuredBadge')}</span>
           )}
-          <button className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
-          <button className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
+          <button type="button" className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
+          <button type="button" className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
           <button
             type="button"
             id="btn-presentation-mode"
             className={`btn sm ${presentationMode ? 'primary' : ''}`}
             title={tr(lang, 'set.presMode')}
+            aria-label={tr(lang, 'topbar.present')}
             onClick={() => setPresentationMode(p => !p)}
           >
-            <Icon name="present" size={13} /> {tr(lang, 'topbar.present')}
+            <Icon name="present" size={13} /> <span className="topbar-btn-label">{tr(lang, 'topbar.present')}</span>
           </button>
           <button
             type="button"
@@ -205,12 +211,12 @@ export function App() {
             aria-label={tr(lang, 'topbar.settings')}
             onClick={() => openSettings('appearance')}
           >
-            <Icon name="settings" size={13} /> {tr(lang, 'topbar.settings')}
+            <Icon name="settings" size={13} /> <span className="topbar-btn-label">{tr(lang, 'topbar.settings')}</span>
           </button>
         </div>
         {sim && !isCapture ? (
           <div className="sim-banner no-print" id="sim-banner">
-            <span className="row" style={{ gap: 6 }}><Icon name="flask" size={14} /> <span><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
+            <span className="row" style={{ gap: 6, minWidth: 0 }}><Icon name="flask" size={14} /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
             <span className="spacer" />
             <label className="row small" style={{ gap: 4 }}>
               <span>{tr(lang, 'sim.fixedTakt')}</span>
@@ -234,7 +240,7 @@ export function App() {
                 <button type="button" className="btn sm ghost" id="btn-clear-sim-takt" title="Reset to measured Takt" onClick={() => store.commit(p => setSimTakt(p, undefined))}>×</button>
               ) : null}
             </label>
-            <button className="btn sm" onClick={() => store.setSimulationMode(false)}>{tr(lang, 'topbar.simReturn')}</button>
+            <button type="button" className="btn sm" onClick={() => store.setSimulationMode(false)}>{tr(lang, 'topbar.simReturn')}</button>
           </div>
         ) : null}
         <div className={`content ${isCapture ? 'flush' : ''}`}>
@@ -299,7 +305,22 @@ export function App() {
       })() : null}
       <TooltipOverlay />
       <TableColumnResizer />
-      {ui.toast ? <div className="toast" role="status" id="toast">{ui.toast}</div> : null}
+      <div
+        className="toast-region"
+        role="status"
+        aria-live="polite"
+        onMouseEnter={() => store.pauseToast()}
+        onMouseLeave={() => store.resumeToast()}
+        onFocus={() => store.pauseToast()}
+        onBlur={() => store.resumeToast()}
+      >
+        {ui.toast ? (
+          <div className="toast" id="toast">
+            <span>{ui.toast}</span>
+            <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => store.clearToast()}>✕</button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

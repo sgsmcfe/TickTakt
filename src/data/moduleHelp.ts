@@ -198,9 +198,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Sélectionnez votre mode dans la barre de contexte : Video Timing (vidéo locale ou démo) ou Live Stopwatch (0 vidéo requise pour le chronométrage Gemba en direct).",
         "Réglez le filtre Focus (All, Time Study, SMED) et le routage opérateur (Auto suit l’opérateur par défaut de l’opération ; Override force l’opérateur sélectionné).",
-        "Lancez la lecture ou le chronomètre, puis tapez les raccourcis A–Z (ou cliquez les cartes) à chaque transition ; avec Auto-Chain (Enter), la fin d’un élément démarre immédiatement le suivant.",
+        "Choisissez le mode Single (exclusif : démarrer une opération clôture automatiquement l’élément en cours) ou Parallel (`#btn-capture-parallel`, chronométrage simultané multi-opérations/machines), puis lancez la lecture ou le chronomètre et tapez A–Z à chaque transition ; avec Auto-Chain (`Enter`), la fin d’un élément démarre le suivant.",
+        "Utilisez `Alt+Shift+S` pour arrêter d’un coup toutes les captures ouvertes, `Alt+X` pour scinder la prise sélectionnée au curseur de lecture, ou `+ Take` (`#btn-quick-add-take`) pour saisir rapidement une prise manuelle.",
         "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le Lap Feed — chaque prise conserve un ancrage immuable (V#-T#### ou LIVE#-T####).",
-        "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster Start / End (±1s) ou coller deux prises adjacentes (Link) dans l’inspecteur.",
+        "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster directement `Dur. (s)` (`#obs-dur`), Start / End (`±1s`) ou coller deux prises adjacentes (`Link`) dans l’inspecteur.",
         "Ajustez l’échelle de la règle directement dans l’en-tête de la fenêtre Timeline (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit` ou `Ctrl+Molette`).",
       ],
       formulas: [
@@ -226,7 +227,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'La précision du chronométrage vidéo dépend du pas d’image du navigateur (~16–33 ms).',
       ],
       tips: [
-        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
+        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause, `Alt+Shift+S` pour tout arrêter, `Alt+X` pour scinder au curseur et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
         'Cliquez sur ♻ Mudas & notes déclarés pour réutiliser en 1 clic une cause déjà documentée dans l’étude.',
       ],
     },
@@ -238,9 +239,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).",
         "Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).",
-        "Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.",
+        "Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing), then start playback or the live stopwatch and press A–Z at each transition; with Auto-Chain (`Enter`), ending one element immediately starts the next.",
+        "Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead, or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.",
         "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).",
-        "Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.",
+        "Click any observation in the timeline or Lap Feed to fine-tune `Dur. (s)` (`#obs-dur`) directly, adjust Start / End (`±1s`), or Link adjacent takes in the inspector.",
         "Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).",
       ],
       formulas: [
@@ -266,7 +268,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Video timestamp resolution depends on browser frame step (~16–33 ms).',
       ],
       tips: [
-        'Use A–Z hotkeys to start/stop, Space for Play/Pause, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
+        'Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
         'Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.',
       ],
     },
@@ -1155,7 +1157,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Choisissez le format souhaité : SOP (Work Element Sheet) pour les étapes clés et photos, ou SWS (Standardized Work Sheet) combinant séquence, trajet A* et temps de cycle.",
         "Capturez une image depuis la vidéo sur une prise donnée (Capture frame) : le floutage mosaïque irréversible côté client protège automatiquement les visages avant toute sauvegarde.",
         "Complétez le Scoring Ergonomique REBA (1–15) / RULA (1–7) sur 9 facteurs posturaux : un score élevé (REBA >= 8 ou RULA >= 5) permet de créer en 1 clic une carte PDCA Ergonomie.",
-        "Renseignez l’historique de révision (auteur, version, approbateur) et cliquez sur Print / PDF A3 pour afficher la fiche au poste.",
+        "Renseignez la barre de gouvernance documentaire dans `#sop-governance` (Auteur `#in-sop-author`, Réviseur `#in-sop-reviewer`, Version `#in-sop-version`, Statut `Draft / Reviewed / Approved` `#sel-sop-status`, Date d’application `#in-sop-date`) et cliquez sur Print / PDF A3 pour afficher la fiche au poste.",
       ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Tronc, Cou, Jambes) + Charge,  Table_B(Bras, Avant-bras, Poignet) + Prise ) + Activité',
@@ -1190,8 +1192,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.",
         "Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.",
-        "Click the step's \"REBA/RULA\" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.",
-        "Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
+        "Click the step's \"REBA/RULA\" button (or the REBA score badge) to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.",
+        "Fill in the Document Governance bar in `#sop-governance` (Author `#in-sop-author`, Reviewer `#in-sop-reviewer`, Version `#in-sop-version`, Status `Draft / Reviewed / Approved` `#sel-sop-status`, Effective Date `#in-sop-date`) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
       ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Trunk, Neck, Legs) + Load,  Table_B(UpperArm, LowerArm, Wrist) + Coupling ) + Activity',

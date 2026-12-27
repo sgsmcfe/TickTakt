@@ -971,13 +971,20 @@ export function evaluateScenario(
   };
 }
 
-/** Future-state helper: create a Water Spider and move every off-cycle task onto it. */
+/** Future-state helper: create a Water Spider (or reuse an existing support operator) and move non-SMED off-cycle tasks onto it. */
 export function addWaterSpider(project: Project, view: YamView): KaizenState {
   const k = project.kaizen;
-  const id = k.virtualBars.find(v => v.id.startsWith('ws-'))?.id ?? `ws-${k.virtualBars.length + 1}`;
-  const virtualBars = k.virtualBars.some(v => v.id === id) ? k.virtualBars : [...k.virtualBars, { id, name: view === 'operator' ? 'Water Spider' : 'Support Station' }];
+  const supportOp = view === 'operator' ? project.operators.find(o => o.role === 'support') : undefined;
+  const targetId = supportOp?.id ?? (k.virtualBars.find(v => v.id.startsWith('ws-'))?.id ?? `ws-${k.virtualBars.length + 1}`);
+  const virtualBars = supportOp || k.virtualBars.some(v => v.id === targetId)
+    ? k.virtualBars
+    : [...k.virtualBars, { id: targetId, name: view === 'operator' ? 'Water Spider' : 'Support Station' }];
   const moves = { ...k.moves };
-  for (const op of project.operations) if (op.scope === 'off_cycle') moves[op.id] = id;
+  for (const op of project.operations) {
+    if (op.scope === 'off_cycle' && op.frequencyConfig?.mode !== 'per_changeover') {
+      moves[op.id] = targetId;
+    }
+  }
   return { ...k, active: true, virtualBars, moves };
 }
 export function moveOperation(k: KaizenState, operationId: string, barKey: string): KaizenState {

@@ -13,7 +13,15 @@ import { sortedOps, updateOperation } from '../../state/actions';
 import { captureOperationSnapshot, readImageFileSnapshot } from '../../utils/videoSnapshot';
 import { blurSnapshotDataUrl } from '../../utils/privacyBlur';
 import { printReport } from '../../export/imageExport';
-import type { Observation, Operation, OperationSopStep, SopAnnotation } from '../../types/domain';
+import type { Observation, Operation, OperationSopStep, SopAnnotation, StudyGovernance } from '../../types/domain';
+
+const DEFAULT_GOVERNANCE: StudyGovernance = {
+  status: 'draft',
+  version: '1.0',
+  author: '',
+  reviewer: '',
+  effectiveDate: '',
+};
 
 export function StandardWorkSopView() {
   const { project, ui, store } = useStudy();
@@ -165,6 +173,11 @@ export function StandardWorkSopView() {
     upSop(opId, { annotations: prev.filter(a => a.id !== annId) });
   };
 
+  const gov: StudyGovernance = { ...DEFAULT_GOVERNANCE, ...project.governance };
+  const upGov = (patch: Partial<StudyGovernance>) =>
+    store.commit(p => ({ ...p, governance: { ...DEFAULT_GOVERNANCE, ...p.governance, ...patch } }), 'gov');
+  const hasVideoSource = project.videos.some(v => !v.isLiveStopwatch && (Boolean(ui.videoUrls[v.id]) || Boolean(v.isSyntheticDemo)));
+
   return (
     <div id="view-sop">
       {pageTitle(
@@ -183,7 +196,7 @@ export function StandardWorkSopView() {
         <div className="row wrap no-print">
           <Seg<'sop' | 'sws'> label="Document type" value={docMode} onChange={setDocMode}
             options={[{ v: 'sop', l: <><Icon name="sop" size={13} /> TWI SOP / WES</> }, { v: 'sws', l: <><Icon name="map" size={13} /> Standardized Work Sheet (SWS)</> }]} />
-          <button className="btn sm primary" id="btn-print-sop" onClick={() => printReport()}><Icon name="printer" size={13} /> Print / Save PDF</button>
+          <button type="button" className="btn sm primary" id="btn-print-sop" onClick={() => printReport()}><Icon name="printer" size={13} /> Print / Save PDF</button>
         </div>
       }>
         <div className="row wrap">
@@ -196,6 +209,27 @@ export function StandardWorkSopView() {
             </select>
           </label>
         </div>
+        <div className="row wrap" style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+          <label className="field" style={{ flex: '1 1 150px' }}>Author
+            <input id="in-sop-author" type="text" value={gov.author} placeholder="Process engineer" onChange={e => upGov({ author: e.target.value })} />
+          </label>
+          <label className="field" style={{ flex: '1 1 150px' }}>Reviewer
+            <input id="in-sop-reviewer" type="text" value={gov.reviewer} placeholder="Team lead / EHS" onChange={e => upGov({ reviewer: e.target.value })} />
+          </label>
+          <label className="field" style={{ flex: '0 1 90px' }}>Version
+            <input id="in-sop-version" type="text" value={gov.version} placeholder="1.0" onChange={e => upGov({ version: e.target.value })} />
+          </label>
+          <label className="field" style={{ flex: '0 1 130px' }}>Status
+            <select id="sel-sop-status" value={gov.status} onChange={e => upGov({ status: e.target.value as StudyGovernance['status'] })}>
+              <option value="draft">Draft</option>
+              <option value="reviewed">Reviewed</option>
+              <option value="approved">Approved</option>
+            </select>
+          </label>
+          <label className="field" style={{ flex: '0 1 150px' }}>Effective Date
+            <input id="in-sop-date" type="date" value={gov.effectiveDate} onChange={e => upGov({ effectiveDate: e.target.value })} />
+          </label>
+        </div>
       </Card>
 
       <div style={{ height: 14 }} />
@@ -206,6 +240,8 @@ export function StandardWorkSopView() {
         <div className="col" id="sop-steps-list">
           {steps.map(({ op, seq, dur, cum, station, operator, reba, obs, opTakes, lrtIds }) => {
             const sop = op.sop ?? {};
+            const obsVideo = obs ? project.videos.find(v => v.id === obs.videoId) : undefined;
+            const isObsLive = !obs || Boolean(obsVideo?.isLiveStopwatch) || obs.videoId.startsWith('live-');
             return (
               <Card key={op.id} id={`sop-card-${op.id}`} title={
                 <div className="row wrap">
@@ -218,7 +254,17 @@ export function StandardWorkSopView() {
                 <div className="row wrap">
                   <span className="mono" style={{ fontWeight: 700 }}>{fmt(dur)}</span>
                   <span className="small muted">(Σ {fmt(cum)})</span>
-                  {reba.assessed ? <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.finalScore}</span> : null}
+                  {reba.assessed ? (
+                    <button
+                      type="button"
+                      className="badge"
+                      style={{ background: reba.color, color: '#fff', borderColor: reba.color, cursor: 'pointer' }}
+                      title="Edit 9-factor REBA / RULA ergonomic posture score"
+                      onClick={() => store.setUiFlag({ editingOpId: op.id })}
+                    >
+                      REBA {reba.finalScore}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn sm no-print"
@@ -240,12 +286,21 @@ export function StandardWorkSopView() {
                       ))}
                     </select>
                   ) : null}
-                  {obs ? (
+                  {obs && !isObsLive ? (
                     <button type="button" className="btn sm no-print" data-sop-clips={op.id} onClick={() => store.openOpClips(op.id, { filter: 'lrt', initialObsId: obs.id })}>
                       ▶ Clip{opTakes.length > 1 ? `s (${opTakes.length})` : ''}
                     </button>
                   ) : null}
-                  <button type="button" className="btn sm no-print" data-sop-capture={op.id} onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}><Icon name="camera" size={13} /> Capture frame</button>
+                  <button
+                    type="button"
+                    className="btn sm no-print"
+                    data-sop-capture={op.id}
+                    disabled={!hasVideoSource}
+                    title={hasVideoSource ? 'Capture frame from video or stage preview' : 'No video track loaded — upload a photo or attach a video to capture frames'}
+                    onClick={() => void captureForOp(op, `${seq}. ${op.name}`, obs)}
+                  >
+                    <Icon name="camera" size={13} /> Capture frame
+                  </button>
                   <label className="btn sm no-print" style={{ cursor: 'pointer' }}>
                     <Icon name="folder" size={13} /> Upload photo
                     <input type="file" accept="image/*" hidden data-sop-upload={op.id} onChange={e => void uploadForOp(op.id, e)} />
@@ -373,8 +428,8 @@ export function StandardWorkSopView() {
         </div>
       ) : (
         <Card title="Standardized Work Sheet (SWS) — Floor Flow & Control Symbols" id="sws-sheet">
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(460px, 1fr))', gap: 14, alignItems: 'start' }}>
-            <div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(380px, 100%), 1fr))', gap: 14, alignItems: 'start' }}>
+            <div style={{ minWidth: 0 }}>
               <svg viewBox={`0 0 ${project.layout.gridCols * 14} ${project.layout.gridRows * 14}`} className="chart" style={{ border: '1px solid var(--border)', borderRadius: 4 }}>
                 {project.layout.blocks.map(b => (
                   <g key={b.id}>
@@ -394,17 +449,18 @@ export function StandardWorkSopView() {
                 Total walk: <b>{spag.totalPerPiece.toFixed(1)} m/pc</b> ({fmt(spag.walkSecPerPiece)}) · Cycle: <b>{fmt(totalStepTime)}</b> vs Takt <b>{fmt(takt.taktSec)}</b>
               </p>
             </div>
-            <div className="tablewrap" style={{ maxHeight: 460 }}>
+            <div className="tablewrap" tabIndex={0} role="region" aria-label="Standardized Work Sheet sequence table" style={{ maxHeight: 460, minWidth: 0 }}>
               <table className="t" data-sticky-cols="2">
-                <thead><tr><th>#</th><th>Step</th><th>Station</th><th>Symbols</th><th className="num">Std Time</th></tr></thead>
+                <caption className="visually-hidden">Standardized Work Sheet steps, stations, control symbols, and standard times</caption>
+                <thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Station</th><th scope="col">Symbols</th><th scope="col" className="num">Std Time</th></tr></thead>
                 <tbody>
                   {steps.map(({ op, seq, dur, station }) => (
                     <tr key={op.id}>
                       <td className="mono"><b>{seq}</b></td>
-                      <td>{op.name}</td>
-                      <td>{station}</td>
+                      <td style={{ whiteSpace: 'normal' }}>{op.name}</td>
+                      <td style={{ whiteSpace: 'normal' }}>{station}</td>
                       <td>
-                        <span className="row" style={{ gap: 4 }}>
+                        <span className="row wrap" style={{ gap: 4 }}>
                           <span className="badge" style={{ borderColor: CAT_COLOR[op.category] }}>{op.category}</span>
                           {op.sop?.safetyNotes ? <span className="badge good" title={op.sop.safetyNotes}><Icon name="shield" size={11} /> Safety</span> : null}
                           {op.sop?.qualityCheck ? <span className="badge warn" title={op.sop.qualityCheck}>◆ Quality</span> : null}

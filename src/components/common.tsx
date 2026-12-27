@@ -19,10 +19,66 @@ export function Kpi({ label, value, tone, sub, id }: { label: string; value: Rea
 export function Card({ title, actions, children, id, flush }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; id?: string; flush?: boolean }) {
   return (
     <section className="card" id={id}>
-      {title || actions ? <header><h3>{title}</h3><span className="spacer" />{actions}</header> : null}
+      {title || actions ? <div className="card-head"><h2>{title}</h2><span className="spacer" />{actions}</div> : null}
       <div className={flush ? '' : 'body'}>{children}</div>
     </section>
   );
+}
+
+/** Hook for native <dialog> modal lifecycle with jsdom fallback, Escape/backdrop close, and focus restoration. */
+export function useNativeDialog(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!open || !el) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!el.open) {
+      if (typeof el.showModal === 'function') {
+        try { el.showModal(); } catch { el.setAttribute('open', ''); }
+      } else {
+        el.setAttribute('open', '');
+      }
+    }
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      onCloseRef.current();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    const handleBackdrop = (e: MouseEvent) => {
+      if (e.target === el) onCloseRef.current();
+    };
+    el.addEventListener('cancel', handleCancel);
+    el.addEventListener('keydown', handleKey);
+    window.addEventListener('keydown', handleKey);
+    el.addEventListener('click', handleBackdrop);
+    return () => {
+      el.removeEventListener('cancel', handleCancel);
+      el.removeEventListener('keydown', handleKey);
+      window.removeEventListener('keydown', handleKey);
+      el.removeEventListener('click', handleBackdrop);
+      if (el.open) {
+        if (typeof el.close === 'function') {
+          try { el.close(); } catch { el.removeAttribute('open'); }
+        } else {
+          el.removeAttribute('open');
+        }
+      }
+      if (openerRef.current && openerRef.current.isConnected) {
+        try { openerRef.current.focus(); } catch { /* noop */ }
+      }
+    };
+  }, [open]);
+
+  return ref;
 }
 
 /** Wraps an SVG chart with a PNG export button. The SVG must be passed as children. */
@@ -48,16 +104,23 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
 }
 
 /** Number input that tolerates intermediate states (empty, "1.") while typing and only commits finite numbers. */
-export function NumField({ value, onChange, min, max, step, label, id, width, int }: {
-  value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; label?: string; id?: string; width?: number; int?: boolean;
+export function NumField({ value, onChange, min, max, step, label, ariaLabel, id, width, int }: {
+  value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; label?: string; ariaLabel?: string; id?: string; width?: number; int?: boolean;
 }) {
   const [txt, setTxt] = useState(String(Number.isFinite(value) ? value : 0));
+  const [interacted, setInteracted] = useState(false);
   const focused = useRef(false);
   useEffect(() => { if (!focused.current) setTxt(String(Number.isFinite(value) ? value : 0)); }, [value]);
+  const parsed = Number(txt);
+  const invalid = interacted && (txt.trim() === '' || !Number.isFinite(parsed)
+    || (min !== undefined && parsed < min)
+    || (max !== undefined && parsed > max));
   const input = (
     <input id={id} type="number" value={txt} min={min} max={max} step={step ?? (int ? 1 : 'any')} style={width ? { width } : undefined}
+      aria-label={ariaLabel}
+      aria-invalid={invalid ? 'true' : undefined}
       onFocus={() => { focused.current = true; }}
-      onBlur={() => { focused.current = false; setTxt(String(Number.isFinite(value) ? value : 0)); }}
+      onBlur={() => { focused.current = false; setInteracted(true); setTxt(String(Number.isFinite(value) ? value : 0)); }}
       onChange={e => {
         setTxt(e.target.value);
         let n = Number(e.target.value);

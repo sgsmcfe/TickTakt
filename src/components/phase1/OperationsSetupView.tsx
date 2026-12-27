@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addOperation, addSimStep, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
+  addMudaTag, addOperation, addSimStep, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
   getOperationKind, parseOffCycleCsv, reorderOperation, sortedOps, updateOperation, updateSimStep,
   type OperationKind,
 } from '../../state/actions';
@@ -62,6 +62,7 @@ export function OperationsSetupView() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [dragArmedId, setDragArmedId] = useState<string | null>(null);
+  const [newMudaName, setNewMudaName] = useState('');
 
   const ops = useMemo(() => sortedOps(project), [project]);
   const machineOps = useMemo(() => ops.filter(o => o.category === 'MACHINE'), [ops]);
@@ -157,6 +158,9 @@ export function OperationsSetupView() {
               </button>
             </>
           ) : null}
+          <button type="button" className="btn sm" id="btn-ops-open-layout" onClick={() => store.setView('layout')}>
+            <Icon name="map" size={13} /> Shopfloor &amp; Line Setup →
+          </button>
         </header>
 
         {sim ? (
@@ -749,6 +753,49 @@ export function OperationsSetupView() {
               }} />
           </div>
           <span className="small muted">Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds.</span>
+        </div>
+      </Card>
+
+      <Card title={`Custom Muda Tags (${project.mudaTags.length})`} id="card-custom-muda-tags">
+        <div className="col" style={{ gap: 8 }}>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {project.mudaTags.map(m => (
+              <span key={m.id} className="badge" style={{ borderColor: m.color }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: m.color, display: 'inline-block' }} />
+                {m.name}
+              </span>
+            ))}
+          </div>
+          <div className="row wrap" style={{ gap: 6 }}>
+            <input
+              id="in-new-muda-name"
+              type="text"
+              placeholder="New custom Muda tag…"
+              aria-label="New custom Muda tag name"
+              value={newMudaName}
+              onChange={e => setNewMudaName(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && newMudaName.trim()) {
+                  store.commit(p => addMudaTag(p, newMudaName).project);
+                  setNewMudaName('');
+                }
+              }}
+              style={{ flex: '1 1 220px', maxWidth: 320 }}
+            />
+            <button
+              type="button"
+              id="btn-add-muda-tag"
+              className="btn sm primary"
+              disabled={!newMudaName.trim()}
+              onClick={() => {
+                if (!newMudaName.trim()) return;
+                store.commit(p => addMudaTag(p, newMudaName).project);
+                setNewMudaName('');
+              }}
+            >
+              ＋ Add Muda tag
+            </button>
+          </div>
         </div>
       </Card>
     </div>

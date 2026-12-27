@@ -225,8 +225,25 @@ export function VideoPlayerPanel() {
           <div className="empty" style={{ color: 'var(--transport-text)' }}>
             <p>No video in this study yet.</p>
             <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>＋ Add a video file</button>
-              <button className="btn" id="btn-live-stopwatch-empty" onClick={() => store.startLiveStopwatch()}><Icon name="stopwatch" size={14} /> Open Live Stopwatch (No Video)</button>
+              <button type="button" className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>＋ Add a video file</button>
+              <button
+                type="button"
+                className="btn"
+                id="btn-live-stopwatch-empty"
+                style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.startLiveStopwatch()}
+              >
+                <Icon name="stopwatch" size={14} /> Open Live Stopwatch (No Video)
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                id="btn-sample-demo-video-empty"
+                style={{ color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.addSampleDemoVideo()}
+              >
+                Try sample demo video
+              </button>
             </div>
             <p className="small" style={{ color: 'var(--transport-muted)' }}>Videos stay on your computer — they are never uploaded.</p>
           </div>

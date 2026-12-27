@@ -23,8 +23,8 @@ export type ViewId =
   | 'pdca' | 'sop' | 'compare';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  ops_setup: 'Operations & Stations',
-  layout: 'Shopfloor Layout',
+  ops_setup: 'Operations & Steps',
+  layout: 'Shopfloor & Line Setup',
   phase1: 'Video & Live Timing',
   settings: 'Methodology & Rules',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
@@ -76,7 +76,7 @@ export interface PipClip {
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureParallel: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; loopScope: LoopScope; videoLoop: boolean; cycleRegime: 'steady' | 'first';
@@ -133,7 +133,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
       tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
@@ -311,6 +311,18 @@ export class StudyStore {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.setUi({ toast: undefined }), 3500);
   }
+  pauseToast() {
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
+  }
+  resumeToast() {
+    if (!this.ui.toast) return;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined }), 2500);
+  }
+  clearToast() {
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
+    if (this.ui.toast) this.setUi({ toast: undefined });
+  }
 
   /* ---------- project mutation with undo ---------- */
   commit(fn: (p: Project) => Project, coalesceKey = '') {
@@ -476,7 +488,7 @@ export class StudyStore {
       Pick<
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
-        | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
+        | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
       >
@@ -1010,6 +1022,31 @@ export class StudyStore {
     this.toast('Live Stopwatch started — press Enter or A–Z to time steps');
     return id;
   }
+  /** Add a lightweight synthetic demo video track to the current study so Phase 1 capture can be tried without a file. */
+  addSampleDemoVideo(): string {
+    const existing = this.project.videos.find(v => v.isSyntheticDemo && !v.isLiveStopwatch);
+    if (existing) {
+      this.setUi({ view: 'phase1', activeVideoId: existing.id, drawerOpen: false });
+      this.media.attach(null);
+      this.media.setLive(false);
+      this.media.setDuration(existing.durationSec);
+      this.media.seek(0);
+      return existing.id;
+    }
+    const id = uid('vid');
+    const durationSec = 180;
+    this.commit(p => touch({
+      ...p,
+      videos: [...p.videos, { id, name: 'Sample Demo Stage', durationSec, fileName: 'synthetic-demo', isSyntheticDemo: true }],
+    }));
+    this.setUi({ view: 'phase1', activeVideoId: id, drawerOpen: false });
+    this.media.attach(null);
+    this.media.setLive(false);
+    this.media.setDuration(durationSec);
+    this.media.seek(0);
+    this.toast('Sample demo stage added — press Space to play or A–Z to time');
+    return id;
+  }
   /** Switch directly from SMED Analysis to Live Stopwatch or Video Timing focused on SMED capture. */
   timeSmedStep(opId: string, mode: 'live' | 'video' = 'live') {
     const op = this.project.operations.find(o => o.id === opId);
@@ -1127,12 +1164,23 @@ export class StudyStore {
         this.media.setRate(1); this.media.setLive(true); this.media.play();
       }
       const ts = at ?? this.media.state.time;
+      // Single (exclusive lap-split) mode: close other open non-MACHINE manual timers at ts before starting the new one.
+      if (!this.ui.captureParallel && op.category !== 'MACHINE') {
+        const toClose = Object.keys(this.ui.openCaptures).filter(id => {
+          if (id === operationId) return false;
+          const otherOp = this.project.operations.find(o => o.id === id);
+          return otherOp ? otherOp.category !== 'MACHINE' : true;
+        });
+        for (const id of toClose) {
+          this.stopCapture(id, ts, { forceChain: false, skipAutoPause: true });
+        }
+      }
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [operationId]: this.buildOpen(op, ts) } });
       return;
     }
     this.stopCapture(operationId, at ?? this.media.state.time);
   }
-  stopCapture(operationId: string, at = this.media.state.time, opts?: { forceChain?: boolean }) {
+  stopCapture(operationId: string, at = this.media.state.time, opts?: { forceChain?: boolean; skipAutoPause?: boolean }) {
     const open = this.ui.openCaptures[operationId];
     if (!open) return;
     const rest = { ...this.ui.openCaptures }; delete rest[operationId];
@@ -1172,7 +1220,43 @@ export class StudyStore {
       return updated;
     });
     if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
-    if (this.ui.autoPause && !next) this.media.pause();
+    if (this.ui.autoPause && !next && !opts?.skipAutoPause) this.media.pause();
+  }
+  /** Stop every running capture at the given timestamp without chaining. */
+  stopAllCaptures(at = this.media.state.time) {
+    const ids = Object.keys(this.ui.openCaptures);
+    if (!ids.length) return;
+    ids.forEach((id, idx) => this.stopCapture(id, at, { forceChain: false, skipAutoPause: idx < ids.length - 1 }));
+    this.toast(`Stopped ${ids.length} running timer${ids.length > 1 ? 's' : ''}`);
+  }
+  /** Split the selected observation at the current playhead time (Alt+X). */
+  splitSelectedAtPlayhead() {
+    const id = this.ui.selectedObsId;
+    if (!id) { this.toast('Select a take first to split at playhead'); return; }
+    const o = this.project.observations.find(x => x.id === id);
+    const t = this.media.state.time;
+    if (!o || t <= o.startSec + 0.05 || t >= o.endSec - 0.05) {
+      this.toast('Move playhead inside the selected take to split it');
+      return;
+    }
+    this.splitObs(id, t);
+  }
+  /** Quickly log a manual observation duration on the active video/live session. */
+  addManualObservation(operationId: string, durationSec: number): boolean {
+    const op = this.project.operations.find(o => o.id === operationId);
+    if (!op || !Number.isFinite(durationSec) || durationSec <= 0) return false;
+    if (!this.project.operators.length) { this.toast('Add an operator first'); return false; }
+    const videoId = this.ui.activeVideoId || this.ensureLiveSession();
+    const vidObs = this.project.observations.filter(o => o.videoId === videoId);
+    const lastEnd = vidObs.reduce((m, o) => Math.max(m, o.endSec), 0);
+    const startSec = +Math.max(lastEnd, this.media.state.time).toFixed(3);
+    const endSec = +(startSec + durationSec).toFixed(3);
+    const obs = finishCapture(this.project, this.buildOpen(op, startSec), endSec, videoId);
+    if (!obs) return false;
+    this.commit(p => addObservation(p, obs));
+    this.setUi({ selectedObsId: obs.id, selectedObsIds: [obs.id] });
+    this.toast(`Added ${durationSec.toFixed(1)}s take for "${op.name}"`);
+    return true;
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
   /** Visible operations list in Phase 1 & Live (respects captureScope, operator filter, and station filter). */

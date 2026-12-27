@@ -61,7 +61,6 @@ export function YamazumiView() {
     return map;
   }, [colorByErgo, project.operations]);
   const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
-  const hasErgoData = useMemo(() => project.operations.some(o => Boolean(o.ergo)), [project.operations]);
   const takt = computeTakt(project.takt);
   const effectiveTakt = shown.kpis.taktSec > 0 ? shown.kpis.taktSec : (activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec);
   const effectiveTarget = effectiveTakt * (project.takt.targetCyclePct / 100);
@@ -285,9 +284,9 @@ export function YamazumiView() {
             <div className="row wrap" style={{ marginBottom: 10 }}>
               {!activeScenario ? (
                 <>
-                  <button className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}><Icon name="scale" size={14} /> Auto-balance (RPW + PERT)</button>
-                  <button className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}><Icon name="route" size={14} /> Add Water Spider (move all off-cycle tasks)</button>
-                  <button className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
+                  <button type="button" className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}><Icon name="scale" size={14} /> Auto-balance (RPW + PERT)</button>
+                  <button type="button" className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}><Icon name="route" size={14} /> Add Water Spider (move all off-cycle tasks)</button>
+                  <button type="button" className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
                 </>
               ) : null}
               <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label="Eliminate Muda operations" />
@@ -730,13 +729,14 @@ export function YamazumiView() {
       </>
       ) : null}
 
-      {(colorByErgo || hasErgoData) ? (
+      {colorByErgo ? (
         <>
           <div style={{ height: 14 }} />
           <Card title="REBA Ergonomic Exposure by Operator / Station" id="ergo-exposure-panel" flush>
             <div className="tablewrap" style={{ border: 0 }}>
               <table className="t" id="table-ergo-exposure">
-                <thead><tr><th>Bar</th><th className="num">Assessed Ops</th><th className="num">Time-Weighted REBA</th><th className="num">Peak REBA</th><th className="num">High-Risk Time (REBA ≥ 8)</th><th>Flag</th></tr></thead>
+                <caption className="visually-hidden">REBA ergonomic exposure by operator or station</caption>
+                <thead><tr><th scope="col">Bar</th><th scope="col" className="num">Assessed Ops</th><th scope="col" className="num">Time-Weighted REBA</th><th scope="col" className="num">Peak REBA</th><th scope="col" className="num">High-Risk Time (REBA ≥ 8)</th><th scope="col">Flag</th></tr></thead>
                 <tbody>
                   {ergoExposure.map(er => (
                     <tr key={er.barKey}>
@@ -760,9 +760,10 @@ export function YamazumiView() {
             </div>
             <div className="tablewrap" style={{ border: 0 }}>
               <table className="t" id="table-ergo-ops" data-sticky-cols="2">
-                <thead><tr><th style={{ width: 48 }}>#</th><th>Operation</th><th>REBA Score</th><th>1-Click Posture Preset</th><th>Fine-tune</th><th /></tr></thead>
+                <caption className="visually-hidden">Quick REBA posture scoring and fine-tuning per manual operation</caption>
+                <thead><tr><th scope="col" style={{ width: 48 }}>#</th><th scope="col">Operation</th><th scope="col">REBA Score</th><th scope="col">1-Click Posture Preset</th><th scope="col">Fine-tune</th><th scope="col" /></tr></thead>
                 <tbody>
-                  {sortedOps(project).filter(o => o.category !== 'MACHINE').map((op, idx) => {
+                  {sortedOps(project).filter(o => o.category !== 'MACHINE' && !(o.scope === 'off_cycle' && o.frequencyConfig?.mode === 'per_changeover')).map((op, idx) => {
                     const curErgo = op.ergo ?? DEFAULT_ERGO;
                     const curReba = op.ergo ? computeReba(op.ergo) : undefined;
                     const expanded = expandedErgoOpId === op.id;
@@ -845,7 +846,7 @@ export function YamazumiView() {
 
       <div style={{ height: 14 }} />
       <Card title="Bar details" flush>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><thead><tr><th>Bar</th><th className="num">VA</th><th className="num">NNVA</th><th className="num">Muda</th><th className="num">Machine</th><th className="num">Off-cycle</th><th className="num">Variation</th><th className="num">Total</th><th className="num">% of takt</th></tr></thead><tbody>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><caption className="visually-hidden">Yamazumi balance breakdown by operator or station</caption><thead><tr><th scope="col">Bar</th><th scope="col" className="num">VA</th><th scope="col" className="num">NNVA</th><th scope="col" className="num">Muda</th><th scope="col" className="num">Machine</th><th scope="col" className="num">Off-cycle</th><th scope="col" className="num">Variation</th><th scope="col" className="num">Total</th><th scope="col" className="num">% of takt</th></tr></thead><tbody>
           {shown.bars.map(b => <tr key={b.key}><td>{b.label}</td><td className="num">{fmt(b.va)}</td><td className="num">{fmt(b.nnva)}</td><td className="num">{fmt(b.muda)}</td><td className="num">{fmt(b.machine)}</td><td className="num">{fmt(b.offCycle)}</td><td className="num">{fmt(b.variation)}</td><td className="num"><b>{fmt(b.total)}</b></td>
             <td className="num" style={{ color: effectiveTakt > 0 && b.total > effectiveTakt ? 'var(--bad)' : undefined }}>{effectiveTakt > 0 ? `${((b.total / effectiveTakt) * 100).toFixed(0)}%` : '—'}</td></tr>)}
         </tbody></table></div>

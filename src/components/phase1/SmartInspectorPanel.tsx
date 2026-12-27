@@ -143,7 +143,7 @@ const LapCard = memo(function LapCard({
           title="Inspect & adjust timestamps, Split, Operator, Station, Masked"
           onClick={() => onToggleDetails(o.id, isExpanded)}
         >
-          {isExpanded ? '▴ Détails' : '▾ Détails'}
+          {isExpanded ? '▴ Details' : '▾ Details'}
         </button>
         <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => onToggleExclude(o.id, !o.excluded)}>
           {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
@@ -168,7 +168,7 @@ const LapCard = memo(function LapCard({
             targetObs={[o]}
             precomputedPresets={declaredPresets}
             onToggle={pr => onToggleDeclaredMuda(o.id, pr)}
-            label="♻ Mudas & notes déclarés :"
+            label="♻ Declared Mudas & notes:"
           />
         </div>
       ) : null}
@@ -406,13 +406,14 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           <div className="row wrap" style={{ gap: 4, alignItems: 'flex-end' }}>
             <button type="button" className="btn sm" data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ←</button>
             <button type="button" className="btn sm" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>-1s</button>
-            <label className="field" style={{ flex: '0 1 60px' }}>Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
+            <label className="field" style={{ flex: '0 1 64px' }}>Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={58} onChange={v => { if (v >= o.endSec) store.moveObs(o.id, v); else store.editObs(o.id, { startSec: v }); }} /></label>
             <button type="button" className="btn sm" data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, store.media.state.time)}>↦ Playhead</button>
-            <label className="field" style={{ flex: '0 1 60px' }}>End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
+            <label className="field" style={{ flex: '0 1 64px' }}>End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={58} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec + 0.05) })} /></label>
+            <label className="field" style={{ flex: '0 1 64px' }}>Dur. (s)<NumField id="obs-dur" value={+dur.toFixed(2)} min={0.05} width={58} onChange={v => store.editObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })} /></label>
             <button type="button" className="btn sm" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s</button>
             <button type="button" className="btn sm" data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ←</button>
             <label className="field" style={{ flex: '0 1 48px' }}>Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
-            <button type="button" className="btn sm" data-tip="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
+            <button type="button" className="btn sm" data-tip="Split at playhead (Alt+X)" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
             {!embedded ? <button type="button" className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button> : null}
             {(o.segmentGroupId || peers.length > 0) ? (
               <span className="row" id="obs-segment-link" style={{ gap: 4 }}>

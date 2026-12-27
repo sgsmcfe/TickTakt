@@ -86,4 +86,41 @@ describe('Study Diff (T0 vs T1 & Kaizen Realization)', () => {
     expect(bnKpi.improved).toBe(true);
     expect(bnKpi.delta).toBeCloseTo(-8, 6);
   });
+
+  it('keeps untouched off-cycle ops at 0% delta and reflects simulated Muda PDCA in Muda lost vs LRT', () => {
+    const p = proj();
+    p.methodology = { ...p.methodology!, pfdAllowancePct: 10 };
+    p.operators = [{ id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' }];
+    p.operations = [
+      op('a', 1, { name: 'Assemble', category: 'VA', defaultOperatorId: 'o1' }),
+      op('off1', 2, {
+        name: 'Replenish tote',
+        scope: 'off_cycle',
+        category: 'NNVA',
+        defaultOperatorId: 'o1',
+        frequencyConfig: { mode: 'every_x_pieces', piecesInterval: 10, timeIntervalSec: 3600, manualDurationSec: 100 },
+      }),
+    ];
+    p.observations = [
+      obs('1', 'a', 'o1', 0, 10),
+      obs('2', 'a', 'o1', 10, 10.5),
+      obs('3', 'a', 'o1', 11, 21),
+      { ...obs('4', 'a', 'o1', 21, 37), mudaTagIds: ['muda-motion'] },
+    ];
+    p.kaizen = {
+      ...p.kaizen,
+      active: true,
+      mudaReductionPct: { 'muda-motion': 100 },
+    };
+
+    const diff = compareStudies(p, p, { baseFuture: false, targetFuture: true });
+    const offRow = diff.ops.find(r => r.operationId === 'off1')!;
+    expect(offRow.deltaSec).toBeCloseTo(0, 6);
+    expect(offRow.deltaPct).toBeCloseTo(0, 6);
+
+    const mudaKpi = diff.kpis.find(k => k.label === 'Muda lost vs LRT')!;
+    expect(mudaKpi.baseVal).toBeGreaterThan(0);
+    expect(mudaKpi.targetVal).toBeLessThan(mudaKpi.baseVal);
+    expect(mudaKpi.improved).toBe(true);
+  });
 });

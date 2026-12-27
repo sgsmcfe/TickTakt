@@ -332,7 +332,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     const fontScale = container.querySelector('#in-pref-fontscale') as HTMLInputElement;
     fireEvent.change(fontScale, { target: { value: '115' } });
     expect(store.state.ui.prefs.fontScalePct).toBe(115);
-    expect(document.documentElement.style.fontSize).toBe('16.1px');
+    expect(document.documentElement.style.fontSize).toBe('100.625%');
 
     fireEvent.click(container.querySelector('#chk-pref-colorblind')!);
     expect(document.documentElement.dataset.colorblind).toBe('true');
