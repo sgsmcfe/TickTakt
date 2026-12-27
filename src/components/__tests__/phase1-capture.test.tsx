@@ -85,8 +85,11 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#btn-jump-op')).toBeNull();
     expect(container.querySelector('[aria-label="Group timeline by"]')).toBeNull();
     expect(store.state.ui.tlAutoScale).toBe(false);
+    fireEvent.click(container.querySelector('#btn-tl-fit')!);
+    const fitZoom = store.state.ui.tlZoom;
     fireEvent.click(container.querySelector('#btn-tl-auto')!);
     expect(store.state.ui.tlAutoScale).toBe(true);
+    expect(store.state.ui.tlZoom).toBeGreaterThan(fitZoom);
     fireEvent.click(container.querySelector('#btn-tl-zoom-in')!);
     expect(store.state.ui.tlAutoScale).toBe(false);
     expect(store.media.state.playing).toBe(false);
