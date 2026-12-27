@@ -142,10 +142,11 @@ t_unit_batch = t_raw / batchSize
 **How to use this module properly:**
 1. Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).
 2. Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).
-3. Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.
-4. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
-5. Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.
-6. Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).
+3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing), then start playback or the live stopwatch and press A–Z at each transition; with Auto-Chain (`Enter`), ending one element immediately starts the next.
+4. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead, or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
+5. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
+6. Click any observation in the timeline or Lap Feed to fine-tune `Dur. (s)` (`#obs-dur`) directly, adjust Start / End (`±1s`), or Link adjacent takes in the inspector.
+7. Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).
 
 **Key formulas:**
 ```text
@@ -169,7 +170,7 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 - Video timestamp resolution depends on browser frame step (~16–33 ms).
 
 **Best practices:**
-- Use A–Z hotkeys to start/stop, Space for Play/Pause, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
+- Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
 - Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.
 
 <a id="mod-settings"></a>
@@ -626,8 +627,8 @@ Payback (months) = (Total_CapEx / Annual_savings) × 12
 **How to use this module properly:**
 1. Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.
 2. Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.
-3. Click the step's "REBA/RULA" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.
-4. Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
+3. Click the step's "REBA/RULA" button (or the REBA score badge) to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.
+4. Fill in the Document Governance bar in `#sop-governance` (Author `#in-sop-author`, Reviewer `#in-sop-reviewer`, Version `#in-sop-version`, Status `Draft / Reviewed / Approved` `#sel-sop-status`, Effective Date `#in-sop-date`) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
 
 **Key formulas:**
 ```text

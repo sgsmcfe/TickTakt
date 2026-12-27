@@ -29,7 +29,12 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
     const dm = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (dm) { store.selectOperatorByIndex(Number(dm[1]) - 1); return true; }
     if (k === 'o' || k === 'O' || k === 'ø' || k === 'œ') { store.cycleOperator(); return true; }
-    if (k === 's' || k === 'S' || k === 'ß' || k === 'ò') { store.stopActiveOperatorCapture(); return true; }
+    if (k === 's' || k === 'S' || k === 'ß' || k === 'ò') {
+      if (e.shiftKey) store.stopAllCaptures();
+      else store.stopActiveOperatorCapture();
+      return true;
+    }
+    if (k === 'x' || k === 'X' || k === '≈') { store.splitSelectedAtPlayhead(); return true; }
     if (k === 'm' || k === 'M' || k === 'µ') {
       const selIds = store.state.ui.selectedObsIds;
       const sel = store.state.ui.selectedObsId;

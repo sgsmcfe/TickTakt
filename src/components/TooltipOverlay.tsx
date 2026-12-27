@@ -19,7 +19,8 @@ function resolveTooltipText(target: EventTarget | null): { text: string; el: HTM
       node.clientWidth > 0 &&
       node.scrollWidth > node.clientWidth + 2 &&
       node.children.length <= 2 &&
-      !node.matches('input, select, textarea, .tl-viewport, .chart-wrap, svg')
+      !node.matches('input, select, textarea, .tl-viewport, .chart-wrap, svg, #tl-ruler, .tl-head') &&
+      !node.closest('#tl-ruler, .tl-head')
     ) {
       const txt = node.textContent?.replace(/\s+/g, ' ').trim();
       if (txt && txt.length > 2 && txt.length <= 300) return { text: txt, el: node };
@@ -53,6 +54,23 @@ export const TooltipOverlay: React.FC = () => {
       updatePos(e.clientX, e.clientY, res.text);
     };
 
+    const onFocusIn = (e: FocusEvent) => {
+      const res = resolveTooltipText(e.target);
+      if (!res) {
+        setTip(null);
+        return;
+      }
+      const r = res.el.getBoundingClientRect();
+      updatePos(r.left + Math.min(40, r.width / 2), r.bottom, res.text);
+    };
+
+    const onFocusOut = () => clear();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') clear();
+      else clear();
+    };
+
     const onLeaveDoc = (e: MouseEvent) => {
       if (!e.relatedTarget) clear();
     };
@@ -60,16 +78,20 @@ export const TooltipOverlay: React.FC = () => {
     document.addEventListener('mouseover', onMove, true);
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('mouseout', onLeaveDoc, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
     document.addEventListener('pointerdown', clear, true);
-    document.addEventListener('keydown', clear, true);
+    document.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('scroll', clear, true);
     window.addEventListener('blur', clear);
     return () => {
       document.removeEventListener('mouseover', onMove, true);
       document.removeEventListener('mousemove', onMove, true);
       document.removeEventListener('mouseout', onLeaveDoc, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
       document.removeEventListener('pointerdown', clear, true);
-      document.removeEventListener('keydown', clear, true);
+      document.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('scroll', clear, true);
       window.removeEventListener('blur', clear);
     };

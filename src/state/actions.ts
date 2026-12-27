@@ -425,22 +425,24 @@ export function makeConsonantCode(
   maxLen = 4,
 ): string {
   const used = new Set(Array.from(existingCodes, c => c.trim().toUpperCase()).filter(Boolean));
-  const clean = name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '');
+  const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const leadToken = normalized.split(/[^A-Z0-9]+/)[0] ?? '';
   let base = '';
-  if (clean.length > 0) {
-    const chars: string[] = [clean[0]!];
-    for (let i = 1; i < clean.length; i++) {
-      const ch = clean[i]!;
-      if (!'AEIOUY'.includes(ch) && ch !== chars[chars.length - 1]) {
-        chars.push(ch);
+  if (/^[A-Z]{1,4}\d{1,3}$/.test(leadToken) && leadToken.length <= maxLen) {
+    base = leadToken;
+  } else {
+    const clean = normalized.replace(/[^A-Z0-9]+/g, '');
+    if (clean.length > 0) {
+      const chars: string[] = [clean[0]!];
+      for (let i = 1; i < clean.length; i++) {
+        const ch = clean[i]!;
+        if (!'AEIOUY'.includes(ch) && ch !== chars[chars.length - 1]) {
+          chars.push(ch);
+        }
+        if (chars.length >= maxLen) break;
       }
-      if (chars.length >= maxLen) break;
+      base = chars.join('');
     }
-    base = chars.join('');
   }
   if (!base) {
     let idx = 1;

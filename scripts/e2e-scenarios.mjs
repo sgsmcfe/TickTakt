@@ -821,6 +821,9 @@ try {
 
     await step(7, 'Override Rating % and PFD % on a manual cyclic operation', async () => {
       const firstManualOp = await page.evaluate(() => window.__timestudy.state.project.operations.find(o => o.scope === 'cyclic' && o.category !== 'MACHINE').name);
+      await page.click('#btn-var-cols');
+      await page.locator('label:has-text("PFD %") input').check();
+      await page.click('#btn-var-cols');
       await page.fill(`input[aria-label="Rating % for ${firstManualOp}"]`, '110');
       await page.fill(`input[aria-label="PFD % for ${firstManualOp}"]`, '10');
     });

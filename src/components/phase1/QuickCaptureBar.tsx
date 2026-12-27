@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, sortedOps } from '../../state/actions';
-import { CAT_COLOR } from '../common';
+import { CAT_COLOR, useNativeDialog } from '../common';
 import { Icon } from '../Icons';
 
 /**
@@ -89,6 +89,36 @@ export function CaptureControlsInline() {
         data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
         ■ Stop <span className="kbd">⇧↵</span>
       </button>
+      {Object.keys(ui.openCaptures).length > 1 ? (
+        <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={() => store.stopAllCaptures()}
+          data-tip="Stop all running timers at playhead (Alt+Shift+S)">
+          ■ All ({Object.keys(ui.openCaptures).length})
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={`btn sm ${ui.captureParallel ? 'on' : 'ghost'}`}
+        id="btn-capture-parallel"
+        aria-pressed={ui.captureParallel}
+        style={{ flexShrink: 0 }}
+        onClick={() => store.setUiFlag({ captureParallel: !ui.captureParallel })}
+        data-tip={ui.captureParallel
+          ? 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)'
+          : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)'}
+      >
+        {ui.captureParallel ? '∥ Parallel' : '→ Single'}
+      </button>
+      <button
+        type="button"
+        className={`btn sm ${ui.autoChain ? 'on' : 'ghost'}`}
+        id="btn-autochain-quick"
+        aria-pressed={ui.autoChain}
+        style={{ flexShrink: 0 }}
+        onClick={() => store.setUiFlag({ autoChain: !ui.autoChain })}
+        data-tip="Auto-Chain: stopping a step automatically starts the next step in sequence"
+      >
+        {ui.autoChain ? '↻ Chain' : '↻ Chain off'}
+      </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </>
@@ -108,6 +138,7 @@ export function QuickJumpPalette() {
   const [query, setQuery] = useState('');
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useNativeDialog(true, () => store.setUiFlag({ jumpOpen: false }));
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
@@ -141,8 +172,8 @@ export function QuickJumpPalette() {
   };
 
   return (
-    <div className="jump-backdrop" id="jump-palette" role="dialog" aria-label="Jump to operation" onClick={() => store.setUiFlag({ jumpOpen: false })}>
-      <div className="jump-box card" onClick={e => e.stopPropagation()}>
+    <dialog ref={dialogRef} className="tt-dialog" id="jump-palette" aria-label="Jump to operation">
+      <div className="jump-box card" style={{ border: 0 }}>
         <div className="row" style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
           <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder={ui.captureScope === 'smed' ? 'Search or type a new SMED step…' : 'Search or type a new operation name…'}
             value={query} onChange={e => { setQuery(e.target.value); setIdx(0); }}
@@ -156,7 +187,7 @@ export function QuickJumpPalette() {
                 else if (query.trim()) createFromQuery(true);
               }
             }} />
-          <button className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
+          <button type="button" className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
         </div>
         <div className="jump-list">
           {ops.map((op, i) => {
@@ -187,6 +218,6 @@ export function QuickJumpPalette() {
           ) : null}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

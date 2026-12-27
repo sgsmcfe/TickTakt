@@ -85,9 +85,14 @@ export function CompareView() {
       pTarget,
       baseLabel,
       targetLabel,
-      diffResult: compareStudies(pBase, pTarget, { baseFuture: baseMode === 'sim', targetFuture: targetMode === 'sim' }),
+      diffResult: compareStudies(pBase, pTarget, {
+        baseFuture: baseMode === 'sim',
+        targetFuture: targetMode === 'sim',
+        includeOffCycle: filters.includeOffCycle,
+        showMachine: filters.showMachine,
+      }),
     };
-  }, [preset, loadedProject, baseMode, targetMode, project]);
+  }, [preset, loadedProject, baseMode, targetMode, project, filters.includeOffCycle, filters.showMachine]);
   const diffResult = comparisonData?.diffResult ?? null;
 
   const allOperators = useMemo(() => {

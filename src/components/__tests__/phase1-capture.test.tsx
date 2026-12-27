@@ -903,4 +903,50 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
     expect(cur.mudaNotes?.[customTag.id]).toBe('Vis foirée');
   });
+
+  it('supports Single exclusive lap-split vs Parallel concurrent capture, stopAllCaptures, addManualObservation, and #obs-dur / #obs-start', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Capture Ergonomics'); });
+    act(() => {
+      store.quickAddOperation('Step Alpha');
+      store.quickAddOperation('Step Beta');
+    });
+    const opA = store.state.project.operations.find(o => o.name === 'Step Alpha')!;
+    const opB = store.state.project.operations.find(o => o.name === 'Step Beta')!;
+
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+
+    // Single mode (default): starting opB splits/closes opA
+    expect(store.state.ui.captureParallel).toBe(false);
+    act(() => { store.toggleCapture(opA.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([opA.id]);
+    act(() => { store.media.tick(2.0); store.toggleCapture(opB.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([opB.id]);
+    expect(store.state.project.observations.some(o => o.operationId === opA.id)).toBe(true);
+
+    // Parallel mode: starting opA keeps opB open concurrently, then stopAllCaptures closes both
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    expect(store.state.ui.captureParallel).toBe(true);
+    act(() => { store.media.tick(1.5); store.toggleCapture(opA.id); });
+    expect(Object.keys(store.state.ui.openCaptures).sort()).toEqual([opA.id, opB.id].sort());
+    act(() => { store.media.tick(1.0); store.stopAllCaptures(); });
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+
+    // Manual observation + SmartInspector #obs-dur and #obs-start
+    act(() => { store.addManualObservation(opA.id, 6.5); });
+    const manualObs = store.state.project.observations.at(-1)!;
+    expect(manualObs.operationId).toBe(opA.id);
+    const manualObsId = manualObs.id;
+    const obsDur = container.querySelector('#obs-dur') as HTMLInputElement;
+    expect(obsDur).not.toBeNull();
+    fireEvent.change(obsDur, { target: { value: '8.0' } });
+    let updated = store.state.project.observations.find(o => o.id === manualObsId)!;
+    expect(updated.endSec - updated.startSec).toBeCloseTo(8.0, 2);
+
+    const obsStart = container.querySelector('#obs-start') as HTMLInputElement;
+    fireEvent.change(obsStart, { target: { value: String(updated.endSec + 2) } });
+    updated = store.state.project.observations.find(o => o.id === manualObsId)!;
+    expect(updated.startSec).toBeCloseTo(updated.endSec - 8.0, 2);
+  });
 });

@@ -70,7 +70,8 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         openFileDesc: 'Reprendre une étude sauvegardée ou une matrice d’opérations.',
         demos: 'Démos industrielles',
         demoA: 'Démo A · E-Drive 800V',
-        demoB: 'Démo B · EV-Pack 400V',
+        demoB: 'Démo B · Assemblage',
+        demoC: 'Démo C · EV-Pack 400V',
         recent: 'Études récentes (navigateur)',
         noRecent: 'Aucune étude enregistrée localement.',
         folderTitle: 'Synchronisation dossier local',
@@ -109,7 +110,8 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         openFileDesc: 'Resume a saved study or import an operation matrix.',
         demos: 'Industrial demos',
         demoA: 'Demo A · E-Drive 800V',
-        demoB: 'Demo B · EV-Pack 400V',
+        demoB: 'Demo B · Assembly Line',
+        demoC: 'Demo C · EV-Pack 400V',
         recent: 'Recent studies (browser)',
         noRecent: 'No studies saved locally yet.',
         folderTitle: 'Local folder autosave',
@@ -229,6 +231,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
                 <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
                   <button type="button" id="btn-welcome-demo-a" className="btn sm" onClick={() => finish(() => { void store.loadDemo('a').then(() => store.setView('overview')); })}>{t.demoA}</button>
                   <button type="button" id="btn-welcome-demo-b" className="btn sm" onClick={() => finish(() => { void store.loadDemoB(); })}>{t.demoB}</button>
+                  <button type="button" id="btn-welcome-demo-c" className="btn sm" onClick={() => finish(() => { void store.loadDemoC(); })}>{t.demoC}</button>
                 </div>
               </div>
             </div>

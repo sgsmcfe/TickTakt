@@ -11,7 +11,22 @@ export function FileMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const matrixRef = useRef<HTMLInputElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const lang = ui.prefs.lang ?? 'en';
+
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      setTimeout(() => {
+        const first = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]');
+        first?.focus();
+      }, 0);
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      btnRef.current?.focus();
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -32,6 +47,7 @@ export function FileMenu() {
   return (
     <div ref={menuRef} style={{ position: 'relative' }}>
       <button
+        ref={btnRef}
         type="button"
         id="btn-topbar-file"
         className={`btn sm ${open ? 'primary' : ''}`}
