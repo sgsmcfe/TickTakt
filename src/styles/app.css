@@ -527,6 +527,12 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .ctx-group { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: 0.821rem; }
 .ctx-group select { padding: 2px 4px; font-size: 0.821rem; max-width: 96px; min-width: 68px; min-height: 24px; }
 .ctx-group .chip { padding: 1px 5px; min-width: 22px; min-height: 22px; }
+.ctx-divider { width: 1px; height: 18px; background: var(--border-strong); flex-shrink: 0; }
+.ctx-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; min-height: 24px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text); font-size: 0.786rem; font-weight: 500; white-space: nowrap; flex-shrink: 0; cursor: pointer; }
+.ctx-chip:hover { border-color: var(--muda); color: var(--muda-ink); }
+.ctx-popover-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.ctx-popover-opt { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: var(--radius-sm); cursor: pointer; font-size: 0.821rem; color: var(--text); }
+.ctx-popover-opt:hover { background: var(--panel-2); }
 .layout-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .layout-thumb-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text-2); cursor: pointer; font-size: 0.75rem; }
 .layout-thumb-btn:hover { border-color: var(--accent); color: var(--text); }

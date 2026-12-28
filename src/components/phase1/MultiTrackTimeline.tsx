@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, opHotkeyLetter, touch } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, sortedOps, touch, type OpFilterCategory, type OpFilterState } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
@@ -122,89 +122,317 @@ const LAYOUT_PRESETS: LayoutPreset[] = [
   { id: 'cinema', label: 'Cinema (Plein)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
 ];
 
+const FILTER_STATE_LABELS: Record<OpFilterState, string> = {
+  unmeasured: 'Non mesurées (0)',
+  muda: 'Avec Mudas',
+  low_n: 'N insuffisant (< 5)',
+};
+
+const FILTER_CAT_LABELS: Record<OpFilterCategory, string> = {
+  VA: 'VA',
+  NNVA: 'NNVA',
+  NVA: 'NVA',
+  OFFCYCLE: 'Hors-cycle',
+};
+
 export function ContextBar() {
   const { project, ui, store } = useStudy();
   const open = Object.keys(ui.openCaptures).length;
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
+  const captureRef = useRef<HTMLDivElement>(null);
+  const filtersRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const optRef = useRef<HTMLDivElement>(null);
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
+  const activeLocation = project.locations.find(l => l.id === ui.activeLocationId);
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!menuOpen && !optOpen) return;
+    if (!captureOpen && !filtersOpen && !menuOpen && !optOpen) return;
     const h = (e: MouseEvent) => {
+      if (captureOpen && captureRef.current && !captureRef.current.contains(e.target as Node)) setCaptureOpen(false);
+      if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
       if (optOpen && optRef.current && !optRef.current.contains(e.target as Node)) setOptOpen(false);
     };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); setOptOpen(false); }
+    };
     window.addEventListener('mousedown', h);
-    return () => window.removeEventListener('mousedown', h);
-  }, [menuOpen, optOpen]);
+    window.addEventListener('keydown', k);
+    return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
+  }, [captureOpen, filtersOpen, menuOpen, optOpen]);
+
+  const totalOpsCount = useMemo(() => sortedOps(project).length, [project]);
+  const visibleCount = useMemo(
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ).length,
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
+  );
+
+  const captureParts: string[] = [];
+  if (activeOperator) captureParts.push(activeOperator.name);
+  if (activeStation) captureParts.push(activeStation.code || activeStation.name);
+  if (activeLocation) captureParts.push(activeLocation.code || activeLocation.name);
+  if (ui.loopOperatorOnly && activeOperator) captureParts.push('Loop');
+  const captureSummary = captureParts.length ? captureParts.join(' · ') : 'Auto';
+  const hasCaptureOverride = !!(activeOperator || activeStation || activeLocation);
+
+  const toggleId = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+  const toggleCat = (c: OpFilterCategory) => {
+    const next = ui.filterCategories.includes(c) ? ui.filterCategories.filter(x => x !== c) : [...ui.filterCategories, c];
+    store.setUiFlag({ filterCategories: next });
+  };
+  const toggleState = (s: OpFilterState) => {
+    const next = ui.filterStates.includes(s) ? ui.filterStates.filter(x => x !== s) : [...ui.filterStates, s];
+    store.setUiFlag({ filterStates: next });
+  };
+
+  const chips: { key: string; label: string; onRemove: () => void }[] = [];
+  ui.filterOperatorIds.forEach(id => {
+    const o = project.operators.find(x => x.id === id);
+    if (o) chips.push({ key: `op:${id}`, label: `Op: ${o.name}`, onRemove: () => store.setUiFlag({ filterOperatorIds: ui.filterOperatorIds.filter(x => x !== id) }) });
+  });
+  ui.filterStationIds.forEach(id => {
+    const s = project.stations.find(x => x.id === id);
+    if (s) chips.push({ key: `st:${id}`, label: s.code || s.name, onRemove: () => store.setUiFlag({ filterStationIds: ui.filterStationIds.filter(x => x !== id) }) });
+  });
+  if (ui.captureScope !== 'all') {
+    chips.push({
+      key: `scope:${ui.captureScope}`,
+      label: ui.captureScope === 'smed' ? 'Périmètre: SMED' : 'Périmètre: Time Study',
+      onRemove: () => store.setUiFlag({ captureScope: 'all' }),
+    });
+  }
+  ui.filterCategories.forEach(c => {
+    chips.push({ key: `cat:${c}`, label: FILTER_CAT_LABELS[c], onRemove: () => store.setUiFlag({ filterCategories: ui.filterCategories.filter(x => x !== c) }) });
+  });
+  ui.filterStates.forEach(st => {
+    chips.push({ key: `state:${st}`, label: FILTER_STATE_LABELS[st], onRemove: () => store.setUiFlag({ filterStates: ui.filterStates.filter(x => x !== st) }) });
+  });
 
   return (
     <div className="ctx-bar" id="context-bar">
+      <div ref={captureRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          id="btn-ctx-capture"
+          className={`btn sm ${hasCaptureOverride || captureOpen ? 'primary' : ''}`}
+          aria-expanded={captureOpen}
+          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          title="Définit l'opérateur, la station et la zone affectés aux prochains chronos (n'affecte pas les filtres d'affichage)"
+        >
+          <span>Prochains chronos affectés à : <b>{captureSummary}</b> ▾</span>
+        </button>
+        {captureOpen ? (
+          <div id="ctx-capture-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 290, padding: 10, gap: 8 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">Prochains chronos affectés à</b>
+              <button type="button" className="btn sm ghost" aria-label="Fermer" onClick={() => setCaptureOpen(false)}>✕</button>
+            </div>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">Opérateur</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-operator"
+                  aria-label="Active operator"
+                  className="grow"
+                  value={ui.activeOperatorId ?? ''}
+                  onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.operators.map((o, idx) => (
+                    <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
+              </div>
+            </label>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">Station</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-station"
+                  aria-label="Active station"
+                  className="grow"
+                  value={ui.activeStationId ?? ''}
+                  onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.stations.map(s => (
+                    <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
+              </div>
+            </label>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">Location</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-location"
+                  aria-label="Active location"
+                  className="grow"
+                  value={ui.activeLocationId ?? ''}
+                  onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.locations.map(s => (
+                    <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-location" placeholder="Location…" title="Add a new location" onAdd={n => store.quickAddLocation(n)} />
+              </div>
+            </label>
+            <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
+              title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
+              onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+              label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
+            <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+              <button
+                type="button"
+                id="btn-ctx-capture-reset"
+                className="btn sm ghost"
+                onClick={() => store.setActive({ activeOperatorId: undefined, activeStationId: undefined, activeLocationId: undefined })}
+              >
+                Revenir en Auto
+              </button>
+              <button type="button" className="btn sm primary" onClick={() => setCaptureOpen(false)}>Fermer</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <span className="ctx-divider" aria-hidden="true" />
+
+      <div ref={filtersRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          id="btn-ctx-filters"
+          className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
+          aria-expanded={filtersOpen}
+          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          title="Filtrer l'affichage (Timeline et raccourcis A–Z)"
+        >
+          <Icon name="filter" size={12} />
+          <span>Filtres</span>
+          {chips.length > 0 ? <span className="badge mono">{chips.length}</span> : null}
+          <span>▾</span>
+        </button>
+        {filtersOpen ? (
+          <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 320, maxWidth: '90vw', maxHeight: '70vh', overflowY: 'auto', padding: 10, gap: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">Filtres d&apos;affichage</b>
+              <button type="button" className="btn sm ghost" aria-label="Fermer" onClick={() => setFiltersOpen(false)}>✕</button>
+            </div>
+            {project.operators.length > 0 ? (
+              <div className="col" style={{ gap: 4 }}>
+                <span className="small muted">Opérateurs (multi-sélection)</span>
+                <div className="ctx-popover-grid">
+                  {project.operators.map(o => (
+                    <label key={o.id} className="ctx-popover-opt">
+                      <input type="checkbox" data-filter-op={o.id} checked={ui.filterOperatorIds.includes(o.id)}
+                        onChange={() => store.setUiFlag({ filterOperatorIds: toggleId(ui.filterOperatorIds, o.id) })} />
+                      <span className="truncate">{o.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {project.stations.length > 0 ? (
+              <div className="col" style={{ gap: 4 }}>
+                <span className="small muted">Stations (multi-sélection)</span>
+                <div className="col" style={{ gap: 2 }}>
+                  {project.stations.map(s => (
+                    <label key={s.id} className="ctx-popover-opt">
+                      <input type="checkbox" data-filter-st={s.id} checked={ui.filterStationIds.includes(s.id)}
+                        onChange={() => store.setUiFlag({ filterStationIds: toggleId(ui.filterStationIds, s.id) })} />
+                      <span className="truncate">{s.code ? `${s.code} · ${s.name}` : s.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">Périmètre</span>
+              <div className="row" style={{ gap: 4 }}>
+                {(['all', 'time_study', 'smed'] as const).map(sc => (
+                  <button
+                    key={sc}
+                    type="button"
+                    data-filter-scope={sc}
+                    className={`btn sm grow ${ui.captureScope === sc ? 'primary' : ''}`}
+                    style={{ justifyContent: 'center' }}
+                    onClick={() => store.setUiFlag({ captureScope: sc })}
+                  >
+                    {sc === 'all' ? 'Tout' : sc === 'time_study' ? 'Time Study' : 'SMED'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">Catégorie Lean</span>
+              <div className="ctx-popover-grid">
+                {(['VA', 'NNVA', 'NVA', 'OFFCYCLE'] as const).map(c => (
+                  <label key={c} className="ctx-popover-opt">
+                    <input type="checkbox" data-filter-cat={c} checked={ui.filterCategories.includes(c)} onChange={() => toggleCat(c)} />
+                    <span className="dot" style={{ background: CAT_COLOR[c] }} />
+                    <span>{FILTER_CAT_LABELS[c]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">État de mesure</span>
+              <div className="col" style={{ gap: 2 }}>
+                {(['unmeasured', 'muda', 'low_n'] as const).map(st => (
+                  <label key={st} className="ctx-popover-opt">
+                    <input type="checkbox" data-filter-state={st} checked={ui.filterStates.includes(st)} onChange={() => toggleState(st)} />
+                    <span>{FILTER_STATE_LABELS[st]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+              <button type="button" id="btn-ctx-filters-clear-pop" className="btn sm ghost" onClick={() => store.clearDisplayFilters()}>Tout effacer</button>
+              <button type="button" className="btn sm primary" onClick={() => setFiltersOpen(false)}>Appliquer</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
       <div className="ctx-scroll">
-      <div className="ctx-group" role="group" aria-label="Active operator">
-        <span className="small muted">Operator</span>
-        <select
-          id="sel-ctx-operator"
-          aria-label="Active operator"
-          value={ui.activeOperatorId ?? ''}
-          onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.operators.map((o, idx) => (
-            <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
+        {chips.map(ch => (
+          <button key={ch.key} type="button" className="ctx-chip" data-remove-filter={ch.key} onClick={ch.onRemove} title={`Retirer le filtre ${ch.label}`}>
+            <span>{ch.label}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        {chips.length > 0 ? (
+          <button type="button" id="btn-ctx-filters-clear" className="btn sm ghost" style={{ flexShrink: 0 }} onClick={() => store.clearDisplayFilters()}>
+            Tout effacer
+          </button>
+        ) : null}
       </div>
-      <div className="ctx-group" role="group" aria-label="Active station">
-        <span className="small muted">Station</span>
-        <select
-          id="sel-ctx-station"
-          aria-label="Active station"
-          value={ui.activeStationId ?? ''}
-          onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.stations.map(s => (
-            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
-      </div>
-      <div className="ctx-group" role="group" aria-label="Active location">
-        <span className="small muted">Location</span>
-        <select
-          id="sel-ctx-location"
-          aria-label="Active location"
-          value={ui.activeLocationId ?? ''}
-          onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.locations.map(s => (
-            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-location" placeholder="Location…" title="Add a new location" onAdd={n => store.quickAddLocation(n)} />
-      </div>
-      <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByOperator: b })}
-        label={<span>{`Filter ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
-      <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
-        title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByStation: b })}
-        label={<span>{`Filter ${activeStation ? activeStation.name : 'station'}`}</span>} />
-      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
-        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-        label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
-      </div>
+
+      <span className="badge mono" id="ctx-ops-count" style={{ flexShrink: 0 }}>{visibleCount} / {totalOpsCount} ops</span>
       {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}><span className="rec-dot" />{open} rec <button type="button" className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
         <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
@@ -374,8 +602,21 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   }, [ui.tlAutoScale, autoZoom, zoom, store]);
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
   );
 
   useEffect(() => {

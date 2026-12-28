@@ -83,18 +83,16 @@ try {
   await page.click('#btn-layout-menu');
   await page.click('[data-layout-preset="top_v_tf"]');
 
-  // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, disabled filter, A-Z hotkey)
+  // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, A-Z hotkey)
   await page.click('#btn-ctx-options');
   const videoDefaults = await page.evaluate(() => ({
     chain: document.querySelector('#chk-autochain')?.checked,
     pause: document.querySelector('#chk-autopause')?.checked,
-    opAuto: document.querySelector('#sel-ctx-operator')?.value === '',
-    filterChecked: document.querySelector('#chk-filter-op')?.checked,
-    filterDisabled: document.querySelector('#chk-filter-op')?.disabled,
+    opAuto: (document.querySelector('#btn-ctx-capture')?.textContent ?? '').includes('Auto'),
     firstBadge: document.querySelector('#lane-ed-o1 .badge')?.textContent,
   }));
-  if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.filterChecked !== false || videoDefaults.filterDisabled !== true || videoDefaults.firstBadge !== 'A') {
-    throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, filter disabled, badge A), got ${JSON.stringify(videoDefaults)}`);
+  if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.firstBadge !== 'A') {
+    throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, badge A), got ${JSON.stringify(videoDefaults)}`);
   }
   await page.click('#btn-ctx-options');
   const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
@@ -123,21 +121,17 @@ try {
   }
   await page.evaluate(() => { window.__timestudy.cancelCaptures(); window.__timestudy.undo(); });
 
-  // Verify Operator override dropdown unlocks Filter ops and dynamically re-indexes A, B..., then Auto resets & disables filter
+  // Verify Capture Context popover & Variant A Filters popover (multi-select operator filter + clear)
+  await page.click('#btn-ctx-capture');
   await page.selectOption('#sel-ctx-operator', 'ed-op2');
-  const ovrDisabled = await page.isDisabled('#chk-filter-op');
-  if (ovrDisabled) throw new Error('Expected #chk-filter-op enabled after selecting operator override ed-op2');
-  await page.click('#chk-filter-op');
+  await page.click('#btn-ctx-capture-reset');
+  await page.click('#btn-ctx-capture');
+  await page.click('#btn-ctx-filters');
+  await page.click('#ctx-filters-popover [data-filter-op="ed-op2"]');
   const filteredFirstBadge = await page.evaluate(() => document.querySelector('#timeline .tl-label .badge')?.textContent);
   if (filteredFirstBadge !== 'A') throw new Error(`Expected filtered first lane badge A, got ${filteredFirstBadge}`);
-  await page.selectOption('#sel-ctx-operator', '');
-  const resetFilterState = await page.evaluate(() => ({
-    checked: document.querySelector('#chk-filter-op')?.checked,
-    disabled: document.querySelector('#chk-filter-op')?.disabled,
-  }));
-  if (resetFilterState.checked !== false || resetFilterState.disabled !== true) {
-    throw new Error(`Expected Auto operator to clear and disable #chk-filter-op, got ${JSON.stringify(resetFilterState)}`);
-  }
+  await page.click('#btn-ctx-filters-clear-pop');
+  await page.click('#btn-ctx-filters');
 
   // Verify Live Stopwatch button present & test Floating popup + panel toggle in Phase 1
   await page.waitForSelector('#btn-live-stopwatch');
@@ -339,9 +333,9 @@ try {
   await page.click('#btn-live-stopwatch');
   await page.waitForSelector('#live-stopwatch-stage');
   await page.waitForSelector('#timeline');
-  const liveFilterDisabled = await page.evaluate(() => document.querySelector('#chk-filter-op')?.disabled);
-  if (liveFilterDisabled !== true) {
-    throw new Error(`Expected unified operator filter disabled in Auto, got ${liveFilterDisabled}`);
+  const liveCaptureAuto = await page.evaluate(() => (document.querySelector('#btn-ctx-capture')?.textContent ?? '').includes('Auto'));
+  if (!liveCaptureAuto) {
+    throw new Error(`Expected Capture Context in Auto in Live mode`);
   }
   const obsBeforeLive = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.click('#btn-next-step');
