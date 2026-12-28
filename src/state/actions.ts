@@ -48,7 +48,17 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
   return mine.length ? mine : all;
 }
 
-/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station filters. */
+export type OpFilterCategory = 'VA' | 'NNVA' | 'NVA' | 'OFFCYCLE';
+export type OpFilterState = 'unmeasured' | 'muda' | 'low_n';
+
+export interface CaptureDisplayFilters {
+  operatorIds: string[];
+  stationIds: string[];
+  categories: OpFilterCategory[];
+  states: OpFilterState[];
+}
+
+/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station/display filters. */
 export function captureOps(
   p: Project,
   scope: CaptureScope,
@@ -56,6 +66,7 @@ export function captureOps(
   filterByOp = false,
   stationId?: string,
   filterByStation = false,
+  displayFilters?: Partial<CaptureDisplayFilters>,
 ): Operation[] {
   const activeOpFilter = filterByOp && !!operatorId;
   const activeStFilter = filterByStation && !!stationId;
@@ -74,6 +85,29 @@ export function captureOps(
   if (activeStFilter) {
     const byStation = list.filter(o => o.defaultStationId === stationId);
     if (byStation.length) list = byStation;
+  }
+  if (displayFilters) {
+    const { operatorIds, stationIds, categories, states } = displayFilters;
+    if (operatorIds && operatorIds.length > 0) {
+      list = list.filter(o => !!o.defaultOperatorId && operatorIds.includes(o.defaultOperatorId));
+    }
+    if (stationIds && stationIds.length > 0) {
+      list = list.filter(o => !!o.defaultStationId && stationIds.includes(o.defaultStationId));
+    }
+    if (categories && categories.length > 0) {
+      list = list.filter(o => (o.scope === 'off_cycle' ? categories.includes('OFFCYCLE') : (categories as readonly string[]).includes(o.category)));
+    }
+    if (states && states.length > 0) {
+      list = list.filter(o => {
+        const obs = p.observations.filter(x => x.operationId === o.id && !x.excluded);
+        return states.some(st => {
+          if (st === 'unmeasured') return obs.length === 0;
+          if (st === 'muda') return obs.some(x => x.mudaTagIds.length > 0);
+          if (st === 'low_n') return obs.length > 0 && obs.length < 5;
+          return false;
+        });
+      });
+    }
   }
   return list;
 }

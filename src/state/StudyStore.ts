@@ -10,7 +10,8 @@ import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, OpfsAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import { VideoRelinkManager, matchFilesToVideos, normalizeVideoPath, supportsFilePicker, type AutoRelinkMatch, type VideoFolderStatus } from '../storage/videoRelink';
 import {
-  type OpenCapture, type CaptureScope, type LoopScope, isSmedOp, captureOps, nextCaptureOp,
+  type OpenCapture, type CaptureScope, type LoopScope, type OpFilterCategory, type OpFilterState,
+  isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
   batchUpdateObservations, shiftObservations,
@@ -85,7 +86,9 @@ export interface UiState {
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
   toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
-  filterByOperator: boolean; filterByStation: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
+  filterByOperator: boolean; filterByStation: boolean;
+  filterOperatorIds: string[]; filterStationIds: string[]; filterCategories: OpFilterCategory[]; filterStates: OpFilterState[];
+  jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
   videoRelink: { folder: string; status: VideoFolderStatus; pendingPermissionCount: number; lastAutoRelinkedCount: number };
 }
@@ -138,7 +141,9 @@ export class StudyStore {
       loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
       tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
-      filterByOperator: false, filterByStation: false, jumpOpen: false,
+      filterByOperator: false, filterByStation: false,
+      filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [],
+      jumpOpen: false,
       autosave: {
         status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0,
         opfsActive: this.opfsAutosaver.active, opfsLastSavedAt: 0, opfsCount: 0,
@@ -344,7 +349,7 @@ export class StudyStore {
   async loadProjectObject(p: Project, opts: { keepUrls?: boolean } = {}) {
     this.past = []; this.future = [];
     this.project = this.withTakeAnchors(p);
-    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
+    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [], videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
     await this.autoRelinkVideos({ silent: true });
@@ -489,7 +494,7 @@ export class StudyStore {
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
+        | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
       >
     >,
@@ -1259,7 +1264,18 @@ export class StudyStore {
     return true;
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
-  /** Visible operations list in Phase 1 & Live (respects captureScope, operator filter, and station filter). */
+  clearDisplayFilters() {
+    this.setUi({
+      filterOperatorIds: [],
+      filterStationIds: [],
+      filterCategories: [],
+      filterStates: [],
+      captureScope: 'all',
+      filterByOperator: false,
+      filterByStation: false,
+    });
+  }
+  /** Visible operations list in Phase 1 & Live (respects captureScope and display filters). */
   visibleOps(): Operation[] {
     return captureOps(
       this.project,
@@ -1268,6 +1284,12 @@ export class StudyStore {
       this.ui.filterByOperator && !!this.ui.activeOperatorId,
       this.ui.activeStationId,
       this.ui.filterByStation && !!this.ui.activeStationId,
+      {
+        operatorIds: this.ui.filterOperatorIds,
+        stationIds: this.ui.filterStationIds,
+        categories: this.ui.filterCategories,
+        states: this.ui.filterStates,
+      },
     );
   }
   /** Hotkey A–Z: toggle the visible operation at 0-based index (0..25). */

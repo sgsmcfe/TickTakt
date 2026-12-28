@@ -101,11 +101,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-detach-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed #btn-detach-feed')).not.toBeNull();
 
-    // Full labels in #context-bar and Follow Playhead + Zoom moved inside Options popover
+    // Variant A Capture Context pill & Filters button in #context-bar, Follow Playhead + Zoom in Options popover
     const ctxText = container.querySelector('#context-bar')!.textContent ?? '';
-    expect(ctxText).toContain('Operator');
-    expect(ctxText).toContain('Station');
-    expect(ctxText).toContain('Location');
+    expect(ctxText).toContain('Prochains chronos affectés à : Auto');
+    expect(ctxText).toContain('Filtres');
     fireEvent.click(container.querySelector('#btn-ctx-options')!);
     expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #sel-tl-scale')).not.toBeNull();
@@ -356,7 +355,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
   });
   it('adds operators, stations, and operations inline on-the-fly from ContextBar, Timeline, and / palette', () => {
     const { store, container } = mountApp();
-    // Inline + Operator
+    // Inline + Operator inside Capture Context popover
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     fireEvent.click(container.querySelector('#btn-quick-add-operator')!);
     const opInput = container.querySelector('#btn-quick-add-operator-input') as HTMLInputElement;
     fireEvent.change(opInput, { target: { value: 'Operator 4' } });
@@ -365,7 +365,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(newOpr).toBeDefined();
     expect(store.state.ui.activeOperatorId).toBe(newOpr.id);
 
-    // Inline + Station
+    // Inline + Station inside Capture Context popover
     fireEvent.click(container.querySelector('#btn-quick-add-station')!);
     const stInput = container.querySelector('#btn-quick-add-station-input') as HTMLInputElement;
     fireEvent.change(stInput, { target: { value: 'St 5 · Ship' } });
@@ -373,6 +373,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const newSt = store.state.project.stations.find(s => s.name === 'St 5 · Ship')!;
     expect(newSt).toBeDefined();
     expect(store.state.ui.activeStationId).toBe(newSt.id);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     // Inline + Op -> Add & Start (inherits Operator 4 & St 5)
     act(() => store.media.seek(30));
@@ -499,15 +500,14 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       return res;
     };
 
-    // 1. Default Operator is Auto, filter checkboxes are unchecked & disabled
+    // 1. Default Capture Context is Auto, Loop checkbox is unchecked & disabled inside Capture popover
     expect(store.state.ui.activeOperatorId).toBeUndefined();
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
-    const chkFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
     const chkLoop = container.querySelector('#chk-loop-op-only') as HTMLInputElement;
-    expect(chkFilter.checked).toBe(false);
-    expect(chkFilter.disabled).toBe(true);
     expect(chkLoop.checked).toBe(false);
     expect(chkLoop.disabled).toBe(true);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     // 2. Bulk-add enough operations to reach 28 visible operations
     const existingCount = store.visibleOps().length;
@@ -570,10 +570,12 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       act(() => store.cancelCaptures());
     }
 
-    // 4. Selecting operator override forces captures onto that operator & unlocks Filter
+    // 4. Selecting operator override inside Capture Context forces captures onto op2 WITHOUT filtering Timeline lanes
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     fireEvent.change(container.querySelector('#sel-ctx-operator')!, { target: { value: 'op2' } });
     expect(store.state.ui.activeOperatorId).toBe('op2');
-    expect(chkFilter.disabled).toBe(false);
+    expect(store.visibleOps().length).toBe(vis28.length);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     const obsBeforeOvr = store.state.project.observations.length;
     act(() => store.media.seek(70));
@@ -582,59 +584,58 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(key(k1)).toBe(true);
     expect(store.state.project.observations[obsBeforeOvr]!.operatorId).toBe('op2');
 
-    // Enable Filter ops (op2): visibleOps filters to op2 and dynamically re-maps letter A
-    fireEvent.click(chkFilter);
-    expect(store.state.ui.filterByOperator).toBe(true);
+    // 5. Display Filters popover (#btn-ctx-filters) filters Timeline lanes & A-Z hotkeys independently and renders removable chips
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
+    const op2Chk = container.querySelector('#ctx-filters-popover [data-filter-op="op2"]') as HTMLInputElement;
+    fireEvent.click(op2Chk);
+    expect(store.state.ui.filterOperatorIds).toEqual(['op2']);
     const filteredOps = store.visibleOps();
     expect(filteredOps.every(o => o.defaultOperatorId === 'op2')).toBe(true);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    expect(container.querySelector('[data-remove-filter="op:op2"]')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
 
-    // 5. Switch to Live Stopwatch -> unified #chk-filter-op preserves ui.filterByOperator and Timeline lanes show A..Z
+    // Switching to Live Stopwatch preserves display filters
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    const chkLiveFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
-    expect(chkLiveFilter.checked).toBe(true);
-    expect(chkLiveFilter.disabled).toBe(false);
+    expect(store.state.ui.filterOperatorIds).toEqual(['op2']);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
 
-    // Switching back to Auto (Alt+0) resets filterByOperator to false & disables checkbox
+    // Alt+0 resets Capture Context back to Auto without losing display filters; Tout effacer clears display filters
     expect(key('0', { altKey: true })).toBe(true);
     expect(store.state.ui.activeOperatorId).toBeUndefined();
-    expect(store.state.ui.filterByOperator).toBe(false);
-    expect(chkLiveFilter.checked).toBe(false);
-    expect(chkLiveFilter.disabled).toBe(true);
-    expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
+    fireEvent.click(container.querySelector('#btn-ctx-filters-clear')!);
+    expect(store.state.ui.filterOperatorIds).toEqual([]);
+    expect(store.visibleOps().length).toBeGreaterThanOrEqual(28);
   }, 15000);
-  it('supports Filter station on the same model as Filter ops across Video and Live modes', () => {
+  it('supports multi-select stations, categories, scope, and measurement states in Variant A Filters popover without altering Lap Feed', () => {
     const { store, container } = mountApp();
     const targetStation = store.state.project.stations[1] ?? store.state.project.stations[0]!;
-    const chkStation = container.querySelector('#chk-filter-station') as HTMLInputElement;
-    expect(chkStation).not.toBeNull();
-    expect(chkStation.disabled).toBe(true);
-    expect(chkStation.checked).toBe(false);
+    const feedBefore = container.querySelectorAll('#pane-feed [data-lap-row]').length;
 
-    // Select a station -> Filter station becomes enabled
-    fireEvent.change(container.querySelector('#sel-ctx-station')!, { target: { value: targetStation.id } });
-    expect(store.state.ui.activeStationId).toBe(targetStation.id);
-    expect(chkStation.disabled).toBe(false);
-
-    // Enable Filter station -> visibleOps filters to targetStation and re-maps letter A
-    fireEvent.click(chkStation);
-    expect(store.state.ui.filterByStation).toBe(true);
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
+    const stChk = container.querySelector(`#ctx-filters-popover [data-filter-st="${targetStation.id}"]`) as HTMLInputElement;
+    fireEvent.click(stChk);
+    expect(store.state.ui.filterStationIds).toEqual([targetStation.id]);
     const filteredOps = store.visibleOps();
     expect(filteredOps.length).toBeGreaterThan(0);
     expect(filteredOps.every(o => o.defaultStationId === targetStation.id)).toBe(true);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    expect(container.querySelector('#ctx-ops-count')?.textContent).toContain(`${filteredOps.length} /`);
 
-    // Switch to Live Mode -> preserves filterByStation
-    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(true);
-    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    // Lap Feed remains untouched by Timeline display filters
+    expect(container.querySelectorAll('#pane-feed [data-lap-row]').length).toBe(feedBefore);
 
-    // Clearing station back to Auto resets filterByStation to false and disables checkbox
-    act(() => { store.setActive({ activeStationId: undefined }); });
-    expect(store.state.ui.filterByStation).toBe(false);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(false);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).disabled).toBe(true);
+    // Filter by Lean category & measurement state
+    fireEvent.click(container.querySelector('#ctx-filters-popover [data-filter-cat="VA"]')!);
+    expect(store.state.ui.filterCategories).toEqual(['VA']);
+    fireEvent.click(container.querySelector('#ctx-filters-popover [data-filter-state="muda"]')!);
+    expect(store.state.ui.filterStates).toEqual(['muda']);
+
+    // Clear all via popover button
+    fireEvent.click(container.querySelector('#btn-ctx-filters-clear-pop')!);
+    expect(store.state.ui.filterStationIds).toEqual([]);
+    expect(store.state.ui.filterCategories).toEqual([]);
+    expect(store.state.ui.filterStates).toEqual([]);
   });
   it('keeps #obs-take-code immutable, links/unlinks grouped Muda presets, triggers 1 unified PDCA, and opens 4-take Grid 2x2 PiP from Yamazumi', () => {
     const { store, container } = mountApp();

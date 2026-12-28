@@ -22,8 +22,21 @@ export function CaptureControlsInline() {
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
   );
   const visibleLetterMap = useMemo(
     () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
@@ -143,9 +156,22 @@ export function QuickJumpPalette() {
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const visibleLetterMap = useMemo(() => {
-    const visible = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId);
+    const visible = captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    );
     return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation]);
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates]);
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();
