@@ -582,7 +582,7 @@ export function buildDemoProjectB(opts: { withKaizen?: boolean } = {}): Project 
 
   const baseProject: Project = {
     id: DEMO_B_PROJECT_ID,
-    name: 'Demo B · EV-Pack Module 400V — Usine Lyon-Vénissieux',
+    name: 'Demo C · EV-Pack Module 400V',
     description:
       'Industrial automotive battery-module line (Lyon-Vénissieux, 2×8, Takt 192.9 s): 3 stations (Cell Prep, Class-4 Laser Busbar Welding monument, HV/Helium Test), 3 operators, 19 operations (12 cyclic incl. masked time & PERT, 2 periodic logistics, 5 Video/Live/Estimate SMED tasks), 60/82 kWh Mixed-Model variants, TGBT A* obstacle, WIP buffers, REBA 22 kg posture, TWI SOPs & 11-card PDCA portfolio (78,033 EUR/yr ROI).',
     schemaVersion: SCHEMA_VERSION,

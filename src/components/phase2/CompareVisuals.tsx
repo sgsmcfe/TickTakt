@@ -363,48 +363,71 @@ export function CompareVisuals({
             </div>
           }
         >
-          <div className="grid2" style={{ gap: 14 }}>
-            <div className="col" style={{ gap: 6 }}>
-              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-                <span className="badge">Base</span>
-                <span className="small"><b>{baseLabel}</b></span>
-                <span className="spacer" />
-                <span className="small mono muted">Bottleneck: <b>{fmt(computed.y0.filteredBottleneck)}</b> · LBE: <b>{computed.y0.kpis.lbePct.toFixed(1)}%</b></span>
-              </div>
-              <ChartFrame name="compare-yamazumi-base">
-                <YamazumiChart
-                  id="chart-compare-yamazumi-base"
-                  bars={computed.y0.bars}
-                  taktSec={computed.y0.kpis.taktSec}
-                  fmt={fmt}
-                  opName={opNameFrom(baseProject)}
-                />
-              </ChartFrame>
-            </div>
+          {(() => {
+            const sharedYamMaxSec = Math.max(
+              computed.y0.kpis.taktSec,
+              computed.y1.kpis.taktSec,
+              ...computed.y0.bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)),
+              ...computed.y1.bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)),
+              1,
+            );
+            const taktDiffers = Math.abs(computed.y0.kpis.taktSec - computed.y1.kpis.taktSec) > 0.05;
+            return (
+              <>
+                {taktDiffers ? (
+                  <div className="row wrap" style={{ gap: 8, marginBottom: 8, alignItems: 'center' }}>
+                    <span id="badge-compare-takt-diff" className="badge warn">
+                      Takt differs: Base {fmt(computed.y0.kpis.taktSec)} vs Target {fmt(computed.y1.kpis.taktSec)} (shared Y scale)
+                    </span>
+                  </div>
+                ) : null}
+                <div className="grid2" style={{ gap: 14 }}>
+                  <div className="col" style={{ gap: 6 }}>
+                    <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                      <span className="badge">Base</span>
+                      <span className="small"><b>{baseLabel}</b></span>
+                      <span className="spacer" />
+                      <span className="small mono muted">Bottleneck: <b>{fmt(computed.y0.filteredBottleneck)}</b> · LBE: <b>{computed.y0.kpis.lbePct.toFixed(1)}%</b></span>
+                    </div>
+                    <ChartFrame name="compare-yamazumi-base">
+                      <YamazumiChart
+                        id="chart-compare-yamazumi-base"
+                        bars={computed.y0.bars}
+                        taktSec={computed.y0.kpis.taktSec}
+                        maxSec={sharedYamMaxSec}
+                        fmt={fmt}
+                        opName={opNameFrom(baseProject)}
+                      />
+                    </ChartFrame>
+                  </div>
 
-            <div className="col" style={{ gap: 6 }}>
-              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-                <span className="badge good">Target</span>
-                <span className="small"><b>{targetLabel}</b></span>
-                <span className="spacer" />
-                <span className="small mono muted">
-                  Bottleneck: <b>{fmt(computed.y1.filteredBottleneck)}</b>{' '}
-                  <DeltaPill delta={computed.y1.filteredBottleneck - computed.y0.filteredBottleneck} unit="s" lowerIsBetter fmt={fmt} />
-                  {' '}· LBE: <b>{computed.y1.kpis.lbePct.toFixed(1)}%</b>{' '}
-                  <DeltaPill delta={computed.y1.kpis.lbePct - computed.y0.kpis.lbePct} unit="%" lowerIsBetter={false} fmt={fmt} />
-                </span>
-              </div>
-              <ChartFrame name="compare-yamazumi-target">
-                <YamazumiChart
-                  id="chart-compare-yamazumi-target"
-                  bars={computed.y1.bars}
-                  taktSec={computed.y1.kpis.taktSec}
-                  fmt={fmt}
-                  opName={opNameFrom(targetProject)}
-                />
-              </ChartFrame>
-            </div>
-          </div>
+                  <div className="col" style={{ gap: 6 }}>
+                    <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                      <span className="badge good">Target</span>
+                      <span className="small"><b>{targetLabel}</b></span>
+                      <span className="spacer" />
+                      <span className="small mono muted">
+                        Bottleneck: <b>{fmt(computed.y1.filteredBottleneck)}</b>{' '}
+                        <DeltaPill delta={computed.y1.filteredBottleneck - computed.y0.filteredBottleneck} unit="s" lowerIsBetter fmt={fmt} />
+                        {' '}· LBE: <b>{computed.y1.kpis.lbePct.toFixed(1)}%</b>{' '}
+                        <DeltaPill delta={computed.y1.kpis.lbePct - computed.y0.kpis.lbePct} unit="%" lowerIsBetter={false} fmt={fmt} />
+                      </span>
+                    </div>
+                    <ChartFrame name="compare-yamazumi-target">
+                      <YamazumiChart
+                        id="chart-compare-yamazumi-target"
+                        bars={computed.y1.bars}
+                        taktSec={computed.y1.kpis.taktSec}
+                        maxSec={sharedYamMaxSec}
+                        fmt={fmt}
+                        opName={opNameFrom(targetProject)}
+                      />
+                    </ChartFrame>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
           <Legend items={[
             { label: 'VA', color: 'var(--va)' },
             { label: 'NNVA', color: 'var(--nnva)' },

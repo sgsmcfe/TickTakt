@@ -191,6 +191,12 @@ export interface PdcaAction {
   vsmEffect?: PdcaVsmEffect;
   /** Optional structured link back to the originating simulation action/parameter. */
   simLink?: PdcaSimLink;
+  /** Stable Yokoten identifier linking common actions across sister lines. */
+  sharedGroupId?: string;
+  /** Readable name of the originating study/line (e.g., "Line 1 — E-Drive 800V"). */
+  originStudyName?: string;
+  /** When true (default on Yokoten copies), CapEx is counted once in multi-line consolidation instead of per line. */
+  sharedCapex?: boolean;
 }
 export interface KaizenSplit {
   /** Custom name for the first sub-task (remains on primary bar). */

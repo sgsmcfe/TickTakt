@@ -6,13 +6,16 @@ import { Icon } from '../Icons';
 import { CELL_PX, LayoutCanvas } from '../shared/LayoutCanvas';
 import { computeSpaghetti, type RouteMode } from '../../engine/spaghetti';
 import { deleteSimBlock, resetSimLayout, upsertSimBlock } from '../../state/actions';
+import { tr } from '../../utils/i18n';
 import type { AccessSide } from '../../types/domain';
 
 export function SpaghettiView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis();
   const L = project.layout;
   const sim = project.kaizen.active;
+  const lang = ui.prefs.lang ?? 'en';
+  const p1Label = tr(lang, 'pillar.mesure');
   const [route, setRoute] = useState<RouteMode>('astar');
   const [flowMode, setFlowMode] = useState<'classic' | 'aggregated'>('aggregated');
   const [off, setOff] = useState(true);
@@ -107,7 +110,7 @@ export function SpaghettiView() {
         `Spaghetti Diagram${sim ? ' (Simulation)' : ''}`,
         sim
           ? 'Simulation active — drag/resize blocks to test layout changes, apply Water Spider/Yamazumi moves, or quantify corridor PDCAs without touching measured geometry'
-          : 'Operator walking paths generated automatically from station / location coordinates configured in 1. Mesure → Shopfloor Layout',
+          : `Operator walking paths generated automatically from station / location coordinates configured in ${p1Label} → Shopfloor Layout`,
         'spaghetti',
       )}
       <div className="kpis">
@@ -133,7 +136,7 @@ export function SpaghettiView() {
           }
         />
         <Kpi label="Trips analysed" value={res.tripCount} sub={`${res.cycleCount} cycle(s)`} />
-        <Kpi label="Unmapped / blocked" value={`${res.unmappedTrips} / ${res.blockedPaths}`} tone={res.unmappedTrips || res.blockedPaths ? 'warn' : 'good'} sub={sim ? 'adjust layout in simulation or 1. Mesure' : 'place missing blocks in 1. Mesure'} />
+        <Kpi label="Unmapped / blocked" value={`${res.unmappedTrips} / ${res.blockedPaths}`} tone={res.unmappedTrips || res.blockedPaths ? 'warn' : 'good'} sub={sim ? `adjust layout in simulation or ${p1Label}` : `place missing blocks in ${p1Label}`} />
       </div>
       <Card
         title={sim ? 'Walking Flow Map — Interactive Simulation' : 'Walking Flow Map'}
@@ -143,7 +146,7 @@ export function SpaghettiView() {
             <Seg label="Flow display" value={flowMode} onChange={setFlowMode} options={[{ v: 'aggregated', l: 'Aggregated' }, { v: 'classic', l: 'Classic spaghetti' }]} />
             <Check checked={off} onChange={setOff} label="Off-cycle trips" />
             <button type="button" className="btn sm" id="btn-edit-layout" onClick={() => store.setView('layout')}>
-              <Icon name="map" size={13} /> Edit Layout in 1. Mesure →
+              <Icon name="map" size={13} /> Edit Layout in {p1Label} →
             </button>
           </div>
         }
@@ -168,13 +171,15 @@ export function SpaghettiView() {
             {selBlock ? (
               <>
                 <span className="mono"><b>{selBlock.label}</b></span>
-                <label className="row small" style={{ gap: 4 }}>
-                  <span className="muted">Access</span>
-                  <select aria-label="Simulated block access side" value={selBlock.accessSide}
-                    onChange={e => store.commit(p => upsertSimBlock(p, { ...selBlock, accessSide: e.target.value as AccessSide }))}>
-                    {(['bottom', 'top', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
+                {selBlock.type !== 'obstacle' ? (
+                  <label className="row small" style={{ gap: 4 }}>
+                    <span className="muted">Access</span>
+                    <select aria-label="Simulated block access side" value={selBlock.accessSide}
+                      onChange={e => store.commit(p => upsertSimBlock(p, { ...selBlock, accessSide: e.target.value as AccessSide }))}>
+                      {(['bottom', 'top', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </label>
+                ) : null}
                 {selBlock.type === 'obstacle' ? (
                   <button type="button" className="btn sm danger" id="btn-spag-remove-obs" onClick={() => { store.commit(p => deleteSimBlock(p, selBlock.id)); setSelBlockId(null); }}>
                     Remove obstacle (Sim)
@@ -183,7 +188,7 @@ export function SpaghettiView() {
               </>
             ) : null}
             <span className="spacer" />
-            {hasLayoutSim && deltaPerPiece > 0.05 ? (
+            {hasLayoutSim && deltaPerPiece > 0.01 ? (
               <button type="button" className="btn sm primary" id="btn-spag-layout-pdca" onClick={() => {
                 const savedSec = +(deltaPerPiece / res.walkingSpeedMps).toFixed(1);
                 store.addPdcaAction({
@@ -197,6 +202,8 @@ export function SpaghettiView() {
                   note: `Simulated layout improvement (${conv(curRes.totalPerPiece).toFixed(1)} → ${conv(res.totalPerPiece).toFixed(1)} ${unit}/pc @ ${res.walkingSpeedMps.toFixed(2)} m/s)`,
                 });
               }}>+ PDCA (Layout −{(deltaPerPiece / res.walkingSpeedMps).toFixed(1)}s)</button>
+            ) : hasLayoutSim ? (
+              <span className="badge muted" id="spag-no-saving-badge">No walking saved yet</span>
             ) : null}
             {hasLayoutSim ? (
               <button type="button" className="btn sm ghost" id="btn-spag-reset-layout" onClick={() => { store.commit(resetSimLayout); setSelBlockId(null); }}>

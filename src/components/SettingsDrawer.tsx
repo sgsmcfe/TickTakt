@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStudy } from '../state/StudyContext';
+import { useNativeDialog } from './common';
 import { Icon } from './Icons';
 import { BRAVE_FSA_FLAG_URL, isBraveBrowser, projectFileName, supportsFolderAutosave } from '../storage/persistence';
 import { tr } from '../utils/i18n';
@@ -17,21 +18,13 @@ export function SettingsDrawer({
 }) {
   const { project, ui, store } = useStudy();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const dialogRef = useNativeDialog(open, onClose);
   const prefs = ui.prefs;
   const lang = prefs.lang ?? 'en';
 
   useEffect(() => {
     if (open) setTab(initialTab);
   }, [open, initialTab]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -49,18 +42,12 @@ export function SettingsDrawer({
   ];
 
   return (
-    <div
-      className="settings-drawer-backdrop"
-      role="presentation"
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+    <dialog
+      ref={dialogRef}
+      id="settings-drawer"
+      className="settings-drawer tt-dialog tt-drawer card col"
+      aria-label={tr(lang, 'set.title')}
     >
-      <aside
-        id="settings-drawer"
-        className="settings-drawer card col"
-        role="dialog"
-        aria-modal="true"
-        aria-label={tr(lang, 'set.title')}
-      >
         <div className="head row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
           <b style={{ fontSize: 15 }}>⚙ {tr(lang, 'set.title')}</b>
           <span className="spacer" />
@@ -445,7 +432,6 @@ export function SettingsDrawer({
             </div>
           ) : null}
         </div>
-      </aside>
-    </div>
+      </dialog>
   );
 }

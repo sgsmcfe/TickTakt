@@ -7,7 +7,8 @@ import { BatchObservationInspector, ObservationInspector, SmartInspectorPanel } 
 import { FloatingPopup } from '../FloatingPopup';
 import { defaultPanePositions } from '../../storage/persistence';
 import { opIndexFromKey } from '../../state/actions';
-import { pageTitle } from '../common';
+import { pageTitle, useNativeDialog } from '../common';
+import { tr } from '../../utils/i18n';
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
@@ -16,10 +17,26 @@ const isTyping = (t: EventTarget | null) => {
   return tag === 'textarea' || tag === 'select' || (tag === 'input' && !['checkbox', 'radio', 'range', 'button'].includes((el as HTMLInputElement).type)) || el.isContentEditable;
 };
 
+const isInteractiveInput = (t: EventTarget | null) => {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' && ['checkbox', 'radio', 'range'].includes((el as HTMLInputElement).type);
+};
+
+const hasBlockingOverlay = () => {
+  if (typeof document === 'undefined') return false;
+  return Boolean(
+    document.querySelector('dialog[open]')
+    || document.querySelector('#pip-modal, #quick-take-popover, #ctx-capture-popover, #ctx-filters-popover, #ctx-options-popover, #layout-menu-popover'),
+  );
+};
+
 /** Global Phase 1 & Live hotkeys. Exported for tests. */
 export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   if (isTyping(e.target)) return false;
-  if (store.state.ui.jumpOpen) return false;
+  if (store.state.ui.jumpOpen || store.state.ui.splitChoice || store.state.ui.pendingCaptureGuard) return false;
+  if (hasBlockingOverlay()) return false;
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { if (e.shiftKey) store.redo(); else store.undo(); return true; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { store.redo(); return true; }
@@ -29,7 +46,12 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
     const dm = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (dm) { store.selectOperatorByIndex(Number(dm[1]) - 1); return true; }
     if (k === 'o' || k === 'O' || k === 'ø' || k === 'œ') { store.cycleOperator(); return true; }
-    if (k === 's' || k === 'S' || k === 'ß' || k === 'ò') { store.stopActiveOperatorCapture(); return true; }
+    if (k === 's' || k === 'S' || k === 'ß' || k === 'ò') {
+      if (e.shiftKey) store.stopAllCaptures();
+      else store.stopActiveOperatorCapture();
+      return true;
+    }
+    if (k === 'x' || k === 'X' || k === '≈') { store.splitSelectedAtPlayhead(); return true; }
     if (k === 'm' || k === 'M' || k === 'µ') {
       const selIds = store.state.ui.selectedObsIds;
       const sel = store.state.ui.selectedObsId;
@@ -39,15 +61,28 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
     return false;
   }
   if (e.ctrlKey || e.metaKey) return false;
-  if (k === ' ') { store.media.toggle(); return true; }
+  if (k === ' ') {
+    if (isInteractiveInput(e.target)) return false;
+    store.media.toggle();
+    return true;
+  }
   if (k === 'Enter') {
+    if (isInteractiveInput(e.target)) return false;
     if (e.shiftKey) store.stopActiveOperatorCapture();
     else store.advanceOperatorStep();
     return true;
   }
   if (k === '/') { store.setUiFlag({ jumpOpen: true }); return true; }
-  if (k === 'ArrowLeft') { if (e.shiftKey) store.media.skip(-5); else store.media.step(-1); return true; }
-  if (k === 'ArrowRight') { if (e.shiftKey) store.media.skip(5); else store.media.step(1); return true; }
+  if (k === 'ArrowLeft') {
+    if (isInteractiveInput(e.target)) return false;
+    if (e.shiftKey) store.media.skip(-5); else store.media.step(-1);
+    return true;
+  }
+  if (k === 'ArrowRight') {
+    if (isInteractiveInput(e.target)) return false;
+    if (e.shiftKey) store.media.skip(5); else store.media.step(1);
+    return true;
+  }
   const letterIdx = opIndexFromKey(k);
   if (letterIdx >= 0) { store.toggleByIndex(letterIdx); return true; }
   if (k === 'Escape') {
@@ -58,9 +93,24 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   }
   const selIds = store.state.ui.selectedObsIds;
   const sel = store.state.ui.selectedObsId;
-  if (k === 'Delete' || k === 'Backspace') {
-    if (selIds.length > 1) { store.batchDeleteObs(selIds); return true; }
-    if (sel) { store.removeObs(sel); return true; }
+  const lang = store.state.ui.prefs.lang ?? 'en';
+  if (k === 'Delete') {
+    if (selIds.length > 1) {
+      if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(lang === 'fr' ? `Supprimer ${selIds.length} prises sélectionnées ?` : `Delete ${selIds.length} selected takes?`)) {
+        return true;
+      }
+      store.batchDeleteObs(selIds);
+      store.toast(lang === 'fr' ? `${selIds.length} prises supprimées` : `Deleted ${selIds.length} takes`, { label: lang === 'fr' ? 'Annuler' : 'Undo', onClick: () => store.undo() });
+      return true;
+    }
+    if (sel) {
+      if (store.state.ui.prefs.confirmBeforeDelete && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(lang === 'fr' ? 'Supprimer cette prise ?' : 'Delete this take?')) {
+        return true;
+      }
+      store.removeObs(sel);
+      store.toast(lang === 'fr' ? 'Prise supprimée' : 'Take deleted', { label: lang === 'fr' ? 'Annuler' : 'Undo', onClick: () => store.undo() });
+      return true;
+    }
   }
   return false;
 }
@@ -169,9 +219,10 @@ export function Phase1Workspace() {
     </div>
   );
 
+  const lang = ui.prefs.lang ?? 'en';
   return (
     <div className="col" style={{ gap: 0, flex: 1, minHeight: 0 }}>
-      {pageTitle('Time Study', 'Video & Live Stopwatch capture, A–Z hotkeys, multi-track timeline & feed', 'phase1', true)}
+      {pageTitle(tr(lang, 'p1.title'), tr(lang, 'p1.subtitle'), 'phase1', true)}
       <ContextBar />
       <div className={`p1 ${layout}`} id="phase1" data-layout={layout} ref={box} onPointerMove={onMove} onPointerUp={() => { dragTarget.current = null; }}>
         {layout === 'cinema' ? (
@@ -309,6 +360,85 @@ export function Phase1Workspace() {
           {ui.selectedObsIds.length > 1 ? <BatchObservationInspector /> : <ObservationInspector />}
         </FloatingPopup>
       ) : null}
+
+      {ui.splitChoice ? <SplitChoiceDialog /> : null}
+      {ui.pendingCaptureGuard ? <ActiveCaptureGuardDialog /> : null}
     </div>
+  );
+}
+
+function SplitChoiceDialog() {
+  const { ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
+  const dialogRef = useNativeDialog(true, () => store.cancelSplitChoice());
+  const fr = lang === 'fr';
+  return (
+    <dialog
+      ref={dialogRef}
+      id="split-choice-dialog"
+      className="tt-dialog"
+      aria-labelledby="split-choice-title"
+      onKeyDown={e => {
+        if (e.key === '1' || e.key === 'Enter') { e.preventDefault(); store.confirmSplitChoice(true); }
+        else if (e.key === '2') { e.preventDefault(); store.confirmSplitChoice(false); }
+      }}
+    >
+      <div className="card col" style={{ width: 'min(420px, 92vw)', padding: 14, gap: 10, border: 0 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <b id="split-choice-title">{fr ? 'Scinder la prise au curseur' : 'Split take at playhead'}</b>
+          <button type="button" className="btn sm ghost" aria-label={fr ? 'Fermer' : 'Close'} onClick={() => store.cancelSplitChoice()}>✕</button>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>
+          {fr
+            ? 'Choisissez comment traiter les deux moitiés (Entrée = lier par défaut) :'
+            : 'Choose how to treat the two halves (Enter = link by default):'}
+        </p>
+        <div className="col" style={{ gap: 6 }}>
+          <button type="button" id="btn-split-linked" className="btn primary" style={{ justifyContent: 'space-between' }} onClick={() => store.confirmSplitChoice(true)}>
+            <span>{fr ? 'Cycle interrompu (lier les segments)' : 'Interrupted cycle (link segments)'}</span>
+            <span className="kbd">1 / ↵</span>
+          </button>
+          <button type="button" id="btn-split-separate" className="btn" style={{ justifyContent: 'space-between' }} onClick={() => store.confirmSplitChoice(false)}>
+            <span>{fr ? '2 prises séparées (indépendantes)' : '2 separate takes (unlinked)'}</span>
+            <span className="kbd">2</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function ActiveCaptureGuardDialog() {
+  const { ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
+  const fr = lang === 'fr';
+  const dialogRef = useNativeDialog(true, () => store.resolveCaptureGuard('stay'));
+  const count = Object.keys(ui.openCaptures).length;
+  const isVideo = ui.pendingCaptureGuard?.kind === 'video';
+  return (
+    <dialog ref={dialogRef} id="active-capture-confirm-dialog" className="tt-dialog" aria-labelledby="capture-guard-title">
+      <div className="card col" style={{ width: 'min(440px, 92vw)', padding: 14, gap: 10, border: 0 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <b id="capture-guard-title">{fr ? `Chronométrage en cours (${count})` : `Capture in progress (${count})`}</b>
+          <button type="button" className="btn sm ghost" aria-label={fr ? 'Fermer' : 'Close'} onClick={() => store.resolveCaptureGuard('stay')}>✕</button>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>
+          {isVideo
+            ? (fr ? 'Des prises sont encore ouvertes avant de changer de source vidéo.' : 'You have open timer(s) running before switching video source.')
+            : (fr ? 'Plusieurs chronos tournent en parallèle avant de repasser en mode Single.' : 'Multiple parallel timers are running before switching to Single mode.')}
+        </p>
+        <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 6 }}>
+          <button type="button" id="btn-guard-stay" className="btn sm ghost" onClick={() => store.resolveCaptureGuard('stay')}>
+            {fr ? 'Rester ici' : 'Stay'}
+          </button>
+          <button type="button" id="btn-guard-discard" className="btn sm danger" onClick={() => store.resolveCaptureGuard('discard')}>
+            {fr ? 'Annuler la prise' : 'Discard'}
+          </button>
+          <button type="button" id="btn-guard-save" className="btn sm primary" onClick={() => store.resolveCaptureGuard('save')}>
+            {fr ? 'Enregistrer et continuer' : 'Save & continue'}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }

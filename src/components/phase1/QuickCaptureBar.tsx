@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, sortedOps } from '../../state/actions';
-import { CAT_COLOR } from '../common';
+import { CAT_COLOR, useNativeDialog } from '../common';
 import { Icon } from '../Icons';
+import { tr } from '../../utils/i18n';
 
 /**
  * Rapid capture strip for 20-30+ operations:
@@ -14,6 +15,7 @@ import { Icon } from '../Icons';
  */
 export function CaptureControlsInline() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const m = useMedia();
   const cur = store.getActiveOperatorCapture();
   const nextOp = store.getNextOpForActiveOperator();
@@ -22,8 +24,21 @@ export function CaptureControlsInline() {
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
   );
   const visibleLetterMap = useMemo(
     () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
@@ -48,47 +63,92 @@ export function CaptureControlsInline() {
 
   return (
     <>
-      {cur && curOp ? (
-        <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', padding: '2px 7px', borderRadius: 'var(--radius-sm)', flexShrink: 0 }}
-          data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
-          <span className="rec-dot" />
-          {curLetter ? <span className="badge mono">{curLetter}</span> : null}
-          {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
-          {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
-          {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
-          <b className="qbar-step-name">{curOp.name}</b>
-          <span className="mono">{elapsed.toFixed(1)}s</span>
-        </span>
-      ) : null}
-      <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} onClick={() => store.advanceOperatorStep()}
-        data-tip={`Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
-        {cur ? '→ ' : '▶ '}
-        <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
-        <span className="kbd">Enter</span>
-      </button>
-      <button
-        type="button"
-        className={`btn sm ${!m.playing && (cur || m.time > 0) ? 'primary' : ''}`}
-        id="btn-tl-pause"
-        aria-label={m.playing ? 'Pause (Space)' : 'Resume / Play (Space)'}
-        aria-pressed={!m.playing && (!!cur || m.time > 0)}
-        disabled={!activeSource}
-        style={{ flexShrink: 0, minWidth: 28, minHeight: 24, justifyContent: 'center' }}
-        data-tip={m.playing ? 'Pause video / stopwatch (Space)' : 'Resume / Play video or stopwatch (Space)'}
-        onClick={() => {
-          if (isLive && !m.playing) {
-            store.media.setRate(1);
-            store.media.setLive(true);
-          }
-          store.media.toggle();
-        }}
-      >
-        <Icon name="pause" size={13} />
-      </button>
-      <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
-        data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
-        ■ Stop <span className="kbd">⇧↵</span>
-      </button>
+      <div className="tl-island tl-island-capture">
+        {cur && curOp ? (
+          <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', flexShrink: 0 }}
+            data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
+            <span className="rec-dot" />
+            {curLetter ? <span className="badge mono">{curLetter}</span> : null}
+            {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
+            {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
+            {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
+            <b className="qbar-step-name">{curOp.name}</b>
+            <span className="mono">{elapsed.toFixed(1)}s</span>
+          </span>
+        ) : null}
+        <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} disabled={visibleOps.length === 0 || !nextOp} onClick={() => store.advanceOperatorStep()}
+          data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
+          {cur ? '→ ' : '▶ '}
+          <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
+          <span className="kbd">Enter</span>
+        </button>
+        <button
+          type="button"
+          className={`btn sm ${!m.playing && (cur || m.time > 0) ? 'primary' : ''}`}
+          id="btn-tl-pause"
+          aria-label={m.playing ? 'Pause (Space)' : 'Resume / Play (Space)'}
+          aria-pressed={!m.playing && (!!cur || m.time > 0)}
+          disabled={!activeSource}
+          style={{ flexShrink: 0, minWidth: 28, minHeight: 24, justifyContent: 'center' }}
+          data-tip={m.playing ? 'Pause video / stopwatch (Space)' : 'Resume / Play video or stopwatch (Space)'}
+          onClick={() => {
+            if (isLive && !m.playing) {
+              store.media.setRate(1);
+              store.media.setLive(true);
+            }
+            store.media.toggle();
+          }}
+        >
+          <Icon name="pause" size={13} />
+        </button>
+        <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
+          data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
+          {tr(lang, 'p1.cap.stop')} <span className="kbd">⇧↵</span>
+        </button>
+        {Object.keys(ui.openCaptures).length > 1 ? (
+          <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={() => store.stopAllCaptures()}
+            data-tip="Stop all running timers at playhead (Alt+Shift+S)">
+            {tr(lang, 'p1.cap.all')} ({Object.keys(ui.openCaptures).length})
+          </button>
+        ) : null}
+      </div>
+      <div className="tl-island tl-island-modes">
+        <button
+          type="button"
+          className={`btn sm ${ui.captureParallel ? 'on' : 'ghost'}`}
+          id="btn-capture-parallel"
+          aria-pressed={ui.captureParallel}
+          style={{ flexShrink: 0 }}
+          onClick={() => store.requestSingleMode()}
+          data-tip={ui.captureParallel
+            ? 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)'
+            : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)'}
+        >
+          {ui.captureParallel ? tr(lang, 'p1.cap.parallel') : tr(lang, 'p1.cap.single')}
+        </button>
+        <button
+          type="button"
+          className={`btn sm ${ui.autoChain ? 'on' : 'ghost'}`}
+          id="btn-autochain-quick"
+          aria-pressed={ui.autoChain}
+          style={{ flexShrink: 0 }}
+          onClick={() => store.setUiFlag({ autoChain: !ui.autoChain })}
+          data-tip="Auto-Chain: stopping a step automatically starts the next step in sequence"
+        >
+          {ui.autoChain ? tr(lang, 'p1.cap.chainOn') : tr(lang, 'p1.cap.chainOff')}
+        </button>
+        <button
+          type="button"
+          className={`btn sm ${ui.autoPause ? 'on' : 'ghost'}`}
+          id="btn-autopause-quick"
+          aria-pressed={ui.autoPause}
+          style={{ flexShrink: 0 }}
+          onClick={() => store.setUiFlag({ autoPause: !ui.autoPause })}
+          data-tip="Auto-Pause: pause video playback automatically when a capture stops"
+        >
+          {ui.autoPause ? tr(lang, 'p1.cap.autoPauseOn') : tr(lang, 'p1.cap.autoPauseOff')}
+        </button>
+      </div>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}
     </>
@@ -108,13 +168,27 @@ export function QuickJumpPalette() {
   const [query, setQuery] = useState('');
   const [idx, setIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useNativeDialog(true, () => store.setUiFlag({ jumpOpen: false }));
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   const visibleLetterMap = useMemo(() => {
-    const visible = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId);
+    const visible = captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    );
     return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation]);
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates]);
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -141,8 +215,8 @@ export function QuickJumpPalette() {
   };
 
   return (
-    <div className="jump-backdrop" id="jump-palette" role="dialog" aria-label="Jump to operation" onClick={() => store.setUiFlag({ jumpOpen: false })}>
-      <div className="jump-box card" onClick={e => e.stopPropagation()}>
+    <dialog ref={dialogRef} className="tt-dialog" id="jump-palette" aria-label="Jump to operation">
+      <div className="jump-box card" style={{ border: 0 }}>
         <div className="row" style={{ padding: 10, borderBottom: '1px solid var(--border)' }}>
           <input ref={inputRef} id="jump-search" type="text" className="grow" placeholder={ui.captureScope === 'smed' ? 'Search or type a new SMED step…' : 'Search or type a new operation name…'}
             value={query} onChange={e => { setQuery(e.target.value); setIdx(0); }}
@@ -156,7 +230,7 @@ export function QuickJumpPalette() {
                 else if (query.trim()) createFromQuery(true);
               }
             }} />
-          <button className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
+          <button type="button" className="btn sm ghost" onClick={() => store.setUiFlag({ jumpOpen: false })}>Esc</button>
         </div>
         <div className="jump-list">
           {ops.map((op, i) => {
@@ -187,6 +261,6 @@ export function QuickJumpPalette() {
           ) : null}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -140,12 +140,13 @@ t_unit_batch = t_raw / batchSize
 **Cross-module data flow:** Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.
 
 **How to use this module properly:**
-1. Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).
-2. Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).
-3. Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.
-4. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
-5. Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.
-6. Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).
+1. Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).
+2. Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).
+3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.
+4. Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.
+5. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
+6. Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.
+7. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.
 
 **Key formulas:**
 ```text
@@ -155,7 +156,7 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 ```
 
 **Worked example — Interrupted take (Split & Link) & isolated multi-Muda notes:**
-1. An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: Split divides it and keeps segments linked via `segmentGroupId`.
+1. An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: `Alt+X` (choice `1` · Linked segments) divides it and keeps segments linked via `segmentGroupId`.
 2. Statistics collapses linked fragments (6.0 + 9.0 = 15.0 s) into 1 logical cycle.
 3. Tagging Transport ("Cart wait") then Motion ("Tool far") stores independent entries in `mudaNotes` for separate Pareto tracking.
 
@@ -169,7 +170,7 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 - Video timestamp resolution depends on browser frame step (~16–33 ms).
 
 **Best practices:**
-- Use A–Z hotkeys to start/stop, Space for Play/Pause, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
+- Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, `Delete` to delete (with Undo toast), and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
 - Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.
 
 <a id="mod-settings"></a>
@@ -581,11 +582,11 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 
 **Why this methodological choice?** TickTakt runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.
 
-**Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.
+**Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, Capacity, and **Yokoten Import** (sister lines). Feeds: Executive Overview, Compare T0/T1 & Multi-Line, and Excel.
 
 **How to use this module properly:**
-1. Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).
-2. Fill in CAPEX, Annual OPEX, P / D / C / A status, owner, and due date for each action.
+1. Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, add a custom card (+ New PDCA), or copy actions from a sister line via "Import PDCA (Yokoten)…" (Toyota horizontal deployment / Yokoten, Liker, 2004).
+2. Fill in CAPEX, P / D / C / A status, owner, and due date for each action (for Yokoten cards, keep "Shared CapEx (1×)" checked when an investment serves both lines).
 3. Check "Include in Sim" on candidate actions and toggle Sim (top-right) to inspect consolidated impact on Bottleneck, annual hours saved, ROI (%), and Payback (months).
 4. Promote verified actions to A (Act / Standardized) once deployed on the shopfloor and export the portfolio to Excel (.xlsx).
 
@@ -626,8 +627,8 @@ Payback (months) = (Total_CapEx / Annual_savings) × 12
 **How to use this module properly:**
 1. Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.
 2. Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.
-3. Click the step's "REBA/RULA" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.
-4. Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
+3. Click the step's "REBA/RULA" button (or the REBA score badge) to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.
+4. Fill in the Document Governance bar in `#sop-governance` (Author `#in-sop-author`, Reviewer `#in-sop-reviewer`, Version `#in-sop-version`, Status `Draft / Reviewed / Approved` `#sel-sop-status`, Effective Date `#in-sop-date`) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.
 
 **Key formulas:**
 ```text
@@ -658,15 +659,15 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 **Why this module?** Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.
+**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`id` or `name`, including target-only operations), side-by-side **Yamazumi** (sharing a common Y-axis scale with independent Takt lines), **Mini-VSM**, and **Spaghetti** charts, plus a consolidated **PDCA / Yokoten** ledger with combined ROI and deduplicated CapEx.
 
-**Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.ticktakt.json` (T0).
+**Cross-module data flow:** Reads: Active study (Measured or Sim) + Local sister study (direct selector) or Imported `.ticktakt.json` snapshot.
 
 **How to use this module properly:**
-1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .ticktakt.json to diff two separate field studies (T0 vs. T1).
-2. Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.
-3. Expand "Filters" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).
-4. Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.
+1. To start a sister line, use "File → Duplicate as template (0 obs)…" then capture Line 2 observations.
+2. Pick the comparison source: Active Study (Sim) vs. Baseline (T0), Local Study Selector (Line 1 vs. Line 2 without .json export), or Import .ticktakt.json.
+3. Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.
+4. In "Consolidated PDCA & Shared Actions (Yokoten)", deploy actions bidirectionally (→/←), manually link existing actions, and toggle "Shared 1×" to avoid double-counting shared CapEx.
 
 **Key formulas:**
 ```text

@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle } from '../common';
+import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle, useNativeDialog } from '../common';
 import { Icon } from '../Icons';
 import { evaluatePdcaPortfolio } from '../../engine/pdca';
+import { sanitizeProject } from '../../engine/sanitizer';
+import { remapPdcaActionForTarget } from '../../engine/studyDiff';
 import { findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { defaultCosting } from '../../data/defaults';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import type { ViewId } from '../../state/StudyStore';
-import type { PdcaPhase, PdcaSource } from '../../types/domain';
+import type { PdcaPhase, PdcaSource, Project } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
 const SOURCES: { v: 'all' | PdcaSource; l: string; view?: ViewId }[] = [
@@ -31,15 +33,23 @@ const SOURCE_LABEL = new Map(SOURCES.map(s => [s.v, s.l]));
 const SOURCE_VIEW = new Map(SOURCES.filter(s => s.view).map(s => [s.v, s.view!]));
 
 export function PdcaView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [phaseFilter, setPhaseFilter] = useState<'all' | PdcaPhase>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | PdcaSource>('all');
   const [onlySim, setOnlySim] = useState(false);
   const [expandedOps, setExpandedOps] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importLocalId, setImportLocalId] = useState('');
+  const [importSourceProject, setImportSourceProject] = useState<Project | null>(null);
+  const [importPickedIds, setImportPickedIds] = useState<string[]>([]);
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const importDialogRef = useNativeDialog(importOpen, () => setImportOpen(false));
 
   const pdcaList = project.kaizen.pdca ?? [];
+  const otherLocalStudies = useMemo(() => ui.projects.filter(p => p.id !== project.id), [ui.projects, project.id]);
+  const existingSharedKeys = useMemo(() => new Set(pdcaList.map(x => x.sharedGroupId || x.id)), [pdcaList]);
   const ops = useMemo(() => sortedOps(project), [project]);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
 
@@ -81,7 +91,11 @@ export function PdcaView() {
         <Kpi label="Active PDCA actions" value={`${simCount} / ${pdcaList.length}`} tone={simCount ? 'good' : undefined} sub={`${openCount} open · ${closedCount} standardized (A)`} />
         <Kpi label="Bottleneck / cycle gain" value={`${fmt(portfolio.bottleneckBeforeSec)} → ${fmt(portfolio.bottleneckAfterSec)}`}
           tone={portfolio.bottleneckSavedSec > 0.05 || portfolio.totalCycleSavedSecPerPc > 0.005 ? 'good' : undefined}
-          sub={portfolio.totalCycleSavedSecPerPc > 0.005 ? `-${portfolio.totalCycleSavedSecPerPc.toFixed(portfolio.totalCycleSavedSecPerPc < 1 ? 2 : 1)} s/pc total labor` : 'No cycle gain yet'} />
+          sub={portfolio.totalCycleSavedSecPerPc > 0.005
+            ? `-${portfolio.totalCycleSavedSecPerPc.toFixed(portfolio.totalCycleSavedSecPerPc < 1 ? 2 : 1)} s/pc total labor`
+            : portfolio.bottleneckSavedSec > 0.05
+              ? `-${portfolio.bottleneckSavedSec.toFixed(1)} s/pc bottleneck balanced`
+              : 'No cycle gain yet'} />
         <Kpi id="kpi-pdca-smed" label="SMED downtime saved" value={`${fmt(portfolio.smedBeforeSec)} → ${fmt(portfolio.smedAfterSec)}`}
           tone={portfolio.smedSavedSecPerChangeover > 0 ? 'good' : undefined}
           sub={portfolio.smedSavedSecPerChangeover > 0 ? `-${fmt(portfolio.smedSavedSecPerChangeover)}/chg (-${portfolio.smedSavedPct.toFixed(0)}%)` : 'No SMED changeovers saved'} />
@@ -112,18 +126,19 @@ export function PdcaView() {
           </div>
         </div>
 
-        <div className="tablewrap">
+        <div className="tablewrap" tabIndex={0} role="region" aria-label="Portfolio Consolidation by Source">
           <table className="t" id="table-pdca-consolidation" data-sticky-cols="1">
+            <caption className="visually-hidden">Portfolio consolidation by source module</caption>
             <thead>
               <tr>
-                <th>Source Module</th>
-                <th className="num">Cards (Sim)</th>
-                <th className="num">Cycle (s/pc)</th>
-                <th className="num">SMED (s/chg)</th>
-                <th className="num">VSM Lead (s)</th>
-                <th className="num">Hours / yr</th>
-                <th className="num">CapEx</th>
-                <th className="num">Annual Value</th>
+                <th scope="col">Source Module</th>
+                <th scope="col" className="num">Cards (Sim)</th>
+                <th scope="col" className="num">Cycle (s/pc)</th>
+                <th scope="col" className="num">SMED (s/chg)</th>
+                <th scope="col" className="num">VSM Lead (s)</th>
+                <th scope="col" className="num">Hours / yr</th>
+                <th scope="col" className="num">CapEx</th>
+                <th scope="col" className="num">Annual Value</th>
               </tr>
             </thead>
             <tbody>
@@ -188,7 +203,10 @@ export function PdcaView() {
             </button>
           ) : null}
           <button type="button" className="btn sm" id="btn-pdca-open-diff" onClick={() => store.setView('compare')}>Compare T0 vs T1 / Realization →</button>
-          <button className="btn sm primary" id="btn-pdca-new" onClick={() => store.addPdcaAction({ source: 'general' })}>＋ New PDCA Action</button>
+          <button type="button" className="btn sm" id="btn-pdca-import" onClick={() => { setImportOpen(true); }}>
+            ⤓ Import PDCA (Yokoten)…
+          </button>
+          <button type="button" className="btn sm primary" id="btn-pdca-new" onClick={() => store.addPdcaAction({ source: 'general' })}>＋ New PDCA Action</button>
         </div>
       }>
         {filtered.length ? (
@@ -228,7 +246,7 @@ export function PdcaView() {
                     ) : null}
                     <input type="text" className="grow" aria-label="PDCA title" value={act.title} onChange={e => store.updatePdcaAction(act.id, { title: e.target.value })} placeholder="Describe the Kaizen improvement…" />
                     <input type="text" style={{ width: 115 }} aria-label="Owner" value={act.owner} onChange={e => store.updatePdcaAction(act.id, { owner: e.target.value })} placeholder="Owner" />
-                    <input type="text" style={{ width: 105 }} aria-label="Due date" value={act.dueDate} onChange={e => store.updatePdcaAction(act.id, { dueDate: e.target.value })} placeholder="YYYY-MM-DD" />
+                    <input type="date" style={{ width: 132 }} aria-label="Due date" value={/^\d{4}-\d{2}-\d{2}$/.test(act.dueDate) ? act.dueDate : ''} onChange={e => store.updatePdcaAction(act.id, { dueDate: e.target.value })} />
                     <button type="button" className="btn sm ghost danger" aria-label="Delete PDCA action" onClick={() => store.deletePdcaAction(act.id)}><Icon name="trash" size={13} /></button>
                   </div>
 
@@ -236,14 +254,26 @@ export function PdcaView() {
                   {imp ? (
                     <div className="row wrap" data-pdca-gain={act.id} style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'var(--panel-2)', border: '1px solid var(--border)', gap: 10 }}>
                       <span className="badge" style={{ fontWeight: 700 }}>{imp.effectSummary}</span>
+                      {act.sharedGroupId ? (
+                        <span className="badge good" data-pdca-yokoten={act.id} title={act.originStudyName ? `Linked with ${act.originStudyName}` : 'Shared Yokoten action'}>
+                          🔗 Yokoten{act.originStudyName ? ` · ${act.originStudyName}` : ''}
+                        </span>
+                      ) : null}
+                      {act.sharedGroupId && (act.capexCost ?? 0) > 0 ? (
+                        <Check
+                          checked={act.sharedCapex !== false}
+                          onChange={b => store.updatePdcaAction(act.id, { sharedCapex: b })}
+                          label={<span className="small">Shared CapEx (1×)</span>}
+                        />
+                      ) : null}
                       {matchedGroup ? (
-                        <span className="badge mono" title={`${matchedGroup.occurrences} prises sur ${matchedGroup.refPieces} pcs (${matchedGroup.frequencyPct.toFixed(0)}%)`}>
-                          🔗 {matchedGroup.occurrences}× ({matchedGroup.frequencyPct.toFixed(0)}%) · moy {fmt(matchedGroup.meanPerOccurrenceSec)} · Σ {fmt(matchedGroup.totalLostSec)}
+                        <span className="badge mono" title={`${matchedGroup.occurrences} takes across ${matchedGroup.refPieces} pcs (${matchedGroup.frequencyPct.toFixed(0)}%)`}>
+                          🔗 {matchedGroup.occurrences}× ({matchedGroup.frequencyPct.toFixed(0)}%) · avg {fmt(matchedGroup.meanPerOccurrenceSec)} · Σ {fmt(matchedGroup.totalLostSec)}
                         </span>
                       ) : null}
                       {matchedGroup ? (
                         <button type="button" className="btn sm" onClick={() => store.openObsClips(matchedGroup.observationIds, act.title)}>
-                          ▶ Prises ({matchedGroup.occurrences})
+                          ▶ Takes ({matchedGroup.occurrences})
                         </button>
                       ) : null}
                       {imp.smedDeltaSecPerChangeover > 0 ? <span className="badge good mono"><Icon name="bolt" size={11} /> -{imp.smedDeltaSecPerChangeover.toFixed(0)} s/chg</span> : null}
@@ -332,6 +362,11 @@ export function PdcaView() {
                     </button>
                     <input type="text" className="grow" aria-label="PDCA note" value={act.note} onChange={e => store.updatePdcaAction(act.id, { note: e.target.value })} placeholder="Root cause / verification note…" />
                   </div>
+                  {act.reductionValue > 0 && act.operationIds.length === 0 && act.source !== 'smed' && act.source !== 'vsm' && !act.smedEffect && !act.vsmEffect && !act.mudaTagId ? (
+                    <div className="small" style={{ marginTop: 4, color: 'var(--warn)' }} data-pdca-unlinked={act.id}>
+                      Link at least one operation or Muda tag to calculate cycle savings and ROI.
+                    </div>
+                  ) : null}
 
                   {expandedOps === act.id ? (
                     <div className="row wrap" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
@@ -356,9 +391,10 @@ export function PdcaView() {
         <>
           <div style={{ height: 14 }} />
           <Card title={`Linked Multi-Take Muda Causes (${a.mudaGroups.length}) — 1-click grouped action`} flush>
-            <div className="tablewrap" style={{ border: 0 }}>
+            <div className="tablewrap" tabIndex={0} role="region" aria-label="Linked Multi-Take Muda Causes" style={{ border: 0 }}>
               <table className="t" id="table-pdca-muda-groups" data-sticky-cols="1">
-                <thead><tr><th>Muda</th><th>Note / Cause</th><th>Operations</th><th className="num">Frequency</th><th className="num">Mean</th><th className="num">Total</th><th className="num">Impact / pc</th><th /></tr></thead>
+                <caption className="visually-hidden">Linked multi-take Muda causes</caption>
+                <thead><tr><th scope="col">Muda</th><th scope="col">Note / Cause</th><th scope="col">Operations</th><th scope="col" className="num">Frequency</th><th scope="col" className="num">Mean</th><th scope="col" className="num">Total</th><th scope="col" className="num">Impact / pc</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
                   {a.mudaGroups.map(g => {
                     const existing = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
@@ -393,9 +429,10 @@ export function PdcaView() {
         <>
           <div style={{ height: 14 }} />
           <Card title={`Field observations & notes (${a.kaizen.length}) — convert to PDCA`} flush>
-            <div className="tablewrap" style={{ border: 0 }}>
+            <div className="tablewrap" tabIndex={0} role="region" aria-label="Field observations and notes" style={{ border: 0 }}>
               <table className="t">
-                <thead><tr><th>Operation</th><th>Take</th><th>Muda</th><th>Note</th><th className="num">Lost</th><th /></tr></thead>
+                <caption className="visually-hidden">Field observations and notes</caption>
+                <thead><tr><th scope="col">Operation</th><th scope="col">Take</th><th scope="col">Muda</th><th scope="col">Note</th><th scope="col" className="num">Lost</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
                   {a.kaizen.map((k, i) => (
                     <tr key={i}>
@@ -424,6 +461,109 @@ export function PdcaView() {
           </Card>
         </>
       ) : null}
+
+      <dialog ref={importDialogRef} id="dlg-pdca-import" aria-label="Import PDCA (Yokoten)" style={{ maxWidth: 560, width: '94vw', padding: 16, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', background: 'var(--panel)', color: 'var(--text)' }}>
+        <div className="col" style={{ gap: 12 }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>Import PDCA (Yokoten)</h3>
+            <button type="button" className="btn sm ghost" aria-label="Close" onClick={() => setImportOpen(false)}>✕</button>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>
+            Copy improvement actions from a sister line. Matching operations &amp; Muda tags are remapped automatically and linked for multi-line ROI consolidation.
+          </p>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
+            <label className="field grow">
+              Source local study
+              <select
+                id="sel-pdca-import-study"
+                aria-label="Source study"
+                value={importLocalId}
+                onChange={async e => {
+                  const id = e.target.value;
+                  setImportLocalId(id);
+                  if (!id) { setImportSourceProject(null); setImportPickedIds([]); return; }
+                  const src = await store.loadProjectById(id);
+                  setImportSourceProject(src);
+                  const eligible = (src?.kaizen.pdca ?? []).filter(x => !existingSharedKeys.has(x.sharedGroupId || x.id)).map(x => x.id);
+                  setImportPickedIds(eligible);
+                }}
+              >
+                <option value="">— Select local study —</option>
+                {otherLocalStudies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn sm" onClick={() => importFileRef.current?.click()}>
+              ⬆ From .json…
+            </button>
+            <input
+              ref={importFileRef}
+              id="in-pdca-import-json"
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={async e => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                try {
+                  const parsed = JSON.parse(await f.text()) as unknown;
+                  const res = sanitizeProject(parsed);
+                  if (!res.project) { store.toast(`Invalid JSON: ${res.warnings[0] ?? 'unknown'}`); return; }
+                  setImportLocalId('');
+                  setImportSourceProject(res.project);
+                  const eligible = (res.project.kaizen.pdca ?? []).filter(x => !existingSharedKeys.has(x.sharedGroupId || x.id)).map(x => x.id);
+                  setImportPickedIds(eligible);
+                } catch (err) {
+                  store.toast(`Could not read JSON: ${String(err)}`);
+                }
+              }}
+            />
+          </div>
+
+          {importSourceProject ? (
+            <div className="col" style={{ gap: 6, maxHeight: 260, overflowY: 'auto', padding: 8, borderRadius: 'var(--radius-sm)', background: 'var(--panel-2)', border: '1px solid var(--border)' }}>
+              {(importSourceProject.kaizen.pdca ?? []).length === 0 ? (
+                <span className="small muted">No PDCA actions in "{importSourceProject.name}".</span>
+              ) : (importSourceProject.kaizen.pdca ?? []).map(srcAct => {
+                const alreadyLinked = existingSharedKeys.has(srcAct.sharedGroupId || srcAct.id);
+                const remapped = remapPdcaActionForTarget(srcAct, importSourceProject, project, 'preview');
+                const checked = importPickedIds.includes(srcAct.id);
+                return (
+                  <label key={srcAct.id} className="row wrap" style={{ gap: 8, alignItems: 'center', padding: '4px 6px', borderRadius: 4, background: 'var(--panel)', opacity: alreadyLinked ? 0.6 : 1 }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Import ${srcAct.title}`}
+                      disabled={alreadyLinked}
+                      checked={!alreadyLinked && checked}
+                      onChange={e => setImportPickedIds(cur => e.target.checked ? [...new Set([...cur, srcAct.id])] : cur.filter(x => x !== srcAct.id))}
+                    />
+                    <span className="small grow"><b>{srcAct.title}</b></span>
+                    <span className="badge mono">{remapped.operationIds.length}/{srcAct.operationIds.length} ops mapped</span>
+                    {alreadyLinked ? <span className="badge good">Already linked</span> : null}
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn sm" onClick={() => setImportOpen(false)}>Cancel</button>
+            <button
+              type="button"
+              id="btn-confirm-pdca-import"
+              className="btn sm primary"
+              disabled={!importSourceProject || importPickedIds.length === 0}
+              onClick={() => {
+                if (!importSourceProject) return;
+                store.importPdcaFromProject(importSourceProject, importPickedIds);
+                setImportOpen(false);
+              }}
+            >
+              Import selected ({importPickedIds.length})
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

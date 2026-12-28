@@ -414,4 +414,19 @@ describe('Gantt', () => {
       expect(o1.total).toBeCloseTo(14.0, 6);
     }
   });
+
+  it('addWaterSpider reuses support operator, skips SMED per_changeover ops, and makeConsonantCode keeps ST2 token', async () => {
+    const { makeConsonantCode } = await import('../../state/actions');
+    expect(makeConsonantCode('ST2 Inverter', 'ST', [])).toBe('ST2');
+    expect(makeConsonantCode('St 5 Ship', 'ST', [])).toBe('ST5S');
+
+    const p = small();
+    p.operators.push({ id: 'sup1', name: 'Support WS', code: 'WS', color: '#0f766e', role: 'support' });
+    p.operations.push(op('smed1', 6, { scope: 'off_cycle', defaultOperatorId: 'o1', frequencyConfig: { mode: 'per_changeover', piecesInterval: 1, timeIntervalSec: 0, manualDurationSec: 30 } }));
+
+    const next = addWaterSpider(p, 'operator');
+    expect(next.virtualBars).toHaveLength(0);
+    expect(next.moves['off']).toBe('sup1');
+    expect(next.moves['smed1']).toBeUndefined();
+  });
 });

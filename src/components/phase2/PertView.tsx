@@ -479,24 +479,25 @@ export function PertView() {
       ) : undefined}>
         <div className="tablewrap" style={{ border: 0 }}>
           <table className="t" id="table-pert" data-sticky-cols="3">
+            <caption className="visually-hidden">PERT network schedule, predecessors, early/late times, and slack</caption>
             <thead>
               <tr>
-                <th style={{ width: 32 }}>
+                <th scope="col" style={{ width: 32 }}>
                   <label className="check" title="Select all PERT nodes">
                     <input type="checkbox" aria-label="Select all PERT operations"
                       checked={pert.nodes.length > 0 && pert.nodes.every(x => selOps.includes(x.op.id))}
                       onChange={e => setSelOps(e.target.checked ? pert.nodes.map(x => x.op.id) : [])} />
                   </label>
                 </th>
-                <th style={{ width: 46 }}>#</th>
-                <th style={{ width: 240, maxWidth: 240 }}>Operation (B)</th>
-                <th className="num">Duration</th>
-                <th style={{ whiteSpace: 'nowrap' }}>Predecessors (A → B)</th>
-                <th className="num">ES / EF</th>
-                <th className="num">LS / LF</th>
-                <th className="num">Slack</th>
-                <th>Status</th>
-                <th />
+                <th scope="col" style={{ width: 46 }}>#</th>
+                <th scope="col" style={{ width: 240, maxWidth: 240 }}>Operation (B)</th>
+                <th scope="col" className="num">Duration</th>
+                <th scope="col" style={{ whiteSpace: 'nowrap' }}>Predecessors (A → B)</th>
+                <th scope="col" className="num">ES / EF</th>
+                <th scope="col" className="num">LS / LF</th>
+                <th scope="col" className="num">Slack</th>
+                <th scope="col">Status</th>
+                <th scope="col" />
               </tr>
             </thead>
             <tbody>
@@ -523,7 +524,7 @@ export function PertView() {
                   const cRank = rankByOpId.get(c.id);
                   const baseLabel = `${cRank ? `#${cRank} ` : ''}${c.code ? `${c.code} — ` : ''}${c.name}`;
                   const tip = blocked
-                    ? `Boucle circulaire bloquée · ${baseLabel}`
+                    ? `Circular dependency blocked · ${baseLabel}`
                     : `${baseLabel}${c.kaizenNote.trim() ? ` · ${c.kaizenNote.trim()}` : ''}`;
                   return (
                     <button
@@ -587,6 +588,23 @@ export function PertView() {
                             onClick={() => setWinOffset(cur => ({ ...cur, [n.op.id]: (cur[n.op.id] ?? 0) + Math.max(1, WIN_SIZE - 1) }))}
                           >▶</button>
                         ) : null}
+                        <select
+                          aria-label={`Link predecessor to ${n.op.name}`}
+                          value=""
+                          onChange={e => {
+                            if (e.target.value) togglePredecessor(n.op.id, e.target.value);
+                          }}
+                          style={{ fontSize: 11, padding: '2px 4px', maxWidth: 118 }}
+                        >
+                          <option value="">+ Link pred…</option>
+                          {candidates
+                            .filter(c => !preds.includes(c.id) && !wouldCreateCycle(effOps, c.id, n.op.id))
+                            .map(c => (
+                              <option key={c.id} value={c.id}>
+                                {c.code ? `${c.code} · ` : ''}{c.name}
+                              </option>
+                            ))}
+                        </select>
                       </div>
                     </td>
                     <td className="num small">{fmt(n.es)} / {fmt(n.ef)}</td>

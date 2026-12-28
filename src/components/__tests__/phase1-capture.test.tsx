@@ -85,8 +85,11 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#btn-jump-op')).toBeNull();
     expect(container.querySelector('[aria-label="Group timeline by"]')).toBeNull();
     expect(store.state.ui.tlAutoScale).toBe(false);
+    fireEvent.click(container.querySelector('#btn-tl-fit')!);
+    const fitZoom = store.state.ui.tlZoom;
     fireEvent.click(container.querySelector('#btn-tl-auto')!);
     expect(store.state.ui.tlAutoScale).toBe(true);
+    expect(store.state.ui.tlZoom).toBeGreaterThan(fitZoom);
     fireEvent.click(container.querySelector('#btn-tl-zoom-in')!);
     expect(store.state.ui.tlAutoScale).toBe(false);
     expect(store.media.state.playing).toBe(false);
@@ -98,11 +101,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-detach-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed #btn-detach-feed')).not.toBeNull();
 
-    // Full labels in #context-bar and Follow Playhead + Zoom moved inside Options popover
+    // Variant A Capture Context pill & Filters button in #context-bar, Follow Playhead + Zoom in Options popover
     const ctxText = container.querySelector('#context-bar')!.textContent ?? '';
-    expect(ctxText).toContain('Operator');
-    expect(ctxText).toContain('Station');
-    expect(ctxText).toContain('Location');
+    expect(ctxText).toContain('Next takes assigned to: Auto');
+    expect(ctxText).toContain('Filters');
     fireEvent.click(container.querySelector('#btn-ctx-options')!);
     expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #sel-tl-scale')).not.toBeNull();
@@ -151,18 +153,24 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
     expect(store.media.state.playing).toBe(false);
 
-    // Unified Lap Feed auto-expands Détails (#obs-inspector) for the newly created observation
+    // Unified Lap Feed auto-expands Détails (#obs-inspector) for the newly created observation, with Mix M2+M3 mini-track and no global #obs-note
     const newObsId = store.state.ui.selectedObsId!;
     expect(container.querySelector(`[data-lap-details="${newObsId}"]`)).not.toBeNull();
     expect(container.querySelector('#obs-inspector')).not.toBeNull();
-    const note = container.querySelector('#obs-note') as HTMLTextAreaElement;
+    expect(container.querySelector('#obs-time-card')).not.toBeNull();
+    expect(container.querySelector('#obs-mini-track')).not.toBeNull();
+    expect(container.querySelector('#obs-note')).toBeNull();
+    const firstMudaTag = store.state.project.mudaTags[0]!;
+    fireEvent.click(container.querySelector(`[data-live-muda="${newObsId}:${firstMudaTag.id}"]`)!);
+    const note = container.querySelector(`[data-muda-causes="${newObsId}"] [data-muda-note="${firstMudaTag.id}"]`) as HTMLInputElement;
     fireEvent.change(note, { target: { value: 'Tool misplaced' } });
     expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('Tool misplaced');
 
-    // Undo restores note / observation count
+    // Undo restores note, muda tag, and observation count
     act(() => store.undo());
     expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('');
-    act(() => store.undo());
+    act(() => store.undo()); // undo toggleMuda
+    act(() => store.undo()); // undo observation capture
     expect(store.state.project.observations.length).toBe(initialCount);
     act(() => store.redo());
     expect(store.state.project.observations.length).toBe(initialCount + 1);
@@ -353,7 +361,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
   });
   it('adds operators, stations, and operations inline on-the-fly from ContextBar, Timeline, and / palette', () => {
     const { store, container } = mountApp();
-    // Inline + Operator
+    // Inline + Operator inside Capture Context popover
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     fireEvent.click(container.querySelector('#btn-quick-add-operator')!);
     const opInput = container.querySelector('#btn-quick-add-operator-input') as HTMLInputElement;
     fireEvent.change(opInput, { target: { value: 'Operator 4' } });
@@ -362,7 +371,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(newOpr).toBeDefined();
     expect(store.state.ui.activeOperatorId).toBe(newOpr.id);
 
-    // Inline + Station
+    // Inline + Station inside Capture Context popover
     fireEvent.click(container.querySelector('#btn-quick-add-station')!);
     const stInput = container.querySelector('#btn-quick-add-station-input') as HTMLInputElement;
     fireEvent.change(stInput, { target: { value: 'St 5 · Ship' } });
@@ -370,6 +379,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const newSt = store.state.project.stations.find(s => s.name === 'St 5 · Ship')!;
     expect(newSt).toBeDefined();
     expect(store.state.ui.activeStationId).toBe(newSt.id);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     // Inline + Op -> Add & Start (inherits Operator 4 & St 5)
     act(() => store.media.seek(30));
@@ -496,15 +506,14 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       return res;
     };
 
-    // 1. Default Operator is Auto, filter checkboxes are unchecked & disabled
+    // 1. Default Capture Context is Auto, Loop checkbox is unchecked & disabled inside Capture popover
     expect(store.state.ui.activeOperatorId).toBeUndefined();
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
-    const chkFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
     const chkLoop = container.querySelector('#chk-loop-op-only') as HTMLInputElement;
-    expect(chkFilter.checked).toBe(false);
-    expect(chkFilter.disabled).toBe(true);
     expect(chkLoop.checked).toBe(false);
     expect(chkLoop.disabled).toBe(true);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     // 2. Bulk-add enough operations to reach 28 visible operations
     const existingCount = store.visibleOps().length;
@@ -567,10 +576,12 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       act(() => store.cancelCaptures());
     }
 
-    // 4. Selecting operator override forces captures onto that operator & unlocks Filter
+    // 4. Selecting operator override inside Capture Context forces captures onto op2 WITHOUT filtering Timeline lanes
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     fireEvent.change(container.querySelector('#sel-ctx-operator')!, { target: { value: 'op2' } });
     expect(store.state.ui.activeOperatorId).toBe('op2');
-    expect(chkFilter.disabled).toBe(false);
+    expect(store.visibleOps().length).toBe(vis28.length);
+    fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
     const obsBeforeOvr = store.state.project.observations.length;
     act(() => store.media.seek(70));
@@ -579,59 +590,58 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(key(k1)).toBe(true);
     expect(store.state.project.observations[obsBeforeOvr]!.operatorId).toBe('op2');
 
-    // Enable Filter ops (op2): visibleOps filters to op2 and dynamically re-maps letter A
-    fireEvent.click(chkFilter);
-    expect(store.state.ui.filterByOperator).toBe(true);
+    // 5. Display Filters popover (#btn-ctx-filters) filters Timeline lanes & A-Z hotkeys independently and renders removable chips
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
+    const op2Chk = container.querySelector('#ctx-filters-popover [data-filter-op="op2"]') as HTMLInputElement;
+    fireEvent.click(op2Chk);
+    expect(store.state.ui.filterOperatorIds).toEqual(['op2']);
     const filteredOps = store.visibleOps();
     expect(filteredOps.every(o => o.defaultOperatorId === 'op2')).toBe(true);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    expect(container.querySelector('[data-remove-filter="op:op2"]')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
 
-    // 5. Switch to Live Stopwatch -> unified #chk-filter-op preserves ui.filterByOperator and Timeline lanes show A..Z
+    // Switching to Live Stopwatch preserves display filters
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    const chkLiveFilter = container.querySelector('#chk-filter-op') as HTMLInputElement;
-    expect(chkLiveFilter.checked).toBe(true);
-    expect(chkLiveFilter.disabled).toBe(false);
+    expect(store.state.ui.filterOperatorIds).toEqual(['op2']);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
 
-    // Switching back to Auto (Alt+0) resets filterByOperator to false & disables checkbox
+    // Alt+0 resets Capture Context back to Auto without losing display filters; Tout effacer clears display filters
     expect(key('0', { altKey: true })).toBe(true);
     expect(store.state.ui.activeOperatorId).toBeUndefined();
-    expect(store.state.ui.filterByOperator).toBe(false);
-    expect(chkLiveFilter.checked).toBe(false);
-    expect(chkLiveFilter.disabled).toBe(true);
-    expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
+    fireEvent.click(container.querySelector('#btn-ctx-filters-clear')!);
+    expect(store.state.ui.filterOperatorIds).toEqual([]);
+    expect(store.visibleOps().length).toBeGreaterThanOrEqual(28);
   }, 15000);
-  it('supports Filter station on the same model as Filter ops across Video and Live modes', () => {
+  it('supports multi-select stations, categories, scope, and measurement states in Variant A Filters popover without altering Lap Feed', () => {
     const { store, container } = mountApp();
     const targetStation = store.state.project.stations[1] ?? store.state.project.stations[0]!;
-    const chkStation = container.querySelector('#chk-filter-station') as HTMLInputElement;
-    expect(chkStation).not.toBeNull();
-    expect(chkStation.disabled).toBe(true);
-    expect(chkStation.checked).toBe(false);
+    const feedBefore = container.querySelectorAll('#pane-feed [data-lap-row]').length;
 
-    // Select a station -> Filter station becomes enabled
-    fireEvent.change(container.querySelector('#sel-ctx-station')!, { target: { value: targetStation.id } });
-    expect(store.state.ui.activeStationId).toBe(targetStation.id);
-    expect(chkStation.disabled).toBe(false);
-
-    // Enable Filter station -> visibleOps filters to targetStation and re-maps letter A
-    fireEvent.click(chkStation);
-    expect(store.state.ui.filterByStation).toBe(true);
+    fireEvent.click(container.querySelector('#btn-ctx-filters')!);
+    const stChk = container.querySelector(`#ctx-filters-popover [data-filter-st="${targetStation.id}"]`) as HTMLInputElement;
+    fireEvent.click(stChk);
+    expect(store.state.ui.filterStationIds).toEqual([targetStation.id]);
     const filteredOps = store.visibleOps();
     expect(filteredOps.length).toBeGreaterThan(0);
     expect(filteredOps.every(o => o.defaultStationId === targetStation.id)).toBe(true);
     expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    expect(container.querySelector('#ctx-ops-count')?.textContent).toContain(`${filteredOps.length} /`);
 
-    // Switch to Live Mode -> preserves filterByStation
-    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(true);
-    expect(container.querySelector(`#lane-${filteredOps[0]!.id} .badge`)?.textContent).toBe('A');
+    // Lap Feed remains untouched by Timeline display filters
+    expect(container.querySelectorAll('#pane-feed [data-lap-row]').length).toBe(feedBefore);
 
-    // Clearing station back to Auto resets filterByStation to false and disables checkbox
-    act(() => { store.setActive({ activeStationId: undefined }); });
-    expect(store.state.ui.filterByStation).toBe(false);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).checked).toBe(false);
-    expect((container.querySelector('#chk-filter-station') as HTMLInputElement).disabled).toBe(true);
+    // Filter by Lean category & measurement state
+    fireEvent.click(container.querySelector('#ctx-filters-popover [data-filter-cat="VA"]')!);
+    expect(store.state.ui.filterCategories).toEqual(['VA']);
+    fireEvent.click(container.querySelector('#ctx-filters-popover [data-filter-state="muda"]')!);
+    expect(store.state.ui.filterStates).toEqual(['muda']);
+
+    // Clear all via popover button
+    fireEvent.click(container.querySelector('#btn-ctx-filters-clear-pop')!);
+    expect(store.state.ui.filterStationIds).toEqual([]);
+    expect(store.state.ui.filterCategories).toEqual([]);
+    expect(store.state.ui.filterStates).toEqual([]);
   });
   it('keeps #obs-take-code immutable, links/unlinks grouped Muda presets, triggers 1 unified PDCA, and opens 4-take Grid 2x2 PiP from Yamazumi', () => {
     const { store, container } = mountApp();
@@ -665,8 +675,21 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(lt1DetailsBtn.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelectorAll('#obs-take-code')).toHaveLength(1);
     expect(container.querySelectorAll('#obs-muda')).toHaveLength(1);
-    expect(container.querySelectorAll('#obs-note')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-note')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-time-card')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-mini-track')).toHaveLength(1);
     expect(container.querySelectorAll('#btn-delete-obs')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-inspector #obs-operation')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-inspector #obs-batchmode')).toHaveLength(0);
+    const lt1Card = lt1DetailsBtn.closest('[data-live-lap="lt1"]')!;
+    expect(lt1Card.querySelector('#obs-batchsize')).toBeNull();
+    fireEvent.change(lt1Card.querySelector('#obs-batchmode')!, { target: { value: 'batch' } });
+    expect(lt1Card.querySelector('#obs-batchsize')).not.toBeNull();
+    fireEvent.change(lt1Card.querySelector('#obs-batchmode')!, { target: { value: 'one_piece' } });
+    expect(lt1Card.querySelector('#obs-batchsize')).toBeNull();
+    expect(lt1Card.querySelector('#obs-operation')).toBeNull();
+    fireEvent.click(lt1Card.querySelector('[data-inline-edit="op"]')!);
+    expect(lt1Card.querySelector('#obs-operation')).not.toBeNull();
     const takeBadge = container.querySelector('#obs-take-code')!;
     expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
 
@@ -863,13 +886,13 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const tag0 = store.state.project.mudaTags[0]!;
     const tag1 = store.state.project.mudaTags[1]!;
 
-    // 1. Select obs0, toggle first Muda, write Gemba note in #obs-note
+    // 1. Select obs0, toggle first Muda, write Cause note in Cause liée & durée Muda
     act(() => {
       store.setUiFlag({ selectedObsId: obs0.id, obsPopupOpen: false });
       store.editObs(obs0.id, { mudaTagIds: [], mudaNotes: undefined, kaizenNote: '' });
       store.toggleMuda(obs0.id, tag0.id);
     });
-    const noteIn = container.querySelector('#obs-note') as HTMLInputElement;
+    const noteIn = container.querySelector(`[data-muda-causes="${obs0.id}"] [data-muda-note="${tag0.id}"]`) as HTMLInputElement;
     fireEvent.change(noteIn, { target: { value: 'Attente chariot' } });
     let cur = store.state.project.observations.find(o => o.id === obs0.id)!;
     expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
@@ -879,7 +902,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     cur = store.state.project.observations.find(o => o.id === obs0.id)!;
     expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
     expect(cur.mudaNotes?.[tag1.id]).toBe('');
-    const tag1NoteInput = container.querySelector(`[data-muda-note="${tag1.id}"]`) as HTMLInputElement;
+    const tag1NoteInput = container.querySelector(`[data-muda-causes="${obs0.id}"] [data-muda-note="${tag1.id}"]`) as HTMLInputElement;
     expect(tag1NoteInput.value).toBe('');
 
     // 3. Edit tag1's own note -> both notes coexist cleanly
@@ -889,11 +912,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
     expect(cur.kaizenNote).toBe('Attente chariot · Outil mal rangé');
 
-    // 4. Editing #obs-note when multiple Mudas exist does NOT overwrite per-tag mudaNotes
-    fireEvent.change(container.querySelector('#obs-note') as HTMLInputElement, { target: { value: 'Note libre globale' } });
-    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
-    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
-    expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
+    // 4. Collapsing Details keeps Cause liée & durée Muda visible on the card
+    fireEvent.click(container.querySelector(`[data-lap-details="${obs0.id}"]`)!);
+    expect(container.querySelector('#obs-inspector')).toBeNull();
+    expect(container.querySelector(`[data-muda-causes="${obs0.id}"]`)).not.toBeNull();
 
     // 5. Declaring a 3rd custom Muda preserves all previous per-tag notes
     act(() => store.applyDeclaredMuda([obs0.id], { tagName: 'Reprise', note: 'Vis foirée' }));
@@ -902,5 +924,213 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
     expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
     expect(cur.mudaNotes?.[customTag.id]).toBe('Vis foirée');
+  });
+
+  it('supports Single exclusive lap-split vs Parallel concurrent capture, stopAllCaptures, addManualObservation, and #obs-dur / #obs-start', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Capture Ergonomics'); });
+    act(() => {
+      store.quickAddOperation('Step Alpha');
+      store.quickAddOperation('Step Beta');
+    });
+    const opA = store.state.project.operations.find(o => o.name === 'Step Alpha')!;
+    const opB = store.state.project.operations.find(o => o.name === 'Step Beta')!;
+
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+
+    // Single mode (default): starting opB splits/closes opA
+    expect(store.state.ui.captureParallel).toBe(false);
+    act(() => { store.toggleCapture(opA.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([opA.id]);
+    act(() => { store.media.tick(2.0); store.toggleCapture(opB.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([opB.id]);
+    expect(store.state.project.observations.some(o => o.operationId === opA.id)).toBe(true);
+
+    // Parallel mode: starting opA keeps opB open concurrently, then stopAllCaptures closes both
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    expect(store.state.ui.captureParallel).toBe(true);
+    act(() => { store.media.tick(1.5); store.toggleCapture(opA.id); });
+    expect(Object.keys(store.state.ui.openCaptures).sort()).toEqual([opA.id, opB.id].sort());
+    act(() => { store.media.tick(1.0); store.stopAllCaptures(); });
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+
+    // Manual observation + SmartInspector #obs-dur and #obs-start
+    act(() => { store.addManualObservation(opA.id, 6.5); });
+    const manualObs = store.state.project.observations.at(-1)!;
+    expect(manualObs.operationId).toBe(opA.id);
+    const manualObsId = manualObs.id;
+    const obsDur = container.querySelector('#obs-dur') as HTMLInputElement;
+    expect(obsDur).not.toBeNull();
+    fireEvent.change(obsDur, { target: { value: '8.0' } });
+    let updated = store.state.project.observations.find(o => o.id === manualObsId)!;
+    expect(updated.endSec - updated.startSec).toBeCloseTo(8.0, 2);
+
+    const obsStart = container.querySelector('#obs-start') as HTMLInputElement;
+    fireEvent.change(obsStart, { target: { value: String(updated.endSec + 2) } });
+    updated = store.state.project.observations.find(o => o.id === manualObsId)!;
+    expect(updated.startSec).toBeCloseTo(updated.endSec - 8.0, 2);
+  });
+
+  it('isolates Phase 1 hotkeys when #settings-drawer or dialogs are open', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Modal Guard'); });
+    act(() => { store.quickAddOperation('Op One'); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    const op = store.state.project.operations[0]!;
+    act(() => { store.toggleCapture(op.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op.id]);
+
+    // Open settings drawer
+    fireEvent.click(container.querySelector('#btn-autosave')!);
+    expect(container.querySelector('#settings-drawer')).not.toBeNull();
+
+    // Pressing 'a' or 'Escape' while #settings-drawer is open must NOT toggle/cancel open capture
+    fireEvent.keyDown(window, { key: 'a', code: 'KeyA' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op.id]);
+  });
+
+  it('prompts Alt+X split choice dialog for linked segments vs 2 separate takes', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Split Choice'); });
+    act(() => { store.quickAddOperation('Op Split'); });
+    const op = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+
+    act(() => { store.addManualObservation(op.id, 10); });
+    const obs = store.state.project.observations.at(-1)!;
+    act(() => {
+      store.selectObservation(obs.id);
+      store.media.seek((obs.startSec + obs.endSec) / 2);
+    });
+
+    // Trigger Alt+X -> opens #split-choice-dialog
+    fireEvent.keyDown(window, { key: 'x', code: 'KeyX', altKey: true });
+    expect(container.querySelector('#split-choice-dialog')).not.toBeNull();
+
+    // Choose Linked Segments (#btn-split-linked)
+    fireEvent.click(container.querySelector('#btn-split-linked')!);
+    expect(container.querySelector('#split-choice-dialog')).toBeNull();
+    const linked = store.state.project.observations.filter(o => o.operationId === op.id);
+    expect(linked).toHaveLength(2);
+    expect(linked[0]!.segmentGroupId).toBeTruthy();
+    expect(linked[0]!.segmentGroupId).toBe(linked[1]!.segmentGroupId);
+
+    // Trigger Alt+X again on first half and choose Separate Takes (#btn-split-separate)
+    act(() => {
+      store.selectObservation(linked[0]!.id);
+      store.media.seek((linked[0]!.startSec + linked[0]!.endSec) / 2);
+    });
+    fireEvent.keyDown(window, { key: 'x', code: 'KeyX', altKey: true });
+    fireEvent.click(container.querySelector('#btn-split-separate')!);
+    const afterSep = store.state.project.observations.filter(o => o.operationId === op.id);
+    expect(afterSep).toHaveLength(3);
+    const segIds = afterSep.map(o => o.segmentGroupId).filter(Boolean);
+    expect(segIds.length).toBeLessThan(3);
+  });
+
+  it('ignores Backspace deletion, supports Delete with #toast Undo button, and honors confirmBeforeDelete', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Delete Guard'); });
+    act(() => { store.quickAddOperation('Op Del'); });
+    const op = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    act(() => { store.addManualObservation(op.id, 4); });
+    const obs = store.state.project.observations.at(-1)!;
+    act(() => { store.selectObservation(obs.id); });
+
+    // Backspace must NOT delete
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+
+    // Delete deletes and shows Undo button in #toast
+    act(() => { store.setPrefs({ confirmBeforeDelete: false }); });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(false);
+    const undoBtn = container.querySelector('#toast .toast-action') as HTMLButtonElement | null;
+    expect(undoBtn).not.toBeNull();
+    fireEvent.click(undoBtn!);
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+
+    // confirmBeforeDelete = true asks confirmation
+    act(() => {
+      store.setPrefs({ confirmBeforeDelete: true });
+      store.selectObservation(obs.id);
+    });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(false);
+    confirmSpy.mockRestore();
+  });
+
+  it('guards active openCaptures on video switch and Parallel -> Single with #active-capture-confirm-dialog', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Capture Guard'); });
+    act(() => {
+      store.quickAddOperation('Op G1');
+      store.quickAddOperation('Op G2');
+      store.addVideo(new File([''], 'Video 1.mp4', { type: 'video/mp4' }), 30);
+      store.addVideo(new File([''], 'Video 2.mp4', { type: 'video/mp4' }), 30);
+    });
+    const v1 = store.state.project.videos[0]!;
+    const v2 = store.state.project.videos[1]!;
+    const op1 = store.state.project.operations[0]!;
+    const op2 = store.state.project.operations[1]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    act(() => { store.setActive({ activeVideoId: v1.id }); });
+
+    // Enable Parallel mode and open 2 captures
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    act(() => {
+      store.toggleCapture(op1.id);
+      store.media.seek(1.0);
+      store.toggleCapture(op2.id);
+      store.media.seek(2.5);
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(2);
+
+    // Clicking Parallel -> Single opens guard dialog; Stay keeps both open
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    expect(container.querySelector('#active-capture-confirm-dialog')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-guard-stay')!);
+    expect(store.state.ui.captureParallel).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(2);
+
+    // Switching video V1 -> V2 opens guard dialog; Save & Switch closes captures and switches to V2
+    fireEvent.change(container.querySelector('#sel-video')!, { target: { value: v2.id } });
+    expect(container.querySelector('#active-capture-confirm-dialog')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-guard-save')!);
+    expect(store.state.ui.activeVideoId).toBe(v2.id);
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+    expect(store.state.project.observations.filter(o => o.videoId === v1.id)).toHaveLength(2);
+  });
+
+  it('provides #btn-autopause-quick toggle, disables #btn-next-step at 0 ops, and supports #btn-sample-demo-ready onboarding', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Cold Start'); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    // 0 ops -> #btn-next-step disabled
+    const nextBtn = container.querySelector('#btn-next-step') as HTMLButtonElement;
+    expect(nextBtn.disabled).toBe(true);
+
+    // #btn-autopause-quick toggles ui.autoPause
+    const beforePause = store.state.ui.autoPause;
+    fireEvent.click(container.querySelector('#btn-autopause-quick')!);
+    expect(store.state.ui.autoPause).toBe(!beforePause);
+
+    // #btn-sample-demo-ready adds demo video + 3 starter ops
+    const readyBtn = container.querySelector('#btn-sample-demo-ready') as HTMLButtonElement;
+    expect(readyBtn).not.toBeNull();
+    fireEvent.click(readyBtn);
+    expect(store.state.project.videos.length).toBeGreaterThanOrEqual(1);
+    expect(store.state.project.operations.length).toBe(3);
+    expect((container.querySelector('#btn-next-step') as HTMLButtonElement).disabled).toBe(false);
   });
 });

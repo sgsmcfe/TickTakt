@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, opHotkeyLetter, touch } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, sortedOps, touch, type OpFilterCategory, type OpFilterState } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
 import { CaptureControlsInline } from './QuickCaptureBar';
 import { timecode } from '../../engine/timeFormat';
+import { tr } from '../../utils/i18n';
 import type { Observation } from '../../types/domain';
 
 function readableFg(color: string): string {
@@ -55,6 +56,56 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   );
 }
 
+function QuickManualTakeButton() {
+  const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
+  const [open, setOpen] = useState(false);
+  const [opId, setOpId] = useState('');
+  const [durStr, setDurStr] = useState('5');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const ops = useMemo(() => captureOps(project, ui.captureScope), [project, ui.captureScope]);
+  const effectiveOpId = opId && ops.some(o => o.id === opId) ? opId : (ops[0]?.id ?? '');
+
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener('mousedown', h);
+    return () => window.removeEventListener('mousedown', h);
+  }, [open]);
+
+  if (!ops.length) return null;
+  const submit = () => {
+    const dur = Number(durStr);
+    if (!effectiveOpId || !Number.isFinite(dur) || dur <= 0) return;
+    store.addManualObservation(effectiveOpId, dur);
+    setOpen(false);
+  };
+  return (
+    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
+      <button type="button" className={`btn sm ${open ? 'primary' : ''}`} id="btn-quick-add-take" onClick={() => setOpen(o => !o)} data-tip={lang === 'fr' ? 'Enregistrer une durée manuelle sans lancer le chrono' : 'Log a manual observation duration without running the live timer'}>
+        {tr(lang, 'p1.cap.take')}
+      </button>
+      {open ? (
+        <div id="quick-take-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
+          <label className="field">{lang === 'fr' ? 'Opération' : 'Operation'}
+            <select id="sel-quick-take-op" value={effectiveOpId} onChange={e => setOpId(e.target.value)}>
+              {ops.map(o => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
+            </select>
+          </label>
+          <label className="field">{lang === 'fr' ? 'Durée (s)' : 'Duration (s)'}
+            <input id="in-quick-take-dur" type="number" min={0.1} step={0.1} value={durStr} onChange={e => setDurStr(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') setOpen(false); }} />
+          </label>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
+            <button type="button" className="btn sm primary" id="btn-quick-take-save" onClick={submit}>{lang === 'fr' ? 'Ajouter' : 'Add take'}</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type PanePos = 'top' | 'bottom' | 'left' | 'right';
 interface LayoutPreset {
   id: string;
@@ -65,133 +116,368 @@ interface LayoutPreset {
 }
 
 const LAYOUT_PRESETS: LayoutPreset[] = [
-  { id: 'top_v_tf', label: 'V haut · T | F', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 13], t: [2, 17, 30, 15], f: [34, 17, 12, 15] } },
-  { id: 'top_v_ft', label: 'V haut · F | T', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' }, thumb: { v: [2, 2, 44, 13], f: [2, 17, 12, 15], t: [16, 17, 30, 15] } },
-  { id: 'left_v_tf', label: 'V gauche · T / F', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' }, thumb: { v: [2, 2, 18, 30], t: [22, 2, 24, 15], f: [22, 19, 24, 13] } },
-  { id: 'right_v_tf', label: 'V droite · T / F', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' }, thumb: { t: [2, 2, 24, 15], f: [2, 19, 24, 13], v: [28, 2, 18, 30] } },
+  { id: 'top_v_tf', label: 'V top · T | F', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 13], t: [2, 17, 30, 15], f: [34, 17, 12, 15] } },
+  { id: 'top_v_ft', label: 'V top · F | T', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' }, thumb: { v: [2, 2, 44, 13], f: [2, 17, 12, 15], t: [16, 17, 30, 15] } },
+  { id: 'left_v_tf', label: 'V left · T / F', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' }, thumb: { v: [2, 2, 18, 30], t: [22, 2, 24, 15], f: [22, 19, 24, 13] } },
+  { id: 'right_v_tf', label: 'V right · T / F', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' }, thumb: { t: [2, 2, 24, 15], f: [2, 19, 24, 13], v: [28, 2, 18, 30] } },
   { id: 'cols_3', label: '3 Cols (V | T | F)', layout: 'split_v', positions: { video: 'left', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 14, 30], t: [18, 2, 14, 30], f: [34, 2, 12, 30] } },
-  { id: 'cinema', label: 'Cinema (Plein)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
+  { id: 'cinema', label: 'Cinema', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
 ];
+
+const LAYOUT_LABELS_FR: Record<string, string> = {
+  top_v_tf: 'V haut · T | F',
+  top_v_ft: 'V haut · F | T',
+  left_v_tf: 'V gauche · T / F',
+  right_v_tf: 'V droite · T / F',
+  cols_3: '3 Cols (V | T | F)',
+  cinema: 'Cinéma (Plein)',
+};
+
+function filterStateLabel(st: OpFilterState, lang: 'fr' | 'en'): string {
+  if (st === 'unmeasured') return lang === 'fr' ? 'Non mesurées (0)' : 'Unmeasured (0)';
+  if (st === 'muda') return lang === 'fr' ? 'Avec Mudas' : 'With Mudas';
+  return lang === 'fr' ? 'N insuffisant (< 5)' : 'Low N (< 5)';
+}
+
+function filterCatLabel(c: OpFilterCategory, lang: 'fr' | 'en'): string {
+  return c === 'OFFCYCLE' ? (lang === 'fr' ? 'Hors-cycle' : 'Off-cycle') : c;
+}
 
 export function ContextBar() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const open = Object.keys(ui.openCaptures).length;
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [optOpen, setOptOpen] = useState(false);
+  const captureRef = useRef<HTMLDivElement>(null);
+  const filtersRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const optRef = useRef<HTMLDivElement>(null);
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
+  const activeLocation = project.locations.find(l => l.id === ui.activeLocationId);
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!menuOpen && !optOpen) return;
+    if (!captureOpen && !filtersOpen && !menuOpen && !optOpen) return;
     const h = (e: MouseEvent) => {
+      if (captureOpen && captureRef.current && !captureRef.current.contains(e.target as Node)) setCaptureOpen(false);
+      if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
       if (optOpen && optRef.current && !optRef.current.contains(e.target as Node)) setOptOpen(false);
     };
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); setOptOpen(false); }
+    };
     window.addEventListener('mousedown', h);
-    return () => window.removeEventListener('mousedown', h);
-  }, [menuOpen, optOpen]);
+    window.addEventListener('keydown', k);
+    return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
+  }, [captureOpen, filtersOpen, menuOpen, optOpen]);
+
+  const totalOpsCount = useMemo(() => sortedOps(project).length, [project]);
+  const visibleCount = useMemo(
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ).length,
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
+  );
+
+  const captureParts: string[] = [];
+  if (activeOperator) captureParts.push(activeOperator.name);
+  if (activeStation) captureParts.push(activeStation.code || activeStation.name);
+  if (activeLocation) captureParts.push(activeLocation.code || activeLocation.name);
+  if (ui.loopOperatorOnly && activeOperator) captureParts.push('Loop');
+  const captureSummary = captureParts.length ? captureParts.join(' · ') : 'Auto';
+  const hasCaptureOverride = !!(activeOperator || activeStation || activeLocation);
+
+  const toggleId = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+  const toggleCat = (c: OpFilterCategory) => {
+    const next = ui.filterCategories.includes(c) ? ui.filterCategories.filter(x => x !== c) : [...ui.filterCategories, c];
+    store.setUiFlag({ filterCategories: next });
+  };
+  const toggleState = (s: OpFilterState) => {
+    const next = ui.filterStates.includes(s) ? ui.filterStates.filter(x => x !== s) : [...ui.filterStates, s];
+    store.setUiFlag({ filterStates: next });
+  };
+
+  const chips: { key: string; label: string; onRemove: () => void }[] = [];
+  ui.filterOperatorIds.forEach(id => {
+    const o = project.operators.find(x => x.id === id);
+    if (o) chips.push({ key: `op:${id}`, label: `Op: ${o.name}`, onRemove: () => store.setUiFlag({ filterOperatorIds: ui.filterOperatorIds.filter(x => x !== id) }) });
+  });
+  ui.filterStationIds.forEach(id => {
+    const s = project.stations.find(x => x.id === id);
+    if (s) chips.push({ key: `st:${id}`, label: s.code || s.name, onRemove: () => store.setUiFlag({ filterStationIds: ui.filterStationIds.filter(x => x !== id) }) });
+  });
+  if (ui.captureScope !== 'all') {
+    chips.push({
+      key: `scope:${ui.captureScope}`,
+      label: `${tr(lang, 'p1.ctx.scope')}: ${ui.captureScope === 'smed' ? 'SMED' : tr(lang, 'p1.ctx.scopeTime')}`,
+      onRemove: () => store.setUiFlag({ captureScope: 'all' }),
+    });
+  }
+  ui.filterCategories.forEach(c => {
+    chips.push({ key: `cat:${c}`, label: filterCatLabel(c, lang), onRemove: () => store.setUiFlag({ filterCategories: ui.filterCategories.filter(x => x !== c) }) });
+  });
+  ui.filterStates.forEach(st => {
+    chips.push({ key: `state:${st}`, label: filterStateLabel(st, lang), onRemove: () => store.setUiFlag({ filterStates: ui.filterStates.filter(x => x !== st) }) });
+  });
 
   return (
     <div className="ctx-bar" id="context-bar">
+      <div ref={captureRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          id="btn-ctx-capture"
+          className={`btn sm ${hasCaptureOverride || captureOpen ? 'primary' : ''}`}
+          aria-expanded={captureOpen}
+          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          title={tr(lang, 'p1.ctx.assignTip')}
+        >
+          <span>{tr(lang, 'p1.ctx.assignLabel')} <b>{captureSummary}</b> ▾</span>
+        </button>
+        {captureOpen ? (
+          <div id="ctx-capture-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 290, padding: 10, gap: 8 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">{tr(lang, 'p1.ctx.assignTitle')}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setCaptureOpen(false)}>✕</button>
+            </div>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">{tr(lang, 'p1.ctx.operator')}</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-operator"
+                  aria-label={tr(lang, 'p1.ctx.operator')}
+                  className="grow"
+                  value={ui.activeOperatorId ?? ''}
+                  onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.operators.map((o, idx) => (
+                    <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-operator" placeholder={lang === 'fr' ? 'Opérateur…' : 'Operator…'} title={lang === 'fr' ? 'Ajouter un opérateur' : 'Add a new operator'} onAdd={n => store.quickAddOperator(n)} />
+              </div>
+            </label>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">{tr(lang, 'p1.ctx.station')}</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-station"
+                  aria-label={tr(lang, 'p1.ctx.station')}
+                  className="grow"
+                  value={ui.activeStationId ?? ''}
+                  onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.stations.map(s => (
+                    <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-station" placeholder={lang === 'fr' ? 'Station…' : 'Station…'} title={lang === 'fr' ? 'Ajouter une station' : 'Add a new station'} onAdd={n => store.quickAddStation(n)} />
+              </div>
+            </label>
+            <label className="col" style={{ gap: 3 }}>
+              <span className="small muted">{tr(lang, 'p1.ctx.location')}</span>
+              <div className="row" style={{ gap: 4 }}>
+                <select
+                  id="sel-ctx-location"
+                  aria-label={tr(lang, 'p1.ctx.location')}
+                  className="grow"
+                  value={ui.activeLocationId ?? ''}
+                  onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
+                >
+                  <option value="">Auto</option>
+                  {project.locations.map(s => (
+                    <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
+                  ))}
+                </select>
+                <InlineQuickAdd id="btn-quick-add-location" placeholder={lang === 'fr' ? 'Zone…' : 'Location…'} title={lang === 'fr' ? 'Ajouter une zone' : 'Add a new location'} onAdd={n => store.quickAddLocation(n)} />
+              </div>
+            </label>
+            <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
+              title={activeOperator ? (lang === 'fr' ? `Boucler uniquement sur les opérations de ${activeOperator.name} avec Entrée` : `Loop only ${activeOperator.name}'s operations on Enter`) : (lang === 'fr' ? 'Sélectionnez un opérateur ci-dessus' : 'Select an operator above to loop one operator only')}
+              onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
+              label={<span>{lang === 'fr' ? `Boucler ${activeOperator ? activeOperator.name : 'opérateur'}` : `Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
+            <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+              <button
+                type="button"
+                id="btn-ctx-capture-reset"
+                className="btn sm ghost"
+                onClick={() => store.setActive({ activeOperatorId: undefined, activeStationId: undefined, activeLocationId: undefined })}
+              >
+                {tr(lang, 'p1.ctx.resetAuto')}
+              </button>
+              <button type="button" className="btn sm primary" onClick={() => setCaptureOpen(false)}>{tr(lang, 'p1.ctx.close')}</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <span className="ctx-divider" aria-hidden="true" />
+
+      <div ref={filtersRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          id="btn-ctx-filters"
+          className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
+          aria-expanded={filtersOpen}
+          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          title={tr(lang, 'p1.ctx.filtersTip')}
+        >
+          <Icon name="filter" size={12} />
+          <span>{tr(lang, 'p1.ctx.filters')}</span>
+          {chips.length > 0 ? <span className="badge mono">{chips.length}</span> : null}
+          <span>▾</span>
+        </button>
+        {filtersOpen ? (
+          <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 320, maxWidth: '90vw', maxHeight: '70vh', overflowY: 'auto', padding: 10, gap: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">{tr(lang, 'p1.ctx.filtersTitle')}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setFiltersOpen(false)}>✕</button>
+            </div>
+            {project.operators.length > 0 ? (
+              <div className="col" style={{ gap: 4 }}>
+                <span className="small muted">{tr(lang, 'p1.ctx.opsMulti')}</span>
+                <div className="ctx-popover-grid">
+                  {project.operators.map(o => (
+                    <label key={o.id} className="ctx-popover-opt">
+                      <input type="checkbox" data-filter-op={o.id} checked={ui.filterOperatorIds.includes(o.id)}
+                        onChange={() => store.setUiFlag({ filterOperatorIds: toggleId(ui.filterOperatorIds, o.id) })} />
+                      <span className="truncate">{o.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {project.stations.length > 0 ? (
+              <div className="col" style={{ gap: 4 }}>
+                <span className="small muted">{tr(lang, 'p1.ctx.stMulti')}</span>
+                <div className="col" style={{ gap: 2 }}>
+                  {project.stations.map(s => (
+                    <label key={s.id} className="ctx-popover-opt">
+                      <input type="checkbox" data-filter-st={s.id} checked={ui.filterStationIds.includes(s.id)}
+                        onChange={() => store.setUiFlag({ filterStationIds: toggleId(ui.filterStationIds, s.id) })} />
+                      <span className="truncate">{s.code ? `${s.code} · ${s.name}` : s.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">{tr(lang, 'p1.ctx.scope')}</span>
+              <div className="row" style={{ gap: 4 }}>
+                {(['all', 'time_study', 'smed'] as const).map(sc => (
+                  <button
+                    key={sc}
+                    type="button"
+                    data-filter-scope={sc}
+                    className={`btn sm grow ${ui.captureScope === sc ? 'primary' : ''}`}
+                    style={{ justifyContent: 'center' }}
+                    onClick={() => store.setUiFlag({ captureScope: sc })}
+                  >
+                    {sc === 'all' ? tr(lang, 'p1.ctx.scopeAll') : sc === 'time_study' ? tr(lang, 'p1.ctx.scopeTime') : 'SMED'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">{lang === 'fr' ? 'Catégorie Lean' : 'Lean category'}</span>
+              <div className="ctx-popover-grid">
+                {(['VA', 'NNVA', 'NVA', 'OFFCYCLE'] as const).map(c => (
+                  <label key={c} className="ctx-popover-opt">
+                    <input type="checkbox" data-filter-cat={c} checked={ui.filterCategories.includes(c)} onChange={() => toggleCat(c)} />
+                    <span className="dot" style={{ background: CAT_COLOR[c] }} />
+                    <span>{filterCatLabel(c, lang)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">{lang === 'fr' ? 'État de mesure' : 'Measurement status'}</span>
+              <div className="col" style={{ gap: 2 }}>
+                {(['unmeasured', 'muda', 'low_n'] as const).map(st => (
+                  <label key={st} className="ctx-popover-opt">
+                    <input type="checkbox" data-filter-state={st} checked={ui.filterStates.includes(st)} onChange={() => toggleState(st)} />
+                    <span>{filterStateLabel(st, lang)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+              <button type="button" id="btn-ctx-filters-clear-pop" className="btn sm ghost" onClick={() => store.clearDisplayFilters()}>{lang === 'fr' ? 'Tout effacer' : 'Clear all'}</button>
+              <button type="button" className="btn sm primary" onClick={() => setFiltersOpen(false)}>{lang === 'fr' ? 'Appliquer' : 'Apply'}</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
       <div className="ctx-scroll">
-      <div className="ctx-group" role="group" aria-label="Active operator">
-        <span className="small muted">Operator</span>
-        <select
-          id="sel-ctx-operator"
-          aria-label="Active operator"
-          value={ui.activeOperatorId ?? ''}
-          onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.operators.map((o, idx) => (
-            <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
+        {chips.map(ch => (
+          <button key={ch.key} type="button" className="ctx-chip" data-remove-filter={ch.key} onClick={ch.onRemove} title={`${lang === 'fr' ? 'Retirer le filtre' : 'Remove filter'} ${ch.label}`}>
+            <span>{ch.label}</span>
+            <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        {chips.length > 0 ? (
+          <button type="button" id="btn-ctx-filters-clear" className="btn sm ghost" style={{ flexShrink: 0 }} onClick={() => store.clearDisplayFilters()}>
+            {lang === 'fr' ? 'Tout effacer' : 'Clear all'}
+          </button>
+        ) : null}
       </div>
-      <div className="ctx-group" role="group" aria-label="Active station">
-        <span className="small muted">Station</span>
-        <select
-          id="sel-ctx-station"
-          aria-label="Active station"
-          value={ui.activeStationId ?? ''}
-          onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.stations.map(s => (
-            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
-      </div>
-      <div className="ctx-group" role="group" aria-label="Active location">
-        <span className="small muted">Location</span>
-        <select
-          id="sel-ctx-location"
-          aria-label="Active location"
-          value={ui.activeLocationId ?? ''}
-          onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
-        >
-          <option value="">Auto</option>
-          {project.locations.map(s => (
-            <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
-          ))}
-        </select>
-        <InlineQuickAdd id="btn-quick-add-location" placeholder="Location…" title="Add a new location" onAdd={n => store.quickAddLocation(n)} />
-      </div>
-      <Check id="chk-filter-op" checked={ui.filterByOperator && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Show only operations assigned to ${activeOperator.name}` : 'Select an operator above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByOperator: b })}
-        label={<span>{`Filter ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
-      <Check id="chk-filter-station" checked={ui.filterByStation && !!activeStation} disabled={!activeStation}
-        title={activeStation ? `Show only operations assigned to ${activeStation.name}` : 'Select a station above to filter operations'}
-        onChange={b => store.setUiFlag({ filterByStation: b })}
-        label={<span>{`Filter ${activeStation ? activeStation.name : 'station'}`}</span>} />
-      <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-        title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
-        onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-        label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
-      </div>
-      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0 }}><span className="rec-dot" />{open} rec <button className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
+
+      <span className="badge mono" id="ctx-ops-count" style={{ flexShrink: 0 }}>{visibleCount} / {totalOpsCount} ops</span>
+      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}><span className="rec-dot" />{open} rec <button type="button" className="btn sm" onClick={() => store.cancelCaptures()} data-tip={lang === 'fr' ? 'Annuler les chronos ouverts (Échap)' : 'Cancel open captures (Esc)'}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
-          ↙ Video
+        <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer la vidéo dans l’espace de travail' : 'Dock floating video back into workspace'}>
+          ↙ {lang === 'fr' ? 'Vidéo' : 'Video'}
         </button>
       ) : null}
       {ui.timelinePopout !== 'docked' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} data-tip="Dock floating timeline back into workspace">
+        <button type="button" className="btn sm primary" id="btn-dock-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer la timeline dans l’espace de travail' : 'Dock floating timeline back into workspace'}>
           ↙ Timeline
         </button>
       ) : null}
       {ui.feedPopout !== 'docked' && layout !== 'cinema' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
-          ↙ Feed
+        <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer le panneau Prises' : 'Dock floating Feed back into workspace'}>
+          ↙ {lang === 'fr' ? 'Prises' : 'Feed'}
         </button>
       ) : null}
       {layout === 'cinema' ? (
         <button type="button" className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>
-          {ui.drawerOpen ? 'Close Feed' : 'Open Feed'}
+          {ui.drawerOpen ? (lang === 'fr' ? 'Masquer Prises' : 'Close Feed') : (lang === 'fr' ? 'Ouvrir Prises' : 'Open Feed')}
         </button>
       ) : null}
       <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)">
-          <Icon name="settings" size={12} /> Options ▾
+        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title={lang === 'fr' ? 'Options de capture et timeline (Enchaîner, Auto-Pause, Suivre tête, Périmètre)' : 'Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)'}>
+          <Icon name="settings" size={12} /> {tr(lang, 'p1.ctx.options')} ▾
         </button>
         {optOpen ? (
           <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 240, padding: 10, gap: 8 }}>
-            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain next step" />
-            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
-            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
+            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label={lang === 'fr' ? 'Enchaîner étape suivante' : 'Auto-Chain next step'} />
+            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label={lang === 'fr' ? 'Auto-Pause à l’arrêt' : 'Auto-Pause on Stop'} />
+            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label={lang === 'fr' ? 'Suivre la tête de lecture' : 'Follow Playhead'} />
             <label className="row small" style={{ gap: 6, justifyContent: 'space-between' }}>
-              <span className="muted">Capture scope</span>
+              <span className="muted">{tr(lang, 'p1.ctx.scope')}</span>
               <select id="sel-capture-scope" value={ui.captureScope} onChange={e => store.setUiFlag({ captureScope: e.target.value as 'all' | 'time_study' | 'smed' })}>
-                <option value="all">All ops</option>
-                <option value="time_study">Time study</option>
-                <option value="smed">SMED only</option>
+                <option value="all">{tr(lang, 'p1.ctx.scopeAll')}</option>
+                <option value="time_study">{tr(lang, 'p1.ctx.scopeTime')}</option>
+                <option value="smed">{tr(lang, 'p1.ctx.scopeSmed')}</option>
               </select>
             </label>
           </div>
@@ -199,12 +485,12 @@ export function ContextBar() {
       </div>
       <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
-          title="Dispositions visuelles des 3 blocs (ou glisser-déposer ⋮⋮ entre blocs)">
-          ⊞ Disposition ▾
+          title={tr(lang, 'p1.ctx.layoutTitle')}>
+          ⊞ {tr(lang, 'p1.ctx.layout')} ▾
         </button>
         {menuOpen ? (
           <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, width: 290, padding: 10, gap: 8 }}>
-            <div className="small muted">Dispositions (glisser ⋮⋮ entre volets)</div>
+            <div className="small muted">{tr(lang, 'p1.ctx.layoutTitle')}</div>
             <div className="layout-preset-grid">
               {LAYOUT_PRESETS.map(pr => {
                 const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && (pr.layout === 'cinema' || pos.feed === pr.positions.feed);
@@ -224,7 +510,7 @@ export function ContextBar() {
                         </>
                       ) : null}
                     </svg>
-                    <span>{pr.label}</span>
+                    <span>{lang === 'fr' ? (LAYOUT_LABELS_FR[pr.id] ?? pr.label) : pr.label}</span>
                   </button>
                 );
               })}
@@ -233,7 +519,7 @@ export function ContextBar() {
             <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : 'ghost'}`} id="btn-toggle-side"
               style={{ justifyContent: 'center' }}
               onClick={() => { store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden }); setMenuOpen(false); }}>
-              {ui.sidePanelHidden ? '◨ Show Feed panel' : '◨ Hide Feed panel'}
+              {ui.sidePanelHidden ? tr(lang, 'p1.ctx.showFeed') : tr(lang, 'p1.ctx.hideFeed')}
             </button>
           </div>
         ) : null}
@@ -265,6 +551,7 @@ interface LassoState {
 
 export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectObs?: (obsId: string) => void; id?: string } = {}) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const m = useMedia();
   const zoom = ui.tlZoom;
   const [addingOp, setAddingOp] = useState(false);
@@ -312,19 +599,34 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
   const width = Math.ceil(duration * zoom) + 40;
 
+  const autoZoom = useMemo(
+    () => computeAutoScaleZoom(project.observations, ui.activeVideoId, project.operations),
+    [project.observations, ui.activeVideoId, project.operations],
+  );
+
   useEffect(() => {
     if (!ui.tlAutoScale) return;
-    const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
-    if (avail <= 0) return;
-    const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
-    if (Math.abs(next - zoom) > 1e-4) {
-      store.setUiFlag({ tlZoom: next });
+    if (Math.abs(autoZoom - zoom) > 1e-4) {
+      store.setUiFlag({ tlZoom: autoZoom });
     }
-  }, [ui.tlAutoScale, tlContainerW, labelW, duration, zoom, store]);
+  }, [ui.tlAutoScale, autoZoom, zoom, store]);
 
   const visibleOps = useMemo(
-    () => captureOps(project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator && !!ui.activeOperatorId, ui.activeStationId, ui.filterByStation && !!ui.activeStationId),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation],
+    () => captureOps(
+      project,
+      ui.captureScope,
+      ui.activeOperatorId,
+      ui.filterByOperator && !!ui.activeOperatorId,
+      ui.activeStationId,
+      ui.filterByStation && !!ui.activeStationId,
+      {
+        operatorIds: ui.filterOperatorIds,
+        stationIds: ui.filterStationIds,
+        categories: ui.filterCategories,
+        states: ui.filterStates,
+      },
+    ),
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
   );
 
   useEffect(() => {
@@ -579,13 +881,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
             </button>
           )}
+          <QuickManualTakeButton />
           {ui.selectedObsIds.length > 1 ? (
             <button type="button" className="btn sm primary" id="btn-open-batch-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ obsPopupOpen: true })}>
               ✎ {ui.selectedObsIds.length} selected
             </button>
           ) : null}
         </div>
-        <div className="row" style={{ gap: 4, flexShrink: 0 }} aria-label="Timeline scale">
+        <div className="tl-island tl-island-zoom" aria-label="Timeline scale">
           <button
             type="button"
             id="btn-tl-zoom-out"
@@ -643,34 +946,33 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             className={`btn sm ${ui.tlAutoScale ? 'primary' : 'ghost'}`}
             aria-pressed={ui.tlAutoScale}
             aria-label={ui.tlAutoScale ? 'Auto scale timeline enabled' : 'Auto scale timeline disabled'}
-            title="Auto-scale timeline: keeps full duration fitted automatically as width or duration changes"
+            title="Auto-scale: picks the best tick scale for entering and editing operation times"
             onClick={() => {
               if (ui.tlAutoScale) {
                 store.setUiFlag({ tlAutoScale: false });
               } else {
-                const avail = (tlContainerW || scrollRef.current?.clientWidth || 800) - labelW - 40;
-                const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
-                store.setUiFlag({ tlAutoScale: true, tlZoom: next });
+                store.setUiFlag({ tlAutoScale: true, tlZoom: autoZoom });
               }
             }}
           >Auto</button>
         </div>
         {isMain ? (
-          <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+          <div className="row" style={{ gap: 2, flexShrink: 0 }}>
             {isPopout ? (
-              <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Rattacher la Timeline">↙ Dock</button>
+              <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Dock Timeline back">↙ Dock</button>
             ) : (
               <>
                 <span
-                  className="btn sm ghost"
+                  className="btn sm ghost pane-chrome-icon"
                   data-pane-drag="timeline"
                   draggable
-                  title="Glisser-déposer sur Vidéo ou Feed pour échanger les emplacements"
-                  style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
+                  aria-label="Drag timeline pane"
+                  title="Drag onto Video or Feed to swap pane positions"
+                  style={{ cursor: 'grab', userSelect: 'none' }}
                   onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
                 >⋮⋮</span>
-                <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Détacher la Timeline en fenêtre flottante">▣ Float</button>
-                <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Ouvrir la Timeline dans une 2e fenêtre">🗗 Detach</button>
+                <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-float-timeline" aria-label="Float timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Detach Timeline into a floating window">▣</button>
+                <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-detach-timeline" aria-label="Detach timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Open Timeline in a separate 2nd window">🗗</button>
               </>
             )}
           </div>
@@ -698,11 +1000,11 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                   const t = i * step;
                   const lbl = step < 1 ? timecode(t) : timecode(t).replace(/\.\d$/, '');
                   return (
-                    <span key={i} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{lbl}</span>
+                    <span key={i} className="tl-tick faint mono" style={{ left: t * zoom }}>{lbl}</span>
                   );
                 });
               })()}
-              <div className="playhead" style={{ left: m.time * zoom }} />
+              <div className="playhead ruler-head" style={{ left: m.time * zoom }} />
             </div>
           </div>
           {lanes.map(l => {
@@ -721,14 +1023,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               <div
                 key={l.key}
                 ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
-                className={hasSelected ? 'tl-lane-sel' : undefined}
+                className={`tl-lane${recording ? ' rec' : ''}${hasSelected ? ' tl-lane-sel' : ''}`}
                 style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : smedBg }}
               >
-                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: isSmed ? '3px solid var(--nnva)' : undefined }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
+                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: `3px solid ${isSmed ? 'var(--nnva)' : l.color}` }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
                   data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
-                  {hotkey ? <span className="badge mono" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
+                  {hotkey ? <span className="badge mono tl-keycap" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
                   {isSmed ? <span className="badge nnva" data-tip="SMED changeover step"><Icon name="bolt" size={10} /> SMED {smedType}</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
                   <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
@@ -784,16 +1086,32 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                       </div>
                     );
                   })}
-                  {l.opId && ui.openCaptures[l.opId] ? (
-                    <div className="tl-open" style={{ left: ui.openCaptures[l.opId]!.startSec * zoom, width: Math.max(2, (m.time - ui.openCaptures[l.opId]!.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }} />
-                  ) : null}
+                  {l.opId && ui.openCaptures[l.opId] ? (() => {
+                    const oc = ui.openCaptures[l.opId]!;
+                    const invalid = m.time < oc.startSec;
+                    return (
+                      <div
+                        className={`tl-open${invalid ? ' invalid' : ''}`}
+                        style={{ left: Math.min(oc.startSec, m.time) * zoom, width: Math.max(4, Math.abs(m.time - oc.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }}
+                      >
+                        {invalid ? <span>{tr(lang, 'p1.tl.beforeStart')}</span> : null}
+                      </div>
+                    );
+                  })() : null}
                   <div className="playhead" style={{ left: m.time * zoom }} />
                 </div>
               </div>
             );
           })}
           {lassoBox ? <div className="tl-lasso" id="tl-lasso" style={lassoBox} /> : null}
-          {lanes.length === 0 ? <div className="empty">No lanes yet — add operations, operators or stations in the right panel (Line Setup).</div> : null}
+          {lanes.length === 0 ? (
+            <div className="empty row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <span>{tr(lang, 'p1.tl.empty')}</span>
+              <button type="button" className="btn sm primary" id="btn-tl-empty-add-op" onClick={() => setAddingOp(true)}>
+                {tr(lang, 'p1.cap.op')}
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -851,4 +1169,34 @@ function nearestScaleIdx(zoom: number): number {
 
 function tickStep(zoom: number): number {
   return TL_SCALES[nearestScaleIdx(zoom)]!.sec;
+}
+
+export function computeAutoScaleZoom(
+  observations: readonly Observation[],
+  activeVideoId: string,
+  operations: readonly { manualLrtOverrideSec?: number }[] = [],
+): number {
+  const fromVideo = observations
+    .filter(o => o.videoId === activeVideoId && !o.excluded && o.endSec - o.startSec > 0.05)
+    .map(o => o.endSec - o.startSec);
+  const fromProject = fromVideo.length
+    ? fromVideo
+    : observations
+      .filter(o => !o.excluded && o.endSec - o.startSec > 0.05)
+      .map(o => o.endSec - o.startSec);
+  const durations = fromProject.length
+    ? fromProject
+    : operations
+      .map(op => op.manualLrtOverrideSec ?? 0)
+      .filter(d => d > 0.05);
+
+  let medSec = 5;
+  if (durations.length > 0) {
+    const sorted = [...durations].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    medSec = sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  }
+  const targetZoom = 75 / Math.max(0.2, medSec);
+  const scale = TL_SCALES[nearestScaleIdx(targetZoom)]!;
+  return TL_PX_PER_TICK / scale.sec;
 }

@@ -129,16 +129,43 @@ export function ExecutiveOverview() {
             ]} />
           </div>
         </Card>
-        <Card title="Capacity by regime" actions={<button className="btn sm" onClick={() => store.setView('capacity')}>Open →</button>}>
+        <Card title="Capacity by regime" actions={<button type="button" className="btn sm" onClick={() => store.setView('capacity')}>Open →</button>}>
           <table className="t"><thead><tr><th>Regime</th><th className="num">Pcs / week</th><th className="num">Utilization</th></tr></thead><tbody>
             {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
           </tbody></table>
         </Card>
-        <Card title="Top Kaizen opportunities" actions={<button className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
-          <table className="t"><tbody>
-            {a.kaizen.slice().sort((x, y) => y.lostSec - x.lostSec).slice(0, 6).map((k, i) => <tr key={i}><td>{opName(k.operationId)}</td><td style={{ whiteSpace: 'normal' }} className="small">{k.note || k.mudaNames.join(', ')}</td><td className="num">{fmt(k.lostSec)}</td></tr>)}
-          </tbody></table>
-          {!a.kaizen.length ? <p className="muted">No opportunities recorded yet.</p> : null}
+        <Card title="Top Kaizen opportunities" actions={<button type="button" className="btn sm" onClick={() => store.setView('variations')}>Open →</button>}>
+          <table className="t">
+            <caption className="visually-hidden">Top Kaizen opportunities by lost time vs LRT</caption>
+            <thead><tr><th scope="col">Operation / Cause</th><th scope="col">Detail</th><th scope="col" className="num">Lost vs LRT</th></tr></thead>
+            <tbody>
+              {(a.mudaGroups.length
+                ? a.mudaGroups.slice(0, 6).map(g => ({
+                    key: g.key,
+                    primary: g.tagName,
+                    detail: `${g.note || 'Tagged waste'} (${g.occurrences}×)`,
+                    lostSec: g.totalLostSec,
+                  }))
+                : a.kaizen
+                    .filter(k => k.lostSec > 0.05)
+                    .sort((x, y) => y.lostSec - x.lostSec)
+                    .slice(0, 6)
+                    .map((k, i) => ({
+                      key: `${k.operationId}-${i}`,
+                      primary: opName(k.operationId),
+                      detail: k.note || k.mudaNames.join(', '),
+                      lostSec: k.lostSec,
+                    }))
+              ).map(row => (
+                <tr key={row.key}>
+                  <td>{row.primary}</td>
+                  <td style={{ whiteSpace: 'normal' }} className="small">{row.detail}</td>
+                  <td className="num">{fmt(row.lostSec)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!a.mudaGroups.length && !a.kaizen.some(k => k.lostSec > 0.05) ? <p className="muted">No opportunities recorded yet.</p> : null}
         </Card>
       </div>
     </div>

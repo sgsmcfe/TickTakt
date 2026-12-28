@@ -9,6 +9,7 @@ import { opMatchesLoopScope } from '../../state/actions';
 import { supportsVideoFolderPicker } from '../../storage/videoRelink';
 import { SyntheticStage } from './SyntheticStage';
 import { Icon } from '../Icons';
+import { tr } from '../../utils/i18n';
 
 export function VideoPlayerPanel() {
   const { project, ui, store } = useStudy();
@@ -222,13 +223,44 @@ export function VideoPlayerPanel() {
             </div>
           </div>
         ) : !video ? (
-          <div className="empty" style={{ color: 'var(--transport-text)' }}>
-            <p>No video in this study yet.</p>
-            <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <button className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>＋ Add a video file</button>
-              <button className="btn" id="btn-live-stopwatch-empty" onClick={() => store.startLiveStopwatch()}><Icon name="stopwatch" size={14} /> Open Live Stopwatch (No Video)</button>
+          <div className="empty col" style={{ color: 'var(--transport-text)', gap: 10, maxWidth: 640, margin: '0 auto' }}>
+            <b style={{ fontSize: 15 }}>{tr(lang, 'p1.empty.title')}</b>
+            <div className="col" style={{ gap: 3, fontSize: 12, color: 'var(--transport-muted)', textAlign: 'left' }}>
+              <span>{tr(lang, 'p1.empty.s1')}</span>
+              <span>{tr(lang, 'p1.empty.s2')}</span>
+              <span>{tr(lang, 'p1.empty.s3')}</span>
             </div>
-            <p className="small" style={{ color: 'var(--transport-muted)' }}>Videos stay on your computer — they are never uploaded.</p>
+            <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
+              <button type="button" className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>{tr(lang, 'p1.empty.addVideo')}</button>
+              <button
+                type="button"
+                className="btn"
+                id="btn-live-stopwatch-empty"
+                style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.startLiveStopwatch()}
+              >
+                <Icon name="stopwatch" size={14} /> {tr(lang, 'p1.empty.live')}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                id="btn-sample-demo-video-empty"
+                style={{ color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.addSampleDemoVideo()}
+              >
+                {tr(lang, 'p1.empty.sample')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                id="btn-sample-demo-ready"
+                style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.addSampleDemoWithStarterOps()}
+              >
+                ⚡ {tr(lang, 'p1.empty.sampleReady')}
+              </button>
+            </div>
+            <p className="small" style={{ color: 'var(--transport-muted)', margin: 0 }}>{tr(lang, 'p1.empty.privacy')}</p>
           </div>
         ) : synthetic ? (
           <SyntheticStage project={project} time={m.time} videoId={video.id} />
@@ -342,106 +374,123 @@ export function VideoPlayerPanel() {
           </div>
         ) : null}
       </div>
-      <div className="transport" style={{ flexWrap: 'wrap' }}>
-        <select aria-label="Active capture source" id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })} data-tip="Switch active video or live stopwatch session">
-          {realVideos.length > 0 ? (
-            <optgroup label="Videos">
-              {realVideos.map(v => <option key={v.id} value={v.id}>🎥 {v.name}</option>)}
-            </optgroup>
+      <div className="transport">
+        <div className="transport-left">
+          <select aria-label="Active capture source" id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.requestVideoSwitch(e.target.value)} data-tip="Switch active video or live stopwatch session">
+            {realVideos.length > 0 ? (
+              <optgroup label="Videos">
+                {realVideos.map(v => <option key={v.id} value={v.id}>🎥 {v.name}</option>)}
+              </optgroup>
+            ) : null}
+            {liveSessions.length > 0 ? (
+              <optgroup label="Live Stopwatch Sessions">
+                {liveSessions.map(v => <option key={v.id} value={v.id}>⏱ {v.name}</option>)}
+              </optgroup>
+            ) : null}
+            {project.videos.length === 0 ? <option value="">(no source)</option> : null}
+          </select>
+          <button className="btn sm" id="btn-add-video" onClick={handleAddClick} data-tip="Add a video file">＋ Video</button>
+          <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch(isLive ? `Live Session ${liveSessions.length + 1}` : undefined)} data-tip={isLive ? 'Create a new Live Stopwatch session' : 'Switch to Live Stopwatch mode (no video needed)'}>
+            <Icon name="stopwatch" size={13} /> {isLive ? '＋ Live' : 'Live'}
+          </button>
+          {activeSource ? (
+            <button type="button" className="btn sm ghost danger" id="btn-remove-video" aria-label={isLive ? 'Remove active live session' : 'Remove active video'} data-tip={isLive ? 'Remove active live session and its laps' : 'Remove active video and its observations'}
+              onClick={() => { if (confirm(`Remove "${activeSource.name}" and all its observations?`)) store.removeVideo(activeSource.id); }}>
+              <Icon name="trash" size={13} />
+            </button>
           ) : null}
-          {liveSessions.length > 0 ? (
-            <optgroup label="Live Stopwatch Sessions">
-              {liveSessions.map(v => <option key={v.id} value={v.id}>⏱ {v.name}</option>)}
-            </optgroup>
+          {!isLive && unlinkedCount > 0 && pendingAutoCount > 0 ? (
+            <button type="button" className="btn sm primary" id="btn-auto-relink-bar" onClick={() => void store.autoRelinkVideos({ requestPermission: true })} data-tip={fr ? 'Relier automatiquement via les chemins / dossiers mémorisés' : 'Auto-relink using remembered paths and folders'}>
+              <Icon name="link" size={13} /> {fr ? `Auto (${pendingAutoCount})` : `Auto (${pendingAutoCount})`}
+            </button>
           ) : null}
-          {project.videos.length === 0 ? <option value="">(no source)</option> : null}
-        </select>
-        <button className="btn sm" id="btn-add-video" onClick={handleAddClick} data-tip="Add a video file">＋ Video</button>
-        <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch(isLive ? `Live Session ${liveSessions.length + 1}` : undefined)} data-tip={isLive ? 'Create a new Live Stopwatch session' : 'Switch to Live Stopwatch mode (no video needed)'}>
-          <Icon name="stopwatch" size={13} /> {isLive ? '＋ Live' : 'Live'}
-        </button>
-        {activeSource ? (
-          <button type="button" className="btn sm ghost danger" id="btn-remove-video" aria-label={isLive ? 'Remove active live session' : 'Remove active video'} data-tip={isLive ? 'Remove active live session and its laps' : 'Remove active video and its observations'}
-            onClick={() => { if (confirm(`Remove "${activeSource.name}" and all its observations?`)) store.removeVideo(activeSource.id); }}>
-            <Icon name="trash" size={13} />
-          </button>
-        ) : null}
-        {!isLive && unlinkedCount > 0 && pendingAutoCount > 0 ? (
-          <button type="button" className="btn sm primary" id="btn-auto-relink-bar" onClick={() => void store.autoRelinkVideos({ requestPermission: true })} data-tip={fr ? 'Relier automatiquement via les chemins / dossiers mémorisés' : 'Auto-relink using remembered paths and folders'}>
-            <Icon name="link" size={13} /> {fr ? `Auto (${pendingAutoCount})` : `Auto (${pendingAutoCount})`}
-          </button>
-        ) : null}
-        {!isLive && unlinkedCount > 0 ? (
-          <button type="button" className="btn sm" id="btn-relink-batch" onClick={handleRelinkClick} data-tip="Select multiple video files to relink matching filenames in one click">
-            <Icon name="link" size={13} /> Relink ({unlinkedCount})
-          </button>
-        ) : null}
-        {!isLive && otherVideos.length > 0 ? (
-          <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip="Side-by-side synchronized comparison">
-            ⧉ Compare
-          </button>
-        ) : null}
-        {!isLive && comparing && otherVideos.length > 0 ? (
-          <>
-            <select aria-label="Comparison video" value={cmpVideo?.id ?? ''} onChange={e => setCompareVideoId(e.target.value)}>
-              {otherVideos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
-            <label className="row small" style={{ gap: 4 }}>Δt
-              <input type="number" step="0.5" style={{ width: 58 }} aria-label="Comparison offset seconds" value={compareOffsetSec} onChange={e => setCompareOffsetSec(Number(e.target.value) || 0)} />s
-            </label>
-          </>
-        ) : null}
-        <span className="spacer" />
+          {!isLive && unlinkedCount > 0 ? (
+            <button type="button" className="btn sm" id="btn-relink-batch" onClick={handleRelinkClick} data-tip="Select multiple video files to relink matching filenames in one click">
+              <Icon name="link" size={13} /> Relink ({unlinkedCount})
+            </button>
+          ) : null}
+          {!isLive && otherVideos.length > 0 ? (
+            <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip="Side-by-side synchronized comparison">
+              ⧉ Compare
+            </button>
+          ) : null}
+          {!isLive && comparing && otherVideos.length > 0 ? (
+            <>
+              <select aria-label="Comparison video" value={cmpVideo?.id ?? ''} onChange={e => setCompareVideoId(e.target.value)}>
+                {otherVideos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+              <label className="row small" style={{ gap: 4 }}>Δt
+                <input type="number" step="0.5" style={{ width: 58 }} aria-label="Comparison offset seconds" value={compareOffsetSec} onChange={e => setCompareOffsetSec(Number(e.target.value) || 0)} />s
+              </label>
+            </>
+          ) : null}
+        </div>
         {isLive ? (
           <>
-            <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock} data-tip="Reset stopwatch clock to 00:00.0 (laps kept)">↺ Reset Clock</button>
-            <button className="btn" id="btn-play" data-tip="Play / Pause Clock (Space)" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
-              {m.playing ? '❚❚ Pause' : '▶ Resume'}
-            </button>
-            <span className="mono" id="timecode">{timecode(m.time)}</span>
+            <div className="transport-center">
+              <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock} data-tip="Reset stopwatch clock to 00:00.0 (laps kept)">↺ Reset Clock</button>
+              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause Clock (Space)" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
+                {m.playing ? '❚❚ Pause' : '▶ Resume'}
+              </button>
+              <span className="mono transport-tc" id="timecode">{timecode(m.time)}</span>
+            </div>
+            <div className="transport-right">
+              {inPopout ? (
+                <>
+                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
+                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
+                  </button>
+                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
+                </>
+              ) : null}
+            </div>
           </>
         ) : (
           <>
-            <button className="btn sm mono" data-tip="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
-            <button className="btn sm" data-tip="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
-            <button className="btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
-            <button className="btn sm" data-tip="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
-            <button className="btn sm mono" data-tip="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
-            <span className="mono" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
-            <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
-              {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
-            </select>
-            <button
-              type="button"
-              id="btn-video-loop"
-              className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
-              aria-pressed={ui.videoLoop}
-              onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
-              data-tip="Loop playback over selected clip or active loop scope range (Cyclic / Cyclic+SMED / All)"
-            >
-              Loop
-            </button>
-            <select
-              id="sel-loop-scope"
-              aria-label="Loop scope"
-              value={ui.loopScope}
-              onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
-              data-tip="Scope used by both Enter capture loop and video playback loop"
-            >
-              <option value="cyclic">Cyclic</option>
-              <option value="cyclic_smed">Cyclic+SMED</option>
-              <option value="all">All ops</option>
-            </select>
+            <div className="transport-center">
+              <button className="btn sm mono" data-tip="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
+              <button className="btn sm" data-tip="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
+              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
+              <button className="btn sm" data-tip="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
+              <button className="btn sm mono" data-tip="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
+              <span className="mono transport-tc" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
+            </div>
+            <div className="transport-right">
+              <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
+                {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
+              </select>
+              <button
+                type="button"
+                id="btn-video-loop"
+                className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
+                aria-pressed={ui.videoLoop}
+                onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
+                data-tip="Loop playback over selected clip or active loop scope range (Cyclic / Cyclic+SMED / All)"
+              >
+                Loop
+              </button>
+              <select
+                id="sel-loop-scope"
+                aria-label="Loop scope"
+                value={ui.loopScope}
+                onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
+                data-tip="Scope used by both Enter capture loop and video playback loop"
+              >
+                <option value="cyclic">Cyclic</option>
+                <option value="cyclic_smed">Cyclic+SMED</option>
+                <option value="all">All ops</option>
+              </select>
+              {inPopout ? (
+                <>
+                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
+                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
+                  </button>
+                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
+                </>
+              ) : null}
+            </div>
           </>
         )}
-        {inPopout ? (
-          <>
-            <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
-              {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
-            </button>
-            <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
-          </>
-        ) : null}
       </div>
     </div>
   );

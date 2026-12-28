@@ -160,6 +160,12 @@ export function LayoutEditorView() {
                     <option value="line">Line</option>
                     <option value="support">Sup</option>
                   </select>
+                  <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 72, flexShrink: 0 }} aria-label={`Home station for ${o.name}`}
+                    title="Home station"
+                    onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, defaultStationId: e.target.value || undefined } : x)) }))}>
+                    <option value="">Home…</option>
+                    {project.stations.map(st => <option key={st.id} value={st.id}>{st.code || st.name}</option>)}
+                  </select>
                   {sim ? (
                     <span className="badge" style={{ fontSize: 9 }}>Base</span>
                   ) : (
@@ -204,7 +210,7 @@ export function LayoutEditorView() {
                     </div>
                     {!sim ? (
                       <div className="row wrap" style={{ gap: 3, paddingLeft: 2 }}>
-                        <span className="small faint" style={{ fontSize: 10 }}>{shared.length >= 2 ? '⇄ Shared:' : 'Share:'}</span>
+                        <span className="small faint" style={{ fontSize: 10 }}>{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
                         {project.operators.map(o => {
                           const on = shared.includes(o.id);
                           return (
@@ -300,6 +306,9 @@ export function LayoutEditorView() {
                   ⚡ Place missing ({unplacedStations.length + unplacedLocations.length})
                 </button>
               ) : null}
+              <button type="button" className="btn sm" id="btn-layout-open-ops" onClick={() => store.setView('ops_setup')}>
+                Operations &amp; Steps →
+              </button>
               <button type="button" className="btn sm primary" id="btn-layout-open-spaghetti" onClick={() => store.setView('spaghetti')}>
                 Spaghetti Diagram →
               </button>
@@ -307,6 +316,21 @@ export function LayoutEditorView() {
           }
         >
           <div className="col" style={{ gap: 8 }}>
+            {(() => {
+              let overlaps = 0;
+              for (let i = 0; i < activeBlocks.length; i++) {
+                const a = activeBlocks[i]!;
+                for (let j = i + 1; j < activeBlocks.length; j++) {
+                  const b = activeBlocks[j]!;
+                  if (a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y) overlaps++;
+                }
+              }
+              return overlaps > 0 ? (
+                <div className="badge warn" id="layout-overlap-warn" style={{ alignSelf: 'flex-start' }}>
+                  ⚠ {overlaps} overlapping block pair{overlaps > 1 ? 's' : ''} — drag blocks apart for clean A* aisles
+                </div>
+              ) : null;
+            })()}
             <div className="row wrap" style={{ gap: 4 }}>
               <span className="small muted"><b>Place:</b></span>
               {unplacedStations.map(s => (
@@ -378,12 +402,14 @@ export function LayoutEditorView() {
                   onChange={v => commitBlock({ ...selected, width: v }, `bw:${selected.id}`)} />
                 <NumField label="H" int min={1} max={100} width={52} value={selected.height}
                   onChange={v => commitBlock({ ...selected, height: v }, `bh:${selected.id}`)} />
-                <label className="field">Access
-                  <select id="sel-block-access" aria-label="Access side" value={selected.accessSide}
-                    onChange={e => commitBlock({ ...selected, accessSide: e.target.value as AccessSide })}>
-                    {(['top', 'bottom', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </label>
+                {selected.type !== 'obstacle' ? (
+                  <label className="field">Access
+                    <select id="sel-block-access" aria-label="Access side" value={selected.accessSide}
+                      onChange={e => commitBlock({ ...selected, accessSide: e.target.value as AccessSide })}>
+                      {(['top', 'bottom', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </label>
+                ) : null}
                 <button type="button" className="btn sm danger" id="btn-delete-block"
                   onClick={() => { store.commit(p => (sim ? deleteSimBlock(p, selected.id) : deleteBlock(p, selected.id))); setSel(null); }}>Delete</button>
               </div>

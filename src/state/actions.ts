@@ -48,7 +48,17 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
   return mine.length ? mine : all;
 }
 
-/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station filters. */
+export type OpFilterCategory = 'VA' | 'NNVA' | 'NVA' | 'OFFCYCLE';
+export type OpFilterState = 'unmeasured' | 'muda' | 'low_n';
+
+export interface CaptureDisplayFilters {
+  operatorIds: string[];
+  stationIds: string[];
+  categories: OpFilterCategory[];
+  states: OpFilterState[];
+}
+
+/** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station/display filters. */
 export function captureOps(
   p: Project,
   scope: CaptureScope,
@@ -56,6 +66,7 @@ export function captureOps(
   filterByOp = false,
   stationId?: string,
   filterByStation = false,
+  displayFilters?: Partial<CaptureDisplayFilters>,
 ): Operation[] {
   const activeOpFilter = filterByOp && !!operatorId;
   const activeStFilter = filterByStation && !!stationId;
@@ -74,6 +85,29 @@ export function captureOps(
   if (activeStFilter) {
     const byStation = list.filter(o => o.defaultStationId === stationId);
     if (byStation.length) list = byStation;
+  }
+  if (displayFilters) {
+    const { operatorIds, stationIds, categories, states } = displayFilters;
+    if (operatorIds && operatorIds.length > 0) {
+      list = list.filter(o => !!o.defaultOperatorId && operatorIds.includes(o.defaultOperatorId));
+    }
+    if (stationIds && stationIds.length > 0) {
+      list = list.filter(o => !!o.defaultStationId && stationIds.includes(o.defaultStationId));
+    }
+    if (categories && categories.length > 0) {
+      list = list.filter(o => (o.scope === 'off_cycle' ? categories.includes('OFFCYCLE') : (categories as readonly string[]).includes(o.category)));
+    }
+    if (states && states.length > 0) {
+      list = list.filter(o => {
+        const obs = p.observations.filter(x => x.operationId === o.id && !x.excluded);
+        return states.some(st => {
+          if (st === 'unmeasured') return obs.length === 0;
+          if (st === 'muda') return obs.some(x => x.mudaTagIds.length > 0);
+          if (st === 'low_n') return obs.length > 0 && obs.length < 5;
+          return false;
+        });
+      });
+    }
   }
   return list;
 }
@@ -207,17 +241,19 @@ export function normalizeObs(o: Observation): Observation {
   return { ...o, startSec: s, endSec: e, batchSize: Math.max(1, Math.round(safe(o.batchSize, 1))) };
 }
 
-export function splitObservation(p: Project, id: string, at: number): Project {
+export function splitObservation(p: Project, id: string, at: number, opts?: { link?: boolean }): Project {
   const o = p.observations.find(x => x.id === id);
   if (!o || at <= o.startSec || at >= o.endSec) return p;
   const alloc = allocateTakeAnchor(p, o.videoId);
-  const a: Observation = { ...o, endSec: at };
+  const gid = opts?.link ? (o.segmentGroupId || uid('seg')) : opts?.link === false ? undefined : o.segmentGroupId;
+  const a: Observation = { ...o, endSec: at, ...(gid !== undefined ? { segmentGroupId: gid } : { segmentGroupId: undefined }) };
   const b: Observation = {
     ...o,
     id: uid('obs'),
     startSec: at,
     takeSeq: alloc.takeSeq,
     takeCode: alloc.takeCode,
+    ...(gid !== undefined ? { segmentGroupId: gid } : { segmentGroupId: undefined }),
     mudaTagIds: [...o.mudaTagIds],
     ...(o.mudaDurations ? { mudaDurations: { ...o.mudaDurations } } : {}),
     ...(o.mudaNotes ? { mudaNotes: { ...o.mudaNotes } } : {}),
@@ -425,22 +461,24 @@ export function makeConsonantCode(
   maxLen = 4,
 ): string {
   const used = new Set(Array.from(existingCodes, c => c.trim().toUpperCase()).filter(Boolean));
-  const clean = name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '');
+  const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  const leadToken = normalized.split(/[^A-Z0-9]+/)[0] ?? '';
   let base = '';
-  if (clean.length > 0) {
-    const chars: string[] = [clean[0]!];
-    for (let i = 1; i < clean.length; i++) {
-      const ch = clean[i]!;
-      if (!'AEIOUY'.includes(ch) && ch !== chars[chars.length - 1]) {
-        chars.push(ch);
+  if (/^[A-Z]{1,4}\d{1,3}$/.test(leadToken) && leadToken.length <= maxLen) {
+    base = leadToken;
+  } else {
+    const clean = normalized.replace(/[^A-Z0-9]+/g, '');
+    if (clean.length > 0) {
+      const chars: string[] = [clean[0]!];
+      for (let i = 1; i < clean.length; i++) {
+        const ch = clean[i]!;
+        if (!'AEIOUY'.includes(ch) && ch !== chars[chars.length - 1]) {
+          chars.push(ch);
+        }
+        if (chars.length >= maxLen) break;
       }
-      if (chars.length >= maxLen) break;
+      base = chars.join('');
     }
-    base = chars.join('');
   }
   if (!base) {
     let idx = 1;
