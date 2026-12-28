@@ -888,7 +888,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             </button>
           ) : null}
         </div>
-        <div className="row" style={{ gap: 4, flexShrink: 0 }} aria-label="Timeline scale">
+        <div className="tl-island tl-island-zoom" aria-label="Timeline scale">
           <button
             type="button"
             id="btn-tl-zoom-out"
@@ -957,21 +957,22 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           >Auto</button>
         </div>
         {isMain ? (
-          <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+          <div className="row" style={{ gap: 2, flexShrink: 0 }}>
             {isPopout ? (
               <button type="button" className="btn sm primary" id="btn-dock-timeline-popup" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} title="Dock Timeline back">↙ Dock</button>
             ) : (
               <>
                 <span
-                  className="btn sm ghost"
+                  className="btn sm ghost pane-chrome-icon"
                   data-pane-drag="timeline"
                   draggable
+                  aria-label="Drag timeline pane"
                   title="Drag onto Video or Feed to swap pane positions"
-                  style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px' }}
+                  style={{ cursor: 'grab', userSelect: 'none' }}
                   onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'timeline'); e.dataTransfer.effectAllowed = 'move'; }}
                 >⋮⋮</span>
-                <button type="button" className="btn sm ghost" id="btn-float-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Detach Timeline into a floating window">▣ Float</button>
-                <button type="button" className="btn sm ghost" id="btn-detach-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Open Timeline in a separate 2nd window">🗗 Detach</button>
+                <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-float-timeline" aria-label="Float timeline" onClick={() => store.setUiFlag({ timelinePopout: 'floating' })} title="Detach Timeline into a floating window">▣</button>
+                <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-detach-timeline" aria-label="Detach timeline" onClick={() => store.setUiFlag({ timelinePopout: 'window' })} title="Open Timeline in a separate 2nd window">🗗</button>
               </>
             )}
           </div>
@@ -999,11 +1000,11 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                   const t = i * step;
                   const lbl = step < 1 ? timecode(t) : timecode(t).replace(/\.\d$/, '');
                   return (
-                    <span key={i} className="small faint mono" style={{ position: 'absolute', left: t * zoom + 2, top: 3, fontSize: 10 }}>{lbl}</span>
+                    <span key={i} className="tl-tick faint mono" style={{ left: t * zoom }}>{lbl}</span>
                   );
                 });
               })()}
-              <div className="playhead" style={{ left: m.time * zoom }} />
+              <div className="playhead ruler-head" style={{ left: m.time * zoom }} />
             </div>
           </div>
           {lanes.map(l => {
@@ -1022,14 +1023,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               <div
                 key={l.key}
                 ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
-                className={hasSelected ? 'tl-lane-sel' : undefined}
+                className={`tl-lane${recording ? ' rec' : ''}${hasSelected ? ' tl-lane-sel' : ''}`}
                 style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : smedBg }}
               >
-                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: isSmed ? '3px solid var(--nnva)' : undefined }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
+                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: `3px solid ${isSmed ? 'var(--nnva)' : l.color}` }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
                   data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
                   onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
-                  {hotkey ? <span className="badge mono" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
+                  {hotkey ? <span className="badge mono tl-keycap" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
                   {isSmed ? <span className="badge nnva" data-tip="SMED changeover step"><Icon name="bolt" size={10} /> SMED {smedType}</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
                   <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>

@@ -7,7 +7,7 @@ import {
   sortedOps, updateOperation, type OperationKind,
 } from '../../state/actions';
 import { getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
-import { Check, NumField } from '../common';
+import { CAT_COLOR, Check, NumField } from '../common';
 import { Icon } from '../Icons';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
@@ -223,7 +223,11 @@ const LapCard = memo(function LapCard({
   const isOffCycle = !!(op && op.scope === 'off_cycle' && !isSmed);
 
   return (
-    <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
+    <div
+      data-live-lap={o.id}
+      className={`card lap-card${isSel ? ' sel' : ''}${o.mudaTagIds.length ? ' has-muda' : ''}`}
+      style={{ borderLeftColor: op ? CAT_COLOR[op.category] : 'var(--border-strong)', opacity: o.excluded ? 0.5 : 1 }}
+    >
       {/* Line 1 (V1): [▶ XX.XX s] + inline-editable Operation title + [Details] + [⊘] + [✕] */}
       <div className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'center' }}>
         <button type="button" className="lap-play-pill" title={lang === 'fr' ? 'Aller au début' : 'Go to start'} aria-label={lang === 'fr' ? 'Aller au début' : 'Go to start'} onClick={() => onSeekStart(o.startSec)}>
@@ -503,10 +507,11 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   });
   const panelContent = (
     <div id="inspector" style={isPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
-      <div className="row" style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', background: 'var(--panel)', gap: 4, flexWrap: 'nowrap' }}>
+      <div className="row feed-header">
         <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr(lang, 'p1.feed.header')} ({sessionObs.length})</b>
         {obsCount > 1 ? <span className="badge mono" style={{ flexShrink: 0 }}>{obsCount}</span> : null}
-        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts" style={{ flexShrink: 0 }}
+        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'} pane-chrome-icon`} id="btn-toggle-shortcuts" style={{ flexShrink: 0 }}
+          aria-label={lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}
           title={lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'} onClick={() => setShowShortcuts(v => !v)}>?</button>
         {!inDrawer ? (
           isPopout ? (
@@ -514,15 +519,16 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
           ) : (
             <>
               <span
-                className="btn sm ghost"
+                className="btn sm ghost pane-chrome-icon"
                 data-pane-drag="feed"
                 draggable
+                aria-label={lang === 'fr' ? 'Déplacer le panneau Prises' : 'Drag feed pane'}
                 title={lang === 'fr' ? 'Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements' : 'Drag and drop onto Video or Timeline to swap panes'}
-                style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px', flexShrink: 0 }}
+                style={{ cursor: 'grab', userSelect: 'none', flexShrink: 0 }}
                 onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
               >⋮⋮</span>
-              <button type="button" className="btn sm ghost" id="btn-float-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title={lang === 'fr' ? 'Détacher en fenêtre flottante' : 'Float Feed in popup'}>▣ {lang === 'fr' ? 'Flotter' : 'Float'}</button>
-              <button type="button" className="btn sm ghost" id="btn-detach-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'window' })} title={lang === 'fr' ? 'Ouvrir dans une 2e fenêtre' : 'Open Feed in 2nd window'}>🗗 {lang === 'fr' ? 'Détacher' : 'Detach'}</button>
+              <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-float-feed" style={{ flexShrink: 0 }} aria-label="Float feed" onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title={lang === 'fr' ? 'Détacher en fenêtre flottante' : 'Float Feed in popup'}>▣</button>
+              <button type="button" className="btn sm ghost pane-chrome-icon" id="btn-detach-feed" style={{ flexShrink: 0 }} aria-label="Detach feed" onClick={() => store.setUiFlag({ feedPopout: 'window' })} title={lang === 'fr' ? 'Ouvrir dans une 2e fenêtre' : 'Open Feed in 2nd window'}>🗗</button>
             </>
           )
         ) : null}
