@@ -518,6 +518,7 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .tl-bar.sel { outline: 2px solid var(--text); z-index: 4; }
 .tl-bar.excl { opacity: .45; }
 .tl-open { position: absolute; border: 1.5px dashed var(--muda); background: color-mix(in srgb, var(--muda) 20%, transparent); border-radius: 3px; }
+.tl-open.invalid { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 26%, transparent); display: flex; align-items: center; padding: 0 4px; font-size: 10px; font-weight: 700; color: var(--bad); white-space: nowrap; overflow: visible; }
 .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--takt); z-index: 5; pointer-events: none; }
 .handle { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 6; }
 .ctx-bar { display: flex; gap: 5px; flex-wrap: nowrap; overflow: visible; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--panel-2); align-items: center; }

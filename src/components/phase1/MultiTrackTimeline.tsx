@@ -7,6 +7,7 @@ import { Icon } from '../Icons';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
 import { CaptureControlsInline } from './QuickCaptureBar';
 import { timecode } from '../../engine/timeFormat';
+import { tr } from '../../utils/i18n';
 import type { Observation } from '../../types/domain';
 
 function readableFg(color: string): string {
@@ -57,6 +58,7 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
 
 function QuickManualTakeButton() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const [open, setOpen] = useState(false);
   const [opId, setOpId] = useState('');
   const [durStr, setDurStr] = useState('5');
@@ -80,23 +82,23 @@ function QuickManualTakeButton() {
   };
   return (
     <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
-      <button type="button" className={`btn sm ${open ? 'primary' : ''}`} id="btn-quick-add-take" onClick={() => setOpen(o => !o)} data-tip="Log a manual observation duration without running the live timer">
-        ＋ Take
+      <button type="button" className={`btn sm ${open ? 'primary' : ''}`} id="btn-quick-add-take" onClick={() => setOpen(o => !o)} data-tip={lang === 'fr' ? 'Enregistrer une durée manuelle sans lancer le chrono' : 'Log a manual observation duration without running the live timer'}>
+        {tr(lang, 'p1.cap.take')}
       </button>
       {open ? (
         <div id="quick-take-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
-          <label className="field">Operation
+          <label className="field">{lang === 'fr' ? 'Opération' : 'Operation'}
             <select id="sel-quick-take-op" value={effectiveOpId} onChange={e => setOpId(e.target.value)}>
               {ops.map(o => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
             </select>
           </label>
-          <label className="field">Duration (s)
+          <label className="field">{lang === 'fr' ? 'Durée (s)' : 'Duration (s)'}
             <input id="in-quick-take-dur" type="number" min={0.1} step={0.1} value={durStr} onChange={e => setDurStr(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') setOpen(false); }} />
           </label>
           <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="button" className="btn sm primary" id="btn-quick-take-save" onClick={submit}>Add take</button>
+            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
+            <button type="button" className="btn sm primary" id="btn-quick-take-save" onClick={submit}>{lang === 'fr' ? 'Ajouter' : 'Add take'}</button>
           </div>
         </div>
       ) : null}
@@ -114,29 +116,36 @@ interface LayoutPreset {
 }
 
 const LAYOUT_PRESETS: LayoutPreset[] = [
-  { id: 'top_v_tf', label: 'V haut · T | F', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 13], t: [2, 17, 30, 15], f: [34, 17, 12, 15] } },
-  { id: 'top_v_ft', label: 'V haut · F | T', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' }, thumb: { v: [2, 2, 44, 13], f: [2, 17, 12, 15], t: [16, 17, 30, 15] } },
-  { id: 'left_v_tf', label: 'V gauche · T / F', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' }, thumb: { v: [2, 2, 18, 30], t: [22, 2, 24, 15], f: [22, 19, 24, 13] } },
-  { id: 'right_v_tf', label: 'V droite · T / F', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' }, thumb: { t: [2, 2, 24, 15], f: [2, 19, 24, 13], v: [28, 2, 18, 30] } },
+  { id: 'top_v_tf', label: 'V top · T | F', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 13], t: [2, 17, 30, 15], f: [34, 17, 12, 15] } },
+  { id: 'top_v_ft', label: 'V top · F | T', layout: 'split_v', positions: { video: 'top', timeline: 'bottom', feed: 'left' }, thumb: { v: [2, 2, 44, 13], f: [2, 17, 12, 15], t: [16, 17, 30, 15] } },
+  { id: 'left_v_tf', label: 'V left · T / F', layout: 'split_h', positions: { video: 'left', timeline: 'top', feed: 'bottom' }, thumb: { v: [2, 2, 18, 30], t: [22, 2, 24, 15], f: [22, 19, 24, 13] } },
+  { id: 'right_v_tf', label: 'V right · T / F', layout: 'split_h', positions: { video: 'right', timeline: 'top', feed: 'bottom' }, thumb: { t: [2, 2, 24, 15], f: [2, 19, 24, 13], v: [28, 2, 18, 30] } },
   { id: 'cols_3', label: '3 Cols (V | T | F)', layout: 'split_v', positions: { video: 'left', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 14, 30], t: [18, 2, 14, 30], f: [34, 2, 12, 30] } },
-  { id: 'cinema', label: 'Cinema (Plein)', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
+  { id: 'cinema', label: 'Cinema', layout: 'cinema', positions: { video: 'top', timeline: 'bottom', feed: 'right' }, thumb: { v: [2, 2, 44, 20], t: [2, 24, 44, 8] } },
 ];
 
-const FILTER_STATE_LABELS: Record<OpFilterState, string> = {
-  unmeasured: 'Non mesurées (0)',
-  muda: 'Avec Mudas',
-  low_n: 'N insuffisant (< 5)',
+const LAYOUT_LABELS_FR: Record<string, string> = {
+  top_v_tf: 'V haut · T | F',
+  top_v_ft: 'V haut · F | T',
+  left_v_tf: 'V gauche · T / F',
+  right_v_tf: 'V droite · T / F',
+  cols_3: '3 Cols (V | T | F)',
+  cinema: 'Cinéma (Plein)',
 };
 
-const FILTER_CAT_LABELS: Record<OpFilterCategory, string> = {
-  VA: 'VA',
-  NNVA: 'NNVA',
-  NVA: 'NVA',
-  OFFCYCLE: 'Hors-cycle',
-};
+function filterStateLabel(st: OpFilterState, lang: 'fr' | 'en'): string {
+  if (st === 'unmeasured') return lang === 'fr' ? 'Non mesurées (0)' : 'Unmeasured (0)';
+  if (st === 'muda') return lang === 'fr' ? 'Avec Mudas' : 'With Mudas';
+  return lang === 'fr' ? 'N insuffisant (< 5)' : 'Low N (< 5)';
+}
+
+function filterCatLabel(c: OpFilterCategory, lang: 'fr' | 'en'): string {
+  return c === 'OFFCYCLE' ? (lang === 'fr' ? 'Hors-cycle' : 'Off-cycle') : c;
+}
 
 export function ContextBar() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const open = Object.keys(ui.openCaptures).length;
   const [captureOpen, setCaptureOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -217,15 +226,15 @@ export function ContextBar() {
   if (ui.captureScope !== 'all') {
     chips.push({
       key: `scope:${ui.captureScope}`,
-      label: ui.captureScope === 'smed' ? 'Périmètre: SMED' : 'Périmètre: Time Study',
+      label: `${tr(lang, 'p1.ctx.scope')}: ${ui.captureScope === 'smed' ? 'SMED' : tr(lang, 'p1.ctx.scopeTime')}`,
       onRemove: () => store.setUiFlag({ captureScope: 'all' }),
     });
   }
   ui.filterCategories.forEach(c => {
-    chips.push({ key: `cat:${c}`, label: FILTER_CAT_LABELS[c], onRemove: () => store.setUiFlag({ filterCategories: ui.filterCategories.filter(x => x !== c) }) });
+    chips.push({ key: `cat:${c}`, label: filterCatLabel(c, lang), onRemove: () => store.setUiFlag({ filterCategories: ui.filterCategories.filter(x => x !== c) }) });
   });
   ui.filterStates.forEach(st => {
-    chips.push({ key: `state:${st}`, label: FILTER_STATE_LABELS[st], onRemove: () => store.setUiFlag({ filterStates: ui.filterStates.filter(x => x !== st) }) });
+    chips.push({ key: `state:${st}`, label: filterStateLabel(st, lang), onRemove: () => store.setUiFlag({ filterStates: ui.filterStates.filter(x => x !== st) }) });
   });
 
   return (
@@ -237,22 +246,22 @@ export function ContextBar() {
           className={`btn sm ${hasCaptureOverride || captureOpen ? 'primary' : ''}`}
           aria-expanded={captureOpen}
           onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setOptOpen(false); setMenuOpen(false); }}
-          title="Définit l'opérateur, la station et la zone affectés aux prochains chronos (n'affecte pas les filtres d'affichage)"
+          title={tr(lang, 'p1.ctx.assignTip')}
         >
-          <span>Prochains chronos affectés à : <b>{captureSummary}</b> ▾</span>
+          <span>{tr(lang, 'p1.ctx.assignLabel')} <b>{captureSummary}</b> ▾</span>
         </button>
         {captureOpen ? (
           <div id="ctx-capture-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 290, padding: 10, gap: 8 }}>
             <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
-              <b className="small">Prochains chronos affectés à</b>
-              <button type="button" className="btn sm ghost" aria-label="Fermer" onClick={() => setCaptureOpen(false)}>✕</button>
+              <b className="small">{tr(lang, 'p1.ctx.assignTitle')}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setCaptureOpen(false)}>✕</button>
             </div>
             <label className="col" style={{ gap: 3 }}>
-              <span className="small muted">Opérateur</span>
+              <span className="small muted">{tr(lang, 'p1.ctx.operator')}</span>
               <div className="row" style={{ gap: 4 }}>
                 <select
                   id="sel-ctx-operator"
-                  aria-label="Active operator"
+                  aria-label={tr(lang, 'p1.ctx.operator')}
                   className="grow"
                   value={ui.activeOperatorId ?? ''}
                   onChange={e => store.setActive({ activeOperatorId: e.target.value || undefined })}
@@ -262,15 +271,15 @@ export function ContextBar() {
                     <option key={o.id} value={o.id}>{o.name}{idx < 9 ? ` (Alt+${idx + 1})` : ''}</option>
                   ))}
                 </select>
-                <InlineQuickAdd id="btn-quick-add-operator" placeholder="Operator…" title="Add a new operator" onAdd={n => store.quickAddOperator(n)} />
+                <InlineQuickAdd id="btn-quick-add-operator" placeholder={lang === 'fr' ? 'Opérateur…' : 'Operator…'} title={lang === 'fr' ? 'Ajouter un opérateur' : 'Add a new operator'} onAdd={n => store.quickAddOperator(n)} />
               </div>
             </label>
             <label className="col" style={{ gap: 3 }}>
-              <span className="small muted">Station</span>
+              <span className="small muted">{tr(lang, 'p1.ctx.station')}</span>
               <div className="row" style={{ gap: 4 }}>
                 <select
                   id="sel-ctx-station"
-                  aria-label="Active station"
+                  aria-label={tr(lang, 'p1.ctx.station')}
                   className="grow"
                   value={ui.activeStationId ?? ''}
                   onChange={e => store.setActive({ activeStationId: e.target.value || undefined })}
@@ -280,15 +289,15 @@ export function ContextBar() {
                     <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
                   ))}
                 </select>
-                <InlineQuickAdd id="btn-quick-add-station" placeholder="Station…" title="Add a new station" onAdd={n => store.quickAddStation(n)} />
+                <InlineQuickAdd id="btn-quick-add-station" placeholder={lang === 'fr' ? 'Station…' : 'Station…'} title={lang === 'fr' ? 'Ajouter une station' : 'Add a new station'} onAdd={n => store.quickAddStation(n)} />
               </div>
             </label>
             <label className="col" style={{ gap: 3 }}>
-              <span className="small muted">Location</span>
+              <span className="small muted">{tr(lang, 'p1.ctx.location')}</span>
               <div className="row" style={{ gap: 4 }}>
                 <select
                   id="sel-ctx-location"
-                  aria-label="Active location"
+                  aria-label={tr(lang, 'p1.ctx.location')}
                   className="grow"
                   value={ui.activeLocationId ?? ''}
                   onChange={e => store.setActive({ activeLocationId: e.target.value || undefined })}
@@ -298,13 +307,13 @@ export function ContextBar() {
                     <option key={s.id} value={s.id}>{s.code || s.name} · {s.name}</option>
                   ))}
                 </select>
-                <InlineQuickAdd id="btn-quick-add-location" placeholder="Location…" title="Add a new location" onAdd={n => store.quickAddLocation(n)} />
+                <InlineQuickAdd id="btn-quick-add-location" placeholder={lang === 'fr' ? 'Zone…' : 'Location…'} title={lang === 'fr' ? 'Ajouter une zone' : 'Add a new location'} onAdd={n => store.quickAddLocation(n)} />
               </div>
             </label>
             <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-              title={activeOperator ? `Loop only ${activeOperator.name}'s operations on Enter` : 'Select an operator above to loop one operator only'}
+              title={activeOperator ? (lang === 'fr' ? `Boucler uniquement sur les opérations de ${activeOperator.name} avec Entrée` : `Loop only ${activeOperator.name}'s operations on Enter`) : (lang === 'fr' ? 'Sélectionnez un opérateur ci-dessus' : 'Select an operator above to loop one operator only')}
               onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-              label={<span>{`Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
+              label={<span>{lang === 'fr' ? `Boucler ${activeOperator ? activeOperator.name : 'opérateur'}` : `Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
             <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
               <button
                 type="button"
@@ -312,9 +321,9 @@ export function ContextBar() {
                 className="btn sm ghost"
                 onClick={() => store.setActive({ activeOperatorId: undefined, activeStationId: undefined, activeLocationId: undefined })}
               >
-                Revenir en Auto
+                {tr(lang, 'p1.ctx.resetAuto')}
               </button>
-              <button type="button" className="btn sm primary" onClick={() => setCaptureOpen(false)}>Fermer</button>
+              <button type="button" className="btn sm primary" onClick={() => setCaptureOpen(false)}>{tr(lang, 'p1.ctx.close')}</button>
             </div>
           </div>
         ) : null}
@@ -329,22 +338,22 @@ export function ContextBar() {
           className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
           aria-expanded={filtersOpen}
           onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setOptOpen(false); setMenuOpen(false); }}
-          title="Filtrer l'affichage (Timeline et raccourcis A–Z)"
+          title={tr(lang, 'p1.ctx.filtersTip')}
         >
           <Icon name="filter" size={12} />
-          <span>Filtres</span>
+          <span>{tr(lang, 'p1.ctx.filters')}</span>
           {chips.length > 0 ? <span className="badge mono">{chips.length}</span> : null}
           <span>▾</span>
         </button>
         {filtersOpen ? (
           <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 320, maxWidth: '90vw', maxHeight: '70vh', overflowY: 'auto', padding: 10, gap: 10 }}>
             <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
-              <b className="small">Filtres d&apos;affichage</b>
-              <button type="button" className="btn sm ghost" aria-label="Fermer" onClick={() => setFiltersOpen(false)}>✕</button>
+              <b className="small">{tr(lang, 'p1.ctx.filtersTitle')}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setFiltersOpen(false)}>✕</button>
             </div>
             {project.operators.length > 0 ? (
               <div className="col" style={{ gap: 4 }}>
-                <span className="small muted">Opérateurs (multi-sélection)</span>
+                <span className="small muted">{tr(lang, 'p1.ctx.opsMulti')}</span>
                 <div className="ctx-popover-grid">
                   {project.operators.map(o => (
                     <label key={o.id} className="ctx-popover-opt">
@@ -358,7 +367,7 @@ export function ContextBar() {
             ) : null}
             {project.stations.length > 0 ? (
               <div className="col" style={{ gap: 4 }}>
-                <span className="small muted">Stations (multi-sélection)</span>
+                <span className="small muted">{tr(lang, 'p1.ctx.stMulti')}</span>
                 <div className="col" style={{ gap: 2 }}>
                   {project.stations.map(s => (
                     <label key={s.id} className="ctx-popover-opt">
@@ -371,7 +380,7 @@ export function ContextBar() {
               </div>
             ) : null}
             <div className="col" style={{ gap: 4 }}>
-              <span className="small muted">Périmètre</span>
+              <span className="small muted">{tr(lang, 'p1.ctx.scope')}</span>
               <div className="row" style={{ gap: 4 }}>
                 {(['all', 'time_study', 'smed'] as const).map(sc => (
                   <button
@@ -382,37 +391,37 @@ export function ContextBar() {
                     style={{ justifyContent: 'center' }}
                     onClick={() => store.setUiFlag({ captureScope: sc })}
                   >
-                    {sc === 'all' ? 'Tout' : sc === 'time_study' ? 'Time Study' : 'SMED'}
+                    {sc === 'all' ? tr(lang, 'p1.ctx.scopeAll') : sc === 'time_study' ? tr(lang, 'p1.ctx.scopeTime') : 'SMED'}
                   </button>
                 ))}
               </div>
             </div>
             <div className="col" style={{ gap: 4 }}>
-              <span className="small muted">Catégorie Lean</span>
+              <span className="small muted">{lang === 'fr' ? 'Catégorie Lean' : 'Lean category'}</span>
               <div className="ctx-popover-grid">
                 {(['VA', 'NNVA', 'NVA', 'OFFCYCLE'] as const).map(c => (
                   <label key={c} className="ctx-popover-opt">
                     <input type="checkbox" data-filter-cat={c} checked={ui.filterCategories.includes(c)} onChange={() => toggleCat(c)} />
                     <span className="dot" style={{ background: CAT_COLOR[c] }} />
-                    <span>{FILTER_CAT_LABELS[c]}</span>
+                    <span>{filterCatLabel(c, lang)}</span>
                   </label>
                 ))}
               </div>
             </div>
             <div className="col" style={{ gap: 4 }}>
-              <span className="small muted">État de mesure</span>
+              <span className="small muted">{lang === 'fr' ? 'État de mesure' : 'Measurement status'}</span>
               <div className="col" style={{ gap: 2 }}>
                 {(['unmeasured', 'muda', 'low_n'] as const).map(st => (
                   <label key={st} className="ctx-popover-opt">
                     <input type="checkbox" data-filter-state={st} checked={ui.filterStates.includes(st)} onChange={() => toggleState(st)} />
-                    <span>{FILTER_STATE_LABELS[st]}</span>
+                    <span>{filterStateLabel(st, lang)}</span>
                   </label>
                 ))}
               </div>
             </div>
             <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
-              <button type="button" id="btn-ctx-filters-clear-pop" className="btn sm ghost" onClick={() => store.clearDisplayFilters()}>Tout effacer</button>
-              <button type="button" className="btn sm primary" onClick={() => setFiltersOpen(false)}>Appliquer</button>
+              <button type="button" id="btn-ctx-filters-clear-pop" className="btn sm ghost" onClick={() => store.clearDisplayFilters()}>{lang === 'fr' ? 'Tout effacer' : 'Clear all'}</button>
+              <button type="button" className="btn sm primary" onClick={() => setFiltersOpen(false)}>{lang === 'fr' ? 'Appliquer' : 'Apply'}</button>
             </div>
           </div>
         ) : null}
@@ -420,55 +429,55 @@ export function ContextBar() {
 
       <div className="ctx-scroll">
         {chips.map(ch => (
-          <button key={ch.key} type="button" className="ctx-chip" data-remove-filter={ch.key} onClick={ch.onRemove} title={`Retirer le filtre ${ch.label}`}>
+          <button key={ch.key} type="button" className="ctx-chip" data-remove-filter={ch.key} onClick={ch.onRemove} title={`${lang === 'fr' ? 'Retirer le filtre' : 'Remove filter'} ${ch.label}`}>
             <span>{ch.label}</span>
             <span aria-hidden="true">×</span>
           </button>
         ))}
         {chips.length > 0 ? (
           <button type="button" id="btn-ctx-filters-clear" className="btn sm ghost" style={{ flexShrink: 0 }} onClick={() => store.clearDisplayFilters()}>
-            Tout effacer
+            {lang === 'fr' ? 'Tout effacer' : 'Clear all'}
           </button>
         ) : null}
       </div>
 
       <span className="badge mono" id="ctx-ops-count" style={{ flexShrink: 0 }}>{visibleCount} / {totalOpsCount} ops</span>
-      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}><span className="rec-dot" />{open} rec <button type="button" className="btn sm" onClick={() => store.cancelCaptures()} data-tip="Cancel open captures (Esc)">Cancel</button></span> : null}
+      {open ? <span className="row small" id="rec-indicator" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}><span className="rec-dot" />{open} rec <button type="button" className="btn sm" onClick={() => store.cancelCaptures()} data-tip={lang === 'fr' ? 'Annuler les chronos ouverts (Échap)' : 'Cancel open captures (Esc)'}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button></span> : null}
       {ui.videoPopout !== 'docked' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Dock floating video back into workspace">
-          ↙ Video
+        <button type="button" className="btn sm primary" id="btn-dock-video" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer la vidéo dans l’espace de travail' : 'Dock floating video back into workspace'}>
+          ↙ {lang === 'fr' ? 'Vidéo' : 'Video'}
         </button>
       ) : null}
       {ui.timelinePopout !== 'docked' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} data-tip="Dock floating timeline back into workspace">
+        <button type="button" className="btn sm primary" id="btn-dock-timeline" onClick={() => store.setUiFlag({ timelinePopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer la timeline dans l’espace de travail' : 'Dock floating timeline back into workspace'}>
           ↙ Timeline
         </button>
       ) : null}
       {ui.feedPopout !== 'docked' && layout !== 'cinema' ? (
-        <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip="Dock floating Feed back into workspace">
-          ↙ Feed
+        <button type="button" className="btn sm primary" id="btn-dock-feed" onClick={() => store.setUiFlag({ feedPopout: 'docked' })} data-tip={lang === 'fr' ? 'Réancrer le panneau Prises' : 'Dock floating Feed back into workspace'}>
+          ↙ {lang === 'fr' ? 'Prises' : 'Feed'}
         </button>
       ) : null}
       {layout === 'cinema' ? (
         <button type="button" className="btn sm" id="btn-drawer" onClick={() => store.setUiFlag({ drawerOpen: !ui.drawerOpen })}>
-          {ui.drawerOpen ? 'Close Feed' : 'Open Feed'}
+          {ui.drawerOpen ? (lang === 'fr' ? 'Masquer Prises' : 'Close Feed') : (lang === 'fr' ? 'Ouvrir Prises' : 'Open Feed')}
         </button>
       ) : null}
       <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title="Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)">
-          <Icon name="settings" size={12} /> Options ▾
+        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title={lang === 'fr' ? 'Options de capture et timeline (Enchaîner, Auto-Pause, Suivre tête, Périmètre)' : 'Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)'}>
+          <Icon name="settings" size={12} /> {tr(lang, 'p1.ctx.options')} ▾
         </button>
         {optOpen ? (
           <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 240, padding: 10, gap: 8 }}>
-            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label="Auto-Chain next step" />
-            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label="Auto-Pause on Stop" />
-            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label="Follow Playhead" />
+            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label={lang === 'fr' ? 'Enchaîner étape suivante' : 'Auto-Chain next step'} />
+            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label={lang === 'fr' ? 'Auto-Pause à l’arrêt' : 'Auto-Pause on Stop'} />
+            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label={lang === 'fr' ? 'Suivre la tête de lecture' : 'Follow Playhead'} />
             <label className="row small" style={{ gap: 6, justifyContent: 'space-between' }}>
-              <span className="muted">Capture scope</span>
+              <span className="muted">{tr(lang, 'p1.ctx.scope')}</span>
               <select id="sel-capture-scope" value={ui.captureScope} onChange={e => store.setUiFlag({ captureScope: e.target.value as 'all' | 'time_study' | 'smed' })}>
-                <option value="all">All ops</option>
-                <option value="time_study">Time study</option>
-                <option value="smed">SMED only</option>
+                <option value="all">{tr(lang, 'p1.ctx.scopeAll')}</option>
+                <option value="time_study">{tr(lang, 'p1.ctx.scopeTime')}</option>
+                <option value="smed">{tr(lang, 'p1.ctx.scopeSmed')}</option>
               </select>
             </label>
           </div>
@@ -476,12 +485,12 @@ export function ContextBar() {
       </div>
       <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
-          title="Visual layouts for the 3 panes (or drag ⋮⋮ between panes)">
-          ⊞ Layout ▾
+          title={tr(lang, 'p1.ctx.layoutTitle')}>
+          ⊞ {tr(lang, 'p1.ctx.layout')} ▾
         </button>
         {menuOpen ? (
           <div id="layout-menu-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, width: 290, padding: 10, gap: 8 }}>
-            <div className="small muted">Layouts (drag ⋮⋮ between panes)</div>
+            <div className="small muted">{tr(lang, 'p1.ctx.layoutTitle')}</div>
             <div className="layout-preset-grid">
               {LAYOUT_PRESETS.map(pr => {
                 const active = layout === pr.layout && pos.video === pr.positions.video && pos.timeline === pr.positions.timeline && (pr.layout === 'cinema' || pos.feed === pr.positions.feed);
@@ -501,7 +510,7 @@ export function ContextBar() {
                         </>
                       ) : null}
                     </svg>
-                    <span>{pr.label}</span>
+                    <span>{lang === 'fr' ? (LAYOUT_LABELS_FR[pr.id] ?? pr.label) : pr.label}</span>
                   </button>
                 );
               })}
@@ -510,7 +519,7 @@ export function ContextBar() {
             <button type="button" className={`btn sm ${ui.sidePanelHidden ? 'primary' : 'ghost'}`} id="btn-toggle-side"
               style={{ justifyContent: 'center' }}
               onClick={() => { store.setUiFlag({ sidePanelHidden: !ui.sidePanelHidden }); setMenuOpen(false); }}>
-              {ui.sidePanelHidden ? '◨ Show Feed panel' : '◨ Hide Feed panel'}
+              {ui.sidePanelHidden ? tr(lang, 'p1.ctx.showFeed') : tr(lang, 'p1.ctx.hideFeed')}
             </button>
           </div>
         ) : null}
@@ -542,6 +551,7 @@ interface LassoState {
 
 export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectObs?: (obsId: string) => void; id?: string } = {}) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const m = useMedia();
   const zoom = ui.tlZoom;
   const [addingOp, setAddingOp] = useState(false);
@@ -1075,16 +1085,32 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                       </div>
                     );
                   })}
-                  {l.opId && ui.openCaptures[l.opId] ? (
-                    <div className="tl-open" style={{ left: ui.openCaptures[l.opId]!.startSec * zoom, width: Math.max(2, (m.time - ui.openCaptures[l.opId]!.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }} />
-                  ) : null}
+                  {l.opId && ui.openCaptures[l.opId] ? (() => {
+                    const oc = ui.openCaptures[l.opId]!;
+                    const invalid = m.time < oc.startSec;
+                    return (
+                      <div
+                        className={`tl-open${invalid ? ' invalid' : ''}`}
+                        style={{ left: Math.min(oc.startSec, m.time) * zoom, width: Math.max(4, Math.abs(m.time - oc.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }}
+                      >
+                        {invalid ? <span>{tr(lang, 'p1.tl.beforeStart')}</span> : null}
+                      </div>
+                    );
+                  })() : null}
                   <div className="playhead" style={{ left: m.time * zoom }} />
                 </div>
               </div>
             );
           })}
           {lassoBox ? <div className="tl-lasso" id="tl-lasso" style={lassoBox} /> : null}
-          {lanes.length === 0 ? <div className="empty">No operations yet — add them in Operations &amp; Steps or click + Op above.</div> : null}
+          {lanes.length === 0 ? (
+            <div className="empty row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <span>{tr(lang, 'p1.tl.empty')}</span>
+              <button type="button" className="btn sm primary" id="btn-tl-empty-add-op" onClick={() => setAddingOp(true)}>
+                {tr(lang, 'p1.cap.op')}
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

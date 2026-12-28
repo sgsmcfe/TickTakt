@@ -3,6 +3,7 @@ import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, sortedOps } from '../../state/actions';
 import { CAT_COLOR, useNativeDialog } from '../common';
 import { Icon } from '../Icons';
+import { tr } from '../../utils/i18n';
 
 /**
  * Rapid capture strip for 20-30+ operations:
@@ -14,6 +15,7 @@ import { Icon } from '../Icons';
  */
 export function CaptureControlsInline() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const m = useMedia();
   const cur = store.getActiveOperatorCapture();
   const nextOp = store.getNextOpForActiveOperator();
@@ -73,8 +75,8 @@ export function CaptureControlsInline() {
           <span className="mono">{elapsed.toFixed(1)}s</span>
         </span>
       ) : null}
-      <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} onClick={() => store.advanceOperatorStep()}
-        data-tip={`Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
+      <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} disabled={visibleOps.length === 0 || !nextOp} onClick={() => store.advanceOperatorStep()}
+        data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
         {cur ? '→ ' : '▶ '}
         <span className="qbar-step-name">{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
         <span className="kbd">Enter</span>
@@ -100,12 +102,12 @@ export function CaptureControlsInline() {
       </button>
       <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
         data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
-        ■ Stop <span className="kbd">⇧↵</span>
+        {tr(lang, 'p1.cap.stop')} <span className="kbd">⇧↵</span>
       </button>
       {Object.keys(ui.openCaptures).length > 1 ? (
         <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={() => store.stopAllCaptures()}
           data-tip="Stop all running timers at playhead (Alt+Shift+S)">
-          ■ All ({Object.keys(ui.openCaptures).length})
+          {tr(lang, 'p1.cap.all')} ({Object.keys(ui.openCaptures).length})
         </button>
       ) : null}
       <button
@@ -114,12 +116,12 @@ export function CaptureControlsInline() {
         id="btn-capture-parallel"
         aria-pressed={ui.captureParallel}
         style={{ flexShrink: 0 }}
-        onClick={() => store.setUiFlag({ captureParallel: !ui.captureParallel })}
+        onClick={() => store.requestSingleMode()}
         data-tip={ui.captureParallel
           ? 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)'
           : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)'}
       >
-        {ui.captureParallel ? '∥ Parallel' : '→ Single'}
+        {ui.captureParallel ? tr(lang, 'p1.cap.parallel') : tr(lang, 'p1.cap.single')}
       </button>
       <button
         type="button"
@@ -130,7 +132,18 @@ export function CaptureControlsInline() {
         onClick={() => store.setUiFlag({ autoChain: !ui.autoChain })}
         data-tip="Auto-Chain: stopping a step automatically starts the next step in sequence"
       >
-        {ui.autoChain ? '↻ Chain' : '↻ Chain off'}
+        {ui.autoChain ? tr(lang, 'p1.cap.chainOn') : tr(lang, 'p1.cap.chainOff')}
+      </button>
+      <button
+        type="button"
+        className={`btn sm ${ui.autoPause ? 'on' : 'ghost'}`}
+        id="btn-autopause-quick"
+        aria-pressed={ui.autoPause}
+        style={{ flexShrink: 0 }}
+        onClick={() => store.setUiFlag({ autoPause: !ui.autoPause })}
+        data-tip="Auto-Pause: pause video playback automatically when a capture stops"
+      >
+        {ui.autoPause ? tr(lang, 'p1.cap.autoPauseOn') : tr(lang, 'p1.cap.autoPauseOff')}
       </button>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
       {ui.jumpOpen ? <QuickJumpPalette /> : null}

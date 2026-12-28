@@ -196,13 +196,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Chaque prise reçoit un identifiant immuable (`takeCode`, ex. `Assembly-T0014`) qui survit aux recalages, découpes (`Split`) et fusions (`segmentGroupId`). Les notes par tag Muda (`mudaNotes`) sont strictement isolées afin qu’un second Muda coché sur la même prise n’écrase jamais la cause du premier.',
       dataFlow: 'Lit : Opérations, Opérateurs, Postes. Alimente : Variations & Mudas, Gantt observé, Yamazumi, SOP (capture photo de prise) et PiP Multi-Clips.',
       howToUse: [
-        "Sélectionnez votre mode dans la barre de contexte : Video Timing (vidéo locale ou démo) ou Live Stopwatch (0 vidéo requise pour le chronométrage Gemba en direct).",
-        "Réglez le filtre Focus (All, Time Study, SMED) et le routage opérateur (Auto suit l’opérateur par défaut de l’opération ; Override force l’opérateur sélectionné).",
-        "Choisissez le mode Single (exclusif : démarrer une opération clôture automatiquement l’élément en cours) ou Parallel (`#btn-capture-parallel`, chronométrage simultané multi-opérations/machines), puis lancez la lecture ou le chronomètre et tapez A–Z à chaque transition ; avec Auto-Chain (`Enter`), la fin d’un élément démarre le suivant.",
-        "Utilisez `Alt+Shift+S` pour arrêter d’un coup toutes les captures ouvertes, `Alt+X` pour scinder la prise sélectionnée au curseur de lecture, ou `+ Take` (`#btn-quick-add-take`) pour saisir rapidement une prise manuelle.",
-        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le Lap Feed — chaque prise conserve un ancrage immuable (V#-T#### ou LIVE#-T####).",
-        "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster directement `Dur. (s)` (`#obs-dur`), Start / End (`±1s`) ou coller deux prises adjacentes (`Link`) dans l’inspecteur.",
-        "Ajustez l’échelle de la règle directement dans l’en-tête de la fenêtre Timeline (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit` ou `Ctrl+Molette`).",
+        "Suivez le guide en 3 étapes au démarrage (1. Source vidéo locale, Chrono Live 0 vidéo ou `#btn-sample-demo-ready` « Vidéo démo + 3 étapes prêtes », 2. Opérations `+ Op`, 3. Lecture `Espace` + chronométrage `A–Z` / `Entrée`).",
+        "Réglez le routage opérateur (« Prochains chronos affectés à » / `Alt+0` Auto ou `Alt+1–9` Override) et les filtres d’affichage (`Filtres` : opérateurs, stations, périmètre, catégorie, état).",
+        "Choisissez le mode Single (exclusif : démarrer une opération clôture automatiquement l’élément en cours) ou Parallel (`#btn-capture-parallel`, chronométrage simultané multi-opérations/machines). Un dialogue de confirmation (`#active-capture-confirm-dialog`) protège les chronos ouverts lors d’un changement de vidéo ou d’un retour Parallel → Single.",
+        "Activez ou coupez `Auto-Pause` directement via `#btn-autopause-quick` (actif par défaut) ou `Enchaîner` (`#btn-autochain-quick`, `Entrée`). Le bouton `Suivant` (`#btn-next-step`) reste désactivé tant qu’aucune opération n’est définie.",
+        "Utilisez `Alt+Shift+S` pour arrêter d’un coup toutes les captures ouvertes, `Alt+X` pour scinder la prise sélectionnée au curseur avec choix explicite (`1`/`Entrée` = segments liés via `segmentGroupId`, `2` = 2 prises séparées), ou `+ Prise` (`#btn-quick-add-take`) pour saisir rapidement une prise manuelle.",
+        "Pour supprimer une ou plusieurs barres sélectionnées, utilisez `Suppr` (la touche `Retour arrière` est volontairement neutralisée contre les suppressions accidentelles) ; un toast `#toast` avec bouton **Annuler** permet de restaurer immédiatement.",
+        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le panneau Flux & Inspecteur — chaque prise conserve un ancrage immuable (`takeCode`), et un avertissement visuel (`⚠ < début`) s’affiche sur la piste si vous rembobinez avant le début d’un chrono ouvert.",
       ],
       formulas: [
         'durée_brute = max(0, endSec - startSec)',
@@ -212,7 +212,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       workedExample: {
         title: 'Prise interrompue (Split & Link) et isolation multi-Mudas',
         steps: [
-          'Une opération de 18,0 s est interrompue entre 6,0 s et 9,0 s par une attente chariot : Split coupe la barre en 2 segments liés (`segmentGroupId`).',
+          'Une opération de 18,0 s est interrompue entre 6,0 s et 9,0 s par une attente chariot : `Alt+X` (choix `1` · Segments liés) coupe la barre en 2 segments liés (`segmentGroupId`).',
           'Le moteur fusionne les segments actifs (6,0 + 9,0 = 15,0 s) comme 1 seule prise logique.',
           'Cocher Transport (« Attente chariot ») puis Motion (« Outil loin ») conserve deux notes distinctes dans `mudaNotes` et les agrège séparément dans le Pareto.',
         ],
@@ -227,7 +227,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'La précision du chronométrage vidéo dépend du pas d’image du navigateur (~16–33 ms).',
       ],
       tips: [
-        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause, `Alt+Shift+S` pour tout arrêter, `Alt+X` pour scinder au curseur et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
+        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause, `Alt+Shift+S` pour tout arrêter, `Alt+X` pour scinder au curseur, `Suppr` pour supprimer (avec bouton Annuler) et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
         'Cliquez sur ♻ Mudas & notes déclarés pour réutiliser en 1 clic une cause déjà documentée dans l’étude.',
       ],
     },
@@ -237,13 +237,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Every observation receives an immutable `takeCode` (e.g., `Assembly-T0014`) preserved across trims, splits, and `segmentGroupId` merges. Per-tag `mudaNotes` are strictly isolated so adding a second Muda tag never overwrites the first tag’s root-cause note.',
       dataFlow: 'Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.',
       howToUse: [
-        "Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).",
-        "Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).",
-        "Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing), then start playback or the live stopwatch and press A–Z at each transition; with Auto-Chain (`Enter`), ending one element immediately starts the next.",
-        "Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead, or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.",
-        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).",
-        "Click any observation in the timeline or Lap Feed to fine-tune `Dur. (s)` (`#obs-dur`) directly, adjust Start / End (`±1s`), or Link adjacent takes in the inspector.",
-        "Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).",
+        "Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).",
+        "Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).",
+        "Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.",
+        "Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.",
+        "Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.",
+        "Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.",
+        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.",
       ],
       formulas: [
         'raw_duration = max(0, endSec - startSec)',
@@ -253,7 +253,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       workedExample: {
         title: 'Interrupted take (Split & Link) & isolated multi-Muda notes',
         steps: [
-          'An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: Split divides it and keeps segments linked via `segmentGroupId`.',
+          'An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: `Alt+X` (choice `1` · Linked segments) divides it and keeps segments linked via `segmentGroupId`.',
           'Statistics collapses linked fragments (6.0 + 9.0 = 15.0 s) into 1 logical cycle.',
           'Tagging Transport ("Cart wait") then Motion ("Tool far") stores independent entries in `mudaNotes` for separate Pareto tracking.',
         ],
@@ -268,7 +268,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Video timestamp resolution depends on browser frame step (~16–33 ms).',
       ],
       tips: [
-        'Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
+        'Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, `Delete` to delete (with Undo toast), and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
         'Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.',
       ],
     },

@@ -86,7 +86,11 @@ export interface UiState {
   welcomeOpen: boolean;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
-  toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
+  toast?: string;
+  toastAction?: { label: string; onClick: () => void };
+  splitChoice?: { obsId: string; atSec: number };
+  pendingCaptureGuard?: { kind: 'video'; videoId: string } | { kind: 'single' };
+  canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
   filterByOperator: boolean; filterByStation: boolean;
   filterOperatorIds: string[]; filterStationIds: string[]; filterCategories: OpFilterCategory[]; filterStates: OpFilterState[];
   jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
@@ -312,10 +316,10 @@ export class StudyStore {
     } catch { this.toast('Could not save to browser storage'); }
   }
 
-  toast(msg: string) {
-    this.setUi({ toast: msg });
+  toast(msg: string, action?: { label: string; onClick: () => void }) {
+    this.setUi({ toast: msg, toastAction: action });
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined }), 3500);
+    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined, toastAction: undefined }), action ? 5500 : 3500);
   }
   pauseToast() {
     if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
@@ -323,11 +327,11 @@ export class StudyStore {
   resumeToast() {
     if (!this.ui.toast) return;
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined }), 2500);
+    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined, toastAction: undefined }), 2500);
   }
   clearToast() {
     if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
-    if (this.ui.toast) this.setUi({ toast: undefined });
+    if (this.ui.toast) this.setUi({ toast: undefined, toastAction: undefined });
   }
 
   /* ---------- project mutation with undo ---------- */
@@ -1110,6 +1114,15 @@ export class StudyStore {
     this.toast('Sample demo stage added — press Space to play or A–Z to time');
     return id;
   }
+  addSampleDemoWithStarterOps(): string {
+    const id = this.addSampleDemoVideo();
+    if (this.project.operations.length === 0) {
+      this.quickAddOperation('1. Pick & Load Part');
+      this.quickAddOperation('2. Fasten & Assemble');
+      this.quickAddOperation('3. Inspect & Unload');
+    }
+    return id;
+  }
   /** Switch directly from SMED Analysis to Live Stopwatch or Video Timing focused on SMED capture. */
   timeSmedStep(opId: string, mode: 'live' | 'video' = 'live') {
     const op = this.project.operations.find(o => o.id === opId);
@@ -1292,7 +1305,7 @@ export class StudyStore {
     ids.forEach((id, idx) => this.stopCapture(id, at, { forceChain: false, skipAutoPause: idx < ids.length - 1 }));
     this.toast(`Stopped ${ids.length} running timer${ids.length > 1 ? 's' : ''}`);
   }
-  /** Split the selected observation at the current playhead time (Alt+X). */
+  /** Split the selected observation at the current playhead time (Alt+X) via quick choice dialog. */
   splitSelectedAtPlayhead() {
     const id = this.ui.selectedObsId;
     if (!id) { this.toast('Select a take first to split at playhead'); return; }
@@ -1302,7 +1315,50 @@ export class StudyStore {
       this.toast('Move playhead inside the selected take to split it');
       return;
     }
-    this.splitObs(id, t);
+    this.setUi({ splitChoice: { obsId: id, atSec: t } });
+  }
+  confirmSplitChoice(link: boolean) {
+    const sc = this.ui.splitChoice;
+    if (!sc) return;
+    this.setUi({ splitChoice: undefined });
+    this.splitObs(sc.obsId, sc.atSec, { link });
+    this.toast(link ? 'Split into linked segments (interrupted cycle)' : 'Split into 2 separate takes');
+  }
+  cancelSplitChoice() {
+    if (this.ui.splitChoice) this.setUi({ splitChoice: undefined });
+  }
+  requestVideoSwitch(videoId: string) {
+    if (videoId === this.ui.activeVideoId) return;
+    if (Object.keys(this.ui.openCaptures).length > 0) {
+      this.setUi({ pendingCaptureGuard: { kind: 'video', videoId } });
+      return;
+    }
+    this.setActive({ activeVideoId: videoId });
+  }
+  requestSingleMode() {
+    if (!this.ui.captureParallel) {
+      this.setUiFlag({ captureParallel: true });
+      return;
+    }
+    if (Object.keys(this.ui.openCaptures).length > 1) {
+      this.setUi({ pendingCaptureGuard: { kind: 'single' } });
+      return;
+    }
+    this.setUiFlag({ captureParallel: false });
+  }
+  resolveCaptureGuard(action: 'save' | 'discard' | 'stay') {
+    const g = this.ui.pendingCaptureGuard;
+    if (!g) return;
+    this.setUi({ pendingCaptureGuard: undefined });
+    if (action === 'stay') return;
+    if (action === 'save') {
+      this.stopAllCaptures();
+    } else {
+      this.cancelCaptures();
+      this.toast('Open capture(s) discarded');
+    }
+    if (g.kind === 'video') this.setActive({ activeVideoId: g.videoId });
+    else this.setUiFlag({ captureParallel: false });
   }
   /** Quickly log a manual observation duration on the active video/live session. */
   addManualObservation(operationId: string, durationSec: number): boolean {
@@ -1631,7 +1687,7 @@ export class StudyStore {
       this.setUi({ selectedObsIds: next, selectedObsId: next[0], obsPopupOpen: next.length > 0 && this.ui.obsPopupOpen });
     }
   }
-  splitObs(id: string, at: number) { this.commit(p => splitObservation(p, id, at)); }
+  splitObs(id: string, at: number, opts?: { link?: boolean }) { this.commit(p => splitObservation(p, id, at, opts)); }
   /** Link two observations of the same operation as non-contiguous parts of the same occurrence. */
   linkObservationSegments(obsIdA: string, obsIdB: string) {
     const a = this.project.observations.find(x => x.id === obsIdA);

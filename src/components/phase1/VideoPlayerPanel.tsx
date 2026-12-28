@@ -9,6 +9,7 @@ import { opMatchesLoopScope } from '../../state/actions';
 import { supportsVideoFolderPicker } from '../../storage/videoRelink';
 import { SyntheticStage } from './SyntheticStage';
 import { Icon } from '../Icons';
+import { tr } from '../../utils/i18n';
 
 export function VideoPlayerPanel() {
   const { project, ui, store } = useStudy();
@@ -222,10 +223,15 @@ export function VideoPlayerPanel() {
             </div>
           </div>
         ) : !video ? (
-          <div className="empty" style={{ color: 'var(--transport-text)' }}>
-            <p>No video in this study yet.</p>
-            <div className="row wrap" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>＋ Add a video file</button>
+          <div className="empty col" style={{ color: 'var(--transport-text)', gap: 10, maxWidth: 640, margin: '0 auto' }}>
+            <b style={{ fontSize: 15 }}>{tr(lang, 'p1.empty.title')}</b>
+            <div className="col" style={{ gap: 3, fontSize: 12, color: 'var(--transport-muted)', textAlign: 'left' }}>
+              <span>{tr(lang, 'p1.empty.s1')}</span>
+              <span>{tr(lang, 'p1.empty.s2')}</span>
+              <span>{tr(lang, 'p1.empty.s3')}</span>
+            </div>
+            <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
+              <button type="button" className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>{tr(lang, 'p1.empty.addVideo')}</button>
               <button
                 type="button"
                 className="btn"
@@ -233,7 +239,7 @@ export function VideoPlayerPanel() {
                 style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
                 onClick={() => store.startLiveStopwatch()}
               >
-                <Icon name="stopwatch" size={14} /> Open Live Stopwatch (No Video)
+                <Icon name="stopwatch" size={14} /> {tr(lang, 'p1.empty.live')}
               </button>
               <button
                 type="button"
@@ -242,10 +248,19 @@ export function VideoPlayerPanel() {
                 style={{ color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
                 onClick={() => store.addSampleDemoVideo()}
               >
-                Try sample demo video
+                {tr(lang, 'p1.empty.sample')}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                id="btn-sample-demo-ready"
+                style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}
+                onClick={() => store.addSampleDemoWithStarterOps()}
+              >
+                ⚡ {tr(lang, 'p1.empty.sampleReady')}
               </button>
             </div>
-            <p className="small" style={{ color: 'var(--transport-muted)' }}>Videos stay on your computer — they are never uploaded.</p>
+            <p className="small" style={{ color: 'var(--transport-muted)', margin: 0 }}>{tr(lang, 'p1.empty.privacy')}</p>
           </div>
         ) : synthetic ? (
           <SyntheticStage project={project} time={m.time} videoId={video.id} />
@@ -360,7 +375,7 @@ export function VideoPlayerPanel() {
         ) : null}
       </div>
       <div className="transport" style={{ flexWrap: 'wrap' }}>
-        <select aria-label="Active capture source" id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.setActive({ activeVideoId: e.target.value })} data-tip="Switch active video or live stopwatch session">
+        <select aria-label="Active capture source" id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.requestVideoSwitch(e.target.value)} data-tip="Switch active video or live stopwatch session">
           {realVideos.length > 0 ? (
             <optgroup label="Videos">
               {realVideos.map(v => <option key={v.id} value={v.id}>🎥 {v.name}</option>)}

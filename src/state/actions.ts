@@ -241,17 +241,19 @@ export function normalizeObs(o: Observation): Observation {
   return { ...o, startSec: s, endSec: e, batchSize: Math.max(1, Math.round(safe(o.batchSize, 1))) };
 }
 
-export function splitObservation(p: Project, id: string, at: number): Project {
+export function splitObservation(p: Project, id: string, at: number, opts?: { link?: boolean }): Project {
   const o = p.observations.find(x => x.id === id);
   if (!o || at <= o.startSec || at >= o.endSec) return p;
   const alloc = allocateTakeAnchor(p, o.videoId);
-  const a: Observation = { ...o, endSec: at };
+  const gid = opts?.link ? (o.segmentGroupId || uid('seg')) : opts?.link === false ? undefined : o.segmentGroupId;
+  const a: Observation = { ...o, endSec: at, ...(gid !== undefined ? { segmentGroupId: gid } : { segmentGroupId: undefined }) };
   const b: Observation = {
     ...o,
     id: uid('obs'),
     startSec: at,
     takeSeq: alloc.takeSeq,
     takeCode: alloc.takeCode,
+    ...(gid !== undefined ? { segmentGroupId: gid } : { segmentGroupId: undefined }),
     mudaTagIds: [...o.mudaTagIds],
     ...(o.mudaDurations ? { mudaDurations: { ...o.mudaDurations } } : {}),
     ...(o.mudaNotes ? { mudaNotes: { ...o.mudaNotes } } : {}),
