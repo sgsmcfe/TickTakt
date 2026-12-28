@@ -8,7 +8,7 @@ import { computeCapacity, computeTakt, netShiftMin } from '../../engine/capacity
 import { computeYamazumi } from '../../engine/yamazumi';
 import { computeVsm } from '../../engine/vsm';
 import { computeSpaghetti } from '../../engine/spaghetti';
-import { computeKaizenRoi } from '../../engine/smed';
+import { evaluatePdcaPortfolio } from '../../engine/pdca';
 import { fmtInt } from '../../engine/timeFormat';
 import type { CostingConfig, LrtConfig, MethodologyConfig, ReferenceTimeBasis, TaktConfig, TimeUnit, UnitSystem } from '../../types/domain';
 
@@ -114,7 +114,7 @@ export function MethodologySettingsView() {
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: m.capacityMeetsPct, nearPct: m.capacityNearPct }), [project.takt, yam, m]);
   const vsm = useMemo(() => computeVsm(project, m.vsmDefaultPace, a, { future: project.kaizen.active }), [project, m.vsmDefaultPace, a]);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: project.kaizen.active }, a), [project, a]);
-  const roi = useMemo(() => computeKaizenRoi(project, a), [project, a]);
+  const portfolio = useMemo(() => evaluatePdcaPortfolio(project, a), [project, a]);
   const activeCap = cap.rows.find(r => r.regime.id === project.takt.activeRegime);
 
   // Pick a representative cyclic manual operation for live LRT & Standard Time preview
@@ -336,8 +336,8 @@ export function MethodologySettingsView() {
               <div><b>Payback Period:</b> <code>Total Enabled CapEx / Annual Savings × 12 months</code>.</div>
             </div></details>
             <div className="method-live">
-              <b>Live Kaizen ROI preview:</b> Annual demand <b>{fmtInt(roi.annualDemandPcs)} pcs/yr</b> · Labor <b>{fmtInt(roi.laborSavingsPerYear)} {c.currency}/yr</b> + SMED <b>{fmtInt(roi.smedSavingsPerYear)} {c.currency}/yr</b> = <b>{fmtInt(roi.totalAnnualSavings)} {c.currency}/yr</b>
-              {roi.totalCapex > 0 ? <> · CapEx <b>{fmtInt(roi.totalCapex)} {c.currency}</b> (payback <b>{roi.paybackMonths.toFixed(1)} mo</b>)</> : null}
+              <b>Live Kaizen ROI preview (consolidated, zero double counting):</b> Annual demand <b>{fmtInt(portfolio.annualDemandPcs)} pcs/yr</b> · <b>{portfolio.totalAnnualHoursSaved.toFixed(0)} h/yr</b> saved · Consolidated ROI <b>{fmtInt(portfolio.totalAnnualSavings)} {portfolio.currency}/yr</b>
+              {portfolio.totalCapex > 0 ? <> · CapEx <b>{fmtInt(portfolio.totalCapex)} {portfolio.currency}</b> (payback <b>{portfolio.paybackMonths.toFixed(1)} mo</b>)</> : null}
             </div>
           </div>
         </Card>

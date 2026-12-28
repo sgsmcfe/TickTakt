@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MODULE_HELP } from '../data/moduleHelp';
 import { useStudy } from '../state/StudyContext';
 import type { ViewId } from '../state/StudyStore';
+import { useNativeDialog } from './common';
 
 type HelpTab = 'method' | 'calc' | 'glossary';
 
@@ -12,22 +13,11 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
   const { ui } = useStudy();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<HelpTab>('method');
+  const dialogRef = useNativeDialog(open, () => setOpen(false));
 
   const lang = ui.prefs.lang === 'fr' ? 'fr' : 'en';
   const entry = MODULE_HELP[viewId];
   const loc = entry[lang];
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
 
   const handleOpen = () => {
     setTab('method');
@@ -55,24 +45,17 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
 
       {open && typeof document !== 'undefined'
         ? createPortal(
-            <div
-              className="help-modal-backdrop no-print"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setOpen(false);
-              }}
+            <dialog
+              ref={dialogRef}
+              id="module-help-modal"
+              className="help-modal tt-dialog no-print"
+              aria-labelledby="module-help-title"
             >
-              <div
-                id="module-help-modal"
-                className="help-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="module-help-title"
-              >
-                <div className="help-modal-head">
-                  <div className="help-modal-title-wrap">
-                    <span className="help-pillar-badge">{pillarLabel}</span>
-                    <h3 id="module-help-title">{loc.title}</h3>
-                  </div>
+              <div className="help-modal-head">
+                <div className="help-modal-title-wrap">
+                  <span className="help-pillar-badge">{pillarLabel}</span>
+                  <h2 id="module-help-title">{loc.title}</h2>
+                </div>
                   <button
                     type="button"
                     id="btn-close-help"
@@ -219,8 +202,7 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                     {lang === 'fr' ? 'Fermer' : 'Close'}
                   </button>
                 </div>
-              </div>
-            </div>,
+            </dialog>,
             document.body,
           )
         : null}

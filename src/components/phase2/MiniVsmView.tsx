@@ -136,7 +136,7 @@ export function MiniVsmView() {
           value={fmt(v.processSec)}
           tone={sim && Math.abs(procSaved) > 0.05 ? (procSaved > 0 ? 'good' : 'warn') : undefined}
           sub={sim && Math.abs(procSaved) > 0.05
-            ? `Measured ${fmt(vCur.processSec)} (−${fmt(procSaved)})`
+            ? `Measured ${fmt(vCur.processSec)} (${procSaved > 0 ? '−' : '+'}${fmt(Math.abs(procSaved))})`
             : v.hasBranches ? `Critical path · Total work ${fmt(v.totalProcessSec)}` : undefined}
         />
         <Kpi
@@ -261,9 +261,14 @@ export function MiniVsmView() {
                   const midY = nextY - 14;
                   const connX = isWrapEdge ? x + BW + 14 : x + BW + GAP / 2;
                   const connY = isWrapEdge ? y + 86 : y + 55;
-                  const bufBaseX = v.hasBranches
-                    ? x + BW + GAP / 2 - 18
-                    : isWrapEdge ? x + BW - 18 : x + BW + GAP / 2 - 18;
+                  const outEdge = v.hasBranches ? v.edges.find(e => e.from === i) : undefined;
+                  const outTargetPos = outEdge ? boxPos(outEdge.to) : undefined;
+                  const bufX = outTargetPos
+                    ? x + BW + Math.max(22, (outTargetPos.x - (x + BW)) / 2) - 18
+                    : (isWrapEdge ? x + BW - 18 : x + BW + GAP / 2 - 18);
+                  const bufYBase = outTargetPos
+                    ? (y + 55 + (outTargetPos.y + 55)) / 2 - 16
+                    : (y + 122);
                   const boxStroke = b.isSim
                     ? 'var(--va)'
                     : sim && boxSaved > 0.05
@@ -339,7 +344,7 @@ export function MiniVsmView() {
                           : `${q.wip.toFixed(1)} pcs`;
                         const modeTag = q.isSim ? 'Sim (new)' : q.isModified ? 'Sim (modified)' : 'Measured';
                         return (
-                          <g key={q.buffer.id} transform={`translate(${bufBaseX}, ${y + 122 + j * 60})`}>
+                          <g key={q.buffer.id} transform={`translate(${bufX}, ${bufYBase + j * 60})`}>
                             <title>{`${q.buffer.name} [${modeTag}]: ${q.wip.toFixed(1)} pcs · ${fmt(q.waitSec)}${q.overflow ? ' (OVERFLOW)' : ''}`}</title>
                             <polygon
                               points="18,0 36,32 0,32"
@@ -390,9 +395,9 @@ export function MiniVsmView() {
         flush
       >
         {project.buffers.length || (sim && (project.kaizen.simBuffers?.length ?? 0) > 0) ? (
-          <div className="tablewrap" style={{ border: 0, maxHeight: 460 }}><table className="t" id="table-buffers" data-sticky-cols="1"><thead><tr>
-            <th>Name</th><th>After operation</th><th className="num">Min</th><th className="num">{sim ? 'Avg (WIP)' : 'Avg'}</th><th className="num">Max</th>
-            <th className="num">Capacity</th><th className="num">Transfer batch</th><th>Status</th><th />
+          <div className="tablewrap" style={{ border: 0, maxHeight: 460 }}><table className="t" id="table-buffers" data-sticky-cols="1"><caption className="visually-hidden">WIP Buffers and Little's Law queue lead times</caption><thead><tr>
+            <th scope="col">Name</th><th scope="col">After operation</th><th scope="col" className="num">Min</th><th scope="col" className="num">{sim ? 'Avg (WIP)' : 'Avg'}</th><th scope="col" className="num">Max</th>
+            <th scope="col" className="num">Capacity</th><th scope="col" className="num">Transfer batch</th><th scope="col">Status</th><th scope="col" />
           </tr></thead><tbody>
             {!sim ? (
               project.buffers.map(b => {

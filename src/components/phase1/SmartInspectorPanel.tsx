@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { createPortal } from 'react-dom';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
-import { useStudy } from '../../state/StudyContext';
+import { useMedia, useStudy } from '../../state/StudyContext';
 import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
   sortedOps, updateOperation, type OperationKind,
@@ -13,14 +13,16 @@ import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import type { BatchMode, Category, ErgoAssessment, FrequencyMode, MudaTag, Observation, Operation, Operator, Project } from '../../types/domain';
+import { tr } from '../../utils/i18n';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, Location, MudaTag, Observation, Operation, Operator, Project, Station } from '../../types/domain';
 
 export function DeclaredMudaPicker({
   project,
   targetObs,
   onToggle,
   id,
-  label = '♻ Mudas & notes déclarés (cliquer pour lier) :',
+  label,
+  lang = 'fr',
   precomputedPresets,
 }: {
   project?: Project;
@@ -28,6 +30,7 @@ export function DeclaredMudaPicker({
   onToggle: (preset: DeclaredMudaPreset) => void;
   id?: string;
   label?: string;
+  lang?: 'fr' | 'en';
   precomputedPresets?: DeclaredMudaPreset[];
 }) {
   const presets = useMemo(() => precomputedPresets ?? (project ? getDeclaredMudaPresets(project) : []), [precomputedPresets, project]);
@@ -48,7 +51,7 @@ export function DeclaredMudaPicker({
         alignItems: 'center',
       }}
     >
-      <span className="small faint" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{label}</span>
+      <span className="small faint" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{label ?? tr(lang, 'p1.feed.mudaLabel')}</span>
       {presets.map(pr => {
         const isLinked = targetObs.length > 0 && targetObs.every(
           o => o.mudaTagIds.includes(pr.mudaTagId)
@@ -62,7 +65,7 @@ export function DeclaredMudaPicker({
             aria-pressed={isLinked}
             className={`muda-chip ${isLinked ? 'on' : ''}`}
             style={{ minHeight: 24, flexShrink: 0 }}
-            data-tip={pr.note ? `${pr.tagName}: ${pr.note} (${pr.count}× · moy. ${pr.meanDurationSec.toFixed(1)} s)` : `${pr.tagName} (sans note · ${pr.count}×)`}
+            data-tip={pr.note ? `${pr.tagName}: ${pr.note} (${pr.count}× · ${lang === 'fr' ? 'moy.' : 'avg'} ${pr.meanDurationSec.toFixed(1)} s)` : `${pr.tagName} (${lang === 'fr' ? 'sans note' : 'no note'} · ${pr.count}×)`}
             onClick={() => onToggle(pr)}
           >
             <span className="dot" style={{ background: pr.color }} />
@@ -75,25 +78,99 @@ export function DeclaredMudaPicker({
   );
 }
 
-const SHORTCUT_ROWS: [string, string][] = [
-  ['A – Z', 'Start / stop visible op #1–#26'],
-  ['Enter', 'Next step (loops 1 → N → 1)'],
-  ['Shift+Enter / Alt+S', 'Stop current step (no chain)'],
-  ['/', 'Jump to any operation (search)'],
-  ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (routing) / override operator / cycle'],
-  ['Space', 'Play / pause'],
-  ['← / →', 'Previous / next frame'],
-  ['Shift + ← / →', 'Back / forward 5 s'],
-  ['Alt+M', 'Tag selected bar(s) as Muda'],
-  ['Esc', 'Close pop-up / cancel capture'],
-  ['Delete', 'Delete selected bar(s)'],
-  ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-];
+function shortcutRows(lang: 'fr' | 'en'): [string, string][] {
+  if (lang === 'fr') {
+    return [
+      ['A – Z', 'Démarrer / arrêter l’opération visible #1–#26'],
+      ['Entrée', 'Étape suivante (boucle 1 → N → 1)'],
+      ['Maj+Entrée / Alt+S', 'Arrêter l’étape en cours (sans enchaîner)'],
+      ['Alt+Maj+S', 'Arrêter tous les chronos actifs'],
+      ['/', 'Aller à une opération (recherche)'],
+      ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (gamme) / forcer opérateur / cycler'],
+      ['Espace', 'Lecture / pause'],
+      ['← / →', 'Image précédente / suivante'],
+      ['Maj + ← / →', 'Reculer / avancer de 5 s'],
+      ['Alt+X', 'Scinder la barre (lié ou 2 prises séparées)'],
+      ['Alt+M', 'Marquer la/les barre(s) en Muda'],
+      ['Échap', 'Fermer fenêtre / annuler chrono'],
+      ['Suppr', 'Supprimer la/les barre(s) (avec Annuler)'],
+      ['Ctrl+Z / Ctrl+Y', 'Annuler / rétablir'],
+    ];
+  }
+  return [
+    ['A – Z', 'Start / stop visible op #1–#26'],
+    ['Enter', 'Next step (loops 1 → N → 1)'],
+    ['Shift+Enter / Alt+S', 'Stop current step (no chain)'],
+    ['Alt+Shift+S', 'Stop all active captures'],
+    ['/', 'Jump to any operation (search)'],
+    ['Alt+0 / Alt+1–9 / Alt+O', 'Auto (routing) / override operator / cycle'],
+    ['Space', 'Play / pause'],
+    ['← / →', 'Previous / next frame'],
+    ['Shift + ← / →', 'Back / forward 5 s'],
+    ['Alt+X', 'Split bar (linked segments or 2 takes)'],
+    ['Alt+M', 'Tag selected bar(s) as Muda'],
+    ['Esc', 'Close pop-up / cancel capture'],
+    ['Delete', 'Delete selected bar(s) (with Undo)'],
+    ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+  ];
+}
+
+function MudaCausesBlock({
+  o,
+  mudaTags,
+  id,
+  lang = 'fr',
+  onChangeNote,
+  onChangeDur,
+}: {
+  o: Observation;
+  mudaTags: MudaTag[];
+  id?: string;
+  lang?: 'fr' | 'en';
+  onChangeNote: (obsId: string, tagId: string, note: string) => void;
+  onChangeDur: (obsId: string, tagId: string, dur: number | undefined) => void;
+}) {
+  if (!o.mudaTagIds.length) return null;
+  const dur = Math.max(0.05, o.endSec - o.startSec);
+  return (
+    <div className="col" id={id} data-muda-causes={o.id} style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6, marginTop: 6 }}>
+      <span className="small muted">{tr(lang, 'p1.feed.mudaHint')}</span>
+      {o.mudaTagIds.map(mid => {
+        const tag = mudaTags.find(t => t.id === mid);
+        const val = o.mudaDurations?.[mid];
+        const tagNote = resolveObsMudaNote(o, mid);
+        return (
+          <div key={mid} className="row wrap small" style={{ gap: 6 }}>
+            <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
+            <span style={{ fontWeight: 600, minWidth: 74 }}>{tag?.name ?? mid}</span>
+            <input type="text" className="grow" style={{ minWidth: 110 }} placeholder={lang === 'fr' ? 'Note / cause liée…' : 'Note / linked cause…'}
+              aria-label={`Muda note for ${tag?.name ?? mid}`} data-muda-note={mid}
+              value={tagNote}
+              onChange={e => onChangeNote(o.id, mid, e.target.value)} />
+            <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 68 }} placeholder="auto"
+              aria-label={`Muda duration for ${tag?.name ?? mid}`} data-muda-dur={mid}
+              value={val ?? ''}
+              onChange={e => onChangeDur(o.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
+            <span className="muted">s</span>
+            <button type="button" className="btn sm ghost" data-tip={lang === 'fr' ? 'Appliquer la durée complète' : 'Set to full observation duration'} onClick={() => onChangeDur(o.id, mid, +dur.toFixed(2))}>100%</button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 const LapCard = memo(function LapCard({
   o,
   op,
   opr,
+  st,
+  loc,
+  operations,
+  operators,
+  stations,
+  locations,
+  machineOps,
   mudaTags,
   declaredPresets,
   isSel,
@@ -105,12 +182,22 @@ const LapCard = memo(function LapCard({
   onRemove,
   onToggleMuda,
   onToggleDeclaredMuda,
-  onChangeNote,
+  onChangeMudaNote,
+  onChangeMudaDur,
+  onEditObs,
   onDockInspector,
+  lang = 'fr',
 }: {
   o: Observation;
   op: Operation | undefined;
   opr: Operator | undefined;
+  st: Station | undefined;
+  loc: Location | undefined;
+  operations: Operation[];
+  operators: Operator[];
+  stations: Station[];
+  locations: Location[];
+  machineOps: Operation[];
   mudaTags: MudaTag[];
   declaredPresets: DeclaredMudaPreset[];
   isSel: boolean;
@@ -122,37 +209,186 @@ const LapCard = memo(function LapCard({
   onRemove: (id: string) => void;
   onToggleMuda: (obsId: string, tagId: string) => void;
   onToggleDeclaredMuda: (obsId: string, preset: DeclaredMudaPreset) => void;
-  onChangeNote: (obsId: string, note: string) => void;
+  onChangeMudaNote: (obsId: string, tagId: string, note: string) => void;
+  onChangeMudaDur: (obsId: string, tagId: string, dur: number | undefined) => void;
+  onEditObs: (obsId: string, patch: Partial<Observation>) => void;
   onDockInspector: () => void;
+  lang?: 'fr' | 'en';
 }) {
+  const [editingField, setEditingField] = useState<'op' | 'opr' | 'st' | 'loc' | null>(null);
   const dur = Math.max(0, o.endSec - o.startSec);
   const inlineActive = isExpanded && !obsPopupOpen;
+  const cardMachineOps = machineOps.filter(m => m.id !== o.operationId);
+  const isSmed = !!(op && op.scope === 'off_cycle' && op.frequencyConfig?.mode === 'per_changeover');
+  const isOffCycle = !!(op && op.scope === 'off_cycle' && !isSmed);
+
   return (
     <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
-      <div className="row wrap">
-        <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : (op && op.scope === 'off_cycle' && op.frequencyConfig?.mode === 'per_changeover' ? 'SMED' : 'OFF')}</span>
-        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
-        <b className="grow">{op?.name ?? o.operationId}</b>
-        <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
-        <button type="button" className="btn sm ghost" title="Go to start" aria-label="Go to start" onClick={() => onSeekStart(o.startSec)}>▶</button>
+      {/* Line 1 (V1): [▶ XX.XX s] + inline-editable Operation title + [Details] + [⊘] + [✕] */}
+      <div className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'center' }}>
+        <button type="button" className="lap-play-pill" title={lang === 'fr' ? 'Aller au début' : 'Go to start'} aria-label={lang === 'fr' ? 'Aller au début' : 'Go to start'} onClick={() => onSeekStart(o.startSec)}>
+          ▶ {dur.toFixed(2)} s
+        </button>
+        <div className="grow" style={{ minWidth: 0, display: 'flex' }}>
+          {editingField === 'op' ? (
+            <select
+              autoFocus
+              id={inlineActive ? 'obs-operation' : undefined}
+              aria-label={lang === 'fr' ? 'Opération' : 'Operation'}
+              className="lap-meta-select grow"
+              style={{ minWidth: 0 }}
+              value={o.operationId}
+              onBlur={() => setEditingField(null)}
+              onChange={e => { onEditObs(o.id, { operationId: e.target.value }); setEditingField(null); }}
+            >
+              {operations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          ) : (
+            <button
+              type="button"
+              data-inline-edit="op"
+              className="lap-inline-btn grow"
+              style={{ fontWeight: 700, justifyContent: 'flex-start' }}
+              title={lang === 'fr' ? 'Cliquer pour changer l’opération' : 'Click to change operation'}
+              onClick={() => setEditingField('op')}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{op?.name ?? o.operationId}</span>
+              <span className="faint" aria-hidden="true">▾</span>
+            </button>
+          )}
+        </div>
         <button
           type="button"
           className={`btn sm ${isExpanded ? 'primary' : 'ghost'}`}
           data-lap-details={o.id}
           aria-expanded={isExpanded}
-          title="Inspect & adjust timestamps, Split, Operator, Station, Masked"
+          style={{ flexShrink: 0 }}
+          title={lang === 'fr' ? 'Inspecter & ajuster les temps, Scinder, Lier' : 'Inspect & adjust timestamps, Split, Link'}
           onClick={() => onToggleDetails(o.id, isExpanded)}
         >
-          {isExpanded ? '▴ Détails' : '▾ Détails'}
+          {isExpanded ? `▴ ${tr(lang, 'p1.feed.details')}` : `▾ ${tr(lang, 'p1.feed.details')}`}
         </button>
-        <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => onToggleExclude(o.id, !o.excluded)}>
-          {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
+        <button
+          type="button"
+          className="btn sm ghost"
+          style={{ flexShrink: 0 }}
+          title={lang === 'fr' ? 'Exclure / inclure dans les statistiques' : 'Exclude / include in stats'}
+          aria-label={o.excluded ? (lang === 'fr' ? 'Inclure dans les stats' : 'Include in stats') : (lang === 'fr' ? 'Exclure des stats' : 'Exclude from stats')}
+          onClick={() => onToggleExclude(o.id, !o.excluded)}
+        >
+          {o.excluded ? '↺' : '⊘'}
         </button>
-        <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => onRemove(o.id)}>✕</button>
+        <button type="button" className="btn sm ghost danger" style={{ flexShrink: 0 }} aria-label={lang === 'fr' ? 'Supprimer la prise' : 'Delete lap'} onClick={() => onRemove(o.id)}>✕</button>
       </div>
-      <div className="row wrap small muted" style={{ marginTop: 4 }}>
-        <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
+
+      {/* Line 2 (V3): unified inline metadata pills + conditional Batch/Masked + timecode & takeCode */}
+      <div className="row wrap small muted" style={{ gap: 4, marginTop: 4, alignItems: 'center' }}>
+        {isSmed ? <span className="badge mono">SMED</span> : isOffCycle ? <span className="badge mono">OFF</span> : null}
+
+        {editingField === 'opr' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-operator' : undefined}
+            aria-label={lang === 'fr' ? 'Opérateur' : 'Operator'}
+            className="lap-meta-select"
+            value={o.operatorId}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { operatorId: e.target.value }); setEditingField(null); }}
+          >
+            {operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="opr" className="lap-inline-btn lap-meta-pill" title={lang === 'fr' ? 'Cliquer pour changer l’opérateur' : 'Click to change operator'} onClick={() => setEditingField('opr')}>
+            <span>{opr?.name ?? '—'}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        {editingField === 'st' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-station' : undefined}
+            aria-label={lang === 'fr' ? 'Station' : 'Station'}
+            className="lap-meta-select"
+            value={o.stationId ?? ''}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { stationId: e.target.value || undefined }); setEditingField(null); }}
+          >
+            <option value="">{lang === 'fr' ? '— aucune —' : '— none —'}</option>
+            {stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="st" className="lap-inline-btn lap-meta-pill" title={lang === 'fr' ? 'Cliquer pour changer la station' : 'Click to change station'} onClick={() => setEditingField('st')}>
+            <span>{st?.code || st?.name || '+ Station'}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        {editingField === 'loc' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-location' : undefined}
+            aria-label={lang === 'fr' ? 'Emplacement' : 'Location'}
+            className="lap-meta-select"
+            value={o.locationId ?? ''}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { locationId: e.target.value || undefined }); setEditingField(null); }}
+          >
+            <option value="">{lang === 'fr' ? '— aucun —' : '— none —'}</option>
+            {locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="loc" className="lap-inline-btn lap-meta-pill" title={lang === 'fr' ? 'Cliquer pour changer la zone' : 'Click to change location'} onClick={() => setEditingField('loc')}>
+            <span>{loc?.name || (lang === 'fr' ? '+ Zone' : '+ Location')}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        <select
+          id={inlineActive ? 'obs-batchmode' : undefined}
+          aria-label="Mode"
+          className="lap-meta-select"
+          value={o.batchMode}
+          onChange={e => {
+            const nextMode = e.target.value as BatchMode;
+            onEditObs(o.id, { batchMode: nextMode, batchSize: nextMode === 'one_piece' ? 1 : Math.max(1, o.batchSize) });
+          }}
+        >
+          <option value="one_piece">{lang === 'fr' ? 'Pièce à pièce' : 'One piece'}</option>
+          <option value="batch">{lang === 'fr' ? 'Lot' : 'Batch'}</option>
+          <option value="periodic">{lang === 'fr' ? 'Périodique' : 'Periodic'}</option>
+        </select>
+
+        {o.batchMode !== 'one_piece' ? (
+          <span className="row" style={{ gap: 3, alignItems: 'center' }}>
+            <span>×</span>
+            <NumField id={inlineActive ? 'obs-batchsize' : undefined} ariaLabel="Batch size" int min={1} width={44} value={o.batchSize} onChange={v => onEditObs(o.id, { batchSize: v })} />
+            <span className="mono">{(dur / Math.max(1, o.batchSize)).toFixed(1)}s/pc</span>
+          </span>
+        ) : null}
+
+        <Check
+          id={inlineActive ? 'chk-obs-masked-once' : undefined}
+          checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
+          onChange={b => onEditObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? cardMachineOps[0]?.id) : undefined })}
+          label="Masked"
+        />
+
+        {(o.maskedOnce || o.maskedByMachineOpId) && cardMachineOps.length > 0 ? (
+          <select
+            aria-label="Masked machine operation"
+            className="lap-meta-select"
+            style={{ maxWidth: 120 }}
+            value={o.maskedByMachineOpId ?? ''}
+            onChange={e => onEditObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}
+          >
+            <option value="">Any machine</option>
+            {cardMachineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
+          </select>
+        ) : null}
+
+        <span className="spacer" />
+        <span className="mono">{timecode(o.startSec)} → {timecode(o.endSec)}</span>
+        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
       </div>
+
       <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 3, marginTop: 6 }}>
         {mudaTags.map(t => (
           <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
@@ -168,17 +404,23 @@ const LapCard = memo(function LapCard({
             targetObs={[o]}
             precomputedPresets={declaredPresets}
             onToggle={pr => onToggleDeclaredMuda(o.id, pr)}
-            label="♻ Mudas & notes déclarés :"
+            lang={lang}
           />
         </div>
       ) : null}
-      <input type="text" id={inlineActive ? 'obs-note' : undefined} style={{ marginTop: 6, width: '100%' }} aria-label={`Gemba note for ${op?.name ?? o.operationId}`} placeholder="Gemba note / root cause…" value={o.kaizenNote}
-        onChange={e => onChangeNote(o.id, e.target.value)} />
+      <MudaCausesBlock
+        o={o}
+        mudaTags={mudaTags}
+        id={inlineActive ? 'obs-muda-durations' : undefined}
+        lang={lang}
+        onChangeNote={onChangeMudaNote}
+        onChangeDur={onChangeMudaDur}
+      />
       {isExpanded ? (
         obsPopupOpen ? (
           <div className="col" style={{ gap: 6, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-            <p className="muted small">Editing in the floating pop-up window.</p>
-            <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={onDockInspector}>↙ Dock inspector here</button>
+            <p className="muted small">{lang === 'fr' ? 'Édition dans la fenêtre flottante.' : 'Editing in the floating pop-up window.'}</p>
+            <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={onDockInspector}>↙ {lang === 'fr' ? 'Réancrer ici' : 'Dock inspector here'}</button>
           </div>
         ) : (
           <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
@@ -192,6 +434,7 @@ const LapCard = memo(function LapCard({
 
 export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean } = {}) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const [expandedId, setExpandedId] = useState<string | undefined>(ui.selectedObsId);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -208,8 +451,12 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
     [project.observations, activeSource],
   );
   const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const sortedOperations = useMemo(() => sortedOps(project), [project]);
+  const machineOps = useMemo(() => project.operations.filter(x => x.category === 'MACHINE'), [project.operations]);
   const opById = useMemo(() => new Map(project.operations.map(o => [o.id, o])), [project.operations]);
   const oprById = useMemo(() => new Map(project.operators.map(o => [o.id, o])), [project.operators]);
+  const stById = useMemo(() => new Map(project.stations.map(s => [s.id, s])), [project.stations]);
+  const locById = useMemo(() => new Map(project.locations.map(l => [l.id, l])), [project.locations]);
 
   const handleToggleDetails = useCallback((id: string, currentlyExpanded: boolean) => {
     if (currentlyExpanded) {
@@ -224,7 +471,9 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const handleRemove = useCallback((id: string) => store.removeObs(id), [store]);
   const handleToggleMuda = useCallback((obsId: string, tagId: string) => store.toggleMuda(obsId, tagId), [store]);
   const handleToggleDeclaredMuda = useCallback((obsId: string, pr: DeclaredMudaPreset) => store.toggleDeclaredMudaNote([obsId], pr), [store]);
-  const handleChangeNote = useCallback((obsId: string, kaizenNote: string) => store.editObs(obsId, { kaizenNote }), [store]);
+  const handleChangeMudaNote = useCallback((obsId: string, tagId: string, note: string) => store.setMudaNote(obsId, tagId, note), [store]);
+  const handleChangeMudaDur = useCallback((obsId: string, tagId: string, dur: number | undefined) => store.setMudaDuration(obsId, tagId, dur), [store]);
+  const handleEditObs = useCallback((obsId: string, patch: Partial<Observation>) => store.editObs(obsId, patch), [store]);
   const handleDockInspector = useCallback(() => store.setUiFlag({ obsPopupOpen: false }), [store]);
 
   useEffect(() => {
@@ -255,25 +504,25 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const panelContent = (
     <div id="inspector" style={isPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
       <div className="row" style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', background: 'var(--panel)', gap: 4, flexWrap: 'nowrap' }}>
-        <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lap Feed &amp; Inspector ({sessionObs.length})</b>
+        <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr(lang, 'p1.feed.header')} ({sessionObs.length})</b>
         {obsCount > 1 ? <span className="badge mono" style={{ flexShrink: 0 }}>{obsCount}</span> : null}
         <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'}`} id="btn-toggle-shortcuts" style={{ flexShrink: 0 }}
-          title="Keyboard shortcuts" onClick={() => setShowShortcuts(v => !v)}>?</button>
+          title={lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'} onClick={() => setShowShortcuts(v => !v)}>?</button>
         {!inDrawer ? (
           isPopout ? (
-            <button type="button" className="btn sm primary" id="btn-dock-feed-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title="Rattacher le Feed">↙ Dock</button>
+            <button type="button" className="btn sm primary" id="btn-dock-feed-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title={lang === 'fr' ? 'Réancrer le panneau Prises' : 'Dock Feed'}>↙ {lang === 'fr' ? 'Réancrer' : 'Dock'}</button>
           ) : (
             <>
               <span
                 className="btn sm ghost"
                 data-pane-drag="feed"
                 draggable
-                title="Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements"
+                title={lang === 'fr' ? 'Glisser-déposer sur Vidéo ou Timeline pour échanger les emplacements' : 'Drag and drop onto Video or Timeline to swap panes'}
                 style={{ cursor: 'grab', userSelect: 'none', padding: '2px 5px', flexShrink: 0 }}
                 onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'feed'); e.dataTransfer.effectAllowed = 'move'; }}
               >⋮⋮</span>
-              <button type="button" className="btn sm ghost" id="btn-float-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title="Détacher le Feed en fenêtre flottante">▣ Float</button>
-              <button type="button" className="btn sm ghost" id="btn-detach-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'window' })} title="Ouvrir le Feed dans une 2e fenêtre">🗗 Detach</button>
+              <button type="button" className="btn sm ghost" id="btn-float-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'floating' })} title={lang === 'fr' ? 'Détacher en fenêtre flottante' : 'Float Feed in popup'}>▣ {lang === 'fr' ? 'Flotter' : 'Float'}</button>
+              <button type="button" className="btn sm ghost" id="btn-detach-feed" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'window' })} title={lang === 'fr' ? 'Ouvrir dans une 2e fenêtre' : 'Open Feed in 2nd window'}>🗗 {lang === 'fr' ? 'Détacher' : 'Detach'}</button>
             </>
           )
         ) : null}
@@ -281,9 +530,9 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
       <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
         {showShortcuts ? (
           <div className="card" style={{ boxShadow: 'none', padding: 8 }}>
-            <h4 style={{ margin: '0 0 6px 0' }}>Keyboard shortcuts</h4>
+            <h4 style={{ margin: '0 0 6px 0' }}>{lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}</h4>
             <table className="t small"><tbody>
-              {SHORTCUT_ROWS.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+              {shortcutRows(lang).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
             </tbody></table>
           </div>
         ) : null}
@@ -291,8 +540,8 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
         {ui.selectedObsIds.length > 1 ? (
           ui.obsPopupOpen ? (
             <div className="card col" style={{ boxShadow: 'none', padding: 8, gap: 6 }}>
-              <p className="muted small">Editing {obsCount} observations in the floating pop-up window.</p>
-              <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={handleDockInspector}>↙ Dock inspector here</button>
+              <p className="muted small">{lang === 'fr' ? `Édition de ${obsCount} prises dans la fenêtre flottante.` : `Editing ${obsCount} observations in the floating pop-up window.`}</p>
+              <button type="button" className="btn sm" id="btn-dock-obs-inspector" onClick={handleDockInspector}>↙ {lang === 'fr' ? 'Réancrer ici' : 'Dock inspector here'}</button>
             </div>
           ) : (
             <div className="card" style={{ boxShadow: 'none', padding: 10 }}>
@@ -305,9 +554,19 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
           {sessionObs.length === 0 ? (
             <div className="col" style={{ gap: 8, padding: 8 }}>
               <p className="muted small">
-                No observations recorded in <b>{activeSource?.name ?? 'this source'}</b> yet. Press <b>▶ Start</b>, <b>Enter</b>, or click a timeline lane.
+                {lang === 'fr' ? (
+                  <>Aucune prise enregistrée dans <b>{activeSource?.name ?? 'cette source'}</b>. Appuyez sur <b>▶ Démarrer</b>, <b>Entrée</b> ou cliquez une piste.</>
+                ) : (
+                  <>No observations recorded in <b>{activeSource?.name ?? 'this source'}</b> yet. Press <b>▶ Start</b>, <b>Enter</b>, or click a timeline lane.</>
+                )}
               </p>
-              <p className="small faint">Select a bar in the timeline or click <b>▾ Détails</b> on a lap card to edit timestamps, Split, Operator, Station, or Masked.</p>
+              <p className="small faint">
+                {lang === 'fr' ? (
+                  <>Sélectionnez une barre dans la timeline ou cliquez <b>▾ {tr(lang, 'p1.feed.details')}</b> sur une prise pour ajuster les temps, scinder ou lier.</>
+                ) : (
+                  <>Select a bar in the timeline or click <b>▾ {tr(lang, 'p1.feed.details')}</b> on a lap card to edit timestamps, Split, Operator, Station, or Masked.</>
+                )}
+              </p>
             </div>
           ) : sessionObs.map(o => {
             const isSel = o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id);
@@ -318,18 +577,28 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 o={o}
                 op={opById.get(o.operationId)}
                 opr={oprById.get(o.operatorId)}
+                st={o.stationId ? stById.get(o.stationId) : undefined}
+                loc={o.locationId ? locById.get(o.locationId) : undefined}
+                operations={sortedOperations}
+                operators={project.operators}
+                stations={project.stations}
+                locations={project.locations}
+                machineOps={machineOps}
                 mudaTags={project.mudaTags}
                 declaredPresets={declaredPresets}
                 isSel={isSel}
                 isExpanded={isExpanded}
                 obsPopupOpen={ui.obsPopupOpen}
+                lang={lang}
                 onToggleDetails={handleToggleDetails}
                 onSeekStart={handleSeekStart}
                 onToggleExclude={handleToggleExclude}
                 onRemove={handleRemove}
                 onToggleMuda={handleToggleMuda}
                 onToggleDeclaredMuda={handleToggleDeclaredMuda}
-                onChangeNote={handleChangeNote}
+                onChangeMudaNote={handleChangeMudaNote}
+                onChangeMudaDur={handleChangeMudaDur}
+                onEditObs={handleEditObs}
                 onDockInspector={handleDockInspector}
               />
             );
@@ -344,7 +613,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
       <FloatingPopup
         id="feed-float-popup"
         className="floating-popup-flush"
-        title={`📋 Lap Feed & Inspector (${sessionObs.length})`}
+        title={`📋 ${tr(lang, 'p1.feed.header')} (${sessionObs.length})`}
         onClose={() => store.setUiFlag({ feedPopout: 'docked' })}
         defaultPos={{ x: 960, y: 120 }}
         defaultSize={{ w: 400, h: 540 }}
@@ -363,32 +632,106 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
 
 export function ObservationInspector({ embedded = false }: { embedded?: boolean }) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'fr';
+  const m = useMedia();
   const [customMudaName, setCustomMudaName] = useState('');
   const [customMudaNote, setCustomMudaNote] = useState('');
   const [customMudaDur, setCustomMudaDur] = useState('');
+  const trackRef = useRef<HTMLDivElement>(null);
+  const miniDrag = useRef<{
+    mode: 'start' | 'end' | 'move' | 'playhead';
+    x0: number;
+    width: number;
+    span: number;
+    s0: number;
+    e0: number;
+    p0: number;
+  } | null>(null);
+
   const o = project.observations.find(x => x.id === ui.selectedObsId);
   if (!o) {
     const n = project.observations.filter(x => x.videoId === ui.activeVideoId).length;
     return (
       <div className="col">
-        <p className="muted">Select a bar in the timeline to edit it in the pop-up inspector (Ctrl/Shift+Click or drag a lasso box to multi-select &amp; drag across tracks).</p>
-        <p className="small faint">{n} observation(s) on this video · {project.observations.length} in the study.</p>
-        <h4>Keyboard shortcuts</h4>
+        <p className="muted">{lang === 'fr' ? 'Sélectionnez une barre dans la timeline pour l’éditer (Ctrl/Maj+Clic ou lasso pour multi-sélection).' : 'Select a bar in the timeline to edit it in the pop-up inspector (Ctrl/Shift+Click or drag a lasso box to multi-select & drag across tracks).'}</p>
+        <p className="small faint">{n} observation(s) {lang === 'fr' ? 'sur cette vidéo' : 'on this video'} · {project.observations.length} {lang === 'fr' ? 'dans l’étude.' : 'in the study.'}</p>
+        <h4>{lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}</h4>
         <table className="t small"><tbody>
-          {SHORTCUT_ROWS.map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
+          {shortcutRows(lang).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
         </tbody></table>
       </div>
     );
   }
+
   const op = project.operations.find(x => x.id === o.operationId);
-  const dur = o.endSec - o.startSec;
+  const dur = Math.max(0.05, o.endSec - o.startSec);
   const machineOps = project.operations.filter(x => x.category === 'MACHINE' && x.id !== o.operationId);
+  const peers = project.observations
+    .filter(x => x.operationId === o.operationId && x.id !== o.id && (!o.segmentGroupId || x.segmentGroupId !== o.segmentGroupId))
+    .sort((a, b) => a.startSec - b.startSec);
+
   const submitCustomMuda = () => {
     if (!customMudaName.trim()) return;
     const d = customMudaDur.trim() ? Number(customMudaDur) : undefined;
     store.applyDeclaredMuda([o.id], { tagName: customMudaName.trim(), note: customMudaNote.trim(), durationSec: d });
     setCustomMudaName(''); setCustomMudaNote(''); setCustomMudaDur('');
   };
+
+  const playhead = m.time;
+  const minW = Math.max(0, Math.min(o.startSec, playhead) - 10);
+  const maxW = Math.max(o.endSec, playhead) + 10;
+  const span = Math.max(10, maxW - minW);
+  const barLeft = ((o.startSec - minW) / span) * 100;
+  const barWidth = Math.max(4, ((o.endSec - o.startSec) / span) * 100);
+  const phLeft = Math.max(0, Math.min(100, ((playhead - minW) / span) * 100));
+  const pillAlignPct = Math.max(22, Math.min(78, phLeft));
+
+  const isBefore = playhead < o.startSec - 0.05;
+  const isAfter = playhead > o.endSec + 0.05;
+  const isInside = !isBefore && !isAfter;
+  const leftPart = Math.max(0, playhead - o.startSec);
+  const rightPart = Math.max(0, o.endSec - playhead);
+  const splitPct = ((playhead - o.startSec) / Math.max(0.05, o.endSec - o.startSec)) * 100;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => `${(minW + span * f).toFixed(0)}s`);
+
+  const startMiniDrag = (e: RPE, mode: 'start' | 'end' | 'move' | 'playhead') => {
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = trackRef.current?.getBoundingClientRect();
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ }
+    miniDrag.current = {
+      mode,
+      x0: e.clientX,
+      width: rect?.width || 300,
+      span,
+      s0: o.startSec,
+      e0: o.endSec,
+      p0: playhead,
+    };
+  };
+
+  const onMiniPointerMove = (e: RPE) => {
+    const d = miniDrag.current;
+    if (!d) return;
+    const dt = ((e.clientX - d.x0) / d.width) * d.span;
+    if (d.mode === 'start') {
+      store.editObs(o.id, { startSec: +Math.max(0, Math.min(d.e0 - 0.05, d.s0 + dt)).toFixed(2) });
+    } else if (d.mode === 'end') {
+      store.editObs(o.id, { endSec: +Math.max(d.s0 + 0.05, d.e0 + dt).toFixed(2) });
+    } else if (d.mode === 'move') {
+      store.moveObs(o.id, +Math.max(0, d.s0 + dt).toFixed(2));
+    } else if (d.mode === 'playhead') {
+      store.media.seek(Math.max(0, +(d.p0 + dt).toFixed(2)));
+    }
+  };
+
+  const onMiniPointerUp = () => {
+    miniDrag.current = null;
+  };
+
+  const knobBadgeStyle = phLeft < 14 ? { left: 0 } : phLeft > 86 ? { right: 0 } : { left: '50%', transform: 'translateX(-50%)' };
+  const pillJustify = phLeft < 34 ? 'flex-start' : phLeft > 66 ? 'flex-end' : 'center';
+
   return (
     <div className="col" id="obs-inspector">
       {!embedded ? (
@@ -396,91 +739,181 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           <h3 className="grow">{op?.name ?? 'Operation'}</h3>
           <span className="badge mono" id="obs-take-code" title="Identifiant unique immuable de prise">{o.takeCode ?? o.id}</span>
           <span className="mono">{dur.toFixed(2)} s</span>
+          <button type="button" className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button>
         </div>
       ) : null}
-      {(() => {
-        const peers = project.observations
-          .filter(x => x.operationId === o.operationId && x.id !== o.id && (!o.segmentGroupId || x.segmentGroupId !== o.segmentGroupId))
-          .sort((a, b) => a.startSec - b.startSec);
-        return (
-          <div className="row wrap" style={{ gap: 4, alignItems: 'flex-end' }}>
-            <button type="button" className="btn sm" data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(store.media.state.time, o.endSec) })}>Start ←</button>
-            <button type="button" className="btn sm" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>-1s</button>
-            <label className="field" style={{ flex: '0 1 60px' }}>Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { startSec: Math.min(v, o.endSec) })} /></label>
-            <button type="button" className="btn sm" data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, store.media.state.time)}>↦ Playhead</button>
-            <label className="field" style={{ flex: '0 1 60px' }}>End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={56} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec) })} /></label>
-            <button type="button" className="btn sm" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s</button>
-            <button type="button" className="btn sm" data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(store.media.state.time, o.startSec) })}>End ←</button>
-            <label className="field" style={{ flex: '0 1 48px' }}>Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
-            <button type="button" className="btn sm" data-tip="Split at playhead" onClick={() => store.splitObs(o.id, store.media.state.time)}><Icon name="scissors" size={12} /> Split</button>
-            {!embedded ? <button type="button" className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button> : null}
-            {(o.segmentGroupId || peers.length > 0) ? (
-              <span className="row" id="obs-segment-link" style={{ gap: 4 }}>
-                {o.segmentGroupId ? (() => {
-                  const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
-                  const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
-                  return (
-                    <>
-                      <span className="badge good"><Icon name="link" size={11} /> {group.length} · {total.toFixed(1)}s</span>
-                      <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
-                    </>
-                  );
-                })() : null}
-                {peers.length ? (
-                  <select id="sel-link-segment" style={{ maxWidth: 110 }} aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
-                    <option value="">🔗 Link…</option>
-                    {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
-                  </select>
-                ) : null}
-              </span>
-            ) : null}
+
+      {/* 1. Custom Muda tag row at top of Details (directly under Cause liée & durée Muda) */}
+      <div className="row wrap" style={{ gap: 4 }}>
+        <input type="text" id="input-custom-muda" placeholder="+ Custom Muda…" style={{ flex: '1 1 95px', minWidth: 0 }} value={customMudaName}
+          onChange={e => setCustomMudaName(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitCustomMuda(); } }} />
+        <input type="text" id="input-custom-muda-note" placeholder="Cause note" style={{ flex: '1 1 80px', minWidth: 0 }} value={customMudaNote} onChange={e => setCustomMudaNote(e.target.value)} />
+        <input type="number" id="input-custom-muda-dur" min={0} step="0.1" placeholder="s" style={{ width: 48 }} value={customMudaDur} onChange={e => setCustomMudaDur(e.target.value)} />
+        <button type="button" className="btn sm" id="btn-add-custom-muda" style={{ flexShrink: 0 }} onClick={submitCustomMuda} data-tip="Declare and apply custom Muda (reusable across this study)">＋ Apply</button>
+      </div>
+
+      {/* 2. Mix M2 + M3 Time & Playhead Card */}
+      <div className="obs-time-card" id="obs-time-card">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, alignItems: 'end' }}>
+          <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={58} onChange={v => { if (v >= o.endSec) store.moveObs(o.id, v); else store.editObs(o.id, { startSec: v }); }} /></label>
+          <label className="field">Dur. (s)<NumField id="obs-dur" value={+dur.toFixed(2)} min={0.05} width={58} onChange={v => store.editObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })} /></label>
+          <label className="field">Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
+          <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={58} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec + 0.05) })} /></label>
+        </div>
+
+        <div style={{ paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <div
+            ref={trackRef}
+            id="obs-mini-track"
+            className="obs-mini-track"
+            onPointerMove={onMiniPointerMove}
+            onPointerUp={onMiniPointerUp}
+            onPointerCancel={onMiniPointerUp}
+          >
+            <div
+              className="obs-mini-bar"
+              style={{ left: `${barLeft.toFixed(2)}%`, width: `${barWidth.toFixed(2)}%` }}
+              onPointerDown={e => startMiniDrag(e, 'move')}
+            >
+              <span className="obs-mini-handle l" title="Glisser pour ajuster Start" onPointerDown={e => startMiniDrag(e, 'start')} />
+              {isInside ? (
+                <>
+                  <span className="obs-mini-half-l" style={{ width: `${splitPct.toFixed(2)}%` }}>{leftPart.toFixed(1)}s</span>
+                  <span className="obs-mini-half-r" style={{ width: `${(100 - splitPct).toFixed(2)}%` }}>{rightPart.toFixed(1)}s</span>
+                </>
+              ) : (
+                <span style={{ pointerEvents: 'none', padding: '0 8px' }}>{dur.toFixed(1)}s</span>
+              )}
+              <span className="obs-mini-handle r" title="Glisser pour ajuster End" onPointerDown={e => startMiniDrag(e, 'end')} />
+            </div>
+            <div
+              className="obs-mini-playhead"
+              style={{ left: `${phLeft.toFixed(2)}%` }}
+              title="Glisser le curseur de lecture"
+              onPointerDown={e => startMiniDrag(e, 'playhead')}
+            >
+              <span className="obs-mini-playhead-line" />
+              <span className="obs-mini-knob-badge" style={knobBadgeStyle}>{playhead.toFixed(1)}s</span>
+            </div>
           </div>
-        );
-      })()}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
-        <label className="field">Operation
-          <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
-            {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Station
-          <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
-            <option value="">— none —</option>
-            {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Operator
-          <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
-            {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Location
-          <select id="obs-location" value={o.locationId ?? ''} onChange={e => store.editObs(o.id, { locationId: e.target.value || undefined })}>
-            <option value="">— none —</option>
-            {project.locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
+          <div className="obs-mini-ruler">
+            {ticks.map((t, i) => <span key={i}>{t}</span>)}
+          </div>
+        </div>
+
+        <div className="obs-mini-pill-wrap" style={{ justifyContent: 'space-between' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: pillJustify }}>
+            <div className="obs-mini-pill">
+              {isInside ? (
+                <>
+                  <button type="button" id="btn-obs-split" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Split at playhead (Alt+X)" onClick={() => store.splitObs(o.id, playhead)}>
+                    Scinder ({leftPart.toFixed(1)}s | {rightPart.toFixed(1)}s)
+                  </button>
+                  <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(playhead, o.endSec - 0.05) })}>
+                    Début
+                  </button>
+                  <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(playhead, o.startSec + 0.05) })}>
+                    Fin
+                  </button>
+                </>
+              ) : isBefore ? (
+                <>
+                  <button type="button" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(playhead, o.endSec - 0.05) })}>
+                    Étendre début (−{(o.startSec - playhead).toFixed(1)}s)
+                  </button>
+                  <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, playhead)}>
+                    Déplacer ici
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(playhead, o.startSec + 0.05) })}>
+                    Étendre fin (+{(playhead - o.endSec).toFixed(1)}s)
+                  </button>
+                  <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, playhead)}>
+                    Déplacer ici
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="row" style={{ gap: 2, flexShrink: 0 }}>
+            <button type="button" className="btn sm mono" title="Shift observation 1s earlier" onClick={() => store.moveObs(o.id, Math.max(0, o.startSec - 1))}>−1s</button>
+            <button type="button" className="btn sm mono" title="Shift observation 1s later" onClick={() => store.moveObs(o.id, o.startSec + 1)}>+1s</button>
+          </div>
+        </div>
       </div>
-      <div className="row wrap" style={{ gap: 6, alignItems: 'flex-end' }}>
-        <label className="field" style={{ flex: '1 1 90px' }}>Mode
-          <select id="obs-batchmode" value={o.batchMode} onChange={e => store.editObs(o.id, { batchMode: e.target.value as BatchMode, batchSize: e.target.value === 'one_piece' ? 1 : o.batchSize })}>
-            <option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option>
-          </select>
-        </label>
-        <label className="field" style={{ flex: '0 1 60px' }}>Batch<NumField id="obs-batchsize" int min={1} width={54} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
-        <span className="small muted" style={{ paddingBottom: 4 }}>{(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
-        <Check id="chk-obs-masked-once" checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
-          onChange={b => store.editObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? machineOps[0]?.id) : undefined })}
-          label="⚙ Masked" />
-        {(o.maskedOnce || o.maskedByMachineOpId) && machineOps.length ? (
-          <select aria-label="Masked machine operation" style={{ maxWidth: 130 }} value={o.maskedByMachineOpId ?? ''} onChange={e => store.editObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}>
-            <option value="">Any machine</option>
-            {machineOps.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        ) : null}
-      </div>
+
+      {(o.segmentGroupId || peers.length > 0) ? (
+        <div className="row wrap" id="obs-segment-link" style={{ gap: 4 }}>
+          {o.segmentGroupId ? (() => {
+            const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
+            const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
+            return (
+              <>
+                <span className="badge good"><Icon name="link" size={11} /> {group.length} · {total.toFixed(1)}s</span>
+                <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
+              </>
+            );
+          })() : null}
+          {peers.length ? (
+            <select id="sel-link-segment" style={{ maxWidth: 150 }} aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
+              <option value="">Link segment…</option>
+              {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
+            </select>
+          ) : null}
+        </div>
+      ) : null}
+
       {!embedded ? (
         <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
+            <label className="field">Operation
+              <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
+                {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Station
+              <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
+                <option value="">— none —</option>
+                {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Operator
+              <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
+                {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Location
+              <select id="obs-location" value={o.locationId ?? ''} onChange={e => store.editObs(o.id, { locationId: e.target.value || undefined })}>
+                <option value="">— none —</option>
+                {project.locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(78px, 1fr) 52px auto auto', gap: 6, alignItems: 'end' }}>
+            <label className="field">Mode
+              <select id="obs-batchmode" style={{ width: '100%' }} value={o.batchMode} onChange={e => store.editObs(o.id, { batchMode: e.target.value as BatchMode, batchSize: e.target.value === 'one_piece' ? 1 : o.batchSize })}>
+                <option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option>
+              </select>
+            </label>
+            <label className="field">Batch<NumField id="obs-batchsize" int min={1} width={50} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
+            <span className="small muted" style={{ paddingBottom: 5, whiteSpace: 'nowrap' }}>{(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
+            <div style={{ paddingBottom: 3 }}>
+              <Check id="chk-obs-masked-once" checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
+                onChange={b => store.editObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? machineOps[0]?.id) : undefined })}
+                label="Masked" />
+            </div>
+          </div>
+          {(o.maskedOnce || o.maskedByMachineOpId) && machineOps.length ? (
+            <select aria-label="Masked machine operation" style={{ maxWidth: 180 }} value={o.maskedByMachineOpId ?? ''} onChange={e => store.editObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}>
+              <option value="">Any machine</option>
+              {machineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
+            </select>
+          ) : null}
+
           <h4>Muda / optimization</h4>
           <div className="row wrap" id="obs-muda">
             {project.mudaTags.map(t => (
@@ -493,44 +926,13 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
             targetObs={[o]}
             onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
           />
-        </>
-      ) : null}
-      <div className="row wrap" style={{ gap: 4 }}>
-        <input type="text" id="input-custom-muda" placeholder="+ Custom Muda tag…" style={{ flex: 1, minWidth: 110 }} value={customMudaName}
-          onChange={e => setCustomMudaName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitCustomMuda(); } }} />
-        <input type="text" id="input-custom-muda-note" placeholder="Cause note" style={{ flex: 1, minWidth: 90 }} value={customMudaNote} onChange={e => setCustomMudaNote(e.target.value)} />
-        <input type="number" id="input-custom-muda-dur" min={0} step="0.1" placeholder="s" style={{ width: 58 }} value={customMudaDur} onChange={e => setCustomMudaDur(e.target.value)} />
-        <button type="button" className="btn sm" id="btn-add-custom-muda" onClick={submitCustomMuda} data-tip="Declare and apply custom Muda (reusable across this study)">＋ Apply</button>
-      </div>
-      {o.mudaTagIds.length ? (
-        <div className="col" id="obs-muda-durations" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
-          <span className="small muted">Cause liée &amp; durée Muda (laisser vide = auto Δ vs LRT)</span>
-          {o.mudaTagIds.map(mid => {
-            const tag = project.mudaTags.find(t => t.id === mid);
-            const val = o.mudaDurations?.[mid];
-            const tagNote = resolveObsMudaNote(o, mid);
-            return (
-              <div key={mid} className="row wrap small" style={{ gap: 6 }}>
-                <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
-                <span style={{ fontWeight: 600, minWidth: 74 }}>{tag?.name ?? mid}</span>
-                <input type="text" className="grow" style={{ minWidth: 110 }} placeholder="Note / cause liée…"
-                  aria-label={`Muda note for ${tag?.name ?? mid}`} data-muda-note={mid}
-                  value={tagNote}
-                  onChange={e => store.setMudaNote(o.id, mid, e.target.value)} />
-                <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 68 }} placeholder="auto"
-                  aria-label={`Muda duration for ${tag?.name ?? mid}`} data-muda-dur={mid}
-                  value={val ?? ''}
-                  onChange={e => store.setMudaDuration(o.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
-                <span className="muted">s</span>
-                <button type="button" className="btn sm ghost" data-tip="Set to full observation duration" onClick={() => store.setMudaDuration(o.id, mid, +dur.toFixed(2))}>100%</button>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-      {!embedded ? (
-        <>
+          <MudaCausesBlock
+            o={o}
+            mudaTags={project.mudaTags}
+            id="obs-muda-durations"
+            onChangeNote={(oid, mid, note) => store.setMudaNote(oid, mid, note)}
+            onChangeDur={(oid, mid, sec) => store.setMudaDuration(oid, mid, sec)}
+          />
           <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
           <div className="row">
             <Check checked={o.excluded} onChange={b => store.editObs(o.id, { excluded: b })} label="Exclude from statistics" />

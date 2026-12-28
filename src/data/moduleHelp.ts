@@ -196,12 +196,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Chaque prise reçoit un identifiant immuable (`takeCode`, ex. `Assembly-T0014`) qui survit aux recalages, découpes (`Split`) et fusions (`segmentGroupId`). Les notes par tag Muda (`mudaNotes`) sont strictement isolées afin qu’un second Muda coché sur la même prise n’écrase jamais la cause du premier.',
       dataFlow: 'Lit : Opérations, Opérateurs, Postes. Alimente : Variations & Mudas, Gantt observé, Yamazumi, SOP (capture photo de prise) et PiP Multi-Clips.',
       howToUse: [
-        "Sélectionnez votre mode dans la barre de contexte : Video Timing (vidéo locale ou démo) ou Live Stopwatch (0 vidéo requise pour le chronométrage Gemba en direct).",
-        "Réglez le filtre Focus (All, Time Study, SMED) et le routage opérateur (Auto suit l’opérateur par défaut de l’opération ; Override force l’opérateur sélectionné).",
-        "Lancez la lecture ou le chronomètre, puis tapez les raccourcis A–Z (ou cliquez les cartes) à chaque transition ; avec Auto-Chain (Enter), la fin d’un élément démarre immédiatement le suivant.",
-        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le Lap Feed — chaque prise conserve un ancrage immuable (V#-T#### ou LIVE#-T####).",
-        "Sélectionnez une prise dans la timeline ou le Lap Feed pour ajuster Start / End (±1s) ou coller deux prises adjacentes (Link) dans l’inspecteur.",
-        "Ajustez l’échelle de la règle directement dans l’en-tête de la fenêtre Timeline (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit` ou `Ctrl+Molette`).",
+        "Suivez le guide en 3 étapes au démarrage (1. Source vidéo locale, Chrono Live 0 vidéo ou `#btn-sample-demo-ready` « Vidéo démo + 3 étapes prêtes », 2. Opérations `+ Op`, 3. Lecture `Espace` + chronométrage `A–Z` / `Entrée`).",
+        "Réglez le routage opérateur (« Prochains chronos affectés à » / `Alt+0` Auto ou `Alt+1–9` Override) et les filtres d’affichage (`Filtres` : opérateurs, stations, périmètre, catégorie, état).",
+        "Choisissez le mode Single (exclusif : démarrer une opération clôture automatiquement l’élément en cours) ou Parallel (`#btn-capture-parallel`, chronométrage simultané multi-opérations/machines). Un dialogue de confirmation (`#active-capture-confirm-dialog`) protège les chronos ouverts lors d’un changement de vidéo ou d’un retour Parallel → Single.",
+        "Activez ou coupez `Auto-Pause` directement via `#btn-autopause-quick` (actif par défaut) ou `Enchaîner` (`#btn-autochain-quick`, `Entrée`). Le bouton `Suivant` (`#btn-next-step`) reste désactivé tant qu’aucune opération n’est définie.",
+        "Utilisez `Alt+Shift+S` pour arrêter d’un coup toutes les captures ouvertes, `Alt+X` pour scinder la prise sélectionnée au curseur avec choix explicite (`1`/`Entrée` = segments liés via `segmentGroupId`, `2` = 2 prises séparées), ou `+ Prise` (`#btn-quick-add-take`) pour saisir rapidement une prise manuelle.",
+        "Pour supprimer une ou plusieurs barres sélectionnées, utilisez `Suppr` (la touche `Retour arrière` est volontairement neutralisée contre les suppressions accidentelles) ; un toast `#toast` avec bouton **Annuler** permet de restaurer immédiatement.",
+        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le panneau Flux & Inspecteur — chaque prise conserve un ancrage immuable (`takeCode`), et un avertissement visuel (`⚠ < début`) s’affiche sur la piste si vous rembobinez avant le début d’un chrono ouvert.",
       ],
       formulas: [
         'durée_brute = max(0, endSec - startSec)',
@@ -211,7 +212,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       workedExample: {
         title: 'Prise interrompue (Split & Link) et isolation multi-Mudas',
         steps: [
-          'Une opération de 18,0 s est interrompue entre 6,0 s et 9,0 s par une attente chariot : Split coupe la barre en 2 segments liés (`segmentGroupId`).',
+          'Une opération de 18,0 s est interrompue entre 6,0 s et 9,0 s par une attente chariot : `Alt+X` (choix `1` · Segments liés) coupe la barre en 2 segments liés (`segmentGroupId`).',
           'Le moteur fusionne les segments actifs (6,0 + 9,0 = 15,0 s) comme 1 seule prise logique.',
           'Cocher Transport (« Attente chariot ») puis Motion (« Outil loin ») conserve deux notes distinctes dans `mudaNotes` et les agrège séparément dans le Pareto.',
         ],
@@ -226,7 +227,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'La précision du chronométrage vidéo dépend du pas d’image du navigateur (~16–33 ms).',
       ],
       tips: [
-        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
+        'Utilisez les touches A–Z pour chronométrer, Espace pour Play/Pause, `Alt+Shift+S` pour tout arrêter, `Alt+X` pour scinder au curseur, `Suppr` pour supprimer (avec bouton Annuler) et Alt+0 / Alt+1–9 pour basculer le routage opérateur Auto/Override.',
         'Cliquez sur ♻ Mudas & notes déclarés pour réutiliser en 1 clic une cause déjà documentée dans l’étude.',
       ],
     },
@@ -236,12 +237,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Every observation receives an immutable `takeCode` (e.g., `Assembly-T0014`) preserved across trims, splits, and `segmentGroupId` merges. Per-tag `mudaNotes` are strictly isolated so adding a second Muda tag never overwrites the first tag’s root-cause note.',
       dataFlow: 'Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.',
       howToUse: [
-        "Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).",
-        "Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).",
-        "Start playback or the live stopwatch, then press A–Z hotkeys (or tap operation cards) at each element transition; with Auto-Chain (Enter), ending one element immediately starts the next.",
-        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).",
-        "Click any observation in the timeline or Lap Feed to fine-tune Start / End (±1s) or Link adjacent takes in the inspector.",
-        "Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).",
+        "Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).",
+        "Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).",
+        "Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.",
+        "Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.",
+        "Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.",
+        "Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.",
+        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.",
       ],
       formulas: [
         'raw_duration = max(0, endSec - startSec)',
@@ -251,7 +253,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       workedExample: {
         title: 'Interrupted take (Split & Link) & isolated multi-Muda notes',
         steps: [
-          'An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: Split divides it and keeps segments linked via `segmentGroupId`.',
+          'An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: `Alt+X` (choice `1` · Linked segments) divides it and keeps segments linked via `segmentGroupId`.',
           'Statistics collapses linked fragments (6.0 + 9.0 = 15.0 s) into 1 logical cycle.',
           'Tagging Transport ("Cart wait") then Motion ("Tool far") stores independent entries in `mudaNotes` for separate Pareto tracking.',
         ],
@@ -266,7 +268,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'Video timestamp resolution depends on browser frame step (~16–33 ms).',
       ],
       tips: [
-        'Use A–Z hotkeys to start/stop, Space for Play/Pause, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
+        'Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, `Delete` to delete (with Undo toast), and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.',
         'Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.',
       ],
     },
@@ -1071,10 +1073,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       title: 'PDCA & Hub ROI Kaizen Consolidé',
       why: 'Multiplier les chantiers Kaizen sans gouvernance financière centrale conduit au double comptage des gains (additionner un gain Muda + un gain d’équilibrage + un gain SMED sur le même goulot) et fausse les décisions d’investissement CapEx (Liker, 2004 ; Rother & Shook, 1999).',
       whyThisWay: 'TickTakt utilise un registre maître unique (`evaluatePdcaPortfolio`) qui réévalue dynamiquement la ligne complète pour le portefeuille actif, garantissant **zéro double comptage** : les économies annuelles dépendent du gain réel de temps goulot / heures main-d’œuvre / heures SMED, tandis que l’effet marginal d’une carte est mesuré par différence avec/sans cette carte.',
-      dataFlow: 'Reçoit les actions de : Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomie et Capacité. Alimente : Synthèse Exécutive, Compare T0/T1 et Export Excel.',
+      dataFlow: 'Reçoit les actions de : Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomie, Capacité et **Import Yokoten** (depuis une ligne sœur). Alimente : Synthèse Exécutive, Compare T0/T1 & Multi-lignes, et Export Excel.',
       howToUse: [
-        "Retrouvez ici toutes les actions Kaizen créées depuis Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomie et Capacité, ou ajoutez une carte manuelle (+ Add PDCA).",
-        "Renseignez pour chaque carte le CAPEX, l’OPEX annuel, le statut P / D / C / A, le responsable et l’échéance.",
+        "Retrouvez ici toutes les actions Kaizen créées depuis Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomie et Capacité, ajoutez une carte manuelle (+ New PDCA) ou importez des actions d'une ligne sœur via « Import PDCA (Yokoten)… » (déploiement horizontal Toyota / Yokoten, Liker, 2004).",
+        "Renseignez pour chaque carte le CAPEX, le statut P / D / C / A, le responsable et l’échéance (sur une action Yokoten, cochez « Shared CapEx (1×) » si l'investissement est mutualisé entre lignes).",
         "Cochez « Include in Sim » sur les actions candidates et activez Sim en haut à droite pour voir l’impact consolidé sur le Goulot, les heures économisées/an, le ROI (%) et le Payback (mois).",
         "Passez les actions déployées au statut A (Act / Standardized) et exportez le portefeuille vers Excel (.xlsx).",
       ],
@@ -1108,10 +1110,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       title: 'PDCA & Consolidated Kaizen ROI Hub',
       why: 'Running isolated Kaizen sheets often leads to double-counting savings (adding a Muda saving + balancing gain + SMED gain on the same bottleneck) and distorts CapEx payback decisions (Liker, 2004; Rother & Shook, 1999).',
       whyThisWay: 'TickTakt runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.',
-      dataFlow: 'Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.',
+      dataFlow: 'Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, Capacity, and **Yokoten Import** (sister lines). Feeds: Executive Overview, Compare T0/T1 & Multi-Line, and Excel.',
       howToUse: [
-        "Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).",
-        "Fill in CAPEX, Annual OPEX, P / D / C / A status, owner, and due date for each action.",
+        "Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, add a custom card (+ New PDCA), or copy actions from a sister line via \"Import PDCA (Yokoten)…\" (Toyota horizontal deployment / Yokoten, Liker, 2004).",
+        "Fill in CAPEX, P / D / C / A status, owner, and due date for each action (for Yokoten cards, keep \"Shared CapEx (1×)\" checked when an investment serves both lines).",
         "Check \"Include in Sim\" on candidate actions and toggle Sim (top-right) to inspect consolidated impact on Bottleneck, annual hours saved, ROI (%), and Payback (months).",
         "Promote verified actions to A (Act / Standardized) once deployed on the shopfloor and export the portfolio to Excel (.xlsx).",
       ],
@@ -1155,7 +1157,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Choisissez le format souhaité : SOP (Work Element Sheet) pour les étapes clés et photos, ou SWS (Standardized Work Sheet) combinant séquence, trajet A* et temps de cycle.",
         "Capturez une image depuis la vidéo sur une prise donnée (Capture frame) : le floutage mosaïque irréversible côté client protège automatiquement les visages avant toute sauvegarde.",
         "Complétez le Scoring Ergonomique REBA (1–15) / RULA (1–7) sur 9 facteurs posturaux : un score élevé (REBA >= 8 ou RULA >= 5) permet de créer en 1 clic une carte PDCA Ergonomie.",
-        "Renseignez l’historique de révision (auteur, version, approbateur) et cliquez sur Print / PDF A3 pour afficher la fiche au poste.",
+        "Renseignez la barre de gouvernance documentaire dans `#sop-governance` (Auteur `#in-sop-author`, Réviseur `#in-sop-reviewer`, Version `#in-sop-version`, Statut `Draft / Reviewed / Approved` `#sel-sop-status`, Date d’application `#in-sop-date`) et cliquez sur Print / PDF A3 pour afficher la fiche au poste.",
       ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Tronc, Cou, Jambes) + Charge,  Table_B(Bras, Avant-bras, Poignet) + Prise ) + Activité',
@@ -1190,8 +1192,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       howToUse: [
         "Pick your document template: SOP (Work Element Sheet) for step-by-step key points and photos, or SWS (Standardized Work Sheet) combining sequence, A* shopfloor route, and cycle metrics.",
         "Grab a frame from any video take (Capture frame): irreversible client-side mosaic privacy blur is applied on an offscreen canvas before any image is stored.",
-        "Click the step's \"REBA/RULA\" button to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.",
-        "Log the document revision history (author, version, approver) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
+        "Click the step's \"REBA/RULA\" button (or the REBA score badge) to open the 9-factor posture editor (REBA 1–15 / RULA 1–7); high-risk scores (REBA >= 8 or RULA >= 5) link to Ergonomics PDCA cards from Yamazumi.",
+        "Fill in the Document Governance bar in `#sop-governance` (Author `#in-sop-author`, Reviewer `#in-sop-reviewer`, Version `#in-sop-version`, Status `Draft / Reviewed / Approved` `#sel-sop-status`, Effective Date `#in-sop-date`) and click Print / PDF A3 to generate shopfloor-ready standard work sheets.",
       ],
       formulas: [
         'REBA (1..15) = Table_C( Table_A(Trunk, Neck, Legs) + Load,  Table_B(UpperArm, LowerArm, Wrist) + Coupling ) + Activity',
@@ -1226,13 +1228,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     fr: {
       title: 'Comparer (T0 vs T1 / Réalisation)',
       why: 'Boucler la boucle PDCA (« Check / Act ») exige de comparer objectivement une étude mesurée après chantier (T1) contre l’état initial (T0) ou contre la simulation promise pour mesurer le taux de réalisation réel (Liker, 2004 ; Rother & Shook, 1999).',
-      whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés, opération par opération (`code` ou `name`), et affiche en parallèle leurs graphiques **Yamazumi**, **Mini-VSM** et **Spaghetti** (Base à gauche, Target à droite) pour visualiser immédiatement le rééquilibrage des postes, la réduction des encours WIP et le raccourcissement des trajets A*.',
-      dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Fichier baseline `.ticktakt.json` importé (T0).',
+      whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés, opération par opération (`id` ou `name`, y compris les opérations propres à la ligne cible), affiche en parallèle **Yamazumi** (à échelle verticale Y commune pour comparer visuellement les goulots même avec des Takt Times distincts), **Mini-VSM** et **Spaghetti**, puis consolide les actions **PDCA / Yokoten** (gains cumulés et CapEx dédupliqué).',
+      dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Étude locale sœur (sélecteur direct) ou Fichier `.ticktakt.json` importé.',
       howToUse: [
-        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline mesurée (T0) en interne, ou Import .ticktakt.json pour comparer deux campagnes terrain distinctes (T0 vs T1).",
-        "Cochez ou décochez librement les blocs à afficher (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) ainsi que les options (Δ ≠ 0 only, Off-cycle, Machine) — vos choix sont mémorisés dans les préférences.",
-        "Dépliez « Filters » pour filtrer par Catégorie, Opérateur ou Poste (Yamazumi, Spaghetti et tableau des opérations sont filtrés ; la Mini-VSM conserve le flux complet en mettant en évidence les postes sélectionnés).",
-        "Exportez ou imprimez en PDF A3 après déploiement d’un chantier Kaizen (T1) pour prouver visuellement et numériquement les gains par rapport à T0.",
+        "Pour démarrer une ligne sœur, utilisez « Fichier → Dupliquer sans chronos (modèle)… » puis chronométrez la Ligne 2.",
+        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline (T0), Sélecteur d'étude locale (Ligne 1 vs Ligne 2 sans export .json), ou Import .ticktakt.json.",
+        "Cochez ou décochez librement les blocs à afficher (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) ainsi que les options (Δ ≠ 0 only, Off-cycle, Machine).",
+        "Dans le tableau « Consolidated PDCA & Shared Actions (Yokoten) », déployez en 1 clic une action entre Ligne 1 et Ligne 2 (→/←), liez deux actions existantes et choisissez « Shared 1× » pour éviter de compter deux fois un CapEx mutualisé.",
       ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (négatif = réduction de temps/coût ; positif sur LBE = amélioration)',
@@ -1262,13 +1264,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
     en: {
       title: 'Compare (T0 vs T1 / Realization)',
       why: 'Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).',
-      whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.',
-      dataFlow: 'Reads: Active study (Measured or Sim) + Imported baseline `.ticktakt.json` (T0).',
+      whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`id` or `name`, including target-only operations), side-by-side **Yamazumi** (sharing a common Y-axis scale with independent Takt lines), **Mini-VSM**, and **Spaghetti** charts, plus a consolidated **PDCA / Yokoten** ledger with combined ROI and deduplicated CapEx.',
+      dataFlow: 'Reads: Active study (Measured or Sim) + Local sister study (direct selector) or Imported `.ticktakt.json` snapshot.',
       howToUse: [
-        "Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .ticktakt.json to diff two separate field studies (T0 vs. T1).",
-        "Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.",
-        "Expand \"Filters\" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).",
-        "Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.",
+        "To start a sister line, use \"File → Duplicate as template (0 obs)…\" then capture Line 2 observations.",
+        "Pick the comparison source: Active Study (Sim) vs. Baseline (T0), Local Study Selector (Line 1 vs. Line 2 without .json export), or Import .ticktakt.json.",
+        "Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.",
+        "In \"Consolidated PDCA & Shared Actions (Yokoten)\", deploy actions bidirectionally (→/←), manually link existing actions, and toggle \"Shared 1×\" to avoid double-counting shared CapEx.",
       ],
       formulas: [
         'Δ KPI = KPI(T1) - KPI(T0)   (negative = time/distance reduction; positive on LBE = improvement)',

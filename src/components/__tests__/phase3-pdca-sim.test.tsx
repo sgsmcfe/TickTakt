@@ -267,4 +267,45 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     expect(store.state.project.buffers[0]!.wipAvg).toBe(baseFirst.wipAvg);
     expect(store.state.project.buffers[1]!.wipAvg).toBe(baseSecond.wipAvg);
   });
+
+  it('imports Yokoten PDCA actions from another local study via #btn-pdca-import modal', async () => {
+    const { store, container } = mountApp();
+    const sister = JSON.parse(JSON.stringify(store.state.project)) as typeof store.state.project;
+    sister.id = 'study-sister-1';
+    sister.name = 'Sister Line A';
+    sister.kaizen = {
+      ...sister.kaizen,
+      pdca: [
+        {
+          id: 'sis-pdca-1',
+          title: 'Quick-release clamp',
+          phase: 'A',
+          source: 'smed',
+          owner: 'Maint',
+          dueDate: '',
+          operationIds: [sister.operations[0]!.id],
+          reductionMode: 'sec',
+          reductionValue: 5,
+          enabled: true,
+          note: '',
+          capexCost: 1200,
+        },
+      ],
+    };
+    await store.persistence.saveProject(sister);
+    await store.flushSave();
+
+    fireEvent.click(container.querySelector('#nav-pdca')!);
+    fireEvent.click(container.querySelector('#btn-pdca-import')!);
+
+    const sel = container.querySelector('#sel-pdca-import-study') as HTMLSelectElement;
+    fireEvent.change(sel, { target: { value: 'study-sister-1' } });
+    await new Promise(r => setTimeout(r, 20));
+
+    fireEvent.click(container.querySelector('#btn-confirm-pdca-import')!);
+    const imported = store.state.project.kaizen.pdca?.find(a => a.sharedGroupId === 'sis-pdca-1');
+    expect(imported).toBeDefined();
+    expect(imported!.enabled).toBe(false);
+    expect(container.querySelector(`[data-pdca-yokoten="${imported!.id}"]`)).not.toBeNull();
+  });
 });

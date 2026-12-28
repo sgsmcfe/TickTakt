@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useFmt } from './shared';
-import { Card, Check, Seg, pageTitle, Empty } from '../common';
+import { Card, Check, Kpi, Seg, pageTitle, Empty } from '../common';
 import { sanitizeProject } from '../../engine/sanitizer';
-import { compareStudies } from '../../engine/studyDiff';
+import { comparePdcaPortfolios, compareStudies, type PdcaDiffStatus } from '../../engine/studyDiff';
+import { fmtInt } from '../../engine/timeFormat';
 import { defaultCompareFilters, type CompareFilterPrefs } from '../../storage/persistence';
 import { CompareVisuals } from './CompareVisuals';
 import type { Project } from '../../types/domain';
 
 type SideMode = 'measured' | 'sim';
-type ComparePreset = 't0_vs_sim' | 'loaded_sim' | 'loaded_base';
+type ComparePreset = 't0_vs_sim' | 'local_study' | 'loaded_sim' | 'loaded_base';
 
 const ALL_CATEGORIES = ['VA', 'NNVA', 'MUDA', 'MACHINE', 'OFFCYCLE'] as const;
 
@@ -20,10 +21,12 @@ export function CompareView() {
   const prevSimFileRef = useRef<HTMLInputElement>(null);
 
   const [preset, setPreset] = useState<ComparePreset>('t0_vs_sim');
+  const [selectedLocalId, setSelectedLocalId] = useState('');
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const [baseMode, setBaseMode] = useState<SideMode>('measured');
   const [targetMode, setTargetMode] = useState<SideMode>('sim');
   const [showAdvFilters, setShowAdvFilters] = useState(false);
+  const [pdcaFilter, setPdcaFilter] = useState<'all' | PdcaDiffStatus>('all');
 
   const filters: CompareFilterPrefs = useMemo(
     () => ({ ...defaultCompareFilters(), ...(ui.prefs.compareFilters ?? {}) }),
@@ -40,6 +43,7 @@ export function CompareView() {
   const applyPreset = (p: ComparePreset) => {
     setPreset(p);
     if (p === 't0_vs_sim') {
+      setSelectedLocalId('');
       setLoadedProject(null);
       setBaseMode('measured');
       setTargetMode('sim');
@@ -52,6 +56,24 @@ export function CompareView() {
     }
   };
 
+  const onSelectLocalStudy = async (id: string) => {
+    if (!id) {
+      applyPreset('t0_vs_sim');
+      return;
+    }
+    const loaded = await store.loadProjectById(id);
+    if (!loaded) {
+      store.toast('Could not load selected local study');
+      return;
+    }
+    setSelectedLocalId(id);
+    setLoadedProject(loaded);
+    setPreset('local_study');
+    setBaseMode(loaded.kaizen.active ? 'sim' : 'measured');
+    setTargetMode(project.kaizen.active ? 'sim' : 'measured');
+    store.toast(`Comparing against "${loaded.name}"`);
+  };
+
   const onLoadJson = async (f: File | undefined, targetPreset: 'loaded_sim' | 'loaded_base') => {
     if (!f) return;
     try {
@@ -61,6 +83,7 @@ export function CompareView() {
         store.toast(`Invalid JSON study: ${res.warnings[0] ?? 'unknown format'}`);
         return;
       }
+      setSelectedLocalId('');
       setLoadedProject(res.project);
       setPreset(targetPreset);
       setBaseMode(targetPreset === 'loaded_sim' ? 'sim' : 'measured');
@@ -76,7 +99,9 @@ export function CompareView() {
     if (!baseSrc) return null;
     const baseLabel = preset === 't0_vs_sim'
       ? `${project.name} (${baseMode === 'sim' ? 'Simulation' : 'Measured T0'})`
-      : `${baseSrc.name} (${baseMode === 'sim' ? 'Prev Sim' : 'Baseline T0'})`;
+      : preset === 'local_study'
+        ? `${baseSrc.name} (${baseMode === 'sim' ? 'Simulation' : 'Measured'})`
+        : `${baseSrc.name} (${baseMode === 'sim' ? 'Prev Sim' : 'Baseline T0'})`;
     const targetLabel = `${project.name} (${targetMode === 'sim' ? 'Active Sim' : 'Measured'})`;
     const pBase: Project = { ...baseSrc, name: baseLabel, kaizen: { ...baseSrc.kaizen, active: baseMode === 'sim' } };
     const pTarget: Project = { ...project, name: targetLabel, kaizen: { ...project.kaizen, active: targetMode === 'sim' } };
@@ -85,10 +110,17 @@ export function CompareView() {
       pTarget,
       baseLabel,
       targetLabel,
-      diffResult: compareStudies(pBase, pTarget, { baseFuture: baseMode === 'sim', targetFuture: targetMode === 'sim' }),
+      diffResult: compareStudies(pBase, pTarget, {
+        baseFuture: baseMode === 'sim',
+        targetFuture: targetMode === 'sim',
+        includeOffCycle: filters.includeOffCycle,
+        showMachine: filters.showMachine,
+      }),
+      pdcaDiff: comparePdcaPortfolios(pBase, pTarget),
     };
-  }, [preset, loadedProject, baseMode, targetMode, project]);
+  }, [preset, loadedProject, baseMode, targetMode, project, filters.includeOffCycle, filters.showMachine]);
   const diffResult = comparisonData?.diffResult ?? null;
+  const pdcaDiff = comparisonData?.pdcaDiff ?? null;
 
   const allOperators = useMemo(() => {
     const map = new Map<string, string>();
@@ -135,7 +167,7 @@ export function CompareView() {
 
   const advCount = filters.excludedCategories.length + filters.excludedOperatorIds.length + filters.excludedStationIds.length;
   const hasAnyFilterModified =
-    !filters.showKpis || !filters.showOps || !filters.showYamazumi || !filters.showVsm || !filters.showSpaghetti
+    !filters.showKpis || !filters.showOps || !filters.showYamazumi || !filters.showVsm || !filters.showSpaghetti || !filters.showPdca
     || filters.onlyChangedOps || !filters.includeOffCycle || !filters.showMachine || advCount > 0;
 
   const fmtMetric = (v: number, unit: string) => (unit === 's' ? fmt(v) : `${v.toFixed(1)} ${unit}`);
@@ -143,16 +175,17 @@ export function CompareView() {
     const sign = d > 1e-6 ? '+' : d < -1e-6 ? '-' : '';
     return unit === 's' ? `${sign}${fmt(Math.abs(d))}` : `${d > 1e-6 ? '+' : ''}${d.toFixed(1)} ${unit}`;
   };
+  const otherLocalStudies = useMemo(() => ui.projects.filter(p => p.id !== project.id), [ui.projects, project.id]);
 
   return (
     <div id="view-compare">
-      {pageTitle('Compare', 'Compare your current study against measured baseline (T0) or a previous Simulation / Baseline JSON snapshot', 'compare')}
+      {pageTitle('Compare', 'Compare your current study against measured baseline (T0), another local line, or a JSON snapshot', 'compare')}
 
       <Card
         title="Comparison Mode & Sources"
         id="card-study-diff"
         actions={
-          <div className="row wrap" style={{ gap: 6 }}>
+          <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
             <button
               type="button"
               className={`btn sm ${preset === 't0_vs_sim' ? 'primary' : ''}`}
@@ -161,6 +194,15 @@ export function CompareView() {
             >
               ⇄ Measured T0 vs Active Sim
             </button>
+            <select
+              id="sel-compare-local-study"
+              aria-label="Compare against local study"
+              value={preset === 'local_study' ? selectedLocalId : ''}
+              onChange={e => void onSelectLocalStudy(e.target.value)}
+            >
+              <option value="">— Compare local study —</option>
+              {otherLocalStudies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
             <button
               type="button"
               className={`btn sm ${preset === 'loaded_sim' ? 'primary' : ''}`}
@@ -208,6 +250,7 @@ export function CompareView() {
             <Check id="chk-compare-yamazumi" label="Yamazumi" checked={filters.showYamazumi} onChange={v => updateFilters({ showYamazumi: v })} />
             <Check id="chk-compare-vsm" label="Mini-VSM" checked={filters.showVsm} onChange={v => updateFilters({ showVsm: v })} />
             <Check id="chk-compare-spaghetti" label="Spaghetti" checked={filters.showSpaghetti} onChange={v => updateFilters({ showSpaghetti: v })} />
+            <Check id="chk-compare-pdca" label="PDCA / Yokoten" checked={filters.showPdca} onChange={v => updateFilters({ showPdca: v })} />
 
             <span style={{ width: 1, height: 16, background: 'var(--border)' }} />
             <span className="small muted"><b>Options:</b></span>
@@ -334,7 +377,11 @@ export function CompareView() {
                   <tbody>
                     {filteredOps.map(o => (
                       <tr key={o.operationId}>
-                        <td><b>{o.name}</b></td>
+                        <td>
+                          <b>{o.name}</b>
+                          {o.presence === 'base_only' ? <span className="badge" style={{ marginLeft: 6 }}>Base only</span> : null}
+                          {o.presence === 'target_only' ? <span className="badge good" style={{ marginLeft: 6 }}>Target only</span> : null}
+                        </td>
                         <td><span className="badge">{o.category}</span></td>
                         <td className="num">{fmt(o.baseSec)}</td>
                         <td className="num">{fmt(o.actualSec)}</td>
@@ -355,7 +402,7 @@ export function CompareView() {
             ) : null}
           </div>
         ) : (
-          <Empty>Load a Baseline or Previous Simulation <code>.ticktakt.json</code> (or legacy <code>.timestudy.json</code>) file above to compare against your active study.</Empty>
+          <Empty>Select a local study or load a Baseline / Previous Simulation <code>.ticktakt.json</code> file above to compare against your active study.</Empty>
         )}
       </Card>
 
@@ -370,6 +417,159 @@ export function CompareView() {
           filters={filters}
           fmt={fmt}
         />
+      ) : null}
+
+      {comparisonData && pdcaDiff && filters.showPdca ? (
+        <Card
+          id="card-compare-pdca"
+          title="Consolidated PDCA & Shared Actions (Yokoten)"
+          actions={
+            <Seg<'all' | PdcaDiffStatus>
+              label="PDCA status filter"
+              value={pdcaFilter}
+              onChange={setPdcaFilter}
+              options={[
+                { v: 'all', l: `All (${pdcaDiff.rows.length})` },
+                { v: 'common', l: `Common (${pdcaDiff.commonCount})` },
+                { v: 'base_only', l: `Base only (${pdcaDiff.baseOnlyCount})` },
+                { v: 'target_only', l: `Target only (${pdcaDiff.targetOnlyCount})` },
+              ]}
+            />
+          }
+        >
+          <div className="kpis" style={{ marginBottom: 12 }}>
+            <Kpi
+              label="Common (Yokoten)"
+              value={`${pdcaDiff.commonCount}`}
+              tone={pdcaDiff.commonCount > 0 ? 'good' : undefined}
+              sub={`${pdcaDiff.baseOnlyCount} base only · ${pdcaDiff.targetOnlyCount} target only`}
+            />
+            <Kpi
+              label="Combined Annual ROI"
+              value={`${fmtInt(pdcaDiff.combinedAnnualSavings)} ${pdcaDiff.currency}/yr`}
+              tone={pdcaDiff.combinedAnnualSavings > 0 ? 'good' : undefined}
+              sub={`Base ${fmtInt(pdcaDiff.baseAnnualSavings)} + Target ${fmtInt(pdcaDiff.targetAnnualSavings)}`}
+            />
+            <Kpi
+              label="Deduplicated CapEx"
+              value={`${fmtInt(pdcaDiff.dedupedCapex)} ${pdcaDiff.currency}`}
+              tone={pdcaDiff.capexSavedBySharing > 0 ? 'good' : undefined}
+              sub={pdcaDiff.capexSavedBySharing > 0
+                ? `-${fmtInt(pdcaDiff.capexSavedBySharing)} ${pdcaDiff.currency} saved via sharing`
+                : `Raw sum ${fmtInt(pdcaDiff.rawCombinedCapex)} ${pdcaDiff.currency}`}
+            />
+            <Kpi
+              label="Combined Payback"
+              value={pdcaDiff.combinedPaybackMonths > 0 ? `${pdcaDiff.combinedPaybackMonths.toFixed(1)} mo` : '—'}
+              tone={pdcaDiff.combinedPaybackMonths > 0 && pdcaDiff.combinedPaybackMonths <= 12 ? 'good' : undefined}
+              sub={pdcaDiff.dedupedCapex > 0 ? 'Net multi-line payback' : 'No CapEx entered'}
+            />
+          </div>
+
+          {pdcaDiff.rows.length === 0 ? (
+            <Empty>No PDCA actions in Base or Target yet.</Empty>
+          ) : (() => {
+            const visibleRows = pdcaFilter === 'all' ? pdcaDiff.rows : pdcaDiff.rows.filter(r => r.status === pdcaFilter);
+            const unmatchedBaseActions = pdcaDiff.rows.filter(r => r.status === 'base_only' && r.baseAction).map(r => r.baseAction!);
+            const canDeployToBase = preset === 'local_study' && !!selectedLocalId;
+            return (
+              <div className="tablewrap" style={{ maxHeight: 'none' }}>
+                <table className="t" id="table-compare-pdca">
+                  <thead>
+                    <tr>
+                      <th>Status</th>
+                      <th>Action</th>
+                      <th className="num">Base ROI</th>
+                      <th className="num">Target ROI</th>
+                      <th className="num">Combined ROI</th>
+                      <th className="num">CapEx</th>
+                      <th>Yokoten</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map(r => (
+                      <tr key={r.key}>
+                        <td>
+                          {r.status === 'common' ? <span className="badge good">🔗 Common</span>
+                            : r.status === 'base_only' ? <span className="badge">Base only</span>
+                              : <span className="badge warn">Target only</span>}
+                        </td>
+                        <td style={{ whiteSpace: 'normal', minWidth: 160, maxWidth: 300 }}>
+                          <b>{r.title}</b>
+                          <div className="small muted">
+                            {r.baseAction ? `Base: ${r.baseAction.phase}${r.baseAction.enabled ? ' (Sim)' : ''}` : ''}
+                            {r.baseAction && r.targetAction ? ' · ' : ''}
+                            {r.targetAction ? `Target: ${r.targetAction.phase}${r.targetAction.enabled ? ' (Sim)' : ''}` : ''}
+                          </div>
+                        </td>
+                        <td className="num mono">{fmtInt(r.baseSavings)} {pdcaDiff.currency}</td>
+                        <td className="num mono">{fmtInt(r.targetSavings)} {pdcaDiff.currency}</td>
+                        <td className="num mono"><b>{fmtInt(r.combinedSavings)} {pdcaDiff.currency}</b></td>
+                        <td className="num mono">
+                          {fmtInt(r.effectiveCapex)} {pdcaDiff.currency}
+                          {r.status === 'common' && r.targetAction && (r.baseCapex > 0 || r.targetCapex > 0) ? (
+                            <div style={{ marginTop: 2 }}>
+                              <Check
+                                checked={r.sharedCapex}
+                                onChange={b => store.updatePdcaAction(r.targetAction!.id, { sharedCapex: b })}
+                                label={<span className="small muted">Shared 1×</span>}
+                              />
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>
+                          <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
+                            {r.status === 'base_only' && r.baseAction ? (
+                              <button
+                                type="button"
+                                className="btn sm primary"
+                                data-yokoten-deploy-target={r.baseAction.id}
+                                onClick={() => store.importPdcaFromProject(comparisonData.pBase, [r.baseAction!.id])}
+                              >
+                                → Deploy
+                              </button>
+                            ) : null}
+                            {r.status === 'target_only' && r.targetAction ? (
+                              <>
+                                {unmatchedBaseActions.length > 0 ? (
+                                  <select
+                                    aria-label={`Link ${r.title} to Base action`}
+                                    value=""
+                                    onChange={e => {
+                                      const baseAct = unmatchedBaseActions.find(b => b.id === e.target.value);
+                                      if (baseAct) store.linkPdcaAsCommon(r.targetAction!.id, baseAct, comparisonData.pBase.name);
+                                    }}
+                                  >
+                                    <option value="">Link to Base…</option>
+                                    {unmatchedBaseActions.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
+                                  </select>
+                                ) : null}
+                                {canDeployToBase ? (
+                                  <button
+                                    type="button"
+                                    className="btn sm"
+                                    data-yokoten-deploy-base={r.targetAction.id}
+                                    onClick={async () => {
+                                      const updated = await store.deployPdcaToLocalProject(selectedLocalId, [r.targetAction!.id]);
+                                      if (updated) setLoadedProject(updated);
+                                    }}
+                                  >
+                                    ← Deploy
+                                  </button>
+                                ) : null}
+                              </>
+                            ) : null}
+                            {r.status === 'common' ? <span className="small muted">Linked</span> : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </Card>
       ) : null}
     </div>
   );

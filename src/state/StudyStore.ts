@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
-import { defaultGovernance, emptyProject, uid } from '../data/defaults';
+import { defaultGovernance, defaultKaizen, emptyProject, uid } from '../data/defaults';
 import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
+import { remapPdcaActionForTarget } from '../engine/studyDiff';
 import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
@@ -10,7 +11,8 @@ import { MediaController } from '../utils/mediaController';
 import { FolderAutosaver, OpfsAutosaver, ProjectStore, defaultPanePositions, defaultPrefs, downloadProjectJson, makeDefaultKV, migrateLegacyKV, projectFileName, requestPersistentStorage, serializeProject, type PanePosition, type PanePositions, type Prefs, importProjectText } from '../storage/persistence';
 import { VideoRelinkManager, matchFilesToVideos, normalizeVideoPath, supportsFilePicker, type AutoRelinkMatch, type VideoFolderStatus } from '../storage/videoRelink';
 import {
-  type OpenCapture, type CaptureScope, type LoopScope, isSmedOp, captureOps, nextCaptureOp,
+  type OpenCapture, type CaptureScope, type LoopScope, type OpFilterCategory, type OpFilterState,
+  isSmedOp, captureOps, nextCaptureOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
   batchUpdateObservations, shiftObservations,
@@ -23,8 +25,8 @@ export type ViewId =
   | 'pdca' | 'sop' | 'compare';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
-  ops_setup: 'Operations & Stations',
-  layout: 'Shopfloor Layout',
+  ops_setup: 'Operations & Steps',
+  layout: 'Shopfloor & Line Setup',
   phase1: 'Video & Live Timing',
   settings: 'Methodology & Rules',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
@@ -76,7 +78,7 @@ export interface PipClip {
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureParallel: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; loopScope: LoopScope; videoLoop: boolean; cycleRegime: 'steady' | 'first';
@@ -84,8 +86,14 @@ export interface UiState {
   welcomeOpen: boolean;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
-  toast?: string; canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
-  filterByOperator: boolean; filterByStation: boolean; jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
+  toast?: string;
+  toastAction?: { label: string; onClick: () => void };
+  splitChoice?: { obsId: string; atSec: number };
+  pendingCaptureGuard?: { kind: 'video'; videoId: string } | { kind: 'single' };
+  canUndo: boolean; canRedo: boolean; loaded: boolean; groupBy: 'operation' | 'operator' | 'station';
+  filterByOperator: boolean; filterByStation: boolean;
+  filterOperatorIds: string[]; filterStationIds: string[]; filterCategories: OpFilterCategory[]; filterStates: OpFilterState[];
+  jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
   videoRelink: { folder: string; status: VideoFolderStatus; pendingPermissionCount: number; lastAutoRelinkedCount: number };
 }
@@ -133,12 +141,14 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
       tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
-      filterByOperator: false, filterByStation: false, jumpOpen: false,
+      filterByOperator: false, filterByStation: false,
+      filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [],
+      jumpOpen: false,
       autosave: {
         status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0,
         opfsActive: this.opfsAutosaver.active, opfsLastSavedAt: 0, opfsCount: 0,
@@ -306,10 +316,22 @@ export class StudyStore {
     } catch { this.toast('Could not save to browser storage'); }
   }
 
-  toast(msg: string) {
-    this.setUi({ toast: msg });
+  toast(msg: string, action?: { label: string; onClick: () => void }) {
+    this.setUi({ toast: msg, toastAction: action });
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined }), 3500);
+    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined, toastAction: undefined }), action ? 5500 : 3500);
+  }
+  pauseToast() {
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
+  }
+  resumeToast() {
+    if (!this.ui.toast) return;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.setUi({ toast: undefined, toastAction: undefined }), 2500);
+  }
+  clearToast() {
+    if (this.toastTimer) { clearTimeout(this.toastTimer); this.toastTimer = undefined; }
+    if (this.ui.toast) this.setUi({ toast: undefined, toastAction: undefined });
   }
 
   /* ---------- project mutation with undo ---------- */
@@ -332,7 +354,7 @@ export class StudyStore {
   async loadProjectObject(p: Project, opts: { keepUrls?: boolean } = {}) {
     this.past = []; this.future = [];
     this.project = this.withTakeAnchors(p);
-    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
+    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [], videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
     await this.autoRelinkVideos({ silent: true });
@@ -354,6 +376,63 @@ export class StudyStore {
     copy.updatedAt = now;
     await this.loadProjectObject(copy);
     this.toast(`Duplicated study "${copy.name}"`);
+  }
+  /** Duplicate the current study as a clean sister-line template (0 observations/videos, selectable blocks). */
+  async duplicateAsTemplate(
+    newName?: string,
+    opts?: { keepOps?: boolean; keepResources?: boolean; keepLayout?: boolean; keepSopErgo?: boolean; keepPdca?: boolean },
+  ) {
+    const keepOps = opts?.keepOps ?? true;
+    const keepResources = opts?.keepResources ?? true;
+    const keepLayout = opts?.keepLayout ?? true;
+    const keepSopErgo = opts?.keepSopErgo ?? true;
+    const keepPdca = opts?.keepPdca ?? false;
+    const now = Date.now();
+    const copy: Project = JSON.parse(JSON.stringify(this.project));
+    copy.id = uid('study');
+    copy.name = newName?.trim() || `${this.project.name} — Line 2`;
+    copy.updatedAt = now;
+    copy.observations = [];
+    copy.videos = [];
+    copy.nextTakeSeq = 1;
+    copy.kaizen = defaultKaizen();
+    if (!keepResources) {
+      copy.stations = [];
+      copy.operators = [];
+      copy.locations = [];
+      copy.operations = copy.operations.map(o => ({
+        ...o,
+        defaultStationId: undefined,
+        defaultOperatorId: undefined,
+        locationId: undefined,
+      }));
+    }
+    if (!keepOps) {
+      copy.operations = [];
+      copy.variants = [];
+      copy.buffers = [];
+    } else if (!keepSopErgo) {
+      copy.operations = copy.operations.map(o => {
+        const next = { ...o };
+        delete next.sop;
+        delete next.ergo;
+        return next;
+      });
+    }
+    if (!keepLayout) {
+      copy.layout = { ...copy.layout, blocks: [] };
+    }
+    if (keepPdca) {
+      copy.kaizen.pdca = (this.project.kaizen.pdca ?? []).map(a =>
+        remapPdcaActionForTarget(a, this.project, copy, uid('pdca')),
+      );
+    }
+    await this.loadProjectObject(copy);
+    this.toast(`Created template "${copy.name}" (0 observations)`);
+  }
+  /** Load another local study from persistence without switching the active study. */
+  async loadProjectById(id: string): Promise<Project | null> {
+    return this.persistence.loadProject(id);
   }
   async saveProjectAs() {
     const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
@@ -476,8 +555,8 @@ export class StudyStore {
       Pick<
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
-        | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'filterByStation' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
+        | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
+        | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
       >
     >,
@@ -1010,6 +1089,40 @@ export class StudyStore {
     this.toast('Live Stopwatch started — press Enter or A–Z to time steps');
     return id;
   }
+  /** Add a lightweight synthetic demo video track to the current study so Phase 1 capture can be tried without a file. */
+  addSampleDemoVideo(): string {
+    const existing = this.project.videos.find(v => v.isSyntheticDemo && !v.isLiveStopwatch);
+    if (existing) {
+      this.setUi({ view: 'phase1', activeVideoId: existing.id, drawerOpen: false });
+      this.media.attach(null);
+      this.media.setLive(false);
+      this.media.setDuration(existing.durationSec);
+      this.media.seek(0);
+      return existing.id;
+    }
+    const id = uid('vid');
+    const durationSec = 180;
+    this.commit(p => touch({
+      ...p,
+      videos: [...p.videos, { id, name: 'Sample Demo Stage', durationSec, fileName: 'synthetic-demo', isSyntheticDemo: true }],
+    }));
+    this.setUi({ view: 'phase1', activeVideoId: id, drawerOpen: false });
+    this.media.attach(null);
+    this.media.setLive(false);
+    this.media.setDuration(durationSec);
+    this.media.seek(0);
+    this.toast('Sample demo stage added — press Space to play or A–Z to time');
+    return id;
+  }
+  addSampleDemoWithStarterOps(): string {
+    const id = this.addSampleDemoVideo();
+    if (this.project.operations.length === 0) {
+      this.quickAddOperation('1. Pick & Load Part');
+      this.quickAddOperation('2. Fasten & Assemble');
+      this.quickAddOperation('3. Inspect & Unload');
+    }
+    return id;
+  }
   /** Switch directly from SMED Analysis to Live Stopwatch or Video Timing focused on SMED capture. */
   timeSmedStep(opId: string, mode: 'live' | 'video' = 'live') {
     const op = this.project.operations.find(o => o.id === opId);
@@ -1127,12 +1240,23 @@ export class StudyStore {
         this.media.setRate(1); this.media.setLive(true); this.media.play();
       }
       const ts = at ?? this.media.state.time;
+      // Single (exclusive lap-split) mode: close other open non-MACHINE manual timers at ts before starting the new one.
+      if (!this.ui.captureParallel && op.category !== 'MACHINE') {
+        const toClose = Object.keys(this.ui.openCaptures).filter(id => {
+          if (id === operationId) return false;
+          const otherOp = this.project.operations.find(o => o.id === id);
+          return otherOp ? otherOp.category !== 'MACHINE' : true;
+        });
+        for (const id of toClose) {
+          this.stopCapture(id, ts, { forceChain: false, skipAutoPause: true });
+        }
+      }
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [operationId]: this.buildOpen(op, ts) } });
       return;
     }
     this.stopCapture(operationId, at ?? this.media.state.time);
   }
-  stopCapture(operationId: string, at = this.media.state.time, opts?: { forceChain?: boolean }) {
+  stopCapture(operationId: string, at = this.media.state.time, opts?: { forceChain?: boolean; skipAutoPause?: boolean }) {
     const open = this.ui.openCaptures[operationId];
     if (!open) return;
     const rest = { ...this.ui.openCaptures }; delete rest[operationId];
@@ -1172,10 +1296,100 @@ export class StudyStore {
       return updated;
     });
     if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
-    if (this.ui.autoPause && !next) this.media.pause();
+    if (this.ui.autoPause && !next && !opts?.skipAutoPause) this.media.pause();
+  }
+  /** Stop every running capture at the given timestamp without chaining. */
+  stopAllCaptures(at = this.media.state.time) {
+    const ids = Object.keys(this.ui.openCaptures);
+    if (!ids.length) return;
+    ids.forEach((id, idx) => this.stopCapture(id, at, { forceChain: false, skipAutoPause: idx < ids.length - 1 }));
+    this.toast(`Stopped ${ids.length} running timer${ids.length > 1 ? 's' : ''}`);
+  }
+  /** Split the selected observation at the current playhead time (Alt+X) via quick choice dialog. */
+  splitSelectedAtPlayhead() {
+    const id = this.ui.selectedObsId;
+    if (!id) { this.toast('Select a take first to split at playhead'); return; }
+    const o = this.project.observations.find(x => x.id === id);
+    const t = this.media.state.time;
+    if (!o || t <= o.startSec + 0.05 || t >= o.endSec - 0.05) {
+      this.toast('Move playhead inside the selected take to split it');
+      return;
+    }
+    this.setUi({ splitChoice: { obsId: id, atSec: t } });
+  }
+  confirmSplitChoice(link: boolean) {
+    const sc = this.ui.splitChoice;
+    if (!sc) return;
+    this.setUi({ splitChoice: undefined });
+    this.splitObs(sc.obsId, sc.atSec, { link });
+    this.toast(link ? 'Split into linked segments (interrupted cycle)' : 'Split into 2 separate takes');
+  }
+  cancelSplitChoice() {
+    if (this.ui.splitChoice) this.setUi({ splitChoice: undefined });
+  }
+  requestVideoSwitch(videoId: string) {
+    if (videoId === this.ui.activeVideoId) return;
+    if (Object.keys(this.ui.openCaptures).length > 0) {
+      this.setUi({ pendingCaptureGuard: { kind: 'video', videoId } });
+      return;
+    }
+    this.setActive({ activeVideoId: videoId });
+  }
+  requestSingleMode() {
+    if (!this.ui.captureParallel) {
+      this.setUiFlag({ captureParallel: true });
+      return;
+    }
+    if (Object.keys(this.ui.openCaptures).length > 1) {
+      this.setUi({ pendingCaptureGuard: { kind: 'single' } });
+      return;
+    }
+    this.setUiFlag({ captureParallel: false });
+  }
+  resolveCaptureGuard(action: 'save' | 'discard' | 'stay') {
+    const g = this.ui.pendingCaptureGuard;
+    if (!g) return;
+    this.setUi({ pendingCaptureGuard: undefined });
+    if (action === 'stay') return;
+    if (action === 'save') {
+      this.stopAllCaptures();
+    } else {
+      this.cancelCaptures();
+      this.toast('Open capture(s) discarded');
+    }
+    if (g.kind === 'video') this.setActive({ activeVideoId: g.videoId });
+    else this.setUiFlag({ captureParallel: false });
+  }
+  /** Quickly log a manual observation duration on the active video/live session. */
+  addManualObservation(operationId: string, durationSec: number): boolean {
+    const op = this.project.operations.find(o => o.id === operationId);
+    if (!op || !Number.isFinite(durationSec) || durationSec <= 0) return false;
+    if (!this.project.operators.length) { this.toast('Add an operator first'); return false; }
+    const videoId = this.ui.activeVideoId || this.ensureLiveSession();
+    const vidObs = this.project.observations.filter(o => o.videoId === videoId);
+    const lastEnd = vidObs.reduce((m, o) => Math.max(m, o.endSec), 0);
+    const startSec = +Math.max(lastEnd, this.media.state.time).toFixed(3);
+    const endSec = +(startSec + durationSec).toFixed(3);
+    const obs = finishCapture(this.project, this.buildOpen(op, startSec), endSec, videoId);
+    if (!obs) return false;
+    this.commit(p => addObservation(p, obs));
+    this.setUi({ selectedObsId: obs.id, selectedObsIds: [obs.id] });
+    this.toast(`Added ${durationSec.toFixed(1)}s take for "${op.name}"`);
+    return true;
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
-  /** Visible operations list in Phase 1 & Live (respects captureScope, operator filter, and station filter). */
+  clearDisplayFilters() {
+    this.setUi({
+      filterOperatorIds: [],
+      filterStationIds: [],
+      filterCategories: [],
+      filterStates: [],
+      captureScope: 'all',
+      filterByOperator: false,
+      filterByStation: false,
+    });
+  }
+  /** Visible operations list in Phase 1 & Live (respects captureScope and display filters). */
   visibleOps(): Operation[] {
     return captureOps(
       this.project,
@@ -1184,6 +1398,12 @@ export class StudyStore {
       this.ui.filterByOperator && !!this.ui.activeOperatorId,
       this.ui.activeStationId,
       this.ui.filterByStation && !!this.ui.activeStationId,
+      {
+        operatorIds: this.ui.filterOperatorIds,
+        stationIds: this.ui.filterStationIds,
+        categories: this.ui.filterCategories,
+        states: this.ui.filterStates,
+      },
     );
   }
   /** Hotkey A–Z: toggle the visible operation at 0-based index (0..25). */
@@ -1467,7 +1687,7 @@ export class StudyStore {
       this.setUi({ selectedObsIds: next, selectedObsId: next[0], obsPopupOpen: next.length > 0 && this.ui.obsPopupOpen });
     }
   }
-  splitObs(id: string, at: number) { this.commit(p => splitObservation(p, id, at)); }
+  splitObs(id: string, at: number, opts?: { link?: boolean }) { this.commit(p => splitObservation(p, id, at, opts)); }
   /** Link two observations of the same operation as non-contiguous parts of the same occurrence. */
   linkObservationSegments(obsIdA: string, obsIdB: string) {
     const a = this.project.observations.find(x => x.id === obsIdA);
@@ -1617,6 +1837,64 @@ export class StudyStore {
   }
   updatePdcaAction(id: string, patch: Partial<PdcaAction>) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).map(x => (x.id === id ? { ...x, ...patch } : x)) } }), `pdca:${id}:${Object.keys(patch).join(',')}`);
+  }
+  /** Import selected PDCA actions from another study as Yokoten copies (remapped ops/Mudas, enabled=false). */
+  importPdcaFromProject(source: Project, actionIds: string[]): number {
+    const idSet = new Set(actionIds);
+    const existingKeys = new Set((this.project.kaizen.pdca ?? []).map(x => x.sharedGroupId || x.id));
+    const toImport = (source.kaizen.pdca ?? []).filter(a => {
+      if (!idSet.has(a.id)) return false;
+      const key = a.sharedGroupId || a.id;
+      return !existingKeys.has(key);
+    });
+    if (!toImport.length) {
+      this.toast('Selected PDCA actions are already linked');
+      return 0;
+    }
+    const mapped = toImport.map(a => remapPdcaActionForTarget(a, source, this.project, uid('pdca')));
+    this.commit(p => ({
+      ...p,
+      kaizen: { ...p.kaizen, pdca: [...(p.kaizen.pdca ?? []), ...mapped] },
+    }));
+    this.toast(`Imported ${mapped.length} Yokoten PDCA action${mapped.length > 1 ? 's' : ''} from "${source.name}"`);
+    return mapped.length;
+  }
+  /** Bidirectional Yokoten: deploy selected PDCA actions from the active study into another local study in persistence. */
+  async deployPdcaToLocalProject(targetProjectId: string, actionIds: string[]): Promise<Project | null> {
+    const target = await this.persistence.loadProject(targetProjectId);
+    if (!target) return null;
+    const idSet = new Set(actionIds);
+    const existingKeys = new Set((target.kaizen.pdca ?? []).map(x => x.sharedGroupId || x.id));
+    const toDeploy = (this.project.kaizen.pdca ?? []).filter(a => {
+      if (!idSet.has(a.id)) return false;
+      const key = a.sharedGroupId || a.id;
+      return !existingKeys.has(key);
+    });
+    if (!toDeploy.length) {
+      this.toast(`Already linked in "${target.name}"`);
+      return target;
+    }
+    const mapped = toDeploy.map(a => remapPdcaActionForTarget(a, this.project, target, uid('pdca')));
+    const updatedTarget: Project = {
+      ...target,
+      updatedAt: Date.now(),
+      kaizen: {
+        ...target.kaizen,
+        pdca: [...(target.kaizen.pdca ?? []), ...mapped],
+      },
+    };
+    await this.persistence.saveProject(updatedTarget);
+    this.toast(`Deployed ${mapped.length} Yokoten action${mapped.length > 1 ? 's' : ''} to "${target.name}"`);
+    return updatedTarget;
+  }
+  /** Manually link an existing Target PDCA action with a Base PDCA action as a common Yokoten group. */
+  linkPdcaAsCommon(targetActionId: string, baseAction: PdcaAction, originStudyName: string) {
+    this.updatePdcaAction(targetActionId, {
+      sharedGroupId: baseAction.sharedGroupId || baseAction.id,
+      originStudyName: baseAction.originStudyName || originStudyName,
+      sharedCapex: true,
+    });
+    this.toast(`Linked "${baseAction.title}" as common Yokoten action`);
   }
   deletePdcaAction(id: string) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).filter(x => x.id !== id) } }));

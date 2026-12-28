@@ -11,12 +11,12 @@ const niceMax = (v: number) => {
 const ticks = (max: number, n = 5) => Array.from({ length: n + 1 }, (_, i) => (max / n) * i);
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClickSeg, opName, highlightKey, ergoColors, id }: {
-  bars: YamBar[]; taktSec: number; targetSec?: number; fmt: (s: number) => string;
+export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp, onClickSeg, opName, highlightKey, ergoColors, id }: {
+  bars: YamBar[]; taktSec: number; targetSec?: number; maxSec?: number; fmt: (s: number) => string;
   onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; ergoColors?: Record<string, string>; id?: string;
 }) {
   const W = 900; const H = 420; const m = { l: 56, r: 20, t: 24, b: 70 };
-  const max = niceMax(Math.max(taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)), 1) * 1.1);
+  const max = niceMax(Math.max(maxSec ?? 0, taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)), 1) * 1.1);
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const bw = bars.length ? Math.min(90, (iw / bars.length) * 0.62) : 40;
   const y = (v: number) => m.t + ih - (v / max) * ih;
@@ -135,7 +135,19 @@ export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClick
         </pattern>
       </defs>
       {taktSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(taktSec)} y2={y(taktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="8 4" /><rect x={W - m.r - 92} y={y(taktSec) - 20} width={92} height={17} rx={3} fill="var(--panel)" opacity={0.94} /><text x={W - m.r - 4} y={y(taktSec) - 7} textAnchor="end" style={{ fill: 'var(--takt)', fontWeight: 700 }}>Takt {fmt(taktSec)}</text></g> : null}
-      {targetSec && targetSec > 0 ? <g><line x1={m.l} x2={W - m.r} y1={y(targetSec)} y2={y(targetSec)} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" /><rect x={m.l + 2} y={y(targetSec) - 18} width={96} height={16} rx={3} fill="var(--panel)" opacity={0.94} /><text x={m.l + 6} y={y(targetSec) - 5} style={{ fill: 'var(--warn)', fontWeight: 700 }}>Target {fmt(targetSec)}</text></g> : null}
+      {targetSec && targetSec > 0 ? (() => {
+        const ty = y(targetSec);
+        const nearTakt = taktSec > 0 && Math.abs(ty - y(taktSec)) < 22;
+        const boxY = nearTakt ? ty + 4 : ty - 18;
+        const txtY = nearTakt ? ty + 16 : ty - 5;
+        return (
+          <g>
+            <line x1={m.l} x2={W - m.r} y1={ty} y2={ty} stroke="var(--warn)" strokeWidth={1.5} strokeDasharray="2 3" />
+            <rect x={W - m.r - 98} y={boxY} width={96} height={16} rx={3} fill="var(--panel)" opacity={0.94} />
+            <text x={W - m.r - 6} y={txtY} textAnchor="end" style={{ fill: 'var(--warn)', fontWeight: 700 }}>Target {fmt(targetSec)}</text>
+          </g>
+        );
+      })() : null}
     </svg>
   );
 }

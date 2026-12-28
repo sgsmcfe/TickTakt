@@ -23,7 +23,7 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   const item = (v: ViewId) => {
     const label = tr(lang, `nav.${v}` as I18nKey);
     return (
-      <button key={v} className="nav-item" id={`nav-${v}`} aria-current={ui.view === v ? 'page' : undefined} title={label} onClick={() => store.setView(v)}>
+      <button key={v} type="button" className="nav-item" id={`nav-${v}`} aria-current={ui.view === v ? 'page' : undefined} title={label} onClick={() => store.setView(v)}>
         <span className="nav-ico" aria-hidden="true"><Icon name={ICONS[v]} size={15} /></span><span className="nav-label">{label}</span>
       </button>
     );
@@ -59,6 +59,7 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
         </button>
         <span className="spacer" />
         <button
+          type="button"
           className="btn sm ghost"
           id="btn-collapse"
           aria-label={collapsed ? tr(lang, 'sidebar.expand') : tr(lang, 'sidebar.collapse')}
@@ -67,15 +68,15 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
           {collapsed ? '»' : '«'}
         </button>
       </div>
-      <nav className="nav">
-        <h4><span>{tr(lang, 'pillar.mesure')}</span></h4>
+      <nav className="nav" aria-label="Primary">
+        <div className="nav-sec"><span>{tr(lang, 'pillar.mesure')}</span></div>
         {MESURE.map(item)}
-        <h4><span>{tr(lang, 'pillar.analyse')}</span></h4>
+        <div className="nav-sec"><span>{tr(lang, 'pillar.analyse')}</span></div>
         {ANALYSE.map(item)}
-        <h4><span>{tr(lang, 'pillar.pdca')}</span></h4>
+        <div className="nav-sec"><span>{tr(lang, 'pillar.pdca')}</span></div>
         {PDCA.map(item)}
       </nav>
-      <div className="side-foot">
+      <footer className="side-foot">
         <button
           type="button"
           className="nav-item"
@@ -94,7 +95,7 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
           <span aria-hidden>·</span>
           <a href="https://github.com/sgsmcfe/TickTakt" target="_blank" rel="noopener noreferrer" title="TickTakt on GitHub">{tr(lang, 'sidebar.source')}</a>
         </div>
-      </div>
+      </footer>
     </aside>
   );
 }
