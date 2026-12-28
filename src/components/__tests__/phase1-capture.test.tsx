@@ -153,18 +153,24 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
     expect(store.media.state.playing).toBe(false);
 
-    // Unified Lap Feed auto-expands Détails (#obs-inspector) for the newly created observation
+    // Unified Lap Feed auto-expands Détails (#obs-inspector) for the newly created observation, with Mix M2+M3 mini-track and no global #obs-note
     const newObsId = store.state.ui.selectedObsId!;
     expect(container.querySelector(`[data-lap-details="${newObsId}"]`)).not.toBeNull();
     expect(container.querySelector('#obs-inspector')).not.toBeNull();
-    const note = container.querySelector('#obs-note') as HTMLTextAreaElement;
+    expect(container.querySelector('#obs-time-card')).not.toBeNull();
+    expect(container.querySelector('#obs-mini-track')).not.toBeNull();
+    expect(container.querySelector('#obs-note')).toBeNull();
+    const firstMudaTag = store.state.project.mudaTags[0]!;
+    fireEvent.click(container.querySelector(`[data-live-muda="${newObsId}:${firstMudaTag.id}"]`)!);
+    const note = container.querySelector(`[data-muda-causes="${newObsId}"] [data-muda-note="${firstMudaTag.id}"]`) as HTMLInputElement;
     fireEvent.change(note, { target: { value: 'Tool misplaced' } });
     expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('Tool misplaced');
 
-    // Undo restores note / observation count
+    // Undo restores note, muda tag, and observation count
     act(() => store.undo());
     expect(store.state.project.observations.at(-1)?.kaizenNote).toBe('');
-    act(() => store.undo());
+    act(() => store.undo()); // undo toggleMuda
+    act(() => store.undo()); // undo observation capture
     expect(store.state.project.observations.length).toBe(initialCount);
     act(() => store.redo());
     expect(store.state.project.observations.length).toBe(initialCount + 1);
@@ -669,7 +675,9 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(lt1DetailsBtn.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelectorAll('#obs-take-code')).toHaveLength(1);
     expect(container.querySelectorAll('#obs-muda')).toHaveLength(1);
-    expect(container.querySelectorAll('#obs-note')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-note')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-time-card')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-mini-track')).toHaveLength(1);
     expect(container.querySelectorAll('#btn-delete-obs')).toHaveLength(0);
     const takeBadge = container.querySelector('#obs-take-code')!;
     expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
@@ -867,13 +875,13 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const tag0 = store.state.project.mudaTags[0]!;
     const tag1 = store.state.project.mudaTags[1]!;
 
-    // 1. Select obs0, toggle first Muda, write Gemba note in #obs-note
+    // 1. Select obs0, toggle first Muda, write Cause note in Cause liée & durée Muda
     act(() => {
       store.setUiFlag({ selectedObsId: obs0.id, obsPopupOpen: false });
       store.editObs(obs0.id, { mudaTagIds: [], mudaNotes: undefined, kaizenNote: '' });
       store.toggleMuda(obs0.id, tag0.id);
     });
-    const noteIn = container.querySelector('#obs-note') as HTMLInputElement;
+    const noteIn = container.querySelector(`[data-muda-causes="${obs0.id}"] [data-muda-note="${tag0.id}"]`) as HTMLInputElement;
     fireEvent.change(noteIn, { target: { value: 'Attente chariot' } });
     let cur = store.state.project.observations.find(o => o.id === obs0.id)!;
     expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
@@ -883,7 +891,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     cur = store.state.project.observations.find(o => o.id === obs0.id)!;
     expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
     expect(cur.mudaNotes?.[tag1.id]).toBe('');
-    const tag1NoteInput = container.querySelector(`[data-muda-note="${tag1.id}"]`) as HTMLInputElement;
+    const tag1NoteInput = container.querySelector(`[data-muda-causes="${obs0.id}"] [data-muda-note="${tag1.id}"]`) as HTMLInputElement;
     expect(tag1NoteInput.value).toBe('');
 
     // 3. Edit tag1's own note -> both notes coexist cleanly
@@ -893,11 +901,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
     expect(cur.kaizenNote).toBe('Attente chariot · Outil mal rangé');
 
-    // 4. Editing #obs-note when multiple Mudas exist does NOT overwrite per-tag mudaNotes
-    fireEvent.change(container.querySelector('#obs-note') as HTMLInputElement, { target: { value: 'Note libre globale' } });
-    cur = store.state.project.observations.find(o => o.id === obs0.id)!;
-    expect(cur.mudaNotes?.[tag0.id]).toBe('Attente chariot');
-    expect(cur.mudaNotes?.[tag1.id]).toBe('Outil mal rangé');
+    // 4. Collapsing Details keeps Cause liée & durée Muda visible on the card
+    fireEvent.click(container.querySelector(`[data-lap-details="${obs0.id}"]`)!);
+    expect(container.querySelector('#obs-inspector')).toBeNull();
+    expect(container.querySelector(`[data-muda-causes="${obs0.id}"]`)).not.toBeNull();
 
     // 5. Declaring a 3rd custom Muda preserves all previous per-tag notes
     act(() => store.applyDeclaredMuda([obs0.id], { tagName: 'Reprise', note: 'Vis foirée' }));
