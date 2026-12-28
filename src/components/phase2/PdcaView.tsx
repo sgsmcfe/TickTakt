@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle } from '../common';
+import { Card, Check, Empty, Kpi, NumField, Seg, pageTitle, useNativeDialog } from '../common';
 import { Icon } from '../Icons';
 import { evaluatePdcaPortfolio } from '../../engine/pdca';
+import { sanitizeProject } from '../../engine/sanitizer';
+import { remapPdcaActionForTarget } from '../../engine/studyDiff';
 import { findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { defaultCosting } from '../../data/defaults';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
 import type { ViewId } from '../../state/StudyStore';
-import type { PdcaPhase, PdcaSource } from '../../types/domain';
+import type { PdcaPhase, PdcaSource, Project } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
 const SOURCES: { v: 'all' | PdcaSource; l: string; view?: ViewId }[] = [
@@ -31,15 +33,23 @@ const SOURCE_LABEL = new Map(SOURCES.map(s => [s.v, s.l]));
 const SOURCE_VIEW = new Map(SOURCES.filter(s => s.view).map(s => [s.v, s.view!]));
 
 export function PdcaView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const [phaseFilter, setPhaseFilter] = useState<'all' | PdcaPhase>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | PdcaSource>('all');
   const [onlySim, setOnlySim] = useState(false);
   const [expandedOps, setExpandedOps] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importLocalId, setImportLocalId] = useState('');
+  const [importSourceProject, setImportSourceProject] = useState<Project | null>(null);
+  const [importPickedIds, setImportPickedIds] = useState<string[]>([]);
+  const importFileRef = useRef<HTMLInputElement>(null);
+  const importDialogRef = useNativeDialog(importOpen, () => setImportOpen(false));
 
   const pdcaList = project.kaizen.pdca ?? [];
+  const otherLocalStudies = useMemo(() => ui.projects.filter(p => p.id !== project.id), [ui.projects, project.id]);
+  const existingSharedKeys = useMemo(() => new Set(pdcaList.map(x => x.sharedGroupId || x.id)), [pdcaList]);
   const ops = useMemo(() => sortedOps(project), [project]);
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
 
@@ -193,6 +203,9 @@ export function PdcaView() {
             </button>
           ) : null}
           <button type="button" className="btn sm" id="btn-pdca-open-diff" onClick={() => store.setView('compare')}>Compare T0 vs T1 / Realization →</button>
+          <button type="button" className="btn sm" id="btn-pdca-import" onClick={() => { setImportOpen(true); }}>
+            ⤓ Import PDCA (Yokoten)…
+          </button>
           <button type="button" className="btn sm primary" id="btn-pdca-new" onClick={() => store.addPdcaAction({ source: 'general' })}>＋ New PDCA Action</button>
         </div>
       }>
@@ -241,6 +254,18 @@ export function PdcaView() {
                   {imp ? (
                     <div className="row wrap" data-pdca-gain={act.id} style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: 'var(--panel-2)', border: '1px solid var(--border)', gap: 10 }}>
                       <span className="badge" style={{ fontWeight: 700 }}>{imp.effectSummary}</span>
+                      {act.sharedGroupId ? (
+                        <span className="badge good" data-pdca-yokoten={act.id} title={act.originStudyName ? `Linked with ${act.originStudyName}` : 'Shared Yokoten action'}>
+                          🔗 Yokoten{act.originStudyName ? ` · ${act.originStudyName}` : ''}
+                        </span>
+                      ) : null}
+                      {act.sharedGroupId && (act.capexCost ?? 0) > 0 ? (
+                        <Check
+                          checked={act.sharedCapex !== false}
+                          onChange={b => store.updatePdcaAction(act.id, { sharedCapex: b })}
+                          label={<span className="small">Shared CapEx (1×)</span>}
+                        />
+                      ) : null}
                       {matchedGroup ? (
                         <span className="badge mono" title={`${matchedGroup.occurrences} takes across ${matchedGroup.refPieces} pcs (${matchedGroup.frequencyPct.toFixed(0)}%)`}>
                           🔗 {matchedGroup.occurrences}× ({matchedGroup.frequencyPct.toFixed(0)}%) · avg {fmt(matchedGroup.meanPerOccurrenceSec)} · Σ {fmt(matchedGroup.totalLostSec)}
@@ -436,6 +461,109 @@ export function PdcaView() {
           </Card>
         </>
       ) : null}
+
+      <dialog ref={importDialogRef} id="dlg-pdca-import" aria-label="Import PDCA (Yokoten)" style={{ maxWidth: 560, width: '94vw', padding: 16, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', background: 'var(--panel)', color: 'var(--text)' }}>
+        <div className="col" style={{ gap: 12 }}>
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>Import PDCA (Yokoten)</h3>
+            <button type="button" className="btn sm ghost" aria-label="Close" onClick={() => setImportOpen(false)}>✕</button>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>
+            Copy improvement actions from a sister line. Matching operations &amp; Muda tags are remapped automatically and linked for multi-line ROI consolidation.
+          </p>
+          <div className="row wrap" style={{ gap: 8, alignItems: 'flex-end' }}>
+            <label className="field grow">
+              Source local study
+              <select
+                id="sel-pdca-import-study"
+                aria-label="Source study"
+                value={importLocalId}
+                onChange={async e => {
+                  const id = e.target.value;
+                  setImportLocalId(id);
+                  if (!id) { setImportSourceProject(null); setImportPickedIds([]); return; }
+                  const src = await store.loadProjectById(id);
+                  setImportSourceProject(src);
+                  const eligible = (src?.kaizen.pdca ?? []).filter(x => !existingSharedKeys.has(x.sharedGroupId || x.id)).map(x => x.id);
+                  setImportPickedIds(eligible);
+                }}
+              >
+                <option value="">— Select local study —</option>
+                {otherLocalStudies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <button type="button" className="btn sm" onClick={() => importFileRef.current?.click()}>
+              ⬆ From .json…
+            </button>
+            <input
+              ref={importFileRef}
+              id="in-pdca-import-json"
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={async e => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f) return;
+                try {
+                  const parsed = JSON.parse(await f.text()) as unknown;
+                  const res = sanitizeProject(parsed);
+                  if (!res.project) { store.toast(`Invalid JSON: ${res.warnings[0] ?? 'unknown'}`); return; }
+                  setImportLocalId('');
+                  setImportSourceProject(res.project);
+                  const eligible = (res.project.kaizen.pdca ?? []).filter(x => !existingSharedKeys.has(x.sharedGroupId || x.id)).map(x => x.id);
+                  setImportPickedIds(eligible);
+                } catch (err) {
+                  store.toast(`Could not read JSON: ${String(err)}`);
+                }
+              }}
+            />
+          </div>
+
+          {importSourceProject ? (
+            <div className="col" style={{ gap: 6, maxHeight: 260, overflowY: 'auto', padding: 8, borderRadius: 'var(--radius-sm)', background: 'var(--panel-2)', border: '1px solid var(--border)' }}>
+              {(importSourceProject.kaizen.pdca ?? []).length === 0 ? (
+                <span className="small muted">No PDCA actions in "{importSourceProject.name}".</span>
+              ) : (importSourceProject.kaizen.pdca ?? []).map(srcAct => {
+                const alreadyLinked = existingSharedKeys.has(srcAct.sharedGroupId || srcAct.id);
+                const remapped = remapPdcaActionForTarget(srcAct, importSourceProject, project, 'preview');
+                const checked = importPickedIds.includes(srcAct.id);
+                return (
+                  <label key={srcAct.id} className="row wrap" style={{ gap: 8, alignItems: 'center', padding: '4px 6px', borderRadius: 4, background: 'var(--panel)', opacity: alreadyLinked ? 0.6 : 1 }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Import ${srcAct.title}`}
+                      disabled={alreadyLinked}
+                      checked={!alreadyLinked && checked}
+                      onChange={e => setImportPickedIds(cur => e.target.checked ? [...new Set([...cur, srcAct.id])] : cur.filter(x => x !== srcAct.id))}
+                    />
+                    <span className="small grow"><b>{srcAct.title}</b></span>
+                    <span className="badge mono">{remapped.operationIds.length}/{srcAct.operationIds.length} ops mapped</span>
+                    {alreadyLinked ? <span className="badge good">Already linked</span> : null}
+                  </label>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" className="btn sm" onClick={() => setImportOpen(false)}>Cancel</button>
+            <button
+              type="button"
+              id="btn-confirm-pdca-import"
+              className="btn sm primary"
+              disabled={!importSourceProject || importPickedIds.length === 0}
+              onClick={() => {
+                if (!importSourceProject) return;
+                store.importPdcaFromProject(importSourceProject, importPickedIds);
+                setImportOpen(false);
+              }}
+            >
+              Import selected ({importPickedIds.length})
+            </button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

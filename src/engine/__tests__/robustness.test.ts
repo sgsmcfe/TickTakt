@@ -9,6 +9,7 @@ import { computeVsm } from '../vsm';
 import { computeCapacity, computeTakt } from '../capacity';
 import { computeSmed, computeKaizenRoi } from '../smed';
 import { evaluatePdcaPortfolio } from '../pdca';
+import { comparePdcaPortfolios } from '../studyDiff';
 import { computeYamazumiErgo } from '../ergonomics';
 import { observedGantt, standardGantt } from '../gantt';
 import { emptyProject } from '../../data/defaults';
@@ -299,6 +300,13 @@ describe('Monte Carlo shopfloor simulation (1,000 random factories)', () => {
       },
     };
     const { nums } = runAllEngines(pMulti);
+    const pdcaDiff = comparePdcaPortfolios(pMulti, pMulti);
+    expect([
+      pdcaDiff.combinedAnnualSavings,
+      pdcaDiff.dedupedCapex,
+      pdcaDiff.capexSavedBySharing,
+      pdcaDiff.combinedPaybackMonths,
+    ].every(Number.isFinite)).toBe(true);
     expect(nums.length).toBeGreaterThan(50);
     expect(nums.every(Number.isFinite)).toBe(true);
   });

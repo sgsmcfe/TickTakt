@@ -92,6 +92,7 @@ export interface CompareFilterPrefs {
   showYamazumi: boolean;
   showVsm: boolean;
   showSpaghetti: boolean;
+  showPdca: boolean;
   onlyChangedOps: boolean;
   includeOffCycle: boolean;
   showMachine: boolean;
@@ -105,6 +106,7 @@ export const defaultCompareFilters = (): CompareFilterPrefs => ({
   showYamazumi: true,
   showVsm: true,
   showSpaghetti: true,
+  showPdca: true,
   onlyChangedOps: false,
   includeOffCycle: true,
   showMachine: true,
