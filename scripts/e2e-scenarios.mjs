@@ -277,7 +277,7 @@ try {
         const obs = window.__timestudy.state.project.observations[0];
         window.__timestudy.media.seek((obs.startSec + obs.endSec) / 2);
       });
-      await page.locator('#obs-inspector button:has-text("Split")').first().click();
+      await page.locator('#btn-obs-split').click();
       const afterSplit = await page.evaluate(() => window.__timestudy.state.project.observations.length);
       assert(afterSplit === beforeSplit + 1, `Expected observation count ${beforeSplit + 1} after split, got ${afterSplit}`);
       await page.locator('#timeline .tl-bar').first().click();
@@ -288,8 +288,13 @@ try {
       assert(hasLinked >= 1, 'Expected split segment link badge');
     });
 
-    await step(10, 'Edit observation note and shift +1s via Inspector', async () => {
-      await page.fill('#obs-note', 'Operator reached for shim');
+    await step(10, 'Edit Muda cause note and shift +1s via Inspector', async () => {
+      const selObsId = await page.evaluate(() => window.__timestudy.state.ui.selectedObsId);
+      const firstMudaId = await page.evaluate(() => window.__timestudy.state.project.mudaTags[0]?.id);
+      if ((await page.locator(`[data-muda-causes="${selObsId}"]`).count()) === 0) {
+        await page.locator(`[data-live-muda="${selObsId}:${firstMudaId}"]`).click();
+      }
+      await page.locator(`[data-muda-causes="${selObsId}"] [data-muda-note]`).first().fill('Operator reached for shim');
       const before = await page.evaluate(() => window.__timestudy.state.project.observations[0].startSec);
       await page.click('button[title="Shift observation 1s later"]');
       const after = await page.evaluate(() => window.__timestudy.state.project.observations[0].startSec);
@@ -446,7 +451,7 @@ try {
       await page.evaluate(() => { const el = document.querySelector('#timeline'); if (el) el.scrollLeft = 0; });
       await page.locator('#timeline .tl-bar').first().click();
       await page.waitForSelector('#obs-inspector');
-      await page.fill('#obs-note', 'Inspected from Live Gantt');
+      await page.waitForSelector('#obs-mini-track');
       const closePop = page.locator('#obs-popup .floating-popup-close');
       if (await closePop.count()) await closePop.click();
     });
