@@ -679,6 +679,17 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelectorAll('#obs-time-card')).toHaveLength(1);
     expect(container.querySelectorAll('#obs-mini-track')).toHaveLength(1);
     expect(container.querySelectorAll('#btn-delete-obs')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-inspector #obs-operation')).toHaveLength(0);
+    expect(container.querySelectorAll('#obs-inspector #obs-batchmode')).toHaveLength(0);
+    const lt1Card = lt1DetailsBtn.closest('[data-live-lap="lt1"]')!;
+    expect(lt1Card.querySelector('#obs-batchsize')).toBeNull();
+    fireEvent.change(lt1Card.querySelector('#obs-batchmode')!, { target: { value: 'batch' } });
+    expect(lt1Card.querySelector('#obs-batchsize')).not.toBeNull();
+    fireEvent.change(lt1Card.querySelector('#obs-batchmode')!, { target: { value: 'one_piece' } });
+    expect(lt1Card.querySelector('#obs-batchsize')).toBeNull();
+    expect(lt1Card.querySelector('#obs-operation')).toBeNull();
+    fireEvent.click(lt1Card.querySelector('[data-inline-edit="op"]')!);
+    expect(lt1Card.querySelector('#obs-operation')).not.toBeNull();
     const takeBadge = container.querySelector('#obs-take-code')!;
     expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
 

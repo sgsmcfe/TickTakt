@@ -13,7 +13,7 @@ import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import type { BatchMode, Category, ErgoAssessment, FrequencyMode, MudaTag, Observation, Operation, Operator, Project } from '../../types/domain';
+import type { BatchMode, Category, ErgoAssessment, FrequencyMode, Location, MudaTag, Observation, Operation, Operator, Project, Station } from '../../types/domain';
 
 export function DeclaredMudaPicker({
   project,
@@ -137,6 +137,13 @@ const LapCard = memo(function LapCard({
   o,
   op,
   opr,
+  st,
+  loc,
+  operations,
+  operators,
+  stations,
+  locations,
+  machineOps,
   mudaTags,
   declaredPresets,
   isSel,
@@ -150,11 +157,19 @@ const LapCard = memo(function LapCard({
   onToggleDeclaredMuda,
   onChangeMudaNote,
   onChangeMudaDur,
+  onEditObs,
   onDockInspector,
 }: {
   o: Observation;
   op: Operation | undefined;
   opr: Operator | undefined;
+  st: Station | undefined;
+  loc: Location | undefined;
+  operations: Operation[];
+  operators: Operator[];
+  stations: Station[];
+  locations: Location[];
+  machineOps: Operation[];
   mudaTags: MudaTag[];
   declaredPresets: DeclaredMudaPreset[];
   isSel: boolean;
@@ -168,36 +183,183 @@ const LapCard = memo(function LapCard({
   onToggleDeclaredMuda: (obsId: string, preset: DeclaredMudaPreset) => void;
   onChangeMudaNote: (obsId: string, tagId: string, note: string) => void;
   onChangeMudaDur: (obsId: string, tagId: string, dur: number | undefined) => void;
+  onEditObs: (obsId: string, patch: Partial<Observation>) => void;
   onDockInspector: () => void;
 }) {
+  const [editingField, setEditingField] = useState<'op' | 'opr' | 'st' | 'loc' | null>(null);
   const dur = Math.max(0, o.endSec - o.startSec);
   const inlineActive = isExpanded && !obsPopupOpen;
+  const cardMachineOps = machineOps.filter(m => m.id !== o.operationId);
+  const isSmed = !!(op && op.scope === 'off_cycle' && op.frequencyConfig?.mode === 'per_changeover');
+  const isOffCycle = !!(op && op.scope === 'off_cycle' && !isSmed);
+
   return (
     <div data-live-lap={o.id} className={`card ${isSel ? 'sel' : ''}`} style={{ boxShadow: 'none', padding: 8, opacity: o.excluded ? 0.5 : 1 }}>
-      <div className="row wrap">
-        <span className="badge mono">#{o.cycleIndex !== undefined ? o.cycleIndex + 1 : (op && op.scope === 'off_cycle' && op.frequencyConfig?.mode === 'per_changeover' ? 'SMED' : 'OFF')}</span>
-        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
-        <b className="grow">{op?.name ?? o.operationId}</b>
-        <span className="mono" style={{ fontWeight: 700 }}>{dur.toFixed(2)} s</span>
-        <button type="button" className="btn sm ghost" title="Go to start" aria-label="Go to start" onClick={() => onSeekStart(o.startSec)}>▶</button>
+      {/* Line 1 (V1): [▶ XX.XX s] + inline-editable Operation title + [Details] + [⊘] + [✕] */}
+      <div className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'center' }}>
+        <button type="button" className="lap-play-pill" title="Go to start" aria-label="Go to start" onClick={() => onSeekStart(o.startSec)}>
+          ▶ {dur.toFixed(2)} s
+        </button>
+        <div className="grow" style={{ minWidth: 0, display: 'flex' }}>
+          {editingField === 'op' ? (
+            <select
+              autoFocus
+              id={inlineActive ? 'obs-operation' : undefined}
+              aria-label="Operation"
+              className="lap-meta-select grow"
+              style={{ minWidth: 0 }}
+              value={o.operationId}
+              onBlur={() => setEditingField(null)}
+              onChange={e => { onEditObs(o.id, { operationId: e.target.value }); setEditingField(null); }}
+            >
+              {operations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          ) : (
+            <button
+              type="button"
+              data-inline-edit="op"
+              className="lap-inline-btn grow"
+              style={{ fontWeight: 700, justifyContent: 'flex-start' }}
+              title="Cliquer pour changer l'opération"
+              onClick={() => setEditingField('op')}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{op?.name ?? o.operationId}</span>
+              <span className="faint" aria-hidden="true">▾</span>
+            </button>
+          )}
+        </div>
         <button
           type="button"
           className={`btn sm ${isExpanded ? 'primary' : 'ghost'}`}
           data-lap-details={o.id}
           aria-expanded={isExpanded}
-          title="Inspect & adjust timestamps, Split, Operator, Station, Masked"
+          style={{ flexShrink: 0 }}
+          title="Inspect & adjust timestamps, Split, Link"
           onClick={() => onToggleDetails(o.id, isExpanded)}
         >
           {isExpanded ? '▴ Details' : '▾ Details'}
         </button>
-        <button type="button" className="btn sm ghost" title="Exclude / include in stats" onClick={() => onToggleExclude(o.id, !o.excluded)}>
-          {o.excluded ? '↺ Incl.' : '⊘ Excl.'}
+        <button
+          type="button"
+          className="btn sm ghost"
+          style={{ flexShrink: 0 }}
+          title="Exclude / include in stats"
+          aria-label={o.excluded ? 'Include in stats' : 'Exclude from stats'}
+          onClick={() => onToggleExclude(o.id, !o.excluded)}
+        >
+          {o.excluded ? '↺' : '⊘'}
         </button>
-        <button type="button" className="btn sm ghost danger" aria-label="Delete lap" onClick={() => onRemove(o.id)}>✕</button>
+        <button type="button" className="btn sm ghost danger" style={{ flexShrink: 0 }} aria-label="Delete lap" onClick={() => onRemove(o.id)}>✕</button>
       </div>
-      <div className="row wrap small muted" style={{ marginTop: 4 }}>
-        <span>{opr?.name ?? '—'} · {timecode(o.startSec)} → {timecode(o.endSec)}</span>
+
+      {/* Line 2 (V3): unified inline metadata pills + conditional Batch/Masked + timecode & takeCode */}
+      <div className="row wrap small muted" style={{ gap: 4, marginTop: 4, alignItems: 'center' }}>
+        {isSmed ? <span className="badge mono">SMED</span> : isOffCycle ? <span className="badge mono">OFF</span> : null}
+
+        {editingField === 'opr' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-operator' : undefined}
+            aria-label="Operator"
+            className="lap-meta-select"
+            value={o.operatorId}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { operatorId: e.target.value }); setEditingField(null); }}
+          >
+            {operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="opr" className="lap-inline-btn lap-meta-pill" title="Cliquer pour changer l'opérateur" onClick={() => setEditingField('opr')}>
+            <span>{opr?.name ?? '—'}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        {editingField === 'st' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-station' : undefined}
+            aria-label="Station"
+            className="lap-meta-select"
+            value={o.stationId ?? ''}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { stationId: e.target.value || undefined }); setEditingField(null); }}
+          >
+            <option value="">— none —</option>
+            {stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="st" className="lap-inline-btn lap-meta-pill" title="Cliquer pour changer la station" onClick={() => setEditingField('st')}>
+            <span>{st?.code || st?.name || '+ Station'}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        {editingField === 'loc' ? (
+          <select
+            autoFocus
+            id={inlineActive ? 'obs-location' : undefined}
+            aria-label="Location"
+            className="lap-meta-select"
+            value={o.locationId ?? ''}
+            onBlur={() => setEditingField(null)}
+            onChange={e => { onEditObs(o.id, { locationId: e.target.value || undefined }); setEditingField(null); }}
+          >
+            <option value="">— none —</option>
+            {locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : (
+          <button type="button" data-inline-edit="loc" className="lap-inline-btn lap-meta-pill" title="Cliquer pour changer la zone" onClick={() => setEditingField('loc')}>
+            <span>{loc?.name || '+ Zone'}</span><span className="faint" aria-hidden="true">▾</span>
+          </button>
+        )}
+
+        <select
+          id={inlineActive ? 'obs-batchmode' : undefined}
+          aria-label="Mode"
+          className="lap-meta-select"
+          value={o.batchMode}
+          onChange={e => {
+            const nextMode = e.target.value as BatchMode;
+            onEditObs(o.id, { batchMode: nextMode, batchSize: nextMode === 'one_piece' ? 1 : Math.max(1, o.batchSize) });
+          }}
+        >
+          <option value="one_piece">One piece</option>
+          <option value="batch">Batch</option>
+          <option value="periodic">Periodic</option>
+        </select>
+
+        {o.batchMode !== 'one_piece' ? (
+          <span className="row" style={{ gap: 3, alignItems: 'center' }}>
+            <span>×</span>
+            <NumField id={inlineActive ? 'obs-batchsize' : undefined} ariaLabel="Batch size" int min={1} width={44} value={o.batchSize} onChange={v => onEditObs(o.id, { batchSize: v })} />
+            <span className="mono">{(dur / Math.max(1, o.batchSize)).toFixed(1)}s/pc</span>
+          </span>
+        ) : null}
+
+        <Check
+          id={inlineActive ? 'chk-obs-masked-once' : undefined}
+          checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
+          onChange={b => onEditObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? cardMachineOps[0]?.id) : undefined })}
+          label="Masked"
+        />
+
+        {(o.maskedOnce || o.maskedByMachineOpId) && cardMachineOps.length > 0 ? (
+          <select
+            aria-label="Masked machine operation"
+            className="lap-meta-select"
+            style={{ maxWidth: 120 }}
+            value={o.maskedByMachineOpId ?? ''}
+            onChange={e => onEditObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}
+          >
+            <option value="">Any machine</option>
+            {cardMachineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
+          </select>
+        ) : null}
+
+        <span className="spacer" />
+        <span className="mono">{timecode(o.startSec)} → {timecode(o.endSec)}</span>
+        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
       </div>
+
       <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 3, marginTop: 6 }}>
         {mudaTags.map(t => (
           <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
@@ -258,8 +420,12 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
     [project.observations, activeSource],
   );
   const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const sortedOperations = useMemo(() => sortedOps(project), [project]);
+  const machineOps = useMemo(() => project.operations.filter(x => x.category === 'MACHINE'), [project.operations]);
   const opById = useMemo(() => new Map(project.operations.map(o => [o.id, o])), [project.operations]);
   const oprById = useMemo(() => new Map(project.operators.map(o => [o.id, o])), [project.operators]);
+  const stById = useMemo(() => new Map(project.stations.map(s => [s.id, s])), [project.stations]);
+  const locById = useMemo(() => new Map(project.locations.map(l => [l.id, l])), [project.locations]);
 
   const handleToggleDetails = useCallback((id: string, currentlyExpanded: boolean) => {
     if (currentlyExpanded) {
@@ -276,6 +442,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const handleToggleDeclaredMuda = useCallback((obsId: string, pr: DeclaredMudaPreset) => store.toggleDeclaredMudaNote([obsId], pr), [store]);
   const handleChangeMudaNote = useCallback((obsId: string, tagId: string, note: string) => store.setMudaNote(obsId, tagId, note), [store]);
   const handleChangeMudaDur = useCallback((obsId: string, tagId: string, dur: number | undefined) => store.setMudaDuration(obsId, tagId, dur), [store]);
+  const handleEditObs = useCallback((obsId: string, patch: Partial<Observation>) => store.editObs(obsId, patch), [store]);
   const handleDockInspector = useCallback(() => store.setUiFlag({ obsPopupOpen: false }), [store]);
 
   useEffect(() => {
@@ -369,6 +536,13 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 o={o}
                 op={opById.get(o.operationId)}
                 opr={oprById.get(o.operatorId)}
+                st={o.stationId ? stById.get(o.stationId) : undefined}
+                loc={o.locationId ? locById.get(o.locationId) : undefined}
+                operations={sortedOperations}
+                operators={project.operators}
+                stations={project.stations}
+                locations={project.locations}
+                machineOps={machineOps}
                 mudaTags={project.mudaTags}
                 declaredPresets={declaredPresets}
                 isSel={isSel}
@@ -382,6 +556,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 onToggleDeclaredMuda={handleToggleDeclaredMuda}
                 onChangeMudaNote={handleChangeMudaNote}
                 onChangeMudaDur={handleChangeMudaDur}
+                onEditObs={handleEditObs}
                 onDockInspector={handleDockInspector}
               />
             );
@@ -648,56 +823,54 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
         </div>
       ) : null}
 
-      {/* 3. Operation / Station / Operator / Location (4 columns on 1 line) */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
-        <label className="field">Operation
-          <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
-            {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Station
-          <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
-            <option value="">— none —</option>
-            {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Operator
-          <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
-            {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-        <label className="field">Location
-          <select id="obs-location" value={o.locationId ?? ''} onChange={e => store.editObs(o.id, { locationId: e.target.value || undefined })}>
-            <option value="">— none —</option>
-            {project.locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </select>
-        </label>
-      </div>
-
-      {/* 4. Compact Mode / Batch / s/pc / Masked row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(78px, 1fr) 52px auto auto', gap: 6, alignItems: 'end' }}>
-        <label className="field">Mode
-          <select id="obs-batchmode" style={{ width: '100%' }} value={o.batchMode} onChange={e => store.editObs(o.id, { batchMode: e.target.value as BatchMode, batchSize: e.target.value === 'one_piece' ? 1 : o.batchSize })}>
-            <option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option>
-          </select>
-        </label>
-        <label className="field">Batch<NumField id="obs-batchsize" int min={1} width={50} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
-        <span className="small muted" style={{ paddingBottom: 5, whiteSpace: 'nowrap' }}>{(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
-        <div style={{ paddingBottom: 3 }}>
-          <Check id="chk-obs-masked-once" checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
-            onChange={b => store.editObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? machineOps[0]?.id) : undefined })}
-            label="Masked" />
-        </div>
-      </div>
-      {(o.maskedOnce || o.maskedByMachineOpId) && machineOps.length ? (
-        <select aria-label="Masked machine operation" style={{ maxWidth: 180 }} value={o.maskedByMachineOpId ?? ''} onChange={e => store.editObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}>
-          <option value="">Any machine</option>
-          {machineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
-        </select>
-      ) : null}
-
       {!embedded ? (
         <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
+            <label className="field">Operation
+              <select id="obs-operation" value={o.operationId} onChange={e => store.editObs(o.id, { operationId: e.target.value })}>
+                {sortedOps(project).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Station
+              <select id="obs-station" value={o.stationId ?? ''} onChange={e => store.editObs(o.id, { stationId: e.target.value || undefined })}>
+                <option value="">— none —</option>
+                {project.stations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Operator
+              <select id="obs-operator" value={o.operatorId} onChange={e => store.editObs(o.id, { operatorId: e.target.value })}>
+                {project.operators.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field">Location
+              <select id="obs-location" value={o.locationId ?? ''} onChange={e => store.editObs(o.id, { locationId: e.target.value || undefined })}>
+                <option value="">— none —</option>
+                {project.locations.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(78px, 1fr) 52px auto auto', gap: 6, alignItems: 'end' }}>
+            <label className="field">Mode
+              <select id="obs-batchmode" style={{ width: '100%' }} value={o.batchMode} onChange={e => store.editObs(o.id, { batchMode: e.target.value as BatchMode, batchSize: e.target.value === 'one_piece' ? 1 : o.batchSize })}>
+                <option value="one_piece">One piece</option><option value="batch">Batch</option><option value="periodic">Periodic</option>
+              </select>
+            </label>
+            <label className="field">Batch<NumField id="obs-batchsize" int min={1} width={50} value={o.batchSize} onChange={v => store.editObs(o.id, { batchSize: v })} /></label>
+            <span className="small muted" style={{ paddingBottom: 5, whiteSpace: 'nowrap' }}>{(dur / Math.max(1, o.batchSize)).toFixed(2)} s/pc</span>
+            <div style={{ paddingBottom: 3 }}>
+              <Check id="chk-obs-masked-once" checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
+                onChange={b => store.editObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? machineOps[0]?.id) : undefined })}
+                label="Masked" />
+            </div>
+          </div>
+          {(o.maskedOnce || o.maskedByMachineOpId) && machineOps.length ? (
+            <select aria-label="Masked machine operation" style={{ maxWidth: 180 }} value={o.maskedByMachineOpId ?? ''} onChange={e => store.editObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}>
+              <option value="">Any machine</option>
+              {machineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
+            </select>
+          ) : null}
+
           <h4>Muda / optimization</h4>
           <div className="row wrap" id="obs-muda">
             {project.mudaTags.map(t => (
