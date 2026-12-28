@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
-import { defaultGovernance, emptyProject, uid } from '../data/defaults';
+import { defaultGovernance, defaultKaizen, emptyProject, uid } from '../data/defaults';
 import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
+import { remapPdcaActionForTarget } from '../engine/studyDiff';
 import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
@@ -371,6 +372,63 @@ export class StudyStore {
     copy.updatedAt = now;
     await this.loadProjectObject(copy);
     this.toast(`Duplicated study "${copy.name}"`);
+  }
+  /** Duplicate the current study as a clean sister-line template (0 observations/videos, selectable blocks). */
+  async duplicateAsTemplate(
+    newName?: string,
+    opts?: { keepOps?: boolean; keepResources?: boolean; keepLayout?: boolean; keepSopErgo?: boolean; keepPdca?: boolean },
+  ) {
+    const keepOps = opts?.keepOps ?? true;
+    const keepResources = opts?.keepResources ?? true;
+    const keepLayout = opts?.keepLayout ?? true;
+    const keepSopErgo = opts?.keepSopErgo ?? true;
+    const keepPdca = opts?.keepPdca ?? false;
+    const now = Date.now();
+    const copy: Project = JSON.parse(JSON.stringify(this.project));
+    copy.id = uid('study');
+    copy.name = newName?.trim() || `${this.project.name} — Line 2`;
+    copy.updatedAt = now;
+    copy.observations = [];
+    copy.videos = [];
+    copy.nextTakeSeq = 1;
+    copy.kaizen = defaultKaizen();
+    if (!keepResources) {
+      copy.stations = [];
+      copy.operators = [];
+      copy.locations = [];
+      copy.operations = copy.operations.map(o => ({
+        ...o,
+        defaultStationId: undefined,
+        defaultOperatorId: undefined,
+        locationId: undefined,
+      }));
+    }
+    if (!keepOps) {
+      copy.operations = [];
+      copy.variants = [];
+      copy.buffers = [];
+    } else if (!keepSopErgo) {
+      copy.operations = copy.operations.map(o => {
+        const next = { ...o };
+        delete next.sop;
+        delete next.ergo;
+        return next;
+      });
+    }
+    if (!keepLayout) {
+      copy.layout = { ...copy.layout, blocks: [] };
+    }
+    if (keepPdca) {
+      copy.kaizen.pdca = (this.project.kaizen.pdca ?? []).map(a =>
+        remapPdcaActionForTarget(a, this.project, copy, uid('pdca')),
+      );
+    }
+    await this.loadProjectObject(copy);
+    this.toast(`Created template "${copy.name}" (0 observations)`);
+  }
+  /** Load another local study from persistence without switching the active study. */
+  async loadProjectById(id: string): Promise<Project | null> {
+    return this.persistence.loadProject(id);
   }
   async saveProjectAs() {
     const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
@@ -1723,6 +1781,64 @@ export class StudyStore {
   }
   updatePdcaAction(id: string, patch: Partial<PdcaAction>) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).map(x => (x.id === id ? { ...x, ...patch } : x)) } }), `pdca:${id}:${Object.keys(patch).join(',')}`);
+  }
+  /** Import selected PDCA actions from another study as Yokoten copies (remapped ops/Mudas, enabled=false). */
+  importPdcaFromProject(source: Project, actionIds: string[]): number {
+    const idSet = new Set(actionIds);
+    const existingKeys = new Set((this.project.kaizen.pdca ?? []).map(x => x.sharedGroupId || x.id));
+    const toImport = (source.kaizen.pdca ?? []).filter(a => {
+      if (!idSet.has(a.id)) return false;
+      const key = a.sharedGroupId || a.id;
+      return !existingKeys.has(key);
+    });
+    if (!toImport.length) {
+      this.toast('Selected PDCA actions are already linked');
+      return 0;
+    }
+    const mapped = toImport.map(a => remapPdcaActionForTarget(a, source, this.project, uid('pdca')));
+    this.commit(p => ({
+      ...p,
+      kaizen: { ...p.kaizen, pdca: [...(p.kaizen.pdca ?? []), ...mapped] },
+    }));
+    this.toast(`Imported ${mapped.length} Yokoten PDCA action${mapped.length > 1 ? 's' : ''} from "${source.name}"`);
+    return mapped.length;
+  }
+  /** Bidirectional Yokoten: deploy selected PDCA actions from the active study into another local study in persistence. */
+  async deployPdcaToLocalProject(targetProjectId: string, actionIds: string[]): Promise<Project | null> {
+    const target = await this.persistence.loadProject(targetProjectId);
+    if (!target) return null;
+    const idSet = new Set(actionIds);
+    const existingKeys = new Set((target.kaizen.pdca ?? []).map(x => x.sharedGroupId || x.id));
+    const toDeploy = (this.project.kaizen.pdca ?? []).filter(a => {
+      if (!idSet.has(a.id)) return false;
+      const key = a.sharedGroupId || a.id;
+      return !existingKeys.has(key);
+    });
+    if (!toDeploy.length) {
+      this.toast(`Already linked in "${target.name}"`);
+      return target;
+    }
+    const mapped = toDeploy.map(a => remapPdcaActionForTarget(a, this.project, target, uid('pdca')));
+    const updatedTarget: Project = {
+      ...target,
+      updatedAt: Date.now(),
+      kaizen: {
+        ...target.kaizen,
+        pdca: [...(target.kaizen.pdca ?? []), ...mapped],
+      },
+    };
+    await this.persistence.saveProject(updatedTarget);
+    this.toast(`Deployed ${mapped.length} Yokoten action${mapped.length > 1 ? 's' : ''} to "${target.name}"`);
+    return updatedTarget;
+  }
+  /** Manually link an existing Target PDCA action with a Base PDCA action as a common Yokoten group. */
+  linkPdcaAsCommon(targetActionId: string, baseAction: PdcaAction, originStudyName: string) {
+    this.updatePdcaAction(targetActionId, {
+      sharedGroupId: baseAction.sharedGroupId || baseAction.id,
+      originStudyName: baseAction.originStudyName || originStudyName,
+      sharedCapex: true,
+    });
+    this.toast(`Linked "${baseAction.title}" as common Yokoten action`);
   }
   deletePdcaAction(id: string) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, pdca: (p.kaizen.pdca ?? []).filter(x => x.id !== id) } }));

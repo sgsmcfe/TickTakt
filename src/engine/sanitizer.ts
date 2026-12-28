@@ -348,6 +348,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(smedEffect ? { smedEffect } : {}),
       ...(vsmEffect ? { vsmEffect } : {}),
       ...(simLink ? { simLink } : {}),
+      ...(optStr(a.sharedGroupId) ? { sharedGroupId: String(a.sharedGroupId) } : {}),
+      ...(optStr(a.originStudyName) ? { originStudyName: String(a.originStudyName) } : {}),
+      ...(typeof a.sharedCapex === 'boolean' ? { sharedCapex: a.sharedCapex } : {}),
     };
   }), 'pdca');
   const scenarios = dedupe(arr(kr.scenarios).map((s, idx) => {

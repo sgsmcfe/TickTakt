@@ -582,11 +582,11 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 
 **Why this methodological choice?** TickTakt runs a single consolidated master ledger (`evaluatePdcaPortfolio`) that re-evaluates the full plant engines with all active `Sim ☑` cards simultaneously—guaranteeing **zero double counting**—while computing each card’s marginal contribution by leave-one-out delta.
 
-**Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, and Capacity. Feeds: Executive Overview, Compare T0/T1, and Excel.
+**Cross-module data flow:** Receives cards from: Mudas (`muda_note`), Yamazumi, PERT, SMED (`smedEffect`), Spaghetti (`walking`), Mini-VSM (`vsmEffect`), Ergonomics, Capacity, and **Yokoten Import** (sister lines). Feeds: Executive Overview, Compare T0/T1 & Multi-Line, and Excel.
 
 **How to use this module properly:**
-1. Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, or add a custom card (+ Add PDCA).
-2. Fill in CAPEX, Annual OPEX, P / D / C / A status, owner, and due date for each action.
+1. Review every Kaizen card originating from Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics, and Capacity, add a custom card (+ New PDCA), or copy actions from a sister line via "Import PDCA (Yokoten)…" (Toyota horizontal deployment / Yokoten, Liker, 2004).
+2. Fill in CAPEX, P / D / C / A status, owner, and due date for each action (for Yokoten cards, keep "Shared CapEx (1×)" checked when an investment serves both lines).
 3. Check "Include in Sim" on candidate actions and toggle Sim (top-right) to inspect consolidated impact on Bottleneck, annual hours saved, ROI (%), and Payback (months).
 4. Promote verified actions to A (Act / Standardized) once deployed on the shopfloor and export the portfolio to Excel (.xlsx).
 
@@ -659,15 +659,15 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 **Why this module?** Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`code` or `name`), and side-by-side **Yamazumi**, **Mini-VSM**, and **Spaghetti** charts (Base left vs. Target right) so engineers visually verify line rebalancing, WIP reduction, and A* walking-path shortening at a glance.
+**Why this methodological choice?** The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`id` or `name`, including target-only operations), side-by-side **Yamazumi** (sharing a common Y-axis scale with independent Takt lines), **Mini-VSM**, and **Spaghetti** charts, plus a consolidated **PDCA / Yokoten** ledger with combined ROI and deduplicated CapEx.
 
-**Cross-module data flow:** Reads: Active study (Measured or Sim) + Imported baseline `.ticktakt.json` (T0).
+**Cross-module data flow:** Reads: Active study (Measured or Sim) + Local sister study (direct selector) or Imported `.ticktakt.json` snapshot.
 
 **How to use this module properly:**
-1. Pick the comparison mode: Active Study (Sim) vs. Measured Baseline (T0) internally, or Import .ticktakt.json to diff two separate field studies (T0 vs. T1).
-2. Check or uncheck Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted in local preferences.
-3. Expand "Filters" to filter by Category, Operator, or Station (Operations table, Yamazumi, and Spaghetti filter directly; Mini-VSM preserves full end-to-end Lead Time while highlighting matching stations).
-4. Print or export after deploying Kaizen changes on the shopfloor (T1) to visually and numerically prove realized gains against T0.
+1. To start a sister line, use "File → Duplicate as template (0 obs)…" then capture Line 2 observations.
+2. Pick the comparison source: Active Study (Sim) vs. Baseline (T0), Local Study Selector (Line 1 vs. Line 2 without .json export), or Import .ticktakt.json.
+3. Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.
+4. In "Consolidated PDCA & Shared Actions (Yokoten)", deploy actions bidirectionally (→/←), manually link existing actions, and toggle "Shared 1×" to avoid double-counting shared CapEx.
 
 **Key formulas:**
 ```text

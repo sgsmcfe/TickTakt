@@ -11,12 +11,12 @@ const niceMax = (v: number) => {
 const ticks = (max: number, n = 5) => Array.from({ length: n + 1 }, (_, i) => (max / n) * i);
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function YamazumiChart({ bars, taktSec, targetSec, fmt, onDropOp, onClickSeg, opName, highlightKey, ergoColors, id }: {
-  bars: YamBar[]; taktSec: number; targetSec?: number; fmt: (s: number) => string;
+export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp, onClickSeg, opName, highlightKey, ergoColors, id }: {
+  bars: YamBar[]; taktSec: number; targetSec?: number; maxSec?: number; fmt: (s: number) => string;
   onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; ergoColors?: Record<string, string>; id?: string;
 }) {
   const W = 900; const H = 420; const m = { l: 56, r: 20, t: 24, b: 70 };
-  const max = niceMax(Math.max(taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)), 1) * 1.1);
+  const max = niceMax(Math.max(maxSec ?? 0, taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0)), 1) * 1.1);
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const bw = bars.length ? Math.min(90, (iw / bars.length) * 0.62) : 40;
   const y = (v: number) => m.t + ih - (v / max) * ih;
