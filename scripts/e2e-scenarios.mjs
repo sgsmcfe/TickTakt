@@ -1265,7 +1265,7 @@ try {
     await step(9, 'Filter PDCA cards by phase P -> D -> All', async () => {
       const firstPhaseGroup = page.locator('[data-pdca-card]').first();
       await firstPhaseGroup.locator('[aria-label="PDCA phase"] button', { hasText: /^D$/ }).click();
-      await page.locator('#view-pdca button:has-text("D (")').click();
+      await page.locator('#view-pdca button', { hasText: /^D \(/ }).click();
       await page.locator('#view-pdca button:has-text("All")').first().click();
     });
 

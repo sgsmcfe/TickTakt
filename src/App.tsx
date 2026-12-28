@@ -317,6 +317,11 @@ export function App() {
         {ui.toast ? (
           <div className="toast" id="toast">
             <span>{ui.toast}</span>
+            {ui.toastAction ? (
+              <button type="button" className="btn sm ghost toast-action" style={{ color: 'inherit', borderColor: 'currentColor', padding: '1px 7px' }} onClick={() => { ui.toastAction?.onClick(); store.clearToast(); }}>
+                {ui.toastAction.label}
+              </button>
+            ) : null}
             <button type="button" className="toast-close" aria-label="Dismiss notification" onClick={() => store.clearToast()}>✕</button>
           </div>
         ) : null}

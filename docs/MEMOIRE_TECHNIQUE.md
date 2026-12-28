@@ -140,13 +140,13 @@ t_unit_batch = t_raw / batchSize
 **Cross-module data flow:** Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.
 
 **How to use this module properly:**
-1. Pick your capture mode in the context bar: Video Timing (local video or built-in demo) or Live Stopwatch (0 video required for live Gemba timing).
-2. Set the Focus scope (All, Time Study, SMED) and operator routing (Auto routes to the operation default operator; Override forces the selected operator).
-3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing), then start playback or the live stopwatch and press A–Z at each transition; with Auto-Chain (`Enter`), ending one element immediately starts the next.
-4. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead, or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
-5. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed — every observation keeps an immutable take anchor (V#-T#### or LIVE#-T####).
-6. Click any observation in the timeline or Lap Feed to fine-tune `Dur. (s)` (`#obs-dur`) directly, adjust Start / End (`±1s`), or Link adjacent takes in the inspector.
-7. Adjust the ruler scale directly in the Timeline window header (`0,5s / 1s / 5s / 15s / 30s / 1m / 5m / 30m`, `−/+`, `Fit`, or `Ctrl+Wheel`).
+1. Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).
+2. Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).
+3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.
+4. Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.
+5. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
+6. Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.
+7. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.
 
 **Key formulas:**
 ```text
@@ -156,7 +156,7 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 ```
 
 **Worked example — Interrupted take (Split & Link) & isolated multi-Muda notes:**
-1. An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: Split divides it and keeps segments linked via `segmentGroupId`.
+1. An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: `Alt+X` (choice `1` · Linked segments) divides it and keeps segments linked via `segmentGroupId`.
 2. Statistics collapses linked fragments (6.0 + 9.0 = 15.0 s) into 1 logical cycle.
 3. Tagging Transport ("Cart wait") then Motion ("Tool far") stores independent entries in `mudaNotes` for separate Pareto tracking.
 
@@ -170,7 +170,7 @@ segmentGroupId: sums raw durations of linked fragments before dividing by batchS
 - Video timestamp resolution depends on browser frame step (~16–33 ms).
 
 **Best practices:**
-- Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
+- Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, `Delete` to delete (with Undo toast), and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
 - Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.
 
 <a id="mod-settings"></a>

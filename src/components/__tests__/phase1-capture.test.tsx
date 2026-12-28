@@ -103,8 +103,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
     // Variant A Capture Context pill & Filters button in #context-bar, Follow Playhead + Zoom in Options popover
     const ctxText = container.querySelector('#context-bar')!.textContent ?? '';
-    expect(ctxText).toContain('Prochains chronos affectés à : Auto');
-    expect(ctxText).toContain('Filtres');
+    expect(ctxText).toContain('Next takes assigned to: Auto');
+    expect(ctxText).toContain('Filters');
     fireEvent.click(container.querySelector('#btn-ctx-options')!);
     expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #sel-tl-scale')).not.toBeNull();
@@ -970,5 +970,167 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.change(obsStart, { target: { value: String(updated.endSec + 2) } });
     updated = store.state.project.observations.find(o => o.id === manualObsId)!;
     expect(updated.startSec).toBeCloseTo(updated.endSec - 8.0, 2);
+  });
+
+  it('isolates Phase 1 hotkeys when #settings-drawer or dialogs are open', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Modal Guard'); });
+    act(() => { store.quickAddOperation('Op One'); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    const op = store.state.project.operations[0]!;
+    act(() => { store.toggleCapture(op.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op.id]);
+
+    // Open settings drawer
+    fireEvent.click(container.querySelector('#btn-autosave')!);
+    expect(container.querySelector('#settings-drawer')).not.toBeNull();
+
+    // Pressing 'a' or 'Escape' while #settings-drawer is open must NOT toggle/cancel open capture
+    fireEvent.keyDown(window, { key: 'a', code: 'KeyA' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op.id]);
+  });
+
+  it('prompts Alt+X split choice dialog for linked segments vs 2 separate takes', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Split Choice'); });
+    act(() => { store.quickAddOperation('Op Split'); });
+    const op = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+
+    act(() => { store.addManualObservation(op.id, 10); });
+    const obs = store.state.project.observations.at(-1)!;
+    act(() => {
+      store.selectObservation(obs.id);
+      store.media.seek((obs.startSec + obs.endSec) / 2);
+    });
+
+    // Trigger Alt+X -> opens #split-choice-dialog
+    fireEvent.keyDown(window, { key: 'x', code: 'KeyX', altKey: true });
+    expect(container.querySelector('#split-choice-dialog')).not.toBeNull();
+
+    // Choose Linked Segments (#btn-split-linked)
+    fireEvent.click(container.querySelector('#btn-split-linked')!);
+    expect(container.querySelector('#split-choice-dialog')).toBeNull();
+    const linked = store.state.project.observations.filter(o => o.operationId === op.id);
+    expect(linked).toHaveLength(2);
+    expect(linked[0]!.segmentGroupId).toBeTruthy();
+    expect(linked[0]!.segmentGroupId).toBe(linked[1]!.segmentGroupId);
+
+    // Trigger Alt+X again on first half and choose Separate Takes (#btn-split-separate)
+    act(() => {
+      store.selectObservation(linked[0]!.id);
+      store.media.seek((linked[0]!.startSec + linked[0]!.endSec) / 2);
+    });
+    fireEvent.keyDown(window, { key: 'x', code: 'KeyX', altKey: true });
+    fireEvent.click(container.querySelector('#btn-split-separate')!);
+    const afterSep = store.state.project.observations.filter(o => o.operationId === op.id);
+    expect(afterSep).toHaveLength(3);
+    const segIds = afterSep.map(o => o.segmentGroupId).filter(Boolean);
+    expect(segIds.length).toBeLessThan(3);
+  });
+
+  it('ignores Backspace deletion, supports Delete with #toast Undo button, and honors confirmBeforeDelete', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Delete Guard'); });
+    act(() => { store.quickAddOperation('Op Del'); });
+    const op = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+    act(() => { store.addManualObservation(op.id, 4); });
+    const obs = store.state.project.observations.at(-1)!;
+    act(() => { store.selectObservation(obs.id); });
+
+    // Backspace must NOT delete
+    fireEvent.keyDown(window, { key: 'Backspace' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+
+    // Delete deletes and shows Undo button in #toast
+    act(() => { store.setPrefs({ confirmBeforeDelete: false }); });
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(false);
+    const undoBtn = container.querySelector('#toast .toast-action') as HTMLButtonElement | null;
+    expect(undoBtn).not.toBeNull();
+    fireEvent.click(undoBtn!);
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+
+    // confirmBeforeDelete = true asks confirmation
+    act(() => {
+      store.setPrefs({ confirmBeforeDelete: true });
+      store.selectObservation(obs.id);
+    });
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(true);
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(store.state.project.observations.some(o => o.id === obs.id)).toBe(false);
+    confirmSpy.mockRestore();
+  });
+
+  it('guards active openCaptures on video switch and Parallel -> Single with #active-capture-confirm-dialog', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Capture Guard'); });
+    act(() => {
+      store.quickAddOperation('Op G1');
+      store.quickAddOperation('Op G2');
+      store.addVideo(new File([''], 'Video 1.mp4', { type: 'video/mp4' }), 30);
+      store.addVideo(new File([''], 'Video 2.mp4', { type: 'video/mp4' }), 30);
+    });
+    const v1 = store.state.project.videos[0]!;
+    const v2 = store.state.project.videos[1]!;
+    const op1 = store.state.project.operations[0]!;
+    const op2 = store.state.project.operations[1]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    act(() => { store.setActive({ activeVideoId: v1.id }); });
+
+    // Enable Parallel mode and open 2 captures
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    act(() => {
+      store.toggleCapture(op1.id);
+      store.media.seek(1.0);
+      store.toggleCapture(op2.id);
+      store.media.seek(2.5);
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(2);
+
+    // Clicking Parallel -> Single opens guard dialog; Stay keeps both open
+    fireEvent.click(container.querySelector('#btn-capture-parallel')!);
+    expect(container.querySelector('#active-capture-confirm-dialog')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-guard-stay')!);
+    expect(store.state.ui.captureParallel).toBe(true);
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(2);
+
+    // Switching video V1 -> V2 opens guard dialog; Save & Switch closes captures and switches to V2
+    fireEvent.change(container.querySelector('#sel-video')!, { target: { value: v2.id } });
+    expect(container.querySelector('#active-capture-confirm-dialog')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-guard-save')!);
+    expect(store.state.ui.activeVideoId).toBe(v2.id);
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+    expect(store.state.project.observations.filter(o => o.videoId === v1.id)).toHaveLength(2);
+  });
+
+  it('provides #btn-autopause-quick toggle, disables #btn-next-step at 0 ops, and supports #btn-sample-demo-ready onboarding', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Cold Start'); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    // 0 ops -> #btn-next-step disabled
+    const nextBtn = container.querySelector('#btn-next-step') as HTMLButtonElement;
+    expect(nextBtn.disabled).toBe(true);
+
+    // #btn-autopause-quick toggles ui.autoPause
+    const beforePause = store.state.ui.autoPause;
+    fireEvent.click(container.querySelector('#btn-autopause-quick')!);
+    expect(store.state.ui.autoPause).toBe(!beforePause);
+
+    // #btn-sample-demo-ready adds demo video + 3 starter ops
+    const readyBtn = container.querySelector('#btn-sample-demo-ready') as HTMLButtonElement;
+    expect(readyBtn).not.toBeNull();
+    fireEvent.click(readyBtn);
+    expect(store.state.project.videos.length).toBeGreaterThanOrEqual(1);
+    expect(store.state.project.operations.length).toBe(3);
+    expect((container.querySelector('#btn-next-step') as HTMLButtonElement).disabled).toBe(false);
   });
 });
