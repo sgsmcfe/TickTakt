@@ -547,6 +547,12 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .obs-mini-ruler { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.714rem; color: var(--text-3); padding: 0 2px; }
 .obs-mini-pill-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; min-width: 0; }
 .obs-mini-pill { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--accent); background: var(--panel); box-shadow: var(--shadow-sm); max-width: 100%; min-width: 0; }
+.lap-play-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; min-height: 24px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--border); font-family: var(--mono); font-weight: 700; font-size: 0.786rem; color: var(--text); cursor: pointer; flex-shrink: 0; }
+.lap-play-pill:hover { border-color: var(--accent); }
+.lap-inline-btn { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; min-height: 22px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; max-width: 100%; min-width: 0; font-size: inherit; }
+.lap-inline-btn:hover { border-color: var(--border); background: var(--panel-2); }
+.lap-meta-pill { border: 1px solid var(--border); background: var(--panel-2); font-size: 0.75rem; color: var(--text-2); }
+.lap-meta-select { padding: 1px 4px; min-height: 22px; font-size: 0.75rem; }
 .layout-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .layout-thumb-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text-2); cursor: pointer; font-size: 0.75rem; }
 .layout-thumb-btn:hover { border-color: var(--accent); color: var(--text); }

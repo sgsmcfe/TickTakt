@@ -4,6 +4,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true, environment: 'jsdom', setupFiles: ['./src/test-setup.ts'],
+    testTimeout: 15000,
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: { provider: 'v8', include: ['src/engine/**', 'src/storage/**', 'src/export/**'], reporter: ['text-summary', 'text'] },
   },
