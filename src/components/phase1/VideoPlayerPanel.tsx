@@ -459,27 +459,6 @@ export function VideoPlayerPanel() {
               <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
                 {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
               </select>
-              <button
-                type="button"
-                id="btn-video-loop"
-                className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
-                aria-pressed={ui.videoLoop}
-                onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
-                data-tip="Loop playback over selected clip or active loop scope range (Cyclic / Cyclic+SMED / All)"
-              >
-                Loop
-              </button>
-              <select
-                id="sel-loop-scope"
-                aria-label="Loop scope"
-                value={ui.loopScope}
-                onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
-                data-tip="Scope used by both Enter capture loop and video playback loop"
-              >
-                <option value="cyclic">Cyclic</option>
-                <option value="cyclic_smed">Cyclic+SMED</option>
-                <option value="all">All ops</option>
-              </select>
               {inPopout ? (
                 <>
                   <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">

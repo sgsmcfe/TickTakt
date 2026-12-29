@@ -150,11 +150,9 @@ export function ContextBar() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [optOpen, setOptOpen] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const optRef = useRef<HTMLDivElement>(null);
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
   const activeLocation = project.locations.find(l => l.id === ui.activeLocationId);
@@ -162,20 +160,19 @@ export function ContextBar() {
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!captureOpen && !filtersOpen && !menuOpen && !optOpen) return;
+    if (!captureOpen && !filtersOpen && !menuOpen) return;
     const h = (e: MouseEvent) => {
       if (captureOpen && captureRef.current && !captureRef.current.contains(e.target as Node)) setCaptureOpen(false);
       if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-      if (optOpen && optRef.current && !optRef.current.contains(e.target as Node)) setOptOpen(false);
     };
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); setOptOpen(false); }
+      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); }
     };
     window.addEventListener('mousedown', h);
     window.addEventListener('keydown', k);
     return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
-  }, [captureOpen, filtersOpen, menuOpen, optOpen]);
+  }, [captureOpen, filtersOpen, menuOpen]);
 
   const totalOpsCount = useMemo(() => sortedOps(project).length, [project]);
   const visibleCount = useMemo(
@@ -245,7 +242,7 @@ export function ContextBar() {
           id="btn-ctx-capture"
           className={`btn sm ${hasCaptureOverride || captureOpen ? 'primary' : ''}`}
           aria-expanded={captureOpen}
-          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setMenuOpen(false); }}
           title={tr(lang, 'p1.ctx.assignTip')}
         >
           <span>{tr(lang, 'p1.ctx.assignLabel')} <b>{captureSummary}</b> ▾</span>
@@ -337,13 +334,13 @@ export function ContextBar() {
           id="btn-ctx-filters"
           className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
           aria-expanded={filtersOpen}
-          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setOptOpen(false); setMenuOpen(false); }}
+          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setMenuOpen(false); }}
           title={tr(lang, 'p1.ctx.filtersTip')}
         >
           <Icon name="filter" size={12} />
           <span>{tr(lang, 'p1.ctx.filters')}</span>
           {chips.length > 0 ? <span className="badge mono">{chips.length}</span> : null}
-          <span>▾</span>
+          <span> ▾</span>
         </button>
         {filtersOpen ? (
           <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 320, maxWidth: '90vw', maxHeight: '70vh', overflowY: 'auto', padding: 10, gap: 10 }}>
@@ -427,6 +424,32 @@ export function ContextBar() {
         ) : null}
       </div>
 
+      <span className="ctx-divider" aria-hidden="true" />
+
+      <div className="ctx-loop-group" id="ctx-loop-module">
+        <button
+          type="button"
+          id="btn-video-loop"
+          className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
+          aria-pressed={ui.videoLoop}
+          onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
+          title={lang === 'fr' ? 'Boucler la lecture sur la prise sélectionnée ou le périmètre choisi' : 'Loop playback over selected clip or active loop scope'}
+        >
+          🔁 {tr(lang, 'p1.ctx.loop')}
+        </button>
+        <select
+          id="sel-loop-scope"
+          aria-label="Loop scope"
+          value={ui.loopScope}
+          onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
+          title={lang === 'fr' ? 'Périmètre utilisé pour la boucle vidéo et la boucle Entrée' : 'Scope used by both Enter capture loop and video playback loop'}
+        >
+          <option value="cyclic">{tr(lang, 'p1.ctx.loopCyclic')}</option>
+          <option value="cyclic_smed">{tr(lang, 'p1.ctx.loopCyclicSmed')}</option>
+          <option value="all">{tr(lang, 'p1.ctx.loopAll')}</option>
+        </select>
+      </div>
+
       <div className="ctx-scroll">
         {chips.map(ch => (
           <button key={ch.key} type="button" className="ctx-chip" data-remove-filter={ch.key} onClick={ch.onRemove} title={`${lang === 'fr' ? 'Retirer le filtre' : 'Remove filter'} ${ch.label}`}>
@@ -463,26 +486,6 @@ export function ContextBar() {
           {ui.drawerOpen ? (lang === 'fr' ? 'Masquer Prises' : 'Close Feed') : (lang === 'fr' ? 'Ouvrir Prises' : 'Open Feed')}
         </button>
       ) : null}
-      <div ref={optRef} style={{ position: 'relative', flexShrink: 0 }}>
-        <button type="button" className={`btn sm ${optOpen ? 'primary' : ''}`} id="btn-ctx-options" onClick={() => setOptOpen(o => !o)} title={lang === 'fr' ? 'Options de capture et timeline (Enchaîner, Auto-Pause, Suivre tête, Périmètre)' : 'Capture & timeline options (Auto-Chain, Auto-Pause, Follow Playhead, Scope)'}>
-          <Icon name="settings" size={12} /> {tr(lang, 'p1.ctx.options')} ▾
-        </button>
-        {optOpen ? (
-          <div id="ctx-options-popover" className="card col" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 240, padding: 10, gap: 8 }}>
-            <Check id="chk-autochain" checked={ui.autoChain} onChange={b => store.setUiFlag({ autoChain: b })} label={lang === 'fr' ? 'Enchaîner étape suivante' : 'Auto-Chain next step'} />
-            <Check id="chk-autopause" checked={ui.autoPause} onChange={b => store.setUiFlag({ autoPause: b })} label={lang === 'fr' ? 'Auto-Pause à l’arrêt' : 'Auto-Pause on Stop'} />
-            <Check id="chk-follow-playhead" checked={ui.followPlayhead} onChange={b => store.setUiFlag({ followPlayhead: b })} label={lang === 'fr' ? 'Suivre la tête de lecture' : 'Follow Playhead'} />
-            <label className="row small" style={{ gap: 6, justifyContent: 'space-between' }}>
-              <span className="muted">{tr(lang, 'p1.ctx.scope')}</span>
-              <select id="sel-capture-scope" value={ui.captureScope} onChange={e => store.setUiFlag({ captureScope: e.target.value as 'all' | 'time_study' | 'smed' })}>
-                <option value="all">{tr(lang, 'p1.ctx.scopeAll')}</option>
-                <option value="time_study">{tr(lang, 'p1.ctx.scopeTime')}</option>
-                <option value="smed">{tr(lang, 'p1.ctx.scopeSmed')}</option>
-              </select>
-            </label>
-          </div>
-        ) : null}
-      </div>
       <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button type="button" className={`btn sm ${menuOpen ? 'primary' : ''}`} id="btn-layout-menu" onClick={() => setMenuOpen(o => !o)}
           title={tr(lang, 'p1.ctx.layoutTitle')}>
@@ -955,6 +958,15 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               }
             }}
           >Auto</button>
+          <button
+            type="button"
+            id="chk-follow-playhead"
+            className={`btn sm ${ui.followPlayhead ? 'primary' : 'ghost'}`}
+            aria-pressed={ui.followPlayhead}
+            aria-label={lang === 'fr' ? 'Suivre la tête de lecture' : 'Follow Playhead'}
+            title={lang === 'fr' ? 'Suivre automatiquement la tête de lecture dans la timeline' : 'Automatically scroll timeline to follow the playhead'}
+            onClick={() => store.setUiFlag({ followPlayhead: !ui.followPlayhead })}
+          >⌖ {tr(lang, 'p1.tl.follow')}</button>
         </div>
         {isMain ? (
           <div className="row" style={{ gap: 2, flexShrink: 0 }}>
@@ -1032,7 +1044,18 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                   {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
                   {hotkey ? <span className="badge mono tl-keycap" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
                   <span className="tl-label-text">{l.label}</span>
-                  {isSmed ? <span className="badge nnva" data-tip="SMED changeover step"><Icon name="bolt" size={10} /> SMED {smedType}</span> : op?.scope === 'off_cycle' ? <span className="badge" data-tip="Off-cycle operation">OFF</span> : null}
+                  {isSmed ? (
+                    <span
+                      className={`tl-smed-pill ${smedType === 'EXT' ? 'external' : 'internal'}`}
+                      data-tip={smedType === 'EXT'
+                        ? (lang === 'fr' ? 'SMED Externe (temps masqué)' : 'SMED External (running / masked)')
+                        : (lang === 'fr' ? 'SMED Interne (machine à l’arrêt)' : 'SMED Internal (machine stopped)')}
+                    >
+                      {smedType === 'EXT' ? 'E' : 'I'}
+                    </span>
+                  ) : op?.scope === 'off_cycle' ? (
+                    <span className="tl-smed-pill offcycle" data-tip={lang === 'fr' ? 'Opération hors-cycle' : 'Off-cycle operation'}>O</span>
+                  ) : null}
                   <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
                     {`${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`}
                   </span>

@@ -390,7 +390,6 @@ const LapCard = memo(function LapCard({
 
         <span className="spacer" />
         <span className="mono">{timecode(o.startSec)} → {timecode(o.endSec)}</span>
-        {o.takeCode ? <span className="badge mono faint" id={inlineActive ? 'obs-take-code' : undefined} title="Identifiant unique de prise">{o.takeCode}</span> : null}
       </div>
 
       <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 3, marginTop: 6 }}>
@@ -441,7 +440,6 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const lang = ui.prefs.lang ?? 'fr';
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const [expandedId, setExpandedId] = useState<string | undefined>(ui.selectedObsId);
-  const [showShortcuts, setShowShortcuts] = useState(false);
 
   useEffect(() => {
     if (ui.selectedObsId && ui.selectedObsIds.length <= 1) {
@@ -510,9 +508,6 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
       <div className="row feed-header">
         <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr(lang, 'p1.feed.header')} ({sessionObs.length})</b>
         {obsCount > 1 ? <span className="badge mono" style={{ flexShrink: 0 }}>{obsCount}</span> : null}
-        <button type="button" className={`btn sm ${showShortcuts ? 'primary' : 'ghost'} pane-chrome-icon`} id="btn-toggle-shortcuts" style={{ flexShrink: 0 }}
-          aria-label={lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}
-          title={lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'} onClick={() => setShowShortcuts(v => !v)}>?</button>
         {!inDrawer ? (
           isPopout ? (
             <button type="button" className="btn sm primary" id="btn-dock-feed-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ feedPopout: 'docked' })} title={lang === 'fr' ? 'Réancrer le panneau Prises' : 'Dock Feed'}>↙ {lang === 'fr' ? 'Réancrer' : 'Dock'}</button>
@@ -534,15 +529,6 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
         ) : null}
       </div>
       <div style={{ padding: 12, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto' }}>
-        {showShortcuts ? (
-          <div className="card" style={{ boxShadow: 'none', padding: 8 }}>
-            <h4 style={{ margin: '0 0 6px 0' }}>{lang === 'fr' ? 'Raccourcis clavier' : 'Keyboard shortcuts'}</h4>
-            <table className="t small"><tbody>
-              {shortcutRows(lang).map(([k, v]) => <tr key={k}><td className="mono">{k}</td><td>{v}</td></tr>)}
-            </tbody></table>
-          </div>
-        ) : null}
-
         {ui.selectedObsIds.length > 1 ? (
           ui.obsPopupOpen ? (
             <div className="card col" style={{ boxShadow: 'none', padding: 8, gap: 6 }}>
@@ -743,7 +729,6 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
       {!embedded ? (
         <div className="row wrap">
           <h3 className="grow">{op?.name ?? 'Operation'}</h3>
-          <span className="badge mono" id="obs-take-code" title="Identifiant unique immuable de prise">{o.takeCode ?? o.id}</span>
           <span className="mono">{dur.toFixed(2)} s</span>
           <button type="button" className="btn sm" onClick={() => store.media.seek(o.startSec)} title="Go to start">▶ Start</button>
         </div>
@@ -766,6 +751,31 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           <label className="field">Dur. (s)<NumField id="obs-dur" value={+dur.toFixed(2)} min={0.05} width={58} onChange={v => store.editObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })} /></label>
           <label className="field">Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
           <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={58} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec + 0.05) })} /></label>
+        </div>
+        <div className="obs-link-row" id="obs-segment-link">
+          <span className="small muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+            <Icon name="link" size={12} /> {lang === 'fr' ? 'Lier' : 'Link'}
+          </span>
+          {o.segmentGroupId ? (() => {
+            const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
+            const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
+            return (
+              <>
+                <span className="badge good">{group.length} · {total.toFixed(1)}s</span>
+                <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>
+                  {lang === 'fr' ? 'Délier' : 'Unlink'}
+                </button>
+              </>
+            );
+          })() : null}
+          {peers.length > 0 ? (
+            <select id="sel-link-segment" className="grow" style={{ minWidth: 0 }} aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
+              <option value="">{lang === 'fr' ? (o.segmentGroupId ? '+ Lier un autre…' : 'Lier avec…') : (o.segmentGroupId ? '+ Link another…' : 'Link with…')}</option>
+              {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
+            </select>
+          ) : !o.segmentGroupId ? (
+            <span className="small faint">{lang === 'fr' ? '1 seule prise sur cette op.' : 'Only 1 take on this op.'}</span>
+          ) : null}
         </div>
 
         <div style={{ paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -850,27 +860,6 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           </div>
         </div>
       </div>
-
-      {(o.segmentGroupId || peers.length > 0) ? (
-        <div className="row wrap" id="obs-segment-link" style={{ gap: 4 }}>
-          {o.segmentGroupId ? (() => {
-            const group = project.observations.filter(x => x.operationId === o.operationId && x.segmentGroupId === o.segmentGroupId);
-            const total = group.reduce((s, x) => s + Math.max(0, x.endSec - x.startSec), 0);
-            return (
-              <>
-                <span className="badge good"><Icon name="link" size={11} /> {group.length} · {total.toFixed(1)}s</span>
-                <button type="button" className="btn sm ghost" id="btn-unlink-seg" onClick={() => store.unlinkObservationSegment(o.id)}>Unlink</button>
-              </>
-            );
-          })() : null}
-          {peers.length ? (
-            <select id="sel-link-segment" style={{ maxWidth: 150 }} aria-label="Link segment" value="" onChange={e => { if (e.target.value) store.linkObservationSegments(o.id, e.target.value); }}>
-              <option value="">Link segment…</option>
-              {peers.map(x => <option key={x.id} value={x.id}>{timecode(x.startSec)} → {timecode(x.endSec)} ({(x.endSec - x.startSec).toFixed(1)} s){x.cycleIndex !== undefined ? ` · #${x.cycleIndex + 1}` : ''}</option>)}
-            </select>
-          ) : null}
-        </div>
-      ) : null}
 
       {!embedded ? (
         <>
