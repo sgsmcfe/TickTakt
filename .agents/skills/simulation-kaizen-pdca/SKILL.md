@@ -32,6 +32,9 @@ description: >-
 - **Grouped `(Muda + Note)` PDCA (`muda_note`)**: Upserts **one unified PDCA card** across all matching occurrences (`mudaNotes` per-tag map vs legacy `note`), updating Pareto (`computeSimulatedPareto`), Yamazumi, and PDCA ROI dynamically.
 - **VSM Buffer Edits in Sim**: Never mutate `project.buffers` when `simMode` is ON — route edits through `vsmBufferOverrides` / `simBuffers` so toggling back to Measured restores 100% of Current state.
 - **Demo B Invariants**: If touching `pdca.ts`, `smed.ts`, `yamazumi.ts`, or `demoEvPack.ts`, read [`references/demo-and-pdca-invariants.md`](./references/demo-and-pdca-invariants.md) first.
+- **Sister-Line Template & Yokoten PDCA (`SCHEMA_VERSION = 1`)**:
+  - `PdcaAction` optional Yokoten fields (`sharedGroupId`, `originStudyName`, `sharedCapex`) are sanitized in `sanitizer.ts`. Pure helpers live in `src/engine/studyDiff.ts` (`compareStudies` with `presence: 'both' | 'base_only' | 'target_only'`, `remapPdcaActionForTarget` with `enabled: false`, `comparePdcaPortfolios` deduplicating `sharedCapex !== false` via `max(base, target)`).
+  - `StudyStore.duplicateAsTemplate` must always reset `copy.kaizen = defaultKaizen()` (never a partial literal missing `virtualBars: []`), and `Project` has no `liveSessions` property. In tests, refresh `ui.projects` with `await store.flushSave()` (not private `store.setUi`).
 
 ## 4. Fast Targeted Iteration Commands
 ```bash
