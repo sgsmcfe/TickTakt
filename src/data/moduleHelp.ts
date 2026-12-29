@@ -119,7 +119,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Configurez le Batch Mode avec précision : 1-piece (temps unitaire), Batch total ÷ B (divisé par la taille du lot B), ou Periodic 1/F (exécuté toutes les F pièces).",
         "Dépliez Advanced pour saisir un code Basic MOST (fallback si n = 0 prise), cocher Fixed Station, lier des Prédécesseurs PERT, lier un Processus jumeau (`sameProcessAsOpId` pour partager la SOP et le test de Welch sans jamais mélanger les échantillons) ou ajuster l’allure/PFD.",
         "Utilisez `⑂ Structurer le flux` pour cloner une branche en 1 clic, déclarer un routage OU (÷ débit) ou Kitting ET (synchronisation d’assemblage), ou plafonner les palettes CONWIP (Spearman et al., 1990).",
-        "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier le catalogue mesuré.",
+        "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier le catalogue mesuré, ou cliquez sur « Passer en réel » pour les transférer en 1 clic vers la Phase 1 (avec durée de repli `simFallbackSec` tant que `n = 0`).",
       ],
       formulas: [
         't_MOST (s) = TMU_total × 0,036   (1 TMU = 0,00001 h = 0,036 s — Maynard / Zandin, 2002)',
@@ -160,7 +160,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).",
         "Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (`sameProcessAsOpId` to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.",
         "Use `⑂ Structurer le flux` to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).",
-        "Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.",
+        "Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click \"Passer en réel\" for a 1-click handover to Phase 1 (using temporary `simFallbackSec` while `n = 0`).",
       ],
       formulas: [
         't_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)',
@@ -1288,8 +1288,9 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Le comparateur aligne les deux études sur 8 KPIs normalisés, opération par opération (`id` ou `name`, y compris les opérations propres à la ligne cible), affiche en parallèle **Yamazumi** (à échelle verticale Y commune pour comparer visuellement les goulots même avec des Takt Times distincts), **Mini-VSM** et **Spaghetti**, puis consolide les actions **PDCA / Yokoten** (gains cumulés et CapEx dédupliqué).',
       dataFlow: 'Lit : Étude active (Mesuré ou Sim) + Étude locale sœur (sélecteur direct) ou Fichier `.ticktakt.json` importé.',
       howToUse: [
-        "Pour démarrer une ligne sœur, utilisez « Fichier → Dupliquer sans chronos (modèle)… » puis chronométrez la Ligne 2.",
-        "Sélectionnez le mode de comparaison : Étude active (Sim) vs Baseline (T0), Sélecteur d'étude locale (Ligne 1 vs Ligne 2 sans export .json), ou Import .ticktakt.json.",
+        "En mode Simulation, utilisez « ✓ Valider en T1 » dans `#sim-banner` pour archiver `T0` de façon immuable dans `project.archives`, matérialiser la nouvelle topologie, marquer les opérations inchangées `Hérité T0` (purgées automatiquement avec Undo dès la 1ère prise T1) et basculer les cartes PDCA liées en `Check`.",
+        "Sélectionnez une **Archive embarquée** (`#sel-compare-archive`) pour comparer `T0 vs T1` en 1 clic sans export JSON, consulter l’archive en **Aperçu lecture seule**, ou restaurer `T0`.",
+        "Pour démarrer une ligne sœur, utilisez « Fichier → Dupliquer sans chronos (modèle)… » puis chronométrez la Ligne 2, ou comparez via le sélecteur d'étude locale / import `.ticktakt.json`.",
         "Cochez ou décochez librement les blocs à afficher (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) ainsi que les options (Δ ≠ 0 only, Off-cycle, Machine).",
         "Dans le tableau « Consolidated PDCA & Shared Actions (Yokoten) », déployez en 1 clic une action entre Ligne 1 et Ligne 2 (→/←), liez deux actions existantes et choisissez « Shared 1× » pour éviter de compter deux fois un CapEx mutualisé.",
       ],
@@ -1324,8 +1325,9 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'The comparator aligns both studies across 8 normalized KPIs, per-operation deltas (`id` or `name`, including target-only operations), side-by-side **Yamazumi** (sharing a common Y-axis scale with independent Takt lines), **Mini-VSM**, and **Spaghetti** charts, plus a consolidated **PDCA / Yokoten** ledger with combined ROI and deduplicated CapEx.',
       dataFlow: 'Reads: Active study (Measured or Sim) + Local sister study (direct selector) or Imported `.ticktakt.json` snapshot.',
       howToUse: [
-        "To start a sister line, use \"File → Duplicate as template (0 obs)…\" then capture Line 2 observations.",
-        "Pick the comparison source: Active Study (Sim) vs. Baseline (T0), Local Study Selector (Line 1 vs. Line 2 without .json export), or Import .ticktakt.json.",
+        "In Simulation mode, click \"✓ Valider en T1\" in `#sim-banner` to archive `T0` immutably in `project.archives`, materialize the simulated topology, mark unchanged operations `Hérité T0` (auto-purged with Undo on the 1st new T1 take), and move linked PDCA cards to `Check`.",
+        "Pick an **Embedded Archive** (`#sel-compare-archive`) to compare `T0 vs T1` in 1 click without JSON export, inspect it in **Read-only Archive Preview**, or restore `T0`.",
+        "To start a sister line, use \"File → Duplicate as template (0 obs)…\" then capture Line 2 observations, or compare via Local Study Selector / `.ticktakt.json` import.",
         "Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.",
         "In \"Consolidated PDCA & Shared Actions (Yokoten)\", deploy actions bidirectionally (→/←), manually link existing actions, and toggle \"Shared 1×\" to avoid double-counting shared CapEx.",
       ],

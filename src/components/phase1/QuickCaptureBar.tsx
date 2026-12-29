@@ -258,6 +258,7 @@ export function QuickJumpPalette() {
                 <span className="dot" style={{ background: CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] }} />
                 <span className="mono small faint">{op.code}</span>
                 <span className="grow" style={{ textAlign: 'left' }}>{op.name}</span>
+                {op.inheritedFromPhase ? <span className="badge info" data-inherited-phase={op.inheritedFromPhase}>Hérité {op.inheritedFromPhase}</span> : null}
                 {rec ? <span className="badge bad">REC</span> : null}
                 {isSmed ? <span className="badge nnva">SMED</span> : op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}
                 {st ? <span className="badge">{st.code}</span> : null}

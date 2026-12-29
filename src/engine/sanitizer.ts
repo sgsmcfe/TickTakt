@@ -147,6 +147,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(ergo ? { ergo } : {}),
       ...(optStr(o.sameProcessAsOpId) ? { sameProcessAsOpId: optStr(o.sameProcessAsOpId) } : {}),
       ...(typeof o.routingShare === 'number' && Number.isFinite(o.routingShare) && o.routingShare > 0 && o.routingShare < 1 ? { routingShare: clamp(o.routingShare, 0.01, 1) } : {}),
+      ...(typeof o.simFallbackSec === 'number' && Number.isFinite(o.simFallbackSec) && o.simFallbackSec > 0 ? { simFallbackSec: clamp(o.simFallbackSec, 0.001, 86400) } : {}),
+      ...(optStr(o.inheritedFromPhase) ? { inheritedFromPhase: optStr(o.inheritedFromPhase) } : {}),
     };
     if (f || scope === 'off_cycle') {
       const defaultFreqMode = scope === 'off_cycle' && smedType ? 'per_changeover' : 'every_x_pieces';
@@ -640,6 +642,27 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ? [...new Set(raw.dismissedSuggestions.filter((x): x is string => typeof x === 'string' && x.length > 0))]
     : [];
 
+  const phaseLabel = optStr(raw.phaseLabel);
+  const archives: NonNullable<Project['archives']> = [];
+  if (Array.isArray(raw.archives)) {
+    for (let ai = 0; ai < raw.archives.length; ai++) {
+      const aRaw = raw.archives[ai];
+      if (!isObj(aRaw) || !isObj(aRaw.snapshot)) continue;
+      const snapNoArch = { ...aRaw.snapshot };
+      delete (snapNoArch as Record<string, unknown>).archives;
+      const cleaned = sanitizeProject(snapNoArch).project;
+      if (!cleaned) continue;
+      const { archives: _drop, ...snapRest } = cleaned;
+      archives.push({
+        id: str(aRaw.id) || `arch-${ai}`,
+        phaseLabel: str(aRaw.phaseLabel, `T${ai}`),
+        createdAt: safe(num(aRaw.createdAt, Date.now()), Date.now()),
+        ...(optStr(aRaw.note) ? { note: optStr(aRaw.note) } : {}),
+        snapshot: snapRest,
+      });
+    }
+  }
+
   const project: Project = {
     id: str(raw.id) || `prj-${Date.now().toString(36)}`, name: str(raw.name, 'Imported Study'), description: str(raw.description), schemaVersion: SCHEMA_VERSION,
     videos, stations, locations, operators, operations, observations, buffers, mudaTags,
@@ -651,6 +674,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(flowGroups.length ? { flowGroups } : {}),
     ...(conwipPallets !== undefined ? { conwipPallets } : {}),
     ...(dismissedSuggestions.length ? { dismissedSuggestions } : {}),
+    ...(phaseLabel ? { phaseLabel } : {}),
+    ...(archives.length ? { archives } : {}),
     timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'tmu', 'mmss'] as const, 'sec'), kaizen,
     nextTakeSeq: anchored.nextTakeSeq,
     updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),

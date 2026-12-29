@@ -10,7 +10,7 @@ import { CompareVisuals } from './CompareVisuals';
 import type { Project } from '../../types/domain';
 
 type SideMode = 'measured' | 'sim';
-type ComparePreset = 't0_vs_sim' | 'local_study' | 'loaded_sim' | 'loaded_base';
+type ComparePreset = 't0_vs_sim' | 'embedded_archive' | 'local_study' | 'loaded_sim' | 'loaded_base';
 
 const ALL_CATEGORIES = ['VA', 'NNVA', 'MUDA', 'MACHINE', 'OFFCYCLE'] as const;
 
@@ -22,6 +22,7 @@ export function CompareView() {
 
   const [preset, setPreset] = useState<ComparePreset>('t0_vs_sim');
   const [selectedLocalId, setSelectedLocalId] = useState('');
+  const [selectedArchiveId, setSelectedArchiveId] = useState('');
   const [loadedProject, setLoadedProject] = useState<Project | null>(null);
   const [baseMode, setBaseMode] = useState<SideMode>('measured');
   const [targetMode, setTargetMode] = useState<SideMode>('sim');
@@ -44,6 +45,7 @@ export function CompareView() {
     setPreset(p);
     if (p === 't0_vs_sim') {
       setSelectedLocalId('');
+      setSelectedArchiveId('');
       setLoadedProject(null);
       setBaseMode('measured');
       setTargetMode('sim');
@@ -54,6 +56,21 @@ export function CompareView() {
       setBaseMode('measured');
       setTargetMode(project.kaizen.active ? 'sim' : 'measured');
     }
+  };
+
+  const onSelectArchive = (archiveId: string) => {
+    if (!archiveId) {
+      applyPreset('t0_vs_sim');
+      return;
+    }
+    const arch = (project.archives ?? []).find(a => a.id === archiveId);
+    if (!arch) return;
+    setPreset('embedded_archive');
+    setSelectedArchiveId(arch.id);
+    setSelectedLocalId('');
+    setLoadedProject(arch.snapshot);
+    setBaseMode('measured');
+    setTargetMode(project.kaizen.active ? 'sim' : 'measured');
   };
 
   const onSelectLocalStudy = async (id: string) => {
@@ -194,6 +211,43 @@ export function CompareView() {
             >
               ⇄ Measured T0 vs Active Sim
             </button>
+            {(project.archives?.length ?? 0) > 0 ? (
+              <>
+                <select
+                  id="sel-compare-archive"
+                  aria-label="Compare against embedded archive"
+                  value={preset === 'embedded_archive' ? selectedArchiveId : ''}
+                  onChange={e => onSelectArchive(e.target.value)}
+                >
+                  <option value="">— Archive embarquée —</option>
+                  {(project.archives ?? []).map(a => (
+                    <option key={a.id} value={a.id}>
+                      {a.phaseLabel} ({new Date(a.createdAt).toLocaleDateString()}){a.note ? ` · ${a.note}` : ''}
+                    </option>
+                  ))}
+                </select>
+                {preset === 'embedded_archive' && selectedArchiveId ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn sm"
+                      id="btn-compare-preview-archive"
+                      onClick={() => store.setPreviewArchive(selectedArchiveId)}
+                    >
+                      👁 Aperçu
+                    </button>
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      id="btn-compare-restore-archive"
+                      onClick={() => store.restoreArchivePhase(selectedArchiveId)}
+                    >
+                      ↺ Restaurer
+                    </button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
             <select
               id="sel-compare-local-study"
               aria-label="Compare against local study"

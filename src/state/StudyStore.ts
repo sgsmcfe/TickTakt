@@ -18,6 +18,12 @@ import {
   batchUpdateObservations, shiftObservations,
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
+import {
+  promoteSimEntityToMeasured as promoteSimEntityOp,
+  promoteSimulationToNextPhase as promoteSimPhaseOp,
+  recordObservationWithEpochHygiene,
+  restoreArchivePhase as restoreArchiveOp,
+} from './phaseLifecycle';
 
 export type ViewId =
   | 'ops_setup' | 'layout' | 'phase1'
@@ -96,6 +102,7 @@ export interface UiState {
   jumpOpen: boolean; inspectorTab?: 'laps' | 'inspector';
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
   videoRelink: { folder: string; status: VideoFolderStatus; pendingPermissionCount: number; lastAutoRelinkedCount: number };
+  previewArchiveId?: string | null;
 }
 export interface Snapshot { project: Project; ui: UiState; }
 
@@ -166,7 +173,14 @@ export class StudyStore {
   getSnapshot = () => this.snap;
   private emit() {
     this.ui = { ...this.ui, canUndo: this.past.length > 0, canRedo: this.future.length > 0 };
-    this.snap = { project: this.project, ui: this.ui };
+    const arch = this.ui.previewArchiveId
+      ? (this.project.archives ?? []).find(a => a.id === this.ui.previewArchiveId)
+      : undefined;
+    const effectiveProject = arch
+      ? { ...arch.snapshot, archives: this.project.archives }
+      : this.project;
+    if (this.ui.previewArchiveId && !arch) this.ui = { ...this.ui, previewArchiveId: null };
+    this.snap = { project: effectiveProject, ui: this.ui };
     this.subs.forEach(f => f());
   }
   private setUi(patch: Partial<UiState>) { this.ui = { ...this.ui, ...patch }; this.emit(); }
@@ -336,6 +350,10 @@ export class StudyStore {
 
   /* ---------- project mutation with undo ---------- */
   commit(fn: (p: Project) => Project, coalesceKey = '') {
+    if (this.ui.previewArchiveId) {
+      this.toast('Aperçu archive en lecture seule — revenez à la phase active pour modifier.');
+      return;
+    }
     const next = fn(this.project);
     if (next === this.project) return;
     const now = Date.now();
@@ -354,7 +372,7 @@ export class StudyStore {
   async loadProjectObject(p: Project, opts: { keepUrls?: boolean } = {}) {
     this.past = []; this.future = [];
     this.project = this.withTakeAnchors(p);
-    this.ui = { ...this.ui, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [], videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
+    this.ui = { ...this.ui, previewArchiveId: null, openCaptures: {}, selectedObsId: undefined, selectedObsIds: [], obsPopupOpen: false, editingOpId: undefined, nextStepOverrideOpId: undefined, pip: null, activeVideoId: '', activeOperatorId: '', activeStationId: undefined, activeLocationId: undefined, filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [], videoUrls: opts.keepUrls ? this.ui.videoUrls : {} };
     this.media.pause(); this.media.seek(0);
     this.applyProjectToUi(); await this.flushSave();
     await this.autoRelinkVideos({ silent: true });
@@ -1321,14 +1339,23 @@ export class StudyStore {
       obsPopupOpen: false,
       ...(overrideNext ? { nextStepOverrideOpId: undefined } : {}),
     };
+    let purgedCount = 0;
+    let purgedFromPhase: string | undefined;
     this.commit(p => {
-      let updated = addObservation(p, obs);
+      const hygiene = recordObservationWithEpochHygiene(p, obs.operationId);
+      purgedCount = hygiene.purgedCount;
+      purgedFromPhase = hygiene.fromPhase;
+      let updated = addObservation(hygiene.project, obs);
       if (clearedManualSmed && recordedOp?.frequencyConfig) {
         updated = updateOperation(updated, operationId, { frequencyConfig: { ...recordedOp.frequencyConfig, manualDurationSec: undefined } });
       }
       return updated;
     });
-    if (clearedManualSmed) this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
+    if (purgedCount > 0) {
+      this.toast(`Purge auto de ${purgedCount} prise(s) héritées de ${purgedFromPhase ?? 'T0'}`, { label: 'Annuler', onClick: () => this.undo() });
+    } else if (clearedManualSmed) {
+      this.toast(`Measured "${recordedOp?.name}" from live/video timer`);
+    }
     if (this.ui.autoPause && !next && !opts?.skipAutoPause) this.media.pause();
   }
   /** Stop every running capture at the given timestamp without chaining. */
@@ -1405,9 +1432,20 @@ export class StudyStore {
     const endSec = +(startSec + durationSec).toFixed(3);
     const obs = finishCapture(this.project, this.buildOpen(op, startSec), endSec, videoId);
     if (!obs) return false;
-    this.commit(p => addObservation(p, obs));
+    let purgedCount = 0;
+    let purgedFromPhase: string | undefined;
+    this.commit(p => {
+      const hygiene = recordObservationWithEpochHygiene(p, obs.operationId);
+      purgedCount = hygiene.purgedCount;
+      purgedFromPhase = hygiene.fromPhase;
+      return addObservation(hygiene.project, obs);
+    });
     this.setUi({ selectedObsId: obs.id, selectedObsIds: [obs.id] });
-    this.toast(`Added ${durationSec.toFixed(1)}s take for "${op.name}"`);
+    if (purgedCount > 0) {
+      this.toast(`Purge auto de ${purgedCount} prise(s) héritées de ${purgedFromPhase ?? 'T0'}`, { label: 'Annuler', onClick: () => this.undo() });
+    } else {
+      this.toast(`Added ${durationSec.toFixed(1)}s take for "${op.name}"`);
+    }
     return true;
   }
   cancelCaptures() { this.setUi({ openCaptures: {} }); }
@@ -2048,6 +2086,31 @@ export class StudyStore {
   }
   setSimulationMode(active: boolean) {
     this.commit(p => ({ ...p, kaizen: { ...p.kaizen, active } }));
+  }
+  setPreviewArchive(archiveId: string | null) {
+    this.setUi({ previewArchiveId: archiveId });
+  }
+  promoteSimulationToNextPhase(opts: { resetAllObservations?: boolean; note?: string } = {}) {
+    if (this.ui.previewArchiveId) this.setUi({ previewArchiveId: null });
+    let nextLabel = 'T1';
+    this.commit(p => {
+      const next = promoteSimPhaseOp(p, opts);
+      nextLabel = next.phaseLabel ?? 'T1';
+      return next;
+    });
+    this.toast(`Ligne validée en ${nextLabel} — archive précédente conservée.`, { label: 'Annuler', onClick: () => this.undo() });
+  }
+  promoteSimEntityToMeasured(kind: 'step' | 'station', id: string) {
+    if (this.ui.previewArchiveId) this.setUi({ previewArchiveId: null });
+    this.commit(p => promoteSimEntityOp(p, kind, id));
+    this.toast(kind === 'step' ? 'Étape virtuelle passée en réel à chronométrer.' : 'Poste virtuel passé en réel.');
+  }
+  restoreArchivePhase(archiveId: string) {
+    if (this.ui.previewArchiveId) this.setUi({ previewArchiveId: null });
+    const arch = (this.project.archives ?? []).find(a => a.id === archiveId);
+    if (!arch) return;
+    this.commit(p => restoreArchiveOp(p, archiveId));
+    this.toast(`Phase ${arch.phaseLabel} restaurée.`, { label: 'Annuler', onClick: () => this.undo() });
   }
   get firstCyclic() { return cyclicOps(this.project)[0]; }
   get demoVideoId() { return DEMO_VIDEO_ID; }

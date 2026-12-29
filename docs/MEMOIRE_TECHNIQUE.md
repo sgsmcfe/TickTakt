@@ -103,7 +103,7 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 3. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
 4. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (`sameProcessAsOpId` to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
 5. Use `⑂ Structurer le flux` to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).
-6. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.
+6. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click "Passer en réel" for a 1-click handover to Phase 1 (using temporary `simFallbackSec` while `n = 0`).
 
 **Key formulas:**
 ```text
@@ -695,10 +695,11 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 **Cross-module data flow:** Reads: Active study (Measured or Sim) + Local sister study (direct selector) or Imported `.ticktakt.json` snapshot.
 
 **How to use this module properly:**
-1. To start a sister line, use "File → Duplicate as template (0 obs)…" then capture Line 2 observations.
-2. Pick the comparison source: Active Study (Sim) vs. Baseline (T0), Local Study Selector (Line 1 vs. Line 2 without .json export), or Import .ticktakt.json.
-3. Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.
-4. In "Consolidated PDCA & Shared Actions (Yokoten)", deploy actions bidirectionally (→/←), manually link existing actions, and toggle "Shared 1×" to avoid double-counting shared CapEx.
+1. In Simulation mode, click "✓ Valider en T1" in `#sim-banner` to archive `T0` immutably in `project.archives`, materialize the simulated topology, mark unchanged operations `Hérité T0` (auto-purged with Undo on the 1st new T1 take), and move linked PDCA cards to `Check`.
+2. Pick an **Embedded Archive** (`#sel-compare-archive`) to compare `T0 vs T1` in 1 click without JSON export, inspect it in **Read-only Archive Preview**, or restore `T0`.
+3. To start a sister line, use "File → Duplicate as template (0 obs)…" then capture Line 2 observations, or compare via Local Study Selector / `.ticktakt.json` import.
+4. Toggle Display blocks (KPIs, Operations, Yamazumi, Mini-VSM, Spaghetti, PDCA / Yokoten) and Options (Δ ≠ 0 only, Off-cycle, Machine) — your filter state is persisted.
+5. In "Consolidated PDCA & Shared Actions (Yokoten)", deploy actions bidirectionally (→/←), manually link existing actions, and toggle "Shared 1×" to avoid double-counting shared CapEx.
 
 **Key formulas:**
 ```text

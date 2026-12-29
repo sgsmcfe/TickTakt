@@ -1,9 +1,11 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useStudy } from './state/StudyContext';
 import { VIEW_LABELS, viewPillar } from './state/StudyStore';
 import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
-import { setSimTakt } from './state/actions';
+import { addSimStep, setSimTakt } from './state/actions';
+import { nextPhaseLabel } from './state/phaseLifecycle';
+import { analyze } from './engine/statistics';
 import { OperationsSetupView } from './components/phase1/OperationsSetupView';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
@@ -96,6 +98,24 @@ export function App() {
   const pillar = viewPillar(view);
   const isCapture = view === 'phase1';
   const sim = project.kaizen.active;
+  const isArchivePreview = Boolean(ui.previewArchiveId);
+  const [archivesOpen, setArchivesOpen] = useState(false);
+  const [transformerOpen, setTransformerOpen] = useState(false);
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const [promoteResetObs, setPromoteResetObs] = useState(false);
+  const [promoteNote, setPromoteNote] = useState('');
+  const targetConflicts = useMemo(() => {
+    if (!sim || isCapture || isArchivePreview) return 0;
+    const entries = Object.entries(project.kaizen.targetTimes);
+    if (!entries.length) return 0;
+    const a = analyze(project);
+    let count = 0;
+    for (const [opId, targetSec] of entries) {
+      const st = a.ops[opId];
+      if (st && st.n > 0 && Math.abs(targetSec - st.lrt) > 0.05) count += 1;
+    }
+    return count;
+  }, [sim, isCapture, isArchivePreview, project]);
   const [welcomeSessionClosed, setWelcomeSessionClosed] = useState(false);
   const showWelcome = ui.welcomeOpen || (ui.loaded && !ui.prefs.welcomeDismissed && !welcomeSessionClosed && !presentationMode);
 
@@ -170,10 +190,14 @@ export function App() {
               <span className="study-label">{project.name}</span> <span className="faint" aria-hidden="true">✎</span>
             </button>
           )}
+          {(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? (
+            <span className="badge info mono" id="topbar-phase-badge" style={{ flexShrink: 0 }} title="Phase active de l'étude">{project.phaseLabel ?? 'T0'}</span>
+          ) : null}
           <span className="spacer" />
           <button
             type="button"
             id="btn-command-palette"
+            style={{ flex: '0 1 240px', minWidth: 120 }}
             title={tr(lang, 'topbar.searchTip')}
             onClick={() => setCmdOpen(true)}
           >
@@ -183,16 +207,78 @@ export function App() {
             <span className="kbd">⌘K</span>
           </button>
           <span className="spacer" />
+          {(project.archives?.length ?? 0) > 0 ? (
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <button
+                type="button"
+                id="btn-topbar-archives"
+                className={`btn sm ${archivesOpen || isArchivePreview ? 'primary' : ''}`}
+                style={{ whiteSpace: 'nowrap' }}
+                title="Archives de phases (T0, T1…)"
+                onClick={() => setArchivesOpen(o => !o)}
+              >
+                Archives ({project.archives!.length})
+              </button>
+              {archivesOpen ? (
+                <div
+                  id="topbar-archives-popover"
+                  className="card"
+                  style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 80, minWidth: 280, padding: 10, boxShadow: '0 10px 28px rgba(0,0,0,0.22)' }}
+                >
+                  <div className="row" style={{ marginBottom: 6 }}>
+                    <b style={{ fontSize: 12 }}>Archives de phases</b>
+                    <span className="spacer" />
+                    <button type="button" className="btn sm ghost" onClick={() => setArchivesOpen(false)}>×</button>
+                  </div>
+                  <div className="col" style={{ gap: 6 }}>
+                    {(project.archives ?? []).map(arch => (
+                      <div key={arch.id} className="row wrap" style={{ gap: 6, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border)', background: ui.previewArchiveId === arch.id ? 'var(--bg-2)' : undefined }}>
+                        <span className="badge info mono">{arch.phaseLabel}</span>
+                        <span className="small muted" style={{ flex: 1, minWidth: 80 }}>
+                          {new Date(arch.createdAt).toLocaleDateString()}
+                          {arch.note ? ` · ${arch.note}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          onClick={() => {
+                            store.setPreviewArchive(ui.previewArchiveId === arch.id ? null : arch.id);
+                            setArchivesOpen(false);
+                          }}
+                        >
+                          {ui.previewArchiveId === arch.id ? 'Quitter' : '👁 Aperçu'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          onClick={() => { store.setPreviewArchive(null); store.setView('compare'); setArchivesOpen(false); }}
+                        >
+                          ⇄ Comparer
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          onClick={() => { store.restoreArchivePhase(arch.id); setArchivesOpen(false); }}
+                        >
+                          ↺ Restaurer
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {!isCapture ? (
-            <div className="seg" role="group" aria-label="Editing mode" id="mode-switch">
+            <div className="seg" role="group" aria-label="Editing mode" id="mode-switch" style={{ flexShrink: 0 }}>
               <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={13} /> {tr(lang, 'topbar.measured')}</button>
               <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title={tr(lang, 'topbar.simulationTip')}><Icon name="flask" size={13} /> {tr(lang, 'topbar.simulation')}</button>
             </div>
           ) : (
-            <span className="badge" id="mode-badge-measured" title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={12} /> {tr(lang, 'topbar.measuredBadge')}</span>
+            <span className="badge" id="mode-badge-measured" style={{ flexShrink: 0 }} title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={12} /> {tr(lang, 'topbar.measuredBadge')}</span>
           )}
-          <button type="button" className="btn sm" disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
-          <button type="button" className="btn sm" disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
+          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
+          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
           <button
             type="button"
             id="btn-presentation-mode"
@@ -214,10 +300,162 @@ export function App() {
             <Icon name="settings" size={13} /> <span className="topbar-btn-label">{tr(lang, 'topbar.settings')}</span>
           </button>
         </div>
-        {sim && !isCapture ? (
-          <div className="sim-banner no-print" id="sim-banner">
-            <span className="row" style={{ gap: 6, minWidth: 0 }}><Icon name="flask" size={14} /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
+        {isArchivePreview ? (
+          <div
+            className="sim-banner no-print"
+            id="archive-preview-banner"
+            style={{ background: 'color-mix(in srgb, var(--warn) 18%, var(--bg-1))', borderColor: 'var(--warn)' }}
+          >
+            <span className="row" style={{ gap: 6 }}>
+              <b>🔒 Aperçu Archive {project.phaseLabel ?? 'T0'} — Lecture seule</b>
+              <span className="small muted">Les modifications sont bloquées pendant la consultation de l’archive.</span>
+            </span>
             <span className="spacer" />
+            <button
+              type="button"
+              className="btn sm primary"
+              id="btn-exit-archive-preview"
+              onClick={() => store.setPreviewArchive(null)}
+            >
+              Revenir à la phase active
+            </button>
+          </div>
+        ) : null}
+        {sim && !isCapture && !isArchivePreview ? (
+          <div className="sim-banner no-print" id="sim-banner" style={{ position: 'relative' }}>
+            <span className="row" style={{ gap: 6, minWidth: 0 }}><Icon name="flask" size={14} /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
+            {targetConflicts > 0 ? (
+              <span className="badge warn row" id="chip-sim-target-sync" style={{ gap: 4 }}>
+                <span>Cibles simu fixes ({targetConflicts})</span>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  style={{ padding: '0 4px', minHeight: 20 }}
+                  onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, targetTimes: {} } }))}
+                >
+                  Réaligner sur LRT
+                </button>
+              </span>
+            ) : null}
+            <span className="spacer" />
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                id="btn-sim-line-transformer"
+                className={`btn sm ${transformerOpen ? 'primary' : ''}`}
+                onClick={() => { setTransformerOpen(o => !o); setPromoteOpen(false); }}
+              >
+                Transformer la ligne ▾
+              </button>
+              {transformerOpen ? (
+                <div
+                  id="sim-line-transformer-popover"
+                  className="card"
+                  style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 80, width: 340, padding: 12, boxShadow: '0 12px 32px rgba(0,0,0,0.25)' }}
+                >
+                  <div className="row" style={{ marginBottom: 8 }}>
+                    <b style={{ fontSize: 12 }}>Transformer la ligne (Simulation)</b>
+                    <span className="spacer" />
+                    <button type="button" className="btn sm ghost" onClick={() => setTransformerOpen(false)}>×</button>
+                  </div>
+                  <div className="col" style={{ gap: 8 }}>
+                    <label className="row small" style={{ justifyContent: 'space-between' }}>
+                      <span>Palettes CONWIP (W)</span>
+                      <input
+                        id="in-sim-conwip"
+                        type="number"
+                        min={0}
+                        max={999}
+                        style={{ width: 76 }}
+                        placeholder="illimité"
+                        value={project.kaizen.simConwipPallets === null ? '' : (project.kaizen.simConwipPallets ?? project.conwipPallets ?? '')}
+                        onChange={e => {
+                          const raw = e.target.value.trim();
+                          const val = raw === '' ? null : Math.max(1, Math.floor(Number(raw)));
+                          store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, simConwipPallets: val } }));
+                        }}
+                      />
+                    </label>
+                    <div className="col" style={{ gap: 4, maxHeight: 160, overflowY: 'auto' }}>
+                      <span className="small muted">Postes (×N / Bi-Face / Retouche %)</span>
+                      {project.stations.map(st => {
+                        const par = project.kaizen.stationParallel?.[st.id] ?? st.parallelCount ?? 1;
+                        const wm = project.kaizen.simWorkMode?.[st.id] ?? st.workMode ?? 'single';
+                        const rw = project.kaizen.simReworkRatePct?.[st.id] ?? st.reworkRatePct ?? 0;
+                        return (
+                          <div key={st.id} className="row" style={{ gap: 4, fontSize: 11 }}>
+                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{st.code}</span>
+                            <button
+                              type="button"
+                              className="btn sm ghost"
+                              title="Postes parallèles ×N"
+                              onClick={() => store.commit(p => ({
+                                ...p,
+                                kaizen: {
+                                  ...p.kaizen,
+                                  active: true,
+                                  stationParallel: { ...(p.kaizen.stationParallel ?? {}), [st.id]: par >= 4 ? 1 : par + 1 },
+                                },
+                              }))}
+                            >
+                              ×{par}
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn sm ${wm === 'multi_manned' ? 'primary' : 'ghost'}`}
+                              title="Mode Bi-Face"
+                              onClick={() => store.commit(p => ({
+                                ...p,
+                                kaizen: {
+                                  ...p.kaizen,
+                                  active: true,
+                                  simWorkMode: { ...(p.kaizen.simWorkMode ?? {}), [st.id]: wm === 'multi_manned' ? 'single' : 'multi_manned' },
+                                },
+                              }))}
+                            >
+                              Bi-Face
+                            </button>
+                            <input
+                              type="number"
+                              min={0}
+                              max={50}
+                              style={{ width: 48 }}
+                              title="Retouche %"
+                              value={rw}
+                              onChange={e => {
+                                const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                                store.commit(p => ({
+                                  ...p,
+                                  kaizen: { ...p.kaizen, active: true, simReworkRatePct: { ...(p.kaizen.simReworkRatePct ?? {}), [st.id]: v } },
+                                }));
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="row wrap" style={{ gap: 6, paddingTop: 4, borderTop: '1px solid var(--border)' }}>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => {
+                          store.commit(p => addSimStep(p, { name: `Étape Sim ${(p.kaizen.simSteps?.length ?? 0) + 1}`, durationSec: 10 }).project);
+                        }}
+                      >
+                        + Étape virtuelle
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        onClick={() => { setTransformerOpen(false); store.setView('ops_setup'); }}
+                      >
+                        ⑂ Structurer le flux →
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             <label className="row small" style={{ gap: 4 }}>
               <span>{tr(lang, 'sim.fixedTakt')}</span>
               <input
@@ -240,6 +478,63 @@ export function App() {
                 <button type="button" className="btn sm ghost" id="btn-clear-sim-takt" title="Reset to measured Takt" onClick={() => store.commit(p => setSimTakt(p, undefined))}>×</button>
               ) : null}
             </label>
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                id="btn-promote-sim-phase"
+                className="btn sm primary"
+                onClick={() => { setPromoteOpen(o => !o); setTransformerOpen(false); }}
+              >
+                ✓ Valider en {nextPhaseLabel(project.phaseLabel)}
+              </button>
+              {promoteOpen ? (
+                <div
+                  id="promote-sim-popover"
+                  className="card"
+                  style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 80, width: 320, padding: 12, boxShadow: '0 12px 32px rgba(0,0,0,0.25)' }}
+                >
+                  <div className="row" style={{ marginBottom: 8 }}>
+                    <b style={{ fontSize: 12 }}>Valider la ligne en {nextPhaseLabel(project.phaseLabel)}</b>
+                    <span className="spacer" />
+                    <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>×</button>
+                  </div>
+                  <p className="small muted" style={{ margin: '0 0 8px' }}>
+                    Archive {project.phaseLabel ?? 'T0'} en lecture seule et applique la topologie simulée comme nouvelle référence mesurée.
+                  </p>
+                  <div className="col" style={{ gap: 6, marginBottom: 8 }}>
+                    <label className="row small" style={{ gap: 6 }}>
+                      <input type="radio" name="promote-obs-mode" checked={!promoteResetObs} onChange={() => setPromoteResetObs(false)} />
+                      <span>Conserver chronos inchangés (Hérité {project.phaseLabel ?? 'T0'})</span>
+                    </label>
+                    <label className="row small" style={{ gap: 6 }}>
+                      <input type="radio" name="promote-obs-mode" checked={promoteResetObs} onChange={() => setPromoteResetObs(true)} />
+                      <span>Remettre tous les chronos à zéro</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Note de version (optionnel)"
+                      value={promoteNote}
+                      onChange={e => setPromoteNote(e.target.value)}
+                    />
+                  </div>
+                  <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                    <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>Annuler</button>
+                    <button
+                      type="button"
+                      id="btn-confirm-promote-phase"
+                      className="btn sm primary"
+                      onClick={() => {
+                        store.promoteSimulationToNextPhase({ resetAllObservations: promoteResetObs, note: promoteNote });
+                        setPromoteOpen(false);
+                        setPromoteNote('');
+                      }}
+                    >
+                      ✓ Confirmer la bascule
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
             <button type="button" className="btn sm" onClick={() => store.setSimulationMode(false)}>{tr(lang, 'topbar.simReturn')}</button>
           </div>
         ) : null}
