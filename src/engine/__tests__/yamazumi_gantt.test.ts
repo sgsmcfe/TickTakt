@@ -429,4 +429,87 @@ describe('Gantt', () => {
     expect(next.moves['off']).toBe('sup1');
     expect(next.moves['smed1']).toBeUndefined();
   });
+
+  it('groups masked operation variation inside Machine windows in lrt_var mode and places surplus right above Machine', () => {
+    // Test 1: Full absorption inside Machine window (30s machine, masked Op1 LRT=12 Var=4, Op2 LRT=10 Var=3 -> Wait=1s, Total=30s)
+    const pAbsorb = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('op1', 2, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+        op('op2', 3, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 30),
+        obs('m1-2', 'm1', 'o1', 30, 60),
+        obs('op1-1', 'op1', 'o1', 0, 12),
+        obs('op1-2', 'op1', 'o1', 12, 24),
+        obs('op1-3', 'op1', 'o1', 24, 48), // LRT=12, Mean=16 -> Var=4
+        obs('op2-1', 'op2', 'o1', 0, 10),
+        obs('op2-2', 'op2', 'o1', 10, 20),
+        obs('op2-3', 'op2', 'o1', 20, 39), // LRT=10, Mean=13 -> Var=3
+      ],
+    });
+    const rAbsorb = computeYamazumi(pAbsorb, { view: 'operator', metric: 'lrt_var', includeOffCycle: false });
+    const bAbsorb = rAbsorb.bars.find(b => b.key === 'o1')!;
+    const mAbsorb = bAbsorb.segments.find(s => s.operationId === 'm1' && !s.masked)!;
+    expect(bAbsorb.variation).toBeCloseTo(0, 6);
+    expect(mAbsorb.maskedVariationSec).toBeCloseTo(7, 6);
+    expect(mAbsorb.machineWaitSec).toBeCloseTo(1, 6);
+    expect(bAbsorb.machineWait).toBeCloseTo(1, 6);
+    expect(bAbsorb.total).toBeCloseTo(30, 6);
+
+    // Test 2: Partial overflow above Machine block (20s machine, Op1 LRT=16 Var=8 -> 4s absorbed, 4s overflow segment right after Machine)
+    const pOv = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('op1', 2, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 20),
+        obs('m1-2', 'm1', 'o1', 20, 40),
+        obs('op1-1', 'op1', 'o1', 0, 16),
+        obs('op1-2', 'op1', 'o1', 16, 32),
+        obs('op1-3', 'op1', 'o1', 32, 72), // LRT=16, Mean=24 -> Var=8
+      ],
+    });
+    const rOv = computeYamazumi(pOv, { view: 'operator', metric: 'lrt_var', includeOffCycle: false });
+    const bOv = rOv.bars.find(b => b.key === 'o1')!;
+    const nonMaskedOv = bOv.segments.filter(s => !s.masked);
+    expect(bOv.variation).toBeCloseTo(0, 6);
+    expect(bOv.maskedVariationOverflow).toBeCloseTo(4, 6);
+    expect(bOv.machineWait).toBeCloseTo(0, 6);
+    expect(nonMaskedOv[0]!.operationId).toBe('m1');
+    expect(nonMaskedOv[0]!.maskedVariationSec).toBeCloseTo(4, 6);
+    expect(nonMaskedOv[1]!.isVariation).toBe(true);
+    expect(nonMaskedOv[1]!.sec).toBeCloseTo(4, 6);
+    expect(bOv.total).toBeCloseTo(24, 6);
+
+    // Test 3: Partial masking (maskedRatio = 0.5) + Machine's own variation (stays at top)
+    const pPart = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('op1', 2, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1', maskedFrequencyRatio: 0.5 }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 20),
+        obs('m1-2', 'm1', 'o1', 20, 40),
+        obs('m1-3', 'm1', 'o1', 40, 66), // LRT=20, Mean=22 -> Machine own Var=2
+        obs('op1-1', 'op1', 'o1', 0, 10),
+        obs('op1-2', 'op1', 'o1', 10, 20),
+        obs('op1-3', 'op1', 'o1', 20, 42), // LRT=10, Mean=14 -> Var=4 (2s masked, 2s top)
+      ],
+    });
+    const rPart = computeYamazumi(pPart, { view: 'operator', metric: 'lrt_var', includeOffCycle: false });
+    const bPart = rPart.bars.find(b => b.key === 'o1')!;
+    const mPart = bPart.segments.find(s => s.operationId === 'm1' && !s.masked)!;
+    expect(mPart.maskedVariationSec).toBeCloseTo(2, 6);
+    expect(bPart.variation).toBeCloseTo(4, 6); // 2s from Op1 (1 - 0.5) + 2s from Machine own variation
+    expect(bPart.total).toBeCloseTo(29, 6); // 5s seq Op1 + 20s Machine + 4s top variation
+  });
 });
