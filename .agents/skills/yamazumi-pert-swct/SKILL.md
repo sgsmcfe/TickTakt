@@ -32,6 +32,11 @@ description: >-
 3. **PERT Blocking Wait <-> WIP Buffer Decoupling**:
    - In `standardGantt` (SWCT) and `computePert`, cross-operator/station precedence wait is automatically lifted when `isDecoupledByBuffer(project, predOp, succOp, future)` finds an active WIP buffer (`avg > 0` via `resolveEffectiveBuffers`).
 4. **Kaizen `%` Reduction Rule**: Percentage reduction in `computeOpKaizen` applies **strictly to the Muda/NVA portion** (unless explicitly eliminating/splitting the task), never silently shaving pure VA below LRT.
+5. **Masked Operation Variation (`LRT+Var`) & Shared-Y Compare**:
+   - Partial masking ratio field on `Operation` is `maskedFrequencyRatio` (not `maskedRatio`).
+   - In `computeYamazumi`, masked op variation splits proportionally (`effVar * ratio` -> `MachineWindow.maskedVarAsk`, `effVar * (1 - ratio)` + Machine's own variation -> top-of-bar `bar.variation`).
+   - Pass 2 allocates `maskedVarAsk` inside the `MACHINE` window after all masked LRT children (`maskedVariationSec`, reducing `machineWaitSec` without inflating bottleneck); any surplus overflows as `{ isVariation: true }` right above that `MACHINE` block (`maskedVariationOverflow`), preserving `b.total === sum(non-masked segments.sec) + b.variation` (`robustness.test.ts`).
+   - `YamazumiChart` accepts `maxSec` for shared-Y side-by-side rendering in `CompareVisuals`.
 
 ## 3. Fast Targeted Iteration Commands
 ```bash

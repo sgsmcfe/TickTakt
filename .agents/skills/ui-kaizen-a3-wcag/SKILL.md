@@ -23,6 +23,8 @@ Every one of the **16 views** is audited automatically in **both Light and Dark 
    - All interactive controls (`button`, tabs, `input[type="range"]`, checkboxes): minimum **`24x24 px`**.
    - Live Stopwatch touch operation cards (`[data-live-op]`): minimum **`44 px`** height.
 4. **Focus & No Overflow (SC 2.4.7)**: Keep `2px solid var(--accent)` focus rings visible and ensure **0 horizontal overflow** at `1280x720` and `1440x900` (including collapsed 58px sidebar expand button visibility).
+5. **Bare `<NumField>` ARIA Pitfall**: Whenever `<NumField>` is rendered without a `label` prop, it **must** pass `ariaLabel="..."`, otherwise `npm run test:crash` fails with `ARIA missing names`.
+6. **Sticky Table Column Pitfall**: Avoid `data-sticky-cols="1"` on wide multi-column tables with long unwrapped titles (e.g. `#table-compare-pdca`); use `whiteSpace: 'normal'` + `maxWidth` on title cells so sticky badges never overlap scrolled text at `1280px`/`1440px`.
 
 ## 3. SVG Chart -> 2x PNG Export Pitfalls
 - `ChartFrame` must serialize the **chart SVG** (not the download button's own `<svg>` icon!).
