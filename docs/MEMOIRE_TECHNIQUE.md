@@ -135,7 +135,7 @@ t_unit_batch = t_raw / batchSize
 
 **Why this module?** Timing directly from shop-floor video (multi-angle or before/after) or live on the Gemba reveals true cycle-by-cycle variation and ties every lost second to verifiable visual evidence (Ohno, 1988; Niebel & Freivalds, Methods, Standards, and Work Design).
 
-**Why this methodological choice?** Every recorded take receives an immutable reference ID (e.g., `Vid1-T0014`) preserved across trims, splits, and linked interrupted segments. Each Muda tag keeps its own isolated root-cause note so adding a second waste tag to the same take never overwrites the first cause.
+**Why this methodological choice?** Every recorded take receives an immutable reference ID (e.g., `Vid1-T0014`) preserved across trims, splits, and linked interrupted segments. Multi-occurrence `mudaEntries` allow logging **multiple causes of the same Muda type** on a single take (e.g., two distinct Waiting causes) via the unified note-first picker (`Alt+M`), with smart splitting of remaining `Δ vs LRT` across `auto`-duration entries.
 
 **Cross-module data flow:** Reads: Operations & Steps, Operators, Stations, and Locations. Feeds: Variations & Mudas, Gantt & SWCT, Yamazumi, SMED Analysis, Standard Work & SOP (per-take frame snapshots), and Multi-Clip PiP viewer.
 

@@ -265,6 +265,7 @@ try {
     await step(8, 'Tag Muda (Motion) with 0.1s duration on observation in Inspector', async () => {
       await page.locator('#timeline .tl-bar').first().click();
       await page.waitForSelector('#obs-inspector');
+      await page.locator('#obs-muda-search').focus();
       await page.locator('#obs-muda button:has-text("Motion")').click();
       const durInput = page.locator('[data-muda-dur="muda-motion"]');
       await durInput.waitFor();
@@ -291,8 +292,11 @@ try {
     await step(10, 'Edit Muda cause note and shift +1s via Inspector', async () => {
       const selObsId = await page.evaluate(() => window.__timestudy.state.ui.selectedObsId);
       const firstMudaId = await page.evaluate(() => window.__timestudy.state.project.mudaTags[0]?.id);
-      if ((await page.locator(`[data-muda-causes="${selObsId}"]`).count()) === 0) {
+      if ((await page.locator(`[data-muda-causes="${selObsId}"] [data-muda-entry]`).count()) === 0) {
+        await page.locator('#obs-muda-search').focus();
         await page.locator(`[data-live-muda="${selObsId}:${firstMudaId}"]`).click();
+      } else if ((await page.locator(`[data-muda-causes="${selObsId}"] [data-muda-note]`).count()) === 0) {
+        await page.locator(`[data-muda-causes="${selObsId}"] .muda-a2-oneline-main`).first().click();
       }
       await page.locator(`[data-muda-causes="${selObsId}"] [data-muda-note]`).first().fill('Operator reached for shim');
       const before = await page.evaluate(() => window.__timestudy.state.project.observations[0].startSec);
@@ -450,11 +454,17 @@ try {
       if (await closePop.count()) await closePop.click();
     });
 
-    await step(11, 'Check Live Laps feed renders all 8 Muda tags & toggles', async () => {
+    await step(11, 'Check Live Laps feed opens Concept A2 Muda picker with >=8 Muda categories', async () => {
       await page.waitForSelector('#live-laps-feed [data-live-lap]');
-      const mudaChips = await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').count();
-      assert(mudaChips >= 8, `Expected >=8 Muda chips in Live feed, got ${mudaChips}`);
-      await page.locator('#live-laps-feed [data-live-lap]').first().locator('[data-live-muda]').first().click();
+      const firstCard = page.locator('#live-laps-feed [data-live-lap]').first();
+      if ((await firstCard.locator('[data-muda-quick-add]').count()) > 0) {
+        await firstCard.locator('[data-muda-quick-add]').click();
+      } else {
+        await firstCard.locator('.muda-a2-combo-input').focus();
+      }
+      const mudaChips = await firstCard.locator('[data-live-muda]').count();
+      assert(mudaChips >= 8, `Expected >=8 Muda chips in Live feed picker, got ${mudaChips}`);
+      await firstCard.locator('[data-live-muda]').first().click();
     });
 
     await step(12, 'Open Live operation wrench popup (#op-editor-popup) from timeline lane', async () => {

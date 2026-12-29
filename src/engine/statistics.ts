@@ -1,15 +1,58 @@
-import type { Category, LrtConfig, MethodologyConfig, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
+import type { Category, LrtConfig, MethodologyConfig, MudaEntry, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
 import { assignMissingTakeAnchors, clamp, EPS, parseBasicMost, safe } from './timeFormat';
 import { computeTakt } from './capacity';
 
-/** Resolve the root-cause note attached to a specific Muda tag on an observation (per-tag note first, then kaizenNote fallback). */
+/** Resolve the root-cause note attached to a specific Muda tag on an observation (mudaEntries first, then per-tag mudaNotes, then kaizenNote fallback). */
 export function resolveObsMudaNote(
-  o: Pick<Observation, 'mudaTagIds' | 'mudaNotes' | 'kaizenNote'>,
+  o: Pick<Observation, 'mudaTagIds' | 'mudaEntries' | 'mudaNotes' | 'kaizenNote'>,
   tagId: string,
 ): string {
+  if (o.mudaEntries && o.mudaEntries.length > 0) {
+    const match = o.mudaEntries.find(e => e.tagId === tagId && (e.note ?? '').trim().length > 0);
+    if (match) return match.note!.trim();
+    if (o.mudaEntries.some(e => e.tagId === tagId)) return '';
+  }
   if (o.mudaNotes && typeof o.mudaNotes[tagId] === 'string') return o.mudaNotes[tagId]!.trim();
   if (o.mudaTagIds.length > 1 && o.mudaNotes && Object.keys(o.mudaNotes).length > 0) return '';
   return (o.kaizenNote ?? '').trim();
+}
+
+/** Resolve all Muda occurrences on an observation (multi-occurrence mudaEntries first, falling back to legacy mudaTagIds/mudaNotes/mudaDurations). */
+export function resolveObsMudaEntries(
+  o: Pick<Observation, 'mudaTagIds' | 'mudaEntries' | 'mudaNotes' | 'mudaDurations' | 'kaizenNote'>,
+): MudaEntry[] {
+  if (o.mudaEntries && o.mudaEntries.length > 0) return o.mudaEntries;
+  return o.mudaTagIds.map(tagId => {
+    const note = resolveObsMudaNote(o, tagId);
+    const rawDur = o.mudaDurations?.[tagId];
+    const durationSec = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur >= 0 ? rawDur : undefined;
+    return {
+      id: `legacy-${tagId}`,
+      tagId,
+      ...(note ? { note } : {}),
+      ...(durationSec !== undefined ? { durationSec } : {}),
+    };
+  });
+}
+
+/** Derive backward-compatible legacy fields (mudaTagIds, mudaNotes, mudaDurations) from a MudaEntry list. */
+export function syncLegacyMudaFields(entries: MudaEntry[]): Pick<Observation, 'mudaTagIds' | 'mudaEntries' | 'mudaNotes' | 'mudaDurations'> {
+  const mudaTagIds = [...new Set(entries.map(e => e.tagId))];
+  const mudaNotes: Record<string, string> = {};
+  const mudaDurations: Record<string, number> = {};
+  for (const e of entries) {
+    const txt = (e.note ?? '').trim();
+    if (txt && !(e.tagId in mudaNotes)) mudaNotes[e.tagId] = txt;
+    if (typeof e.durationSec === 'number' && Number.isFinite(e.durationSec) && e.durationSec >= 0) {
+      mudaDurations[e.tagId] = (mudaDurations[e.tagId] ?? 0) + e.durationSec;
+    }
+  }
+  return {
+    mudaTagIds,
+    mudaEntries: entries.length ? entries : undefined,
+    mudaNotes: Object.keys(mudaNotes).length ? mudaNotes : undefined,
+    mudaDurations: Object.keys(mudaDurations).length ? mudaDurations : undefined,
+  };
 }
 
 /** Normalized deduplication / link key for a (Muda tag + Note) pair. Never splits by duration. */
@@ -335,11 +378,14 @@ export function analyze(project: Project): Analysis {
       const notes = [...new Set(segs.map(x => (x.kaizenNote ?? '').trim()).filter(Boolean))];
       const maskedOnce = segs.some(x => x.maskedOnce);
       const maskedByMachineOpId = segs.find(x => x.maskedByMachineOpId)?.maskedByMachineOpId;
+      const hasEntries = segs.some(x => x.mudaEntries && x.mudaEntries.length > 0);
+      const mergedEntries = hasEntries ? segs.flatMap(x => resolveObsMudaEntries(x)) : undefined;
       out.push({
         ...first,
         endSec: first.startSec + totalRaw,
         batchSize,
         mudaTagIds,
+        ...(mergedEntries && mergedEntries.length ? { mudaEntries: mergedEntries } : {}),
         ...(mudaDurations ? { mudaDurations } : {}),
         ...(mudaNotes ? { mudaNotes } : {}),
         ...(maskedOnce ? { maskedOnce: true } : {}),
@@ -453,20 +499,21 @@ export function analyze(project: Project): Analysis {
       const occPerPc = offCycleOccurrencesPerPiece(op.frequencyConfig, taktSec);
       offCycle[op.id] = { operationId: op.id, rawSec: raw, unitSec: offCycleUnitSec(raw, op.frequencyConfig, taktSec), source, n: obs.length, occurrencesPerPiece: occPerPc };
       for (const o of obs) {
-        if (!o.mudaTagIds.length) continue;
+        const entries = resolveObsMudaEntries(o);
+        if (!entries.length) continue;
         const oRaw = rawDuration(o);
-        const autoCount = o.mudaTagIds.filter(id => !(typeof o.mudaDurations?.[id] === 'number' && Number.isFinite(o.mudaDurations[id]) && o.mudaDurations[id]! >= 0)).length;
-        const explicitSum = o.mudaTagIds.reduce((s, id) => {
-          const d = o.mudaDurations?.[id];
+        const autoCount = entries.filter(e => !(typeof e.durationSec === 'number' && Number.isFinite(e.durationSec) && e.durationSec >= 0)).length;
+        const explicitSum = entries.reduce((s, e) => {
+          const d = e.durationSec;
           return s + (typeof d === 'number' && Number.isFinite(d) && d >= 0 ? Math.min(oRaw, d) : 0);
         }, 0);
         const remRaw = Math.max(0, oRaw - explicitSum);
-        for (const mid of o.mudaTagIds) {
-          const d = o.mudaDurations?.[mid];
+        for (const e of entries) {
+          const d = e.durationSec;
           const hasExp = typeof d === 'number' && Number.isFinite(d) && d >= 0;
           const occRaw = hasExp ? Math.min(oRaw, d!) : (autoCount > 0 ? remRaw / autoCount : 0);
           const perPc = (occRaw / Math.max(1, obs.length)) * occPerPc;
-          recordGroupOccurrence(mid, resolveObsMudaNote(o, mid), op.id, o, occRaw, perPc, 0, 0);
+          recordGroupOccurrence(e.tagId, (e.note ?? '').trim(), op.id, o, occRaw, perPc, 0, 0);
         }
       }
       if (op.smedType) {
@@ -550,31 +597,32 @@ export function analyze(project: Project): Analysis {
       const batch = obsBatches[i]!;
       weightedExcessSum += batch * rawDelta;
       const raw = rawDuration(o);
-      const explicitTags: { id: string; sec: number; rawSec: number }[] = [];
-      const autoTags: string[] = [];
-      for (const id of o.mudaTagIds) {
-        const d = o.mudaDurations?.[id];
+      const entries = resolveObsMudaEntries(o);
+      const explicitEntries: { entry: MudaEntry; sec: number; rawSec: number }[] = [];
+      const autoEntries: MudaEntry[] = [];
+      for (const e of entries) {
+        const d = e.durationSec;
         if (typeof d === 'number' && Number.isFinite(d) && d >= 0) {
           const capped = Math.min(raw, d);
-          explicitTags.push({ id, sec: capped / batch, rawSec: capped });
-        } else autoTags.push(id);
+          explicitEntries.push({ entry: e, sec: capped / batch, rawSec: capped });
+        } else autoEntries.push(e);
       }
-      const sumExplicit = explicitTags.reduce((s, x) => s + x.sec, 0);
-      const sumExpRaw = explicitTags.reduce((s, x) => s + x.rawSec, 0);
-      for (const x of explicitTags) if (x.sec > 0) lossByTag.set(x.id, (lossByTag.get(x.id) ?? 0) + x.sec);
+      const sumExplicit = explicitEntries.reduce((s, x) => s + x.sec, 0);
+      const sumExpRaw = explicitEntries.reduce((s, x) => s + x.rawSec, 0);
+      for (const x of explicitEntries) if (x.sec > 0) lossByTag.set(x.entry.tagId, (lossByTag.get(x.entry.tagId) ?? 0) + x.sec);
       const remainingDelta = Math.max(0, rawDelta - sumExplicit);
-      const perAutoPareto = autoTags.length > 0 ? remainingDelta / autoTags.length : 0;
+      const perAutoPareto = autoEntries.length > 0 ? remainingDelta / autoEntries.length : 0;
       if (remainingDelta > 0) {
-        if (autoTags.length > 0) {
-          for (const id of autoTags) lossByTag.set(id, (lossByTag.get(id) ?? 0) + perAutoPareto);
+        if (autoEntries.length > 0) {
+          for (const e of autoEntries) lossByTag.set(e.tagId, (lossByTag.get(e.tagId) ?? 0) + perAutoPareto);
         } else {
           unexplainedLost += remainingDelta;
         }
       }
       const obsExcessRaw = batch * rawDelta;
-      const autoShare = autoTags.length > 0 ? perAutoPareto : 0;
-      for (const id of o.mudaTagIds) {
-        const exp = explicitTags.find(x => x.id === id);
+      const autoShare = autoEntries.length > 0 ? perAutoPareto : 0;
+      for (const e of entries) {
+        const exp = explicitEntries.find(x => x.entry.id === e.id);
         let occRawSec = 0;
         let spikeRaw = 0;
         let paretoPart = 0;
@@ -582,15 +630,15 @@ export function analyze(project: Project): Analysis {
           occRawSec = exp.rawSec;
           paretoPart = exp.sec;
           if (op.category === 'MUDA') {
-            spikeRaw = Math.min(occRawSec, obsExcessRaw / Math.max(1, o.mudaTagIds.length));
+            spikeRaw = Math.min(occRawSec, obsExcessRaw / Math.max(1, entries.length));
           } else {
             const cap = sumExpRaw > EPS ? obsExcessRaw * (occRawSec / sumExpRaw) : 0;
             spikeRaw = Math.min(occRawSec, cap);
           }
         } else if (op.category === 'MUDA') {
           const autoRemRaw = Math.max(0, raw - sumExpRaw);
-          occRawSec = autoTags.length > 0 ? autoRemRaw / autoTags.length : 0;
-          const baseMudaCap = Math.min(occRawSec, (batch * rawLrt) / Math.max(1, autoTags.length));
+          occRawSec = autoEntries.length > 0 ? autoRemRaw / autoEntries.length : 0;
+          const baseMudaCap = Math.min(occRawSec, (batch * rawLrt) / Math.max(1, autoEntries.length));
           spikeRaw = Math.max(0, occRawSec - baseMudaCap);
           paretoPart = autoShare;
         } else {
@@ -599,17 +647,17 @@ export function analyze(project: Project): Analysis {
           paretoPart = autoShare;
         }
         const embeddedRaw = Math.max(0, occRawSec - spikeRaw);
-        recordGroupOccurrence(id, resolveObsMudaNote(o, id), op.id, o, occRawSec, embeddedRaw / denomPieces, spikeRaw / denomPieces, paretoPart);
+        recordGroupOccurrence(e.tagId, (e.note ?? '').trim(), op.id, o, occRawSec, embeddedRaw / denomPieces, spikeRaw / denomPieces, paretoPart);
       }
 
-      const attributed = sumExplicit + (autoTags.length > 0 ? remainingDelta : 0);
-      totalLost += attributed + (autoTags.length === 0 ? remainingDelta : 0);
-      const unexplained = u > thr + EPS && o.mudaTagIds.length === 0 && rawDelta > EPS;
+      const attributed = sumExplicit + (autoEntries.length > 0 ? remainingDelta : 0);
+      totalLost += attributed + (autoEntries.length === 0 ? remainingDelta : 0);
+      const unexplained = u > thr + EPS && entries.length === 0 && rawDelta > EPS;
       if (unexplained) unexplainedCount++;
       const obsLost = Math.max(rawDelta, sumExplicit);
       const anchored = anchoredById.get(o.id);
       const takeCode = anchored?.takeCode ?? o.takeCode ?? o.id;
-      const mergedTagNotes = [...new Set(o.mudaTagIds.map(id => resolveObsMudaNote(o, id)).filter(Boolean))];
+      const mergedTagNotes = [...new Set(entries.map(e => (e.note ?? '').trim()).filter(Boolean))];
       const displayNote = (o.kaizenNote ?? '').trim() || mergedTagNotes.join(' · ');
       if (displayNote) kaizen.push({ operationId: op.id, observationId: o.id, takeCode, note: displayNote, mudaNames: o.mudaTagIds.map(tagName), lostSec: obsLost, videoId: o.videoId, startSec: o.startSec });
       return {
@@ -724,14 +772,16 @@ export function analyze(project: Project): Analysis {
 export function getDeclaredMudaPresets(project: Project): DeclaredMudaPreset[] {
   const map = new Map<string, DeclaredMudaPreset>();
   for (const o of project.observations) {
-    if (!o.mudaTagIds.length) continue;
+    const entries = resolveObsMudaEntries(o);
+    if (!entries.length) continue;
     const raw = rawDuration(o);
-    for (const mid of o.mudaTagIds) {
+    for (const e of entries) {
+      const mid = e.tagId;
       const tag = project.mudaTags.find(t => t.id === mid);
-      const note = resolveObsMudaNote(o, mid);
+      const note = (e.note ?? '').trim();
       const key = mudaNoteGroupKey(mid, note);
-      const rawDur = o.mudaDurations?.[mid];
-      const contribDur = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur >= 0 ? Math.min(raw, rawDur) : raw / o.mudaTagIds.length;
+      const rawDur = e.durationSec;
+      const contribDur = typeof rawDur === 'number' && Number.isFinite(rawDur) && rawDur >= 0 ? Math.min(raw, rawDur) : raw / entries.length;
       const existing = map.get(key);
       if (existing) {
         existing.count += 1;

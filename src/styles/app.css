@@ -1474,4 +1474,89 @@ dialog.tt-drawer {
   }
 }
 
+/* Concept A2: Ultra-compact multi-occurrence Muda declaration in Lap Feed & Inspector */
+.muda-a2-collapsed {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+  margin-top: 6px; padding-top: 5px; border-top: 1px dashed var(--border);
+}
+.muda-a2-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--muda-soft); border: 1px solid color-mix(in srgb, var(--muda) 38%, transparent);
+  color: var(--text); border-radius: 999px; padding: 1px 6px; font-size: 0.74rem; max-width: 100%;
+}
+.muda-a2-badge-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.muda-a2-badge-dur { font-family: var(--mono); font-weight: 700; font-size: 0.7rem; color: var(--text-2); }
+.muda-a2-badge button {
+  border: 0; background: transparent; color: var(--text-2); cursor: pointer;
+  padding: 0 2px; min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center;
+}
+.muda-a2-badge button:hover { color: var(--bad); }
+.muda-a2-section {
+  margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.muda-a2-summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  font-size: 0.72rem; color: var(--text-2);
+  background: var(--panel-2); padding: 3px 7px; border-radius: 5px;
+}
+.muda-a2-oneline {
+  display: flex; align-items: center; gap: 4px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 2px 4px;
+}
+.muda-a2-oneline:hover { border-color: var(--accent); }
+.muda-a2-oneline-main {
+  flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: var(--text);
+  display: flex; align-items: center; gap: 5px; padding: 2px 4px; min-height: 24px;
+  cursor: pointer; text-align: left; font: inherit;
+}
+.muda-a2-oneline-type { font-size: 0.75rem; white-space: nowrap; flex: none; }
+.muda-a2-oneline-note {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.76rem;
+}
+.muda-a2-auto {
+  font-family: var(--mono); font-size: 0.7rem; font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; white-space: nowrap;
+}
+.muda-a2-dur {
+  font-family: var(--mono); font-size: 0.72rem; font-weight: 700;
+  color: var(--text); background: var(--panel); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; white-space: nowrap;
+}
+.muda-a2-row {
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.muda-a2-row.editing { border-color: var(--accent); }
+.muda-a2-type-btn {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 0.74rem; font-weight: 700;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: 999px;
+  padding: 1px 7px; min-height: 24px; color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.muda-a2-type-btn:hover { border-color: var(--accent); color: var(--accent); }
+.muda-a2-combo { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.muda-a2-combo-input {
+  width: 100%; border: 1px solid var(--accent); border-radius: 6px;
+  padding: 4px 28px 4px 8px; font-size: 0.78rem; background: var(--panel); color: var(--text); min-height: 28px;
+}
+.muda-a2-combo-close {
+  position: absolute; right: 2px; top: 2px; border: 0; background: transparent; color: var(--text-2);
+  cursor: pointer; min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center;
+}
+.muda-a2-dropdown {
+  border: 1px solid var(--accent); border-radius: 6px; background: var(--panel);
+  padding: 6px; display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-md);
+}
+.muda-a2-group-title {
+  font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-2);
+}
+.muda-a2-preset-list { display: flex; flex-direction: column; gap: 3px; max-height: 140px; overflow-y: auto; }
+.muda-a2-preset-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  border: 1px solid transparent; background: var(--panel-2); color: var(--text);
+  border-radius: 5px; padding: 3px 6px; min-height: 26px; font-size: 0.76rem; cursor: pointer;
+}
+.muda-a2-preset-item:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+
 

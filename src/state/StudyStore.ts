@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import type { Category, KaizenMaskedOverride, Observation, Project, Operation, PdcaAction } from '../types/domain';
+import type { Category, KaizenMaskedOverride, MudaEntry, Observation, Project, Operation, PdcaAction } from '../types/domain';
 import { defaultGovernance, defaultKaizen, emptyProject, uid } from '../data/defaults';
 import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { remapPdcaActionForTarget } from '../engine/studyDiff';
-import { analyze, resolveObsMudaNote, type MudaNoteGroup } from '../engine/statistics';
+import { analyze, resolveObsMudaEntries, resolveObsMudaNote, syncLegacyMudaFields, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
 import { clamp, assignMissingTakeAnchors } from '../engine/timeFormat';
 import { MediaController } from '../utils/mediaController';
@@ -1811,6 +1811,77 @@ export class StudyStore {
     if (sec === undefined || !Number.isFinite(sec) || sec < 0) delete nextDurs[mudaId];
     else nextDurs[mudaId] = Math.min(dur, sec);
     this.editObs(obsId, { mudaTagIds: nextTags, mudaDurations: Object.keys(nextDurs).length ? nextDurs : undefined });
+  }
+  /** Append a new Muda occurrence on an observation (allows multiple occurrences of the same Muda type). */
+  addObsMudaEntry(obsId: string, entry: { tagId: string; note?: string; durationSec?: number }): string | undefined {
+    const o = this.project.observations.find(x => x.id === obsId);
+    if (!o) return undefined;
+    const dur = Math.max(0, o.endSec - o.startSec);
+    const existing = resolveObsMudaEntries(o).map(e => ({ ...e }));
+    const id = uid('me');
+    const cleanNote = (entry.note ?? '').trim();
+    const cleanDur = typeof entry.durationSec === 'number' && Number.isFinite(entry.durationSec) && entry.durationSec >= 0
+      ? Math.min(dur, entry.durationSec)
+      : undefined;
+    const next: MudaEntry[] = [
+      ...existing,
+      { id, tagId: entry.tagId, ...(cleanNote ? { note: cleanNote } : {}), ...(cleanDur !== undefined ? { durationSec: cleanDur } : {}) },
+    ];
+    const synced = syncLegacyMudaFields(next);
+    const mergedNotes = [...new Set(next.map(e => (e.note ?? '').trim()).filter(Boolean))];
+    this.editObs(obsId, { ...synced, kaizenNote: mergedNotes.join(' · ') });
+    return id;
+  }
+  /** Edit a single Muda occurrence (type, cause note, or explicit duration; null/undefined duration = smart auto). */
+  updateObsMudaEntry(obsId: string, entryId: string, patch: { tagId?: string; note?: string; durationSec?: number | null }) {
+    const o = this.project.observations.find(x => x.id === obsId);
+    if (!o) return;
+    const dur = Math.max(0, o.endSec - o.startSec);
+    const existing = resolveObsMudaEntries(o);
+    const next: MudaEntry[] = existing.map(e => {
+      if (e.id !== entryId) return e;
+      const nextTagId = patch.tagId ?? e.tagId;
+      const nextNote = patch.note !== undefined ? patch.note : e.note;
+      let nextDur = e.durationSec;
+      if (patch.durationSec === null) nextDur = undefined;
+      else if (patch.durationSec !== undefined) {
+        nextDur = Number.isFinite(patch.durationSec) && patch.durationSec >= 0 ? Math.min(dur, patch.durationSec) : undefined;
+      }
+      return {
+        id: e.id,
+        tagId: nextTagId,
+        ...(nextNote !== undefined && nextNote.length > 0 ? { note: nextNote } : {}),
+        ...(nextDur !== undefined ? { durationSec: nextDur } : {}),
+      };
+    });
+    const synced = syncLegacyMudaFields(next);
+    const mergedNotes = [...new Set(next.map(e => (e.note ?? '').trim()).filter(Boolean))];
+    this.editObs(obsId, { ...synced, kaizenNote: mergedNotes.join(' · ') });
+  }
+  /** Remove a single Muda occurrence by entry ID without affecting other occurrences of the same Muda type. */
+  removeObsMudaEntry(obsId: string, entryId: string) {
+    const o = this.project.observations.find(x => x.id === obsId);
+    if (!o) return;
+    const existing = resolveObsMudaEntries(o);
+    const next = existing.filter(e => e.id !== entryId);
+    const synced = syncLegacyMudaFields(next);
+    const mergedNotes = [...new Set(next.map(e => (e.note ?? '').trim()).filter(Boolean))];
+    this.editObs(obsId, { ...synced, kaizenNote: mergedNotes.join(' · ') });
+  }
+  /** Create a custom Muda category if it does not already exist (case-insensitive) and return its tag ID. */
+  addCustomMudaType(name: string): string | undefined {
+    const clean = name.trim();
+    if (!clean) return undefined;
+    const existing = this.project.mudaTags.find(t => t.name.trim().toLowerCase() === clean.toLowerCase());
+    if (existing) return existing.id;
+    const palette = ['#dc2626', '#d97706', '#7c3aed', '#2563eb', '#db2777', '#0891b2', '#65a30d', '#ea580c'];
+    const id = uid('muda');
+    const color = palette[this.project.mudaTags.length % palette.length]!;
+    this.commit(p => touch({
+      ...p,
+      mudaTags: [...p.mudaTags, { id, name: clean, color, builtin: false }],
+    }));
+    return id;
   }
   /** Create or update a single unified PDCA card dynamically linked to a (Muda Tag + Cause Note) group. */
   upsertMudaNotePdca(group: MudaNoteGroup, pct = 100, opts?: { openPdca?: boolean }): PdcaAction {
