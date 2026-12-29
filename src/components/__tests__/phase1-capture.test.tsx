@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within, act } from '@testing-library/react';
 import { handleHotkey } from '../phase1/Phase1Workspace';
+import { clearAllVideoZooms, getVideoZoom } from '../../utils/videoZoom';
 import { mountApp } from './testUtils';
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  clearAllVideoZooms();
 });
 
 describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () => {
@@ -1266,3 +1268,126 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id, cyc2Id]);
   });
 });
+
+describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
+  const mockRect = (el: Element, w = 640, h = 360) => {
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: w, bottom: h, width: w, height: h, toJSON: () => ({}),
+    } as DOMRect);
+  };
+
+  it('supports wheel zoom, interactive minimap, zone marquee, pan vs short-click play/pause, and Alt+Z / Escape', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Zoom Study'); });
+    act(() => { store.addSampleDemoWithStarterOps(); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    const stage = container.querySelector('#video-zoom-stage')!;
+    expect(stage).not.toBeNull();
+    mockRect(stage, 640, 360);
+
+    // 1. Wheel zoom in centered on cursor -> badge > 1.0x and minimap visible
+    fireEvent.wheel(stage, { deltaY: -220, clientX: 320, clientY: 180 });
+    const badge = container.querySelector('#video-zoom-badge')!;
+    expect(badge.textContent).not.toBe('1.0×');
+    expect(container.querySelector('[data-testid="video-zoom-minimap"]')).not.toBeNull();
+
+    // 2. Pan drag (>= 4px) updates pan without toggling playback
+    expect(store.media.state.playing).toBe(false);
+    fireEvent.pointerDown(stage, { button: 0, pointerId: 1, clientX: 300, clientY: 200 });
+    fireEvent.pointerMove(stage, { button: 0, pointerId: 1, clientX: 220, clientY: 150 });
+    fireEvent.pointerUp(stage, { button: 0, pointerId: 1, clientX: 220, clientY: 150 });
+    const vidId = store.state.ui.activeVideoId;
+    expect(getVideoZoom(`main:${vidId}`).panX).toBeGreaterThan(0);
+    expect(store.media.state.playing).toBe(false);
+
+    // 3. Alt+Z when zoomed resets to 1.0x
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', altKey: true });
+    expect(badge.textContent).toBe('1.0×');
+    expect(container.querySelector('[data-testid="video-zoom-minimap"]')).toBeNull();
+
+    // 4. Alt+Z at 1x arms Zone mode; Escape disarms Zone mode WITHOUT cancelling an active capture
+    const op = store.state.project.operations[0]!;
+    act(() => { store.toggleCapture(op.id); });
+    expect(store.getActiveOperatorCapture()).toBeDefined();
+
+    fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', altKey: true });
+    const zoneBtn = container.querySelector('#btn-video-zoom-zone')!;
+    expect(zoneBtn.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    expect(zoneBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(store.getActiveOperatorCapture()).toBeDefined();
+
+    // 5. Zone marquee drag zooms into region and auto-disarms Zone mode without mutating project JSON
+    const obsBefore = store.state.project.observations.length;
+    fireEvent.click(zoneBtn);
+    expect(zoneBtn.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.pointerDown(stage, { button: 0, pointerId: 2, clientX: 160, clientY: 90 });
+    fireEvent.pointerMove(stage, { button: 0, pointerId: 2, clientX: 320, clientY: 180 });
+    fireEvent.pointerUp(stage, { button: 0, pointerId: 2, clientX: 320, clientY: 180 });
+    expect(zoneBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(getVideoZoom(`main:${vidId}`).scale).toBeCloseTo(4, 1);
+    expect(store.state.project.observations.length).toBe(obsBefore);
+
+    // 6. Reset button returns to 1.0x
+    fireEvent.click(container.querySelector('#btn-video-zoom-reset')!);
+    expect(badge.textContent).toBe('1.0×');
+  });
+
+  it('persists zoom per video in session memory and supports Compare & PiP 2x2 Synchro', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Multi Video Zoom'); });
+    act(() => {
+      store.addSampleDemoWithStarterOps();
+      store.commit(p => ({
+        ...p,
+        videos: [...p.videos, { id: 'v2', name: 'Cam 2', fileName: 'cam2.mp4', durationSec: 30, isSyntheticDemo: true }],
+      }));
+    });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    const v1Id = store.state.project.videos[0]!.id;
+    const stage1 = container.querySelector('#video-zoom-stage')!;
+    mockRect(stage1, 640, 360);
+    fireEvent.doubleClick(stage1, { clientX: 320, clientY: 180 });
+    expect(container.querySelector('#video-zoom-badge')!.textContent).toBe('2.5×');
+
+    // Switch to v2 -> 1.0x; switch back to v1 -> 2.5x restored
+    act(() => { store.requestVideoSwitch('v2'); });
+    expect(container.querySelector('#video-zoom-badge')!.textContent).toBe('1.0×');
+    act(() => { store.requestVideoSwitch(v1Id); });
+    expect(container.querySelector('#video-zoom-badge')!.textContent).toBe('2.5×');
+
+    // Compare mode + Synchro propagates zoom to compare stage
+    fireEvent.click(container.querySelector('#btn-compare-video')!);
+    const syncBtn = container.querySelector('#btn-compare-zoom-sync')!;
+    fireEvent.click(syncBtn);
+    expect(syncBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(getVideoZoom('cmp:v2').scale).toBeCloseTo(2.5, 2);
+
+    // Open PiP 2x2 Grid and test #btn-pip-zoom-sync
+    const op = store.state.project.operations[0]!;
+    act(() => {
+      store.addManualObservation(op.id, 3);
+      store.addManualObservation(op.id, 4);
+      store.openOpClips(op.id, { filter: 'all' });
+    });
+    expect(container.querySelector('#pip-modal')).not.toBeNull();
+    fireEvent.click(container.querySelector('#btn-pip-grid')!);
+    const cells = container.querySelectorAll('[data-pip-stage-cell]');
+    expect(cells.length).toBe(2);
+
+    const pipCell0 = cells[0]!.querySelector('.video-zoom-viewport')!;
+    mockRect(pipCell0, 320, 180);
+    fireEvent.doubleClick(pipCell0, { clientX: 160, clientY: 90 });
+    expect(container.querySelector('#pip-zoom-badge')!.textContent).toBe('2.5×');
+
+    const pipSyncBtn = container.querySelector('#btn-pip-zoom-sync')!;
+    fireEvent.click(pipSyncBtn);
+    expect(pipSyncBtn.getAttribute('aria-pressed')).toBe('true');
+    const obsIds = Array.from(cells).map(c => c.getAttribute('data-pip-stage-cell')!);
+    expect(getVideoZoom(`pip-cell:${obsIds[1]}`).scale).toBeCloseTo(2.5, 2);
+  });
+});
+

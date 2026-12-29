@@ -1558,5 +1558,62 @@ dialog.tt-drawer {
 }
 .muda-a2-preset-item:hover { border-color: var(--accent); background: var(--accent-soft); }
 
+/* ── Video Zoom Mode (Phase 1, Compare & PiP) ─────────────────────────────── */
+.video-zoom-viewport {
+  position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0;
+  overflow: hidden; display: grid; place-items: center; touch-action: none; user-select: none;
+}
+.video-zoom-viewport.is-zoomed { cursor: grab; }
+.video-zoom-viewport.is-zoomed.is-panning { cursor: grabbing; }
+.video-zoom-viewport.zone-armed {
+  cursor: crosshair;
+  outline: 1.5px dashed #7eb6ff;
+  outline-offset: -2px;
+}
+.video-zoom-layer {
+  width: 100%; height: 100%; min-width: 0; min-height: 0;
+  display: grid; place-items: center; will-change: transform;
+}
+.video-zoom-marquee {
+  position: absolute; border: 1.5px solid #7eb6ff; background: rgba(59, 130, 246, 0.22);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.26); pointer-events: none; z-index: 3;
+}
+.video-zoom-minimap {
+  position: absolute; right: 8px; bottom: 8px; width: 88px; height: 50px;
+  border-radius: 5px; background: rgba(18, 17, 14, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.34); z-index: 3; cursor: pointer;
+  overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+}
+.video-zoom-minimap.compact { width: 64px; height: 36px; right: 5px; bottom: 5px; }
+.video-zoom-minimap-rect {
+  position: absolute; border: 1.5px solid #7eb6ff; background: rgba(126, 182, 255, 0.28);
+  border-radius: 2px; pointer-events: none;
+}
+.video-zoom-minimap-label {
+  position: absolute; left: 3px; bottom: 2px; font-family: var(--mono); font-size: 9.5px;
+  font-weight: 700; line-height: 1; color: #f8fafc; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+.video-zoom-controls { display: inline-flex; align-items: center; gap: 3px; }
+.video-zoom-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 24px; padding: 2px 6px; border-radius: 5px;
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  border: 1px solid var(--border-strong); background: var(--panel); color: var(--text);
+}
+.video-zoom-badge.on {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
+}
+.transport .video-zoom-badge {
+  background: rgba(0, 0, 0, 0.35); color: var(--transport-text);
+  border-color: var(--transport-border);
+}
+.transport .video-zoom-badge.on {
+  background: rgba(59, 130, 246, 0.28); color: #ffffff; border-color: #7eb6ff;
+}
+.pip-cell .video-zoom-viewport.is-zoomed ~ .pip-cell-badge {
+  max-width: calc(100% - 76px);
+}
+
 
 

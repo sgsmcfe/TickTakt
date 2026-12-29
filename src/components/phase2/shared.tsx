@@ -6,6 +6,8 @@ import type { PipClip, PipFilterMode } from '../../state/StudyStore';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from '../phase1/SyntheticStage';
 import { DeclaredMudaPicker } from '../phase1/SmartInspectorPanel';
+import { ZoomableVideoViewport } from '../shared/ZoomableVideoViewport';
+import { getVideoZoom, isZoomed, resetVideoZoom, setVideoZoom, subscribeVideoZoom } from '../../utils/videoZoom';
 import { Icon } from '../Icons';
 
 const cache = new WeakMap<Project, Analysis>();
@@ -32,6 +34,10 @@ function PipClipStage({
   active,
   compact,
   onSelect,
+  zoomKey,
+  syncKeys,
+  zoneMode,
+  onZoneModeDone,
 }: {
   project: Project;
   videoUrls: Record<string, string>;
@@ -42,6 +48,10 @@ function PipClipStage({
   active?: boolean;
   compact?: boolean;
   onSelect?: () => void;
+  zoomKey: string;
+  syncKeys?: string[];
+  zoneMode?: boolean;
+  onZoneModeDone?: () => void;
 }) {
   const videoId = obs?.videoId ?? fallbackClip?.videoId ?? '';
   const rawStart = obs ? obs.startSec : (fallbackClip?.startSec ?? 0);
@@ -116,9 +126,21 @@ function PipClipStage({
             </span>
           </div>
         )
-        : video.isSyntheticDemo ? <SyntheticStage project={project} time={t} videoId={video.id} />
-          : url ? <video key={`${video.id}:${obs?.id ?? rawStart}`} ref={vref} src={url} muted playsInline preload="auto" style={{ width: '100%', height: '100%' }} />
-            : <span style={{ color: '#e5e5e5', padding: compact ? 8 : 12, textAlign: 'center', fontSize: compact ? 11 : 12.5 }}>Video "{video.fileName}" not linked — relink in Video Timing.</span>}
+        : video.isSyntheticDemo || url ? (
+          <ZoomableVideoViewport
+            zoomKey={zoomKey}
+            syncKeys={syncKeys}
+            zoneMode={zoneMode}
+            onZoneModeDone={onZoneModeDone}
+            compact={compact}
+          >
+            {video.isSyntheticDemo ? (
+              <SyntheticStage project={project} time={t} videoId={video.id} />
+            ) : (
+              <video key={`${video.id}:${obs?.id ?? rawStart}`} ref={vref} src={url} muted playsInline preload="auto" style={{ width: '100%', height: '100%' }} />
+            )}
+          </ZoomableVideoViewport>
+        ) : <span style={{ color: '#e5e5e5', padding: compact ? 8 : 12, textAlign: 'center', fontSize: compact ? 11 : 12.5 }}>Video "{video.fileName}" not linked — relink in Video Timing.</span>}
       <div className="pip-cell-badge" title={badgeLabel}>{badgeLabel}</div>
     </div>
   );
@@ -133,6 +155,11 @@ export function PipVideoModal() {
   const [gridPage, setGridPage] = useState(0);
   const [padContext, setPadContext] = useState(false);
   const [currentVideoOnly, setCurrentVideoOnly] = useState(false);
+  const [pipZoneMode, setPipZoneMode] = useState(false);
+  const [pipZoomSync, setPipZoomSync] = useState(false);
+  const [, setZoomTick] = useState(0);
+
+  useEffect(() => subscribeVideoZoom(() => setZoomTick(t => t + 1)), []);
 
   const vidOrder = useMemo(() => new Map(project.videos.map((v, i) => [v.id, i])), [project.videos]);
   const statMap = useMemo(() => {
@@ -219,6 +246,35 @@ export function PipVideoModal() {
     if (visibleTakes.length <= 1) setViewMode('solo');
   }, [pip?.operationId, pip?.obsIds?.length, pip?.filter, visibleTakes.length]);
 
+  const pipKeyRef = useRef({ active: false, canZoom: false, anyZoomed: false, resetKeys: [] as string[] });
+
+  useEffect(() => {
+    if (!pip) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+      const cur = pipKeyRef.current;
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'z' || e.key === 'Z' || e.key === 'Ω' || e.key === 'Â')) {
+        if (!cur.canZoom) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (cur.anyZoomed) {
+          resetVideoZoom(cur.resetKeys);
+          setPipZoneMode(false);
+        } else {
+          setPipZoneMode(z => !z);
+        }
+      } else if (e.key === 'Escape' && pipZoneMode) {
+        e.preventDefault();
+        e.stopPropagation();
+        setPipZoneMode(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [pip, pipZoneMode]);
+
   if (!pip) return null;
 
   const activeObs = (pip.obsId ? visibleTakes.find(o => o.id === pip.obsId) : undefined)
@@ -236,6 +292,35 @@ export function PipVideoModal() {
   const totalPages = Math.max(1, Math.ceil(visibleTakes.length / 4));
   const safePage = Math.min(gridPage, totalPages - 1);
   const gridSlices = visibleTakes.slice(safePage * 4, safePage * 4 + 4);
+
+  const soloZoomKey = `pip:${activeVideo?.id ?? 'none'}`;
+  const gridZoomKeys = gridSlices.map(t => `pip-cell:${t.id}`);
+  const activeZoomKey = effectiveGrid && activeObs ? `pip-cell:${activeObs.id}` : soloZoomKey;
+  const activeZoom = getVideoZoom(activeZoomKey);
+  const pipResetKeys = effectiveGrid ? gridZoomKeys : [soloZoomKey];
+  const anyPipZoomed = effectiveGrid
+    ? gridZoomKeys.some(k => isZoomed(getVideoZoom(k)))
+    : isZoomed(activeZoom);
+  const canPipZoom = !activeVideo?.isLiveStopwatch;
+  pipKeyRef.current = { active: true, canZoom: canPipZoom, anyZoomed: anyPipZoomed, resetKeys: pipResetKeys };
+
+  const togglePipZoomSync = () => {
+    setPipZoomSync(prev => {
+      const next = !prev;
+      if (next && effectiveGrid && gridZoomKeys.length > 0) {
+        const seed = isZoomed(activeZoom)
+          ? activeZoom
+          : (gridZoomKeys.map(k => getVideoZoom(k)).find(z => isZoomed(z)) ?? activeZoom);
+        if (isZoomed(seed)) setVideoZoom(gridZoomKeys, seed);
+      }
+      return next;
+    });
+  };
+
+  const resetPipZoom = () => {
+    resetVideoZoom(pipResetKeys);
+    setPipZoneMode(false);
+  };
 
   const selectTake = (take: Observation) => {
     store.setPip({
@@ -295,6 +380,46 @@ export function PipVideoModal() {
             Toutes ({siblingOpCount})
           </button>
         ) : null}
+        {canPipZoom ? (
+          <div className="video-zoom-controls">
+            <button
+              type="button"
+              id="btn-pip-zoom-zone"
+              className={`btn sm ${pipZoneMode ? 'on' : ''}`}
+              aria-pressed={pipZoneMode}
+              aria-label="Tracer une zone de zoom (Alt+Z)"
+              onClick={() => setPipZoneMode(z => !z)}
+            >
+              <Icon name="search" size={12} /> Zone
+            </button>
+            <span className={`video-zoom-badge mono ${anyPipZoomed ? 'on' : ''}`} id="pip-zoom-badge">
+              {activeZoom.scale.toFixed(1)}×
+            </span>
+            <button
+              type="button"
+              id="btn-pip-zoom-reset"
+              className="btn sm mono"
+              style={{ minWidth: 28 }}
+              disabled={!anyPipZoomed}
+              aria-label="Réinitialiser le zoom à 1×"
+              onClick={resetPipZoom}
+            >
+              1×
+            </button>
+            {effectiveGrid ? (
+              <button
+                type="button"
+                id="btn-pip-zoom-sync"
+                className={`btn sm ${pipZoomSync ? 'on' : ''}`}
+                aria-pressed={pipZoomSync}
+                title="Synchroniser le zoom et le déplacement sur la grille 2×2"
+                onClick={togglePipZoomSync}
+              >
+                <Icon name="link" size={12} /> Synchro
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <label className="check small" title="Ajouter ±1s de contexte avant/après la prise">
           <input type="checkbox" id="chk-pip-context" checked={padContext} onChange={e => setPadContext(e.target.checked)} />+1s
         </label>
@@ -319,6 +444,10 @@ export function PipVideoModal() {
                 active={take.id === activeObs?.id}
                 compact
                 onSelect={() => selectTake(take)}
+                zoomKey={`pip-cell:${take.id}`}
+                syncKeys={pipZoomSync ? gridZoomKeys : undefined}
+                zoneMode={pipZoneMode}
+                onZoneModeDone={() => setPipZoneMode(false)}
               />
             ))}
           </div>
@@ -330,6 +459,9 @@ export function PipVideoModal() {
             fallbackClip={pip}
             padContext={padContext}
             inLrtCluster={activeStat?.inLrtCluster}
+            zoomKey={soloZoomKey}
+            zoneMode={pipZoneMode}
+            onZoneModeDone={() => setPipZoneMode(false)}
           />
         )}
 
