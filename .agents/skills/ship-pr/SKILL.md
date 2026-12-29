@@ -52,3 +52,7 @@ EOF
 )"
 ```
 `ship.sh` pushes the branch, creates (or updates) the PR, enables `--auto --squash --delete-branch`, silently rebases onto `origin/main` if the parallel account merged in the meantime, waits silently for `MERGED` (and GitHub Pages only when build-affecting paths changed), resets local `main`, and prints **1 single summary line**.
+
+## 5. Edge Cases & Post-Deploy
+- **Single-branch `stale info` after rebase**: if `git push --force-with-lease` rejects after a rebase onto `origin/main`, run `git fetch origin`, push cleanly with explicit lease, and let `gh pr merge --auto --squash --delete-branch` complete.
+- **User reminder**: whenever `pages=success` is reported after merging UI changes, remind the user to hard-refresh (`Ctrl+Shift+R`) to bypass browser cache.

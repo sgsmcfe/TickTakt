@@ -24,19 +24,22 @@ Use this index instead of reading all `1,201` lines of `src/state/StudyStore.ts`
   - `init()`, `flushSave()`, `dispose()`, `sanitizeCheck(x)`
   - `newProject(name)`, `openProject(id)`, `deleteProject(id)`, `loadProjectObject(p, { keepUrls? })`, `importText(json)`, `rename(name)`
   - `loadDemo(variant: 'a' | 'b')`, `loadDemoB()` (EV-Pack 400V)
-- **Navigation, Preferences & Volatile UI (`L210–L390`)**:
+- **Navigation, Preferences & Volatile UI**:
   - `setView(view)` (updates `view` + active `pillar` via `viewPillar`), `setPrefs(patch)` (`theme`, `sidebarCollapsed`, `autoBackupMin`), `setUnit(unit)`
-  - `setUiFlag(key, value)` (`autoChain`, `autoPause`, `liveAutoChain`, `filterByActiveOperator`, `operatorAutoRoute`, `a3Mode`, etc.), `setSimulationMode(active)` (`L1189`)
-  - `setActive({ activeOperatorId, activeStationId, activeLocationId, activeVideoId })`, `selectOperatorByIndex(idx)`, `cycleOperator()` (`Alt+O`), `toast(msg)`
-- **Selection & Multi-Clip PiP Viewer (`L329–L475`)**:
+  - `setUiFlag(patch: Partial<Pick<UiState, ...>>)` — **takes a single patch object** (never `(key, value)`). Common keys: `autoChain`, `autoPause`, `captureParallel`, `loopScope` (`'cyclic' | 'smed' | 'cyclic_smed' | 'all'`), `loopFollowFilters`, `loopOperatorIds`, `loopStationIds`, `filterStationIds` (`string[]`), `filterByOperator`, `selectedObsId`, `a3`.
+  - `setActive({ activeOperatorId, activeStationId, activeLocationId, activeVideoId })` — **mandatory** for changing active selections (do not pass via `setUiFlag`). `selectOperatorByIndex(idx)`, `cycleOperator()` (`Alt+O`), `toast(msg)`, `setSimulationMode(active)`.
+  - `getLoopPool(): Operation[]`, `resetLoopConfig()`, `getNextOpForActiveOperator(): Operation | undefined`.
+- **Selection & Multi-Clip PiP Viewer**:
   - `selectObservation(id, mode: 'replace'|'toggle'|'range', orderedIds?, openPopup?)`, `selectObservations(ids, openPopup?)`
   - `setPip(pip)`, `openOpClips(operationId, { filter?: 'all'|'lrt', initialObsId? })` (powers `Solo <-> Grid 2x2`), `openObsClips(obsIds, title?, initialObsId?)`, `openObservationInTimeline(obsId?, fallback?)`
-- **Videos, Batch Relink & Live Stopwatch Sessions (`L476–L602`)**:
+- **Videos, Batch Relink & Live Stopwatch Sessions**:
   - `addVideo(file, durationSec)`, `attachVideoFile(videoId, file)`, `relinkVideoFiles(files, fallbackVideoId?)` (revokes stale `blob:` URLs safely), `setVideoDuration(id, d)`, `removeVideo(id)`
+  - Synthetic `VideoAsset` in tests via `store.commit` requires `{ id, name, fileName, durationSec, isSyntheticDemo: true }`.
   - `createNewLiveSession(name?)`, `ensureLiveSession(name?)`, `startLiveStopwatch(name?)` (0-video standalone), `timeSmedStep(opId, mode: 'live'|'video')`
-- **Capture, Operator Routing & Quick-Add (`L603–L831`)**:
+- **Capture, Operator Routing & Quick-Add (Test Pitfalls)**:
   - `resolveOperatorId(op?)` (`Auto` process routing vs manual override), `visibleOps()`, `toggleCapture(opId, at?)`, `stopCapture(opId, at?, { forceChain? })`, `advanceOperatorStep(at?)`, `stopActiveOperatorCapture(at?)`, `cancelCaptures()`, `toggleByIndex(i)`, `toggleNth(n)`
-  - `quickAddOperation(name, { startNow?, at? })`, `quickAddSmedOperation(name, opts)`, `bulkAddOperations(rawText, opts)`, `quickAddOperator(name)`, `quickAddStation(name)`, `quickAddLocation(name)`
+  - `quickAddOperation(name, { startNow?, at? })` and `quickAddSmedOperation(name, opts)` return `Operation | undefined`.
+  - `quickAddOperator(name)`, `quickAddStation(name)`, `quickAddLocation(name)` return **`void`** (and auto-select `active*Id`) — read created IDs from `store.state.project.stations` / `operators`. `bulkAddOperations(rawText, opts)`.
 - **Observations, Segments, Matrix & Grouped Mudas (`L832–L1084`)**:
   - `editObs(id, patch)`, `batchEditObs(ids, patch)`, `batchShiftObs(ids, deltaSec)`, `batchDeleteObs(ids)`, `moveObs(id, newStartSec)`, `removeObs(id)`
   - `splitObs(id, at)`, `linkObservationSegments(idA, idB)`, `unlinkObservationSegment(id)`, `importMatrix(data, opts)`
