@@ -145,6 +145,8 @@ export interface WipBuffer {
 export interface LayoutBlock {
   id: string; type: 'station' | 'location' | 'obstacle'; refId?: string; label: string;
   x: number; y: number; width: number; height: number; accessSide: AccessSide; color: string;
+  /** Optional buffer/rack piece capacity displayed on floorplan block. */
+  capacity?: number;
 }
 export interface ShopfloorLayout {
   unitSystem: UnitSystem; gridCols: number; gridRows: number; blocks: LayoutBlock[];

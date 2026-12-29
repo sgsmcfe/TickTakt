@@ -361,7 +361,7 @@ export function ContextBar() {
           className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
           aria-expanded={filtersOpen}
           onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setLoopOpen(false); setMenuOpen(false); }}
-          title={tr(lang, 'p1.ctx.filtersTip')}
+          title={filtersOpen ? undefined : tr(lang, 'p1.ctx.filtersTip')}
         >
           <Icon name="filter" size={12} />
           <span>{tr(lang, 'p1.ctx.filters')}</span>
@@ -396,7 +396,7 @@ export function ContextBar() {
                     <label key={s.id} className="ctx-popover-opt">
                       <input type="checkbox" data-filter-st={s.id} checked={ui.filterStationIds.includes(s.id)}
                         onChange={() => store.setUiFlag({ filterStationIds: toggleId(ui.filterStationIds, s.id) })} />
-                      <span className="truncate">{s.code ? `${s.code} · ${s.name}` : s.name}</span>
+                      <span className="truncate">{s.code && s.name.trim() !== s.code.trim() && !s.name.trim().startsWith(`${s.code.trim()} `) ? `${s.code} · ${s.name}` : s.name}</span>
                     </label>
                   ))}
                 </div>
@@ -459,7 +459,7 @@ export function ContextBar() {
           className={`btn sm ${hasCustomLoop || loopOpen ? 'primary' : ''}`}
           aria-expanded={loopOpen}
           onClick={() => { setLoopOpen(o => !o); setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); }}
-          title={tr(lang, 'p1.ctx.loopTitle')}
+          title={loopOpen ? undefined : tr(lang, 'p1.ctx.loopTitle')}
         >
           <span>🔁 {tr(lang, 'p1.ctx.loop')} : <b>{loopSummary}</b></span>
           <span className={`badge mono ${loopPool.length === 0 ? 'bad' : ''}`}>{loopPool.length}</span>
@@ -532,7 +532,7 @@ export function ContextBar() {
                         checked={ui.loopStationIds.includes(s.id)}
                         onChange={() => store.setUiFlag({ loopStationIds: toggleId(ui.loopStationIds, s.id) })}
                       />
-                      <span className="truncate">{s.code ? `${s.code} · ${s.name}` : s.name}</span>
+                      <span className="truncate">{s.code && s.name.trim() !== s.code.trim() && !s.name.trim().startsWith(`${s.code.trim()} `) ? `${s.code} · ${s.name}` : s.name}</span>
                     </label>
                   ))}
                 </div>

@@ -78,8 +78,16 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   }
   if (k === 'Enter') {
     if (isInteractiveInput(e.target)) return false;
-    if (e.shiftKey) store.stopActiveOperatorCapture();
-    else store.advanceOperatorStep();
+    if (e.shiftKey) {
+      if (e.target instanceof HTMLElement && e.target.id === 'btn-next-step') {
+        e.target.blur();
+      }
+      store.stopActiveOperatorCapture();
+      return true;
+    }
+    const btn = e.target instanceof HTMLElement ? e.target.closest('button, a, summary, [role="button"]') : null;
+    if (btn && btn.id !== 'btn-next-step') return false;
+    store.advanceOperatorStep();
     return true;
   }
   if (k === '/') { store.setUiFlag({ jumpOpen: true }); return true; }
@@ -158,9 +166,14 @@ export function Phase1Workspace() {
   const hasStack = topBlocks.length + bottomBlocks.length > 0;
 
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (handleHotkey(store, e)) e.preventDefault(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    const h = (e: KeyboardEvent) => {
+      if (handleHotkey(store, e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
   }, [store]);
 
   useEffect(() => {

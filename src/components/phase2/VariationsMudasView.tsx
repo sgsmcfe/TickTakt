@@ -330,7 +330,7 @@ export function VariationsMudasView() {
         <Kpi label="Unexplained lost time" value={fmt(a.unexplainedLostSec)} tone={a.unexplainedLostSec > 0 ? 'bad' : 'good'} />
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
-        <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% IC)`} value={`${suffOps} / ${cyclicStats.length}`} tone={cyclicStats.length && suffOps === cyclicStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
+        <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% CI)`} value={`${suffOps} / ${cyclicStats.length}`} tone={cyclicStats.length && suffOps === cyclicStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
       </div>
       <div className="grid2">
         <Card title={sim && totalSimGain > 0 ? 'Muda Pareto (Simulation — after reductions)' : 'Muda Pareto (lost time vs LRT)'}><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={paretoChartRows} fmt={fmt} /></ChartFrame>

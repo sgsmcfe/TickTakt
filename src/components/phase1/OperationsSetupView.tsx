@@ -150,6 +150,27 @@ export function OperationsSetupView() {
           <b>Operations ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
           {sim ? <span className="badge warn" style={{ marginLeft: 8 }}><Icon name="flask" size={11} /> Simulation ({simSteps.length})</span> : null}
           <span className="spacer" />
+          <label className="row small" style={{ gap: 4, whiteSpace: 'nowrap' }}>
+            <span>Takt (s)</span>
+            <input
+              id="in-p1-takt"
+              type="number"
+              min={0.5}
+              step="0.5"
+              style={{ width: 68 }}
+              aria-label="Target Takt time (seconds)"
+              value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : project.takt.taktSeconds}
+              onChange={e => {
+                const n = Number(e.target.value);
+                if (!Number.isFinite(n) || n <= 0) return;
+                if (sim) {
+                  store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simTaktSec: n } }), 'p1:simtakt');
+                } else {
+                  store.commit(p => ({ ...p, takt: { ...p.takt, mode: 'direct', taktSeconds: n } }), 'p1:takt');
+                }
+              }}
+            />
+          </label>
           {!sim && hasActiveFilters ? (
             <>
               <span className="badge mono">{filteredOps.length} / {ops.length} shown</span>
@@ -329,20 +350,20 @@ export function OperationsSetupView() {
             </div>
 
             <div className="tablewrap ops-table-wrap">
-              <table className="t" id="ops-inline-table" data-sticky-cols="3">
+              <table className="t" id="ops-inline-table" data-sticky-cols="3" style={{ minWidth: 1120 }}>
                 <thead>
                   <tr>
                     <th style={{ width: 34 }} aria-label="Reorder">⋮⋮</th>
-                    <th style={{ width: 76 }}>Code</th>
-                    <th style={{ minWidth: 210 }}>Designation</th>
-                    <th style={{ width: 92 }}>Type</th>
-                    <th style={{ width: 96 }}>Cat / SMED</th>
-                    <th style={{ width: 112 }}>Station</th>
-                    <th style={{ width: 112 }}>Operator</th>
-                    <th style={{ width: 112 }}>Location</th>
-                    <th style={{ width: 108 }}>Batch</th>
-                    <th style={{ width: 150 }}>Masked</th>
-                    <th style={{ width: 68 }}>Pcs</th>
+                    <th style={{ width: 72 }}>Code</th>
+                    <th style={{ minWidth: 245 }}>Designation</th>
+                    <th style={{ minWidth: 78, width: 88 }}>Type</th>
+                    <th style={{ minWidth: 88, width: 94 }}>Cat / SMED</th>
+                    <th style={{ minWidth: 110, width: 112 }}>Station</th>
+                    <th style={{ minWidth: 110, width: 112 }}>Operator</th>
+                    <th style={{ minWidth: 110, width: 112 }}>Location</th>
+                    <th style={{ minWidth: 108, width: 118 }}>Batch</th>
+                    <th style={{ width: 145 }}>Masked</th>
+                    <th style={{ width: 64 }}>Pcs</th>
                     <th style={{ width: 140 }}>Actions</th>
                   </tr>
                   <tr className="ops-filter-row">
