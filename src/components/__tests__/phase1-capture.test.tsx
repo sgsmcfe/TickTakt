@@ -1265,4 +1265,46 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.ui.loopStationIds).toEqual([]);
     expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id, cyc2Id]);
   });
+
+  it('stops capture on Shift+Enter even when #btn-next-step is focused, deduplicates loop station labels, and edits Takt in Phase 1', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Lot1 Polish'); });
+    act(() => {
+      store.quickAddStation('A1');
+      const st = store.state.project.stations.at(-1)!;
+      store.commit(p => ({ ...p, stations: p.stations.map(s => (s.id === st.id ? { ...s, code: 'A1' } : s)) }));
+      store.quickAddOperation('Step 1');
+      store.quickAddOperation('Step 2');
+    });
+    const op1 = store.state.project.operations[0]!;
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+    fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
+
+    // 1. Station label deduplication & no title on #btn-ctx-loop when open
+    fireEvent.click(container.querySelector('#btn-ctx-loop')!);
+    const loopBtn = container.querySelector('#btn-ctx-loop')!;
+    expect(loopBtn.getAttribute('title')).toBeNull();
+    const loopPop = container.querySelector('#ctx-loop-popover')!;
+    expect(loopPop.textContent).not.toContain('A1 · A1');
+    fireEvent.click(loopBtn); // close popover
+
+    // 2. Shift+Enter when #btn-next-step has focus stops active capture without chaining Step 2
+    const nextBtn = container.querySelector('#btn-next-step') as HTMLButtonElement;
+    act(() => { store.media.seek(1); store.toggleCapture(op1.id); });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op1.id]);
+    nextBtn.focus();
+    act(() => {
+      store.media.seek(4);
+      nextBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toHaveLength(0);
+    expect(store.state.project.observations).toHaveLength(1);
+
+    // 3. Takt editable directly in Operations & Steps
+    fireEvent.click(container.querySelector('#nav-ops_setup')!);
+    const taktIn = container.querySelector('#in-p1-takt') as HTMLInputElement;
+    expect(taktIn).not.toBeNull();
+    fireEvent.change(taktIn, { target: { value: '20' } });
+    expect(store.state.project.takt.taktSeconds).toBe(20);
+  });
 });

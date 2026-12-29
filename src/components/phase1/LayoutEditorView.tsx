@@ -142,7 +142,7 @@ export function LayoutEditorView() {
         <Kpi label="Obstacles / aisles" value={obstacleCount} sub="Walls, conveyors, monuments" />
       </div>
 
-      <div className="shopfloor-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(275px, 330px) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
+      <div className="shopfloor-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(315px, 375px) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
         {/* Left compact panel: Operators, Stations, Locations */}
         <div className="col" style={{ gap: 10, minWidth: 0 }}>
           <Card title={`Operators (${allOperators.length})`} id="card-layout-operators">
@@ -151,16 +151,16 @@ export function LayoutEditorView() {
                 <div key={o.id} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                   <input type="color" value={o.color} disabled={sim} aria-label="Operator color" style={{ width: 22, height: 22, padding: 0, flexShrink: 0 }}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, color: e.target.value } : x)) }), `oc:${o.id}`)} />
-                  <input type="text" style={{ width: 48, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={o.code} aria-label="Operator code"
+                  <input type="text" style={{ width: 68, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={o.code} aria-label="Operator code"
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, code: e.target.value } : x)) }), `ocd:${o.id}`)} />
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Operator name" value={o.name}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
-                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 64, flexShrink: 0 }} aria-label="Role"
+                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 58, flexShrink: 0 }} aria-label="Role"
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}>
                     <option value="line">Line</option>
                     <option value="support">Sup</option>
                   </select>
-                  <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 72, flexShrink: 0 }} aria-label={`Home station for ${o.name}`}
+                  <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 84, flexShrink: 0 }} aria-label={`Home station for ${o.name}`}
                     title="Home station"
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, defaultStationId: e.target.value || undefined } : x)) }))}>
                     <option value="">Home…</option>
@@ -177,7 +177,7 @@ export function LayoutEditorView() {
                 <div key={o.id} className="row" style={{ gap: 4, flexWrap: 'nowrap' }} data-sim-operator={o.id}>
                   <input type="color" value={o.color} aria-label="Sim operator color" style={{ width: 22, height: 22, padding: 0, flexShrink: 0 }}
                     onChange={e => store.commit(p => updateSimOperator(p, o.id, { color: e.target.value }), `soc:${o.id}`)} />
-                  <input type="text" style={{ width: 48, padding: '2px 4px', fontSize: 11 }} className="mono" value={o.code} aria-label="Sim operator code"
+                  <input type="text" style={{ width: 68, padding: '2px 4px', fontSize: 11 }} className="mono" value={o.code} aria-label="Sim operator code"
                     onChange={e => store.commit(p => updateSimOperator(p, o.id, { code: e.target.value }), `socd:${o.id}`)} />
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} aria-label="Sim operator name" value={o.name}
                     onChange={e => store.commit(p => updateSimOperator(p, o.id, { name: e.target.value }), `son:${o.id}`)} />
@@ -202,7 +202,7 @@ export function LayoutEditorView() {
                     <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                       <input type="color" value={s.color} disabled={sim} aria-label="Station color" style={{ width: 22, height: 22, padding: 0, flexShrink: 0 }}
                         onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, color: e.target.value } : x)) }), `sc:${s.id}`)} />
-                      <input type="text" style={{ width: 48, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={s.code} aria-label="Station code"
+                      <input type="text" style={{ width: 68, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={s.code} aria-label="Station code"
                         onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
                       <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Station name" value={s.name}
                         onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
@@ -306,6 +306,27 @@ export function LayoutEditorView() {
                   ⚡ Place missing ({unplacedStations.length + unplacedLocations.length})
                 </button>
               ) : null}
+              <label className="row small" style={{ gap: 4, whiteSpace: 'nowrap' }}>
+                <span>Takt (s)</span>
+                <input
+                  id="in-p1-takt-layout"
+                  type="number"
+                  min={0.5}
+                  step="0.5"
+                  style={{ width: 64 }}
+                  aria-label="Target Takt time (seconds)"
+                  value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : project.takt.taktSeconds}
+                  onChange={e => {
+                    const n = Number(e.target.value);
+                    if (!Number.isFinite(n) || n <= 0) return;
+                    if (sim) {
+                      store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simTaktSec: n } }), 'p1:simtakt');
+                    } else {
+                      store.commit(p => ({ ...p, takt: { ...p.takt, mode: 'direct', taktSeconds: n } }), 'p1:takt');
+                    }
+                  }}
+                />
+              </label>
               <button type="button" className="btn sm" id="btn-layout-open-ops" onClick={() => store.setView('ops_setup')}>
                 Operations &amp; Steps →
               </button>
@@ -409,6 +430,10 @@ export function LayoutEditorView() {
                       {(['top', 'bottom', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </label>
+                ) : null}
+                {selected.type === 'location' ? (
+                  <NumField id="in-block-capacity" label="Cap (pcs)" ariaLabel="Buffer capacity (pieces)" int min={0} max={9999} width={58} value={selected.capacity ?? 0}
+                    onChange={v => commitBlock({ ...selected, capacity: v > 0 ? v : undefined }, `bc:${selected.id}`)} />
                 ) : null}
                 <button type="button" className="btn sm danger" id="btn-delete-block"
                   onClick={() => { store.commit(p => (sim ? deleteSimBlock(p, selected.id) : deleteBlock(p, selected.id))); setSel(null); }}>Delete</button>

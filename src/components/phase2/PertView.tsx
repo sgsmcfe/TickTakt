@@ -478,19 +478,19 @@ export function PertView() {
           }}>✅ + Combined PDCA ({selOps.length} ops)</button>
       ) : undefined}>
         <div className="tablewrap" style={{ border: 0 }}>
-          <table className="t" id="table-pert" data-sticky-cols="3">
+          <table className="t" id="table-pert">
             <caption className="visually-hidden">PERT network schedule, predecessors, early/late times, and slack</caption>
             <thead>
               <tr>
-                <th scope="col" style={{ width: 32 }}>
+                <th scope="col" style={{ width: 30 }}>
                   <label className="check" title="Select all PERT nodes">
                     <input type="checkbox" aria-label="Select all PERT operations"
                       checked={pert.nodes.length > 0 && pert.nodes.every(x => selOps.includes(x.op.id))}
                       onChange={e => setSelOps(e.target.checked ? pert.nodes.map(x => x.op.id) : [])} />
                   </label>
                 </th>
-                <th scope="col" style={{ width: 46 }}>#</th>
-                <th scope="col" style={{ width: 240, maxWidth: 240 }}>Operation (B)</th>
+                <th scope="col" style={{ width: 40 }}>#</th>
+                <th scope="col" style={{ width: 185, maxWidth: 195 }}>Operation (B)</th>
                 <th scope="col" className="num">Duration</th>
                 <th scope="col" style={{ whiteSpace: 'nowrap' }}>Predecessors (A → B)</th>
                 <th scope="col" className="num">ES / EF</th>

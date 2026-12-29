@@ -153,6 +153,15 @@ export function LayoutCanvas({
               >
                 {b.label.slice(0, Math.max(4, b.width * 2))}
               </text>
+              {b.capacity && b.capacity > 0 ? (
+                <text
+                  x={b.x * CELL_PX + 4}
+                  y={b.y * CELL_PX + 25}
+                  style={{ fontSize: 10, fontWeight: 600, fill: 'var(--text-2)', pointerEvents: 'none' }}
+                >
+                  {`[${b.capacity} pcs]`}
+                </text>
+              ) : null}
               {b.type !== 'obstacle' ? (
                 <circle
                   cx={acc.x}

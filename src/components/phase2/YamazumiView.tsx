@@ -190,7 +190,7 @@ export function YamazumiView() {
         <span className="spacer" />
         <Seg label="State" value={future ? 'future' : 'current'} onChange={v => setK(kz => ({ ...kz, active: v === 'future' }))} options={[{ v: 'current', l: 'Current State' }, { v: 'future', l: 'Kaizen Future State' }]} />
       </div>
-      <div className="kpis">
+      <div className="kpis kpis-6">
         <KpiCompare label="Bottleneck" a={cur.kpis} b={fut.kpis} k="bottleneckSec" fmt={fmt} future={future} lowerBetter tone={shown.kpis.bottleneckSec > effectiveTakt && effectiveTakt > 0 ? 'bad' : 'good'} />
         <KpiCompare label="Line balance eff." a={cur.kpis} b={fut.kpis} k="lbePct" fmt={v => `${v.toFixed(1)}%`} future={future} />
         <KpiCompare label="Headcount (theoretical)" a={cur.kpis} b={fut.kpis} k="headcountRaw" fmt={v => v.toFixed(2)} future={future} lowerBetter />

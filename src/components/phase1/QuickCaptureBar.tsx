@@ -72,7 +72,23 @@ export function CaptureControlsInline() {
             <span className="mono">{elapsed.toFixed(1)}s</span>
           </span>
         ) : null}
-        <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} disabled={visibleOps.length === 0 || !nextOp} onClick={() => store.advanceOperatorStep()}
+        <button type="button" className="btn primary sm" id="btn-next-step" style={{ flexShrink: 0 }} disabled={visibleOps.length === 0 || !nextOp}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && e.shiftKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.blur();
+              store.stopActiveOperatorCapture();
+            }
+          }}
+          onClick={e => {
+            if (e.shiftKey) {
+              e.preventDefault();
+              store.stopActiveOperatorCapture();
+              return;
+            }
+            store.advanceOperatorStep();
+          }}
           data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
           {cur ? '→ ' : '▶ '}
           <span className="qbar-step-name" style={{ maxWidth: 135, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>

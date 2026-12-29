@@ -252,7 +252,10 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const lraw = isObj(raw.layout) ? raw.layout : {}; const dl = defaultLayout();
   const cols = clamp(Math.floor(num(lraw.gridCols, dl.gridCols)), 1, 400); const rows = clamp(Math.floor(num(lraw.gridRows, dl.gridRows)), 1, 400);
   const cleanLayoutBlocks = (rawBlocks: unknown, warnOnMissing: boolean): LayoutBlock[] =>
-    dedupe(arr(rawBlocks).map(b => ({ id: str(b.id), type: oneOf(b.type, ['station', 'location', 'obstacle'] as const, 'obstacle'), refId: optStr(b.refId), label: str(b.label), x: num(b.x, 0), y: num(b.y, 0), width: num(b.width, 1), height: num(b.height, 1), accessSide: oneOf(b.accessSide, ['top', 'bottom', 'left', 'right', 'center'] as const, 'bottom'), color: str(b.color, '#64748b') })), 'block')
+    dedupe(arr(rawBlocks).map(b => {
+      const cap = typeof b.capacity === 'number' && Number.isFinite(b.capacity) && b.capacity > 0 ? Math.round(b.capacity) : undefined;
+      return { id: str(b.id), type: oneOf(b.type, ['station', 'location', 'obstacle'] as const, 'obstacle'), refId: optStr(b.refId), label: str(b.label), x: num(b.x, 0), y: num(b.y, 0), width: num(b.width, 1), height: num(b.height, 1), accessSide: oneOf(b.accessSide, ['top', 'bottom', 'left', 'right', 'center'] as const, 'bottom'), color: str(b.color, '#64748b'), ...(cap !== undefined ? { capacity: cap } : {}) };
+    }), 'block')
       .filter(b => { if (b.type === 'station' && b.refId && !stationIds.has(b.refId)) { if (warnOnMissing) w(`Layout block "${b.label}" references a missing station; removed.`); return false; } if (b.type === 'location' && b.refId && !locIds.has(b.refId)) { if (warnOnMissing) w(`Layout block "${b.label}" references a missing location; removed.`); return false; } return true; })
       .map(b => normalizeBlock(b, cols, rows));
   const blocks: LayoutBlock[] = cleanLayoutBlocks(lraw.blocks, true);

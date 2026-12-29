@@ -6,6 +6,8 @@ interface TipState {
   y: number;
 }
 
+const POPOVER_ROOT_SELECTOR = '#ctx-loop-popover, #ctx-capture-popover, #ctx-filters-popover, #layout-menu-popover, #quick-take-popover, #sim-transform-popover';
+
 function resolveTooltipText(target: EventTarget | null): { text: string; el: HTMLElement } | null {
   let node = target instanceof Element ? (target as HTMLElement) : null;
   while (node && node !== document.body) {
@@ -14,16 +16,20 @@ function resolveTooltipText(target: EventTarget | null): { text: string; el: HTM
     if (dataTip && dataTip.trim()) return { text: dataTip.trim(), el: node };
     const titleAttr = node.getAttribute('title');
     if (titleAttr && titleAttr.trim()) return { text: titleAttr.trim(), el: node };
-    // Auto-show full text whenever a label/cell/badge is visually truncated with ellipsis
+    if (node.matches(POPOVER_ROOT_SELECTOR)) return null;
+    // Auto-show full text only on visually truncated inline/leaf elements (never popover wrappers or layout containers)
     if (
       node.clientWidth > 0 &&
       node.scrollWidth > node.clientWidth + 2 &&
-      node.children.length <= 2 &&
+      node.children.length === 0 &&
       !node.matches('input, select, textarea, .tl-viewport, .chart-wrap, svg, #tl-ruler, .tl-head') &&
       !node.closest('#tl-ruler, .tl-head')
     ) {
-      const txt = node.textContent?.replace(/\s+/g, ' ').trim();
-      if (txt && txt.length > 2 && txt.length <= 300) return { text: txt, el: node };
+      const style = window.getComputedStyle(node);
+      if (style.overflow === 'hidden' || style.overflowX === 'hidden' || style.textOverflow === 'ellipsis') {
+        const txt = node.textContent?.replace(/\s+/g, ' ').trim();
+        if (txt && txt.length > 2 && txt.length <= 300) return { text: txt, el: node };
+      }
     }
     node = node.parentElement;
   }
