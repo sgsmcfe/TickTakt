@@ -366,10 +366,8 @@ try {
     });
 
     await step(3, 'Configure Operator & Station via Shopfloor Layout & verify Auto-Pause in Live', async () => {
-      await page.click('#btn-ctx-options');
-      const autoPauseCount = await page.locator('#chk-autopause').count();
-      assert(autoPauseCount === 1, 'Auto-Pause should be visible in Options popover in Live mode');
-      await page.click('#btn-ctx-options');
+      const autoPauseCount = await page.locator('#btn-autopause-quick').count();
+      assert(autoPauseCount === 1, 'Auto-Pause button should be visible in timeline capture modes in Live mode');
       await page.click('#nav-layout');
       await page.fill('#new-operator', 'Op Live 1');
       await page.click('#btn-add-operator');
@@ -390,9 +388,7 @@ try {
     });
 
     await step(5, 'Enable Auto-Chain and record 4 continuous Live laps', async () => {
-      await page.click('#btn-ctx-options');
-      await page.click('#chk-autochain');
-      await page.click('#btn-ctx-options');
+      await page.click('#btn-autochain-quick');
       await page.click('#btn-next-step');
       await page.evaluate(() => window.__timestudy.media.tick(4.1));
       await page.click('#btn-next-step');
@@ -429,10 +425,8 @@ try {
     });
 
     await step(8, 'Toggle Follow Playhead and adjust Live Gantt scale selector', async () => {
-      await page.click('#btn-ctx-options');
       await page.click('#chk-follow-playhead');
       await page.click('#chk-follow-playhead');
-      await page.click('#btn-ctx-options');
       await page.locator('#sel-tl-scale').selectOption('5');
     });
 

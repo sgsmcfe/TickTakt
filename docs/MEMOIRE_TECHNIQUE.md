@@ -141,12 +141,12 @@ t_unit_batch = t_raw / batchSize
 
 **How to use this module properly:**
 1. Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).
-2. Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).
+2. Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override), display filters (`Filters`), and the inline **Loop** module (`#btn-video-loop` + `#sel-loop-scope`: Cyclic / Cyclic+SMED / All ops) directly in `#context-bar`.
 3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.
-4. Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.
+4. Toggle `Auto-Pause` (`#btn-autopause-quick`, enabled by default) or `Chain` (`#btn-autochain-quick`, `Enter`), and toggle `⌖ Follow` (`#chk-follow-playhead`) inside the timeline Zoom island. SMED steps display compact 1-letter pills (`I` = Internal, `E` = External).
 5. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
 6. Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.
-7. Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.
+7. Expand **Details** in Lap Feed & Inspector to edit Start / Dur. / Cycle # / End and use the always-visible **Link** row (`#obs-segment-link`) inside `#obs-time-card` to link or unlink takes of the same operation.
 
 **Key formulas:**
 ```text

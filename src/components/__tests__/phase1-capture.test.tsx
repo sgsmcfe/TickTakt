@@ -101,15 +101,17 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(container.querySelector('#phase1 #pane-video .pane-overlay-controls #btn-detach-video')).not.toBeNull();
     expect(container.querySelector('#phase1 #pane-feed #btn-detach-feed')).not.toBeNull();
 
-    // Variant A Capture Context pill & Filters button in #context-bar, Follow Playhead + Zoom in Options popover
+    // Variant A Capture Context pill, Filters & inline Loop module in #context-bar; Follow Playhead + Zoom in Timeline header
     const ctxText = container.querySelector('#context-bar')!.textContent ?? '';
     expect(ctxText).toContain('Next takes assigned to: Auto');
     expect(ctxText).toContain('Filters');
-    fireEvent.click(container.querySelector('#btn-ctx-options')!);
-    expect(container.querySelector('#ctx-options-popover #chk-follow-playhead')).not.toBeNull();
+    expect(container.querySelector('#btn-ctx-options')).toBeNull();
+    expect(container.querySelector('#btn-toggle-shortcuts')).toBeNull();
+    expect(container.querySelector('#context-bar #ctx-loop-module #btn-video-loop')).not.toBeNull();
+    expect(container.querySelector('#context-bar #ctx-loop-module #sel-loop-scope')).not.toBeNull();
+    expect(container.querySelector('#pane-timeline .tl-head #chk-follow-playhead')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #sel-tl-scale')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #btn-tl-fit')).not.toBeNull();
-    fireEvent.click(container.querySelector('#btn-ctx-options')!);
 
     // Float & Dock Timeline
     fireEvent.click(container.querySelector('#btn-float-timeline')!);
@@ -130,11 +132,10 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const { store, container } = mountApp();
     const initialCount = store.state.project.observations.length;
 
-    fireEvent.click(container.querySelector('#btn-ctx-options')!);
-    const chkChain = container.querySelector('#chk-autochain') as HTMLInputElement;
-    const chkPause = container.querySelector('#chk-autopause') as HTMLInputElement;
-    expect(chkChain.checked).toBe(false);
-    expect(chkPause.checked).toBe(true);
+    const btnChain = container.querySelector('#btn-autochain-quick') as HTMLButtonElement;
+    const btnPause = container.querySelector('#btn-autopause-quick') as HTMLButtonElement;
+    expect(btnChain.getAttribute('aria-pressed')).toBe('false');
+    expect(btnPause.getAttribute('aria-pressed')).toBe('true');
     expect(store.state.ui.autoChain).toBe(false);
     expect(store.state.ui.autoPause).toBe(true);
 
@@ -176,7 +177,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.observations.length).toBe(initialCount + 1);
 
     // Explicitly enable Auto-Chain in Video mode and verify chaining opens 2nd cyclic op
-    fireEvent.click(chkChain);
+    fireEvent.click(container.querySelector('#btn-autochain-quick')!);
     expect(store.state.ui.autoChain).toBe(true);
     act(() => store.media.seek(16));
     fireEvent.click(container.querySelector(`#lane-${firstOp.id}`)!);
@@ -465,18 +466,14 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const { store, container } = mountApp();
 
     // Video Timing defaults: Auto-Chain OFF, Auto-Pause on Stop ON
-    fireEvent.click(container.querySelector('#btn-ctx-options')!);
-    expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(false);
-    expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
+    expect(container.querySelector('#btn-autochain-quick')?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('#btn-autopause-quick')?.getAttribute('aria-pressed')).toBe('true');
 
     // Switch to Live Stopwatch inside unified workspace: Auto-Chain and Auto-Pause stay unified
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
     expect(container.querySelector('#live-stopwatch-stage')).not.toBeNull();
-    const liveChainChk = container.querySelector('#chk-autochain') as HTMLInputElement;
-    const livePauseChk = container.querySelector('#chk-autopause') as HTMLInputElement;
-    expect(liveChainChk.checked).toBe(false);
-    expect(livePauseChk).not.toBeNull();
-    expect(livePauseChk.checked).toBe(true);
+    expect(container.querySelector('#btn-autochain-quick')?.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('#btn-autopause-quick')?.getAttribute('aria-pressed')).toBe('true');
 
     // Stopping a capture in Live Mode pauses the stopwatch when Auto-Pause is ON
     const opId = store.state.project.operations[0]!.id;
@@ -489,14 +486,14 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.media.state.playing).toBe(false);
 
     // Toggle Auto-Chain ON in Live -> persists when switching back to Video
-    fireEvent.click(liveChainChk);
+    fireEvent.click(container.querySelector('#btn-autochain-quick')!);
     expect(store.state.ui.autoChain).toBe(true);
 
     const firstVideo = store.state.project.videos.find(v => !v.isLiveStopwatch)!;
     fireEvent.change(container.querySelector('#sel-video')!, { target: { value: firstVideo.id } });
     expect(container.querySelector('#phase1')).not.toBeNull();
-    expect((container.querySelector('#chk-autochain') as HTMLInputElement).checked).toBe(true);
-    expect((container.querySelector('#chk-autopause') as HTMLInputElement).checked).toBe(true);
+    expect(container.querySelector('#btn-autochain-quick')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('#btn-autopause-quick')?.getAttribute('aria-pressed')).toBe('true');
   });
   it('supports A-Z hotkeys across 26 visible operations (#27+ unmapped), Auto vs Override operator routing, and unified Video/Live operator filter', () => {
     const { store, container } = mountApp();
@@ -669,14 +666,15 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       });
     });
 
-    // 1. Inspect lt1 in Phase 1: check #obs-take-code immutability & zero duplicate controls in expanded LapCard
+    // 1. Inspect lt1 in Phase 1: #obs-take-code is hidden from Inspector DOM (kept internal), #obs-segment-link is always inside #obs-time-card
     act(() => store.setUiFlag({ selectedObsId: 'lt1' }));
     const lt1DetailsBtn = container.querySelector('[data-lap-details="lt1"]')!;
     expect(lt1DetailsBtn.getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelectorAll('#obs-take-code')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-take-code')).toHaveLength(0);
     expect(container.querySelectorAll('#obs-muda')).toHaveLength(1);
     expect(container.querySelectorAll('#obs-note')).toHaveLength(0);
     expect(container.querySelectorAll('#obs-time-card')).toHaveLength(1);
+    expect(container.querySelectorAll('#obs-time-card #obs-segment-link')).toHaveLength(1);
     expect(container.querySelectorAll('#obs-mini-track')).toHaveLength(1);
     expect(container.querySelectorAll('#btn-delete-obs')).toHaveLength(0);
     expect(container.querySelectorAll('#obs-inspector #obs-operation')).toHaveLength(0);
@@ -690,12 +688,9 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(lt1Card.querySelector('#obs-operation')).toBeNull();
     fireEvent.click(lt1Card.querySelector('[data-inline-edit="op"]')!);
     expect(lt1Card.querySelector('#obs-operation')).not.toBeNull();
-    const takeBadge = container.querySelector('#obs-take-code')!;
-    expect(takeBadge.textContent?.trim()).toBe('Dem-T0901');
 
     fireEvent.change(container.querySelector('#obs-start')!, { target: { value: '2.5' } });
     fireEvent.change(container.querySelector('#obs-end')!, { target: { value: '12.5' } });
-    expect(container.querySelector('#obs-take-code')?.textContent?.trim()).toBe('Dem-T0901');
     const updatedLt1 = store.state.project.observations.find(o => o.id === 'lt1')!;
     expect(updatedLt1.takeSeq).toBe(901);
     expect(updatedLt1.takeCode).toBe('Dem-T0901');

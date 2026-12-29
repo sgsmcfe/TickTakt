@@ -84,17 +84,15 @@ try {
   await page.click('[data-layout-preset="top_v_tf"]');
 
   // Record a quick observation via virtual clock & verify Video Timing defaults (Auto operator, A-Z hotkey)
-  await page.click('#btn-ctx-options');
   const videoDefaults = await page.evaluate(() => ({
-    chain: document.querySelector('#chk-autochain')?.checked,
-    pause: document.querySelector('#chk-autopause')?.checked,
+    chain: document.querySelector('#btn-autochain-quick')?.getAttribute('aria-pressed') === 'true',
+    pause: document.querySelector('#btn-autopause-quick')?.getAttribute('aria-pressed') === 'true',
     opAuto: (document.querySelector('#btn-ctx-capture')?.textContent ?? '').includes('Auto'),
     firstBadge: document.querySelector('#lane-ed-o1 .badge')?.textContent,
   }));
   if (videoDefaults.chain !== false || videoDefaults.pause !== true || !videoDefaults.opAuto || videoDefaults.firstBadge !== 'A') {
     throw new Error(`Expected Video defaults (autoChain=false, autoPause=true, Auto op, badge A), got ${JSON.stringify(videoDefaults)}`);
   }
-  await page.click('#btn-ctx-options');
   const obsBefore = await page.evaluate(() => window.__timestudy.state.project.observations.length);
   await page.evaluate(() => { window.__timestudy.media.play(); window.__timestudy.media.seek(12); });
   await page.keyboard.press('a');

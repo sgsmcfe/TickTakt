@@ -197,12 +197,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Lit : Opérations, Opérateurs, Postes. Alimente : Variations & Mudas, Gantt observé, Yamazumi, SOP (capture photo de prise) et PiP Multi-Clips.',
       howToUse: [
         "Suivez le guide en 3 étapes au démarrage (1. Source vidéo locale, Chrono Live 0 vidéo ou `#btn-sample-demo-ready` « Vidéo démo + 3 étapes prêtes », 2. Opérations `+ Op`, 3. Lecture `Espace` + chronométrage `A–Z` / `Entrée`).",
-        "Réglez le routage opérateur (« Prochains chronos affectés à » / `Alt+0` Auto ou `Alt+1–9` Override) et les filtres d’affichage (`Filtres` : opérateurs, stations, périmètre, catégorie, état).",
+        "Réglez le routage opérateur (« Prochains chronos affectés à » / `Alt+0` Auto ou `Alt+1–9` Override), les filtres d’affichage (`Filtres`) et le module **Boucle** (`#btn-video-loop` + `#sel-loop-scope` : Cyclique / Cyclique+SMED / Toutes ops) directement dans la barre de contexte.",
         "Choisissez le mode Single (exclusif : démarrer une opération clôture automatiquement l’élément en cours) ou Parallel (`#btn-capture-parallel`, chronométrage simultané multi-opérations/machines). Un dialogue de confirmation (`#active-capture-confirm-dialog`) protège les chronos ouverts lors d’un changement de vidéo ou d’un retour Parallel → Single.",
-        "Activez ou coupez `Auto-Pause` directement via `#btn-autopause-quick` (actif par défaut) ou `Enchaîner` (`#btn-autochain-quick`, `Entrée`). Le bouton `Suivant` (`#btn-next-step`) reste désactivé tant qu’aucune opération n’est définie.",
+        "Activez ou coupez `Auto-Pause` (`#btn-autopause-quick`, actif par défaut) ou `Chaîne` (`#btn-autochain-quick`, `Entrée`), et activez `⌖ Suivre` (`#chk-follow-playhead`) dans l’îlot Zoom de la timeline pour suivre la tête de lecture. Les étapes SMED affichent une pastille compacte `I` (Interne) ou `E` (Externe).",
         "Utilisez `Alt+Shift+S` pour arrêter d’un coup toutes les captures ouvertes, `Alt+X` pour scinder la prise sélectionnée au curseur avec choix explicite (`1`/`Entrée` = segments liés via `segmentGroupId`, `2` = 2 prises séparées), ou `+ Prise` (`#btn-quick-add-take`) pour saisir rapidement une prise manuelle.",
         "Pour supprimer une ou plusieurs barres sélectionnées, utilisez `Suppr` (la touche `Retour arrière` est volontairement neutralisée contre les suppressions accidentelles) ; un toast `#toast` avec bouton **Annuler** permet de restaurer immédiatement.",
-        "En cas d’aléa, déclarez un Muda ou un préréglage groupé (Muda + Note) directement dans le panneau Flux & Inspecteur — chaque prise conserve un ancrage immuable (`takeCode`), et un avertissement visuel (`⚠ < début`) s’affiche sur la piste si vous rembobinez avant le début d’un chrono ouvert.",
+        "Dépliez **Détails** dans Flux & Inspecteur pour ajuster Start / Dur. / Cycle # / End et utiliser la ligne **Lier** (`#obs-segment-link`) intégrée en permanence pour lier ou délier des prises d’une même opération.",
       ],
       formulas: [
         'durée_brute = max(0, endSec - startSec)',
@@ -238,12 +238,12 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.',
       howToUse: [
         "Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).",
-        "Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override) and display filters (`Filters`: operators, stations, scope, Lean category, status).",
+        "Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override), display filters (`Filters`), and the inline **Loop** module (`#btn-video-loop` + `#sel-loop-scope`: Cyclic / Cyclic+SMED / All ops) directly in `#context-bar`.",
         "Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.",
-        "Toggle `Auto-Pause` directly via `#btn-autopause-quick` (enabled by default) or `Auto-Chain` (`#btn-autochain-quick`, `Enter`). `#btn-next-step` stays disabled while 0 operations exist.",
+        "Toggle `Auto-Pause` (`#btn-autopause-quick`, enabled by default) or `Chain` (`#btn-autochain-quick`, `Enter`), and toggle `⌖ Follow` (`#chk-follow-playhead`) inside the timeline Zoom island. SMED steps display compact 1-letter pills (`I` = Internal, `E` = External).",
         "Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.",
         "Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.",
-        "Whenever an abnormality occurs, tag a Muda or 1-click grouped (Muda + Note) preset directly in the Lap Feed & Inspector — every observation keeps an immutable `takeCode`, and rewinding before an open capture’s start displays a `⚠ < start` warning on the timeline.",
+        "Expand **Details** in Lap Feed & Inspector to edit Start / Dur. / Cycle # / End and use the always-visible **Link** row (`#obs-segment-link`) inside `#obs-time-card` to link or unlink takes of the same operation.",
       ],
       formulas: [
         'raw_duration = max(0, endSec - startSec)',
