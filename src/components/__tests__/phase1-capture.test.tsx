@@ -107,8 +107,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(ctxText).toContain('Filters');
     expect(container.querySelector('#btn-ctx-options')).toBeNull();
     expect(container.querySelector('#btn-toggle-shortcuts')).toBeNull();
-    expect(container.querySelector('#context-bar #ctx-loop-module #btn-video-loop')).not.toBeNull();
-    expect(container.querySelector('#context-bar #ctx-loop-module #sel-loop-scope')).not.toBeNull();
+    expect(container.querySelector('#context-bar #btn-ctx-loop')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #chk-follow-playhead')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #sel-tl-scale')).not.toBeNull();
     expect(container.querySelector('#pane-timeline .tl-head #btn-tl-fit')).not.toBeNull();
@@ -503,14 +502,13 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
       return res;
     };
 
-    // 1. Default Capture Context is Auto, Loop checkbox is unchecked & disabled inside Capture popover
+    // 1. Default Capture Context is Auto; Loop is centralized in #btn-ctx-loop (default cyclic)
     expect(store.state.ui.activeOperatorId).toBeUndefined();
     fireEvent.click(container.querySelector('#btn-ctx-capture')!);
     expect((container.querySelector('#sel-ctx-operator') as HTMLSelectElement).value).toBe('');
-    const chkLoop = container.querySelector('#chk-loop-op-only') as HTMLInputElement;
-    expect(chkLoop.checked).toBe(false);
-    expect(chkLoop.disabled).toBe(true);
+    expect(container.querySelector('#chk-loop-op-only')).toBeNull();
     fireEvent.click(container.querySelector('#btn-ctx-capture')!);
+    expect(store.state.ui.loopScope).toBe('cyclic');
 
     // 2. Bulk-add enough operations to reach 28 visible operations
     const existingCount = store.visibleOps().length;
@@ -1127,5 +1125,128 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.project.videos.length).toBeGreaterThanOrEqual(1);
     expect(store.state.project.operations.length).toBe(3);
     expect((container.querySelector('#btn-next-step') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('supports dedicated #btn-ctx-loop / #ctx-loop-popover scoping (cyclic default, station, operator, SMED, follow-filters, reset)', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Loop Module Test'); });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    // Set up 2 stations, 2 operators, and 4 operations (2 cyclic across ST1/ST2, 1 off-cycle, 1 SMED)
+    let st1Id = '';
+    let st2Id = '';
+    let op1Id = '';
+    let op2Id = '';
+    let cyc1Id = '';
+    let cyc2Id = '';
+    let offId = '';
+    let smedId = '';
+    act(() => {
+      store.quickAddStation('ST1');
+      store.quickAddStation('ST2');
+      store.quickAddOperator('OP1');
+      store.quickAddOperator('OP2');
+      st1Id = store.state.project.stations.find(s => s.name === 'ST1')!.id;
+      st2Id = store.state.project.stations.find(s => s.name === 'ST2')!.id;
+      op1Id = store.state.project.operators.find(o => o.name === 'OP1')!.id;
+      op2Id = store.state.project.operators.find(o => o.name === 'OP2')!.id;
+      store.setActive({ activeStationId: st1Id, activeOperatorId: op1Id });
+      cyc1Id = store.quickAddOperation('Cyclic ST1')!.id;
+      store.setActive({ activeStationId: st2Id, activeOperatorId: op2Id });
+      cyc2Id = store.quickAddOperation('Cyclic ST2')!.id;
+      store.setActive({ activeStationId: st1Id, activeOperatorId: op1Id });
+      offId = store.quickAddOperation('Off-Cycle')!.id;
+      store.setActive({ activeStationId: st2Id, activeOperatorId: op2Id });
+      smedId = store.quickAddSmedOperation('SMED Setup', { smedType: 'internal' })!.id;
+      store.commit(p => ({
+        ...p,
+        videos: [{ id: 'v1', name: 'demo.mp4', fileName: 'demo.mp4', durationSec: 60, isSyntheticDemo: true }],
+        operations: p.operations.map(o => o.id === offId ? { ...o, scope: 'off_cycle' } : o),
+      }));
+      store.setActive({ activeStationId: undefined, activeOperatorId: undefined, activeVideoId: 'v1' });
+    });
+
+    // All 4 ops remain visible in the timeline
+    expect(store.visibleOps().map((o) => o.id)).toEqual([cyc1Id, cyc2Id, offId, smedId]);
+
+    // 1. Default loopScope === 'cyclic' excludes off-cycle and SMED ops from Enter even when visible
+    expect(store.state.ui.loopScope).toBe('cyclic');
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id, cyc2Id]);
+    act(() => {
+      store.media.seek(1);
+      store.advanceOperatorStep(); // starts cyc1Id
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([cyc1Id]);
+    act(() => {
+      store.media.seek(3);
+      store.advanceOperatorStep(); // closes cyc1Id -> starts cyc2Id
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([cyc2Id]);
+    act(() => {
+      store.media.seek(5);
+      store.advanceOperatorStep(); // wraps cyc2Id -> cyc1Id (skips offId and smedId)
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([cyc1Id]);
+    // Close open capture before switching loop scope
+    act(() => {
+      store.media.seek(6);
+      store.stopCapture(cyc1Id);
+    });
+
+    // 2. Open #ctx-loop-popover and select station ST1 -> loops strictly on ST1 cyclic ops while all 4 stay visible
+    fireEvent.click(container.querySelector('#btn-ctx-loop')!);
+    expect(container.querySelector('#ctx-loop-popover')).not.toBeNull();
+    fireEvent.click(container.querySelector(`[data-loop-st="${st1Id}"]`)!);
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id]);
+    expect(store.visibleOps().length).toBe(4);
+    act(() => {
+      store.media.seek(7);
+      store.advanceOperatorStep();
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([cyc1Id]);
+    act(() => {
+      store.media.seek(8);
+      store.advanceOperatorStep(); // loops back on cyc1Id only
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([cyc1Id]);
+    act(() => {
+      store.media.seek(9);
+      store.stopCapture(cyc1Id);
+    });
+
+    // Clear ST1 station filter, select [data-loop-scope="smed"] -> loops strictly on SMED ops
+    fireEvent.click(container.querySelector(`[data-loop-st="${st1Id}"]`)!);
+    fireEvent.click(container.querySelector('[data-loop-scope="smed"]')!);
+    expect(store.state.ui.loopScope).toBe('smed');
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([smedId]);
+    act(() => {
+      store.media.seek(10);
+      store.advanceOperatorStep();
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([smedId]);
+    act(() => {
+      store.media.seek(11);
+      store.stopCapture(smedId);
+    });
+
+    // 3. Select [data-loop-scope="all"] + [data-loop-op=op1Id] -> loops strictly on OP1 ops
+    fireEvent.click(container.querySelector('[data-loop-scope="all"]')!);
+    fireEvent.click(container.querySelector(`[data-loop-op="${op1Id}"]`)!);
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id, offId]);
+
+    // 4. Checking #chk-loop-follow-filters synchronizes loop with active display filters
+    act(() => { store.setUiFlag({ filterStationIds: [st2Id] }); });
+    const followChk = container.querySelector('#chk-loop-follow-filters') as HTMLInputElement;
+    fireEvent.click(followChk);
+    expect(store.state.ui.loopFollowFilters).toBe(true);
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc2Id, smedId]);
+
+    // 5. #btn-ctx-loop-reset resets loop config back to default cyclic
+    fireEvent.click(container.querySelector('#btn-ctx-loop-reset')!);
+    expect(store.state.ui.loopScope).toBe('cyclic');
+    expect(store.state.ui.loopFollowFilters).toBe(false);
+    expect(store.state.ui.loopOperatorIds).toEqual([]);
+    expect(store.state.ui.loopStationIds).toEqual([]);
+    expect(store.getLoopPool().map((o) => o.id)).toEqual([cyc1Id, cyc2Id]);
   });
 });

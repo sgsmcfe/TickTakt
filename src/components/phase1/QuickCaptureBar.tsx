@@ -45,11 +45,7 @@ export function CaptureControlsInline() {
     [visibleOps],
   );
 
-  const loopPool = useMemo(() => {
-    const list = captureOps(project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly && !!ui.activeOperatorId);
-    const pool = ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
-    return pool.length ? pool : list;
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.loopOperatorOnly]);
+  const loopPool = store.getLoopPool();
   const curIdx = curOp ? loopPool.findIndex(o => o.id === curOp.id) : -1;
   const curLetter = curOp ? visibleLetterMap.get(curOp.id) : undefined;
   const stepPrefix = (opId: string, idx: number) => visibleLetterMap.get(opId) ?? (idx >= 0 ? `#${idx + 1}` : '');

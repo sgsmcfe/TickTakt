@@ -28,7 +28,7 @@ const hasBlockingOverlay = () => {
   if (typeof document === 'undefined') return false;
   return Boolean(
     document.querySelector('dialog[open]')
-    || document.querySelector('#pip-modal, #quick-take-popover, #ctx-capture-popover, #ctx-filters-popover, #layout-menu-popover'),
+    || document.querySelector('#pip-modal, #quick-take-popover, #ctx-capture-popover, #ctx-filters-popover, #ctx-loop-popover, #layout-menu-popover'),
   );
 };
 
