@@ -6,7 +6,8 @@ import {
   convertOperationKind, defaultFrequency, deleteOperation, getOperationKind,
   sortedOps, updateOperation, type OperationKind,
 } from '../../state/actions';
-import { getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
+import { analyze, getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaPreset } from '../../engine/statistics';
+import { MudaEntryEditor } from './MudaEntryEditor';
 import { CAT_COLOR, Check, NumField } from '../common';
 import { Icon } from '../Icons';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
@@ -173,6 +174,8 @@ const LapCard = memo(function LapCard({
   machineOps,
   mudaTags,
   declaredPresets,
+  deltaSec,
+  openPickerSignal,
   isSel,
   isExpanded,
   obsPopupOpen,
@@ -180,10 +183,10 @@ const LapCard = memo(function LapCard({
   onSeekStart,
   onToggleExclude,
   onRemove,
-  onToggleMuda,
-  onToggleDeclaredMuda,
-  onChangeMudaNote,
-  onChangeMudaDur,
+  onAddMudaEntry,
+  onUpdateMudaEntry,
+  onRemoveMudaEntry,
+  onAddCustomMudaType,
   onEditObs,
   onDockInspector,
   lang = 'fr',
@@ -200,6 +203,8 @@ const LapCard = memo(function LapCard({
   machineOps: Operation[];
   mudaTags: MudaTag[];
   declaredPresets: DeclaredMudaPreset[];
+  deltaSec?: number;
+  openPickerSignal?: number;
   isSel: boolean;
   isExpanded: boolean;
   obsPopupOpen: boolean;
@@ -207,10 +212,10 @@ const LapCard = memo(function LapCard({
   onSeekStart: (sec: number) => void;
   onToggleExclude: (id: string, excluded: boolean) => void;
   onRemove: (id: string) => void;
-  onToggleMuda: (obsId: string, tagId: string) => void;
-  onToggleDeclaredMuda: (obsId: string, preset: DeclaredMudaPreset) => void;
-  onChangeMudaNote: (obsId: string, tagId: string, note: string) => void;
-  onChangeMudaDur: (obsId: string, tagId: string, dur: number | undefined) => void;
+  onAddMudaEntry: (obsId: string, entry: { tagId: string; note?: string; durationSec?: number }) => string | undefined;
+  onUpdateMudaEntry: (obsId: string, entryId: string, patch: { tagId?: string; note?: string; durationSec?: number | null }) => void;
+  onRemoveMudaEntry: (obsId: string, entryId: string) => void;
+  onAddCustomMudaType: (name: string) => string | undefined;
   onEditObs: (obsId: string, patch: Partial<Observation>) => void;
   onDockInspector: () => void;
   lang?: 'fr' | 'en';
@@ -392,32 +397,20 @@ const LapCard = memo(function LapCard({
         <span className="mono">{timecode(o.startSec)} → {timecode(o.endSec)}</span>
       </div>
 
-      <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 3, marginTop: 6 }}>
-        {mudaTags.map(t => (
-          <button key={t.id} type="button" data-live-muda={`${o.id}:${t.id}`} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`}
-            style={{ fontSize: '0.75rem', padding: '1px 5px', minWidth: 0, gap: 3 }} onClick={() => onToggleMuda(o.id, t.id)}>
-            <span className="dot" style={{ background: t.color }} />{t.name}
-          </button>
-        ))}
-      </div>
-      {(isSel || isExpanded) && declaredPresets.length > 0 ? (
-        <div style={{ marginTop: 5 }}>
-          <DeclaredMudaPicker
-            id={inlineActive ? 'obs-reuse-mudas' : undefined}
-            targetObs={[o]}
-            precomputedPresets={declaredPresets}
-            onToggle={pr => onToggleDeclaredMuda(o.id, pr)}
-            lang={lang}
-          />
-        </div>
-      ) : null}
-      <MudaCausesBlock
+      <MudaEntryEditor
         o={o}
         mudaTags={mudaTags}
-        id={inlineActive ? 'obs-muda-durations' : undefined}
+        declaredPresets={declaredPresets}
+        deltaSec={deltaSec}
+        expanded={isExpanded && !obsPopupOpen}
+        inlineActive={inlineActive}
         lang={lang}
-        onChangeNote={onChangeMudaNote}
-        onChangeDur={onChangeMudaDur}
+        openPickerSignal={openPickerSignal}
+        onRequestExpand={() => { if (!isExpanded) onToggleDetails(o.id, false); }}
+        onAddEntry={onAddMudaEntry}
+        onUpdateEntry={onUpdateMudaEntry}
+        onRemoveEntry={onRemoveMudaEntry}
+        onAddCustomType={onAddCustomMudaType}
       />
       {isExpanded ? (
         obsPopupOpen ? (
@@ -440,6 +433,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const lang = ui.prefs.lang ?? 'fr';
   const activeSource = project.videos.find(v => v.id === ui.activeVideoId);
   const [expandedId, setExpandedId] = useState<string | undefined>(ui.selectedObsId);
+  const [mudaPickerTrigger, setMudaPickerTrigger] = useState<{ obsId: string; seq: number }>({ obsId: '', seq: 0 });
 
   useEffect(() => {
     if (ui.selectedObsId && ui.selectedObsIds.length <= 1) {
@@ -447,12 +441,30 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
     }
   }, [ui.selectedObsId, ui.selectedObsIds.length]);
 
+  useEffect(() => {
+    const onOpenPicker = (ev: Event) => {
+      const obsId = (ev as CustomEvent<{ obsId?: string }>).detail?.obsId;
+      if (!obsId) return;
+      store.setUiFlag({ selectedObsId: obsId, obsPopupOpen: false });
+      setExpandedId(obsId);
+      setMudaPickerTrigger(cur => ({ obsId, seq: cur.seq + 1 }));
+    };
+    window.addEventListener('ticktakt:open-muda-picker', onOpenPicker);
+    return () => window.removeEventListener('ticktakt:open-muda-picker', onOpenPicker);
+  }, [store]);
+
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
   const sessionObs = useMemo(
     () => project.observations.filter(o => activeSource && o.videoId === activeSource.id).slice().reverse(),
     [project.observations, activeSource],
   );
   const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
+  const opLrtByOpId = useMemo(() => {
+    const a = analyze(project);
+    const m = new Map<string, number>();
+    for (const [opId, st] of Object.entries(a.ops)) m.set(opId, st.lrt);
+    return m;
+  }, [project]);
   const sortedOperations = useMemo(() => sortedOps(project), [project]);
   const machineOps = useMemo(() => project.operations.filter(x => x.category === 'MACHINE'), [project.operations]);
   const opById = useMemo(() => new Map(project.operations.map(o => [o.id, o])), [project.operations]);
@@ -471,10 +483,10 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const handleSeekStart = useCallback((sec: number) => store.media.seek(sec), [store]);
   const handleToggleExclude = useCallback((id: string, excluded: boolean) => store.editObs(id, { excluded }), [store]);
   const handleRemove = useCallback((id: string) => store.removeObs(id), [store]);
-  const handleToggleMuda = useCallback((obsId: string, tagId: string) => store.toggleMuda(obsId, tagId), [store]);
-  const handleToggleDeclaredMuda = useCallback((obsId: string, pr: DeclaredMudaPreset) => store.toggleDeclaredMudaNote([obsId], pr), [store]);
-  const handleChangeMudaNote = useCallback((obsId: string, tagId: string, note: string) => store.setMudaNote(obsId, tagId, note), [store]);
-  const handleChangeMudaDur = useCallback((obsId: string, tagId: string, dur: number | undefined) => store.setMudaDuration(obsId, tagId, dur), [store]);
+  const handleAddMudaEntry = useCallback((obsId: string, entry: { tagId: string; note?: string; durationSec?: number }) => store.addObsMudaEntry(obsId, entry), [store]);
+  const handleUpdateMudaEntry = useCallback((obsId: string, entryId: string, patch: { tagId?: string; note?: string; durationSec?: number | null }) => store.updateObsMudaEntry(obsId, entryId, patch), [store]);
+  const handleRemoveMudaEntry = useCallback((obsId: string, entryId: string) => store.removeObsMudaEntry(obsId, entryId), [store]);
+  const handleAddCustomMudaType = useCallback((name: string) => store.addCustomMudaType(name), [store]);
   const handleEditObs = useCallback((obsId: string, patch: Partial<Observation>) => store.editObs(obsId, patch), [store]);
   const handleDockInspector = useCallback(() => store.setUiFlag({ obsPopupOpen: false }), [store]);
 
@@ -563,6 +575,8 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
           ) : sessionObs.map(o => {
             const isSel = o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id);
             const isExpanded = expandedId === o.id && ui.selectedObsIds.length <= 1;
+            const opLrt = opLrtByOpId.get(o.operationId);
+            const obsDelta = opLrt !== undefined ? Math.max(0, (o.endSec - o.startSec) - opLrt * Math.max(1, o.batchSize)) : undefined;
             return (
               <LapCard
                 key={o.id}
@@ -578,6 +592,8 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 machineOps={machineOps}
                 mudaTags={project.mudaTags}
                 declaredPresets={declaredPresets}
+                deltaSec={obsDelta}
+                openPickerSignal={mudaPickerTrigger.obsId === o.id ? mudaPickerTrigger.seq : 0}
                 isSel={isSel}
                 isExpanded={isExpanded}
                 obsPopupOpen={ui.obsPopupOpen}
@@ -586,10 +602,10 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 onSeekStart={handleSeekStart}
                 onToggleExclude={handleToggleExclude}
                 onRemove={handleRemove}
-                onToggleMuda={handleToggleMuda}
-                onToggleDeclaredMuda={handleToggleDeclaredMuda}
-                onChangeMudaNote={handleChangeMudaNote}
-                onChangeMudaDur={handleChangeMudaDur}
+                onAddMudaEntry={handleAddMudaEntry}
+                onUpdateMudaEntry={handleUpdateMudaEntry}
+                onRemoveMudaEntry={handleRemoveMudaEntry}
+                onAddCustomMudaType={handleAddCustomMudaType}
                 onEditObs={handleEditObs}
                 onDockInspector={handleDockInspector}
               />
@@ -734,17 +750,7 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
         </div>
       ) : null}
 
-      {/* 1. Custom Muda tag row at top of Details (directly under Cause liée & durée Muda) */}
-      <div className="row wrap" style={{ gap: 4 }}>
-        <input type="text" id="input-custom-muda" placeholder="+ Custom Muda…" style={{ flex: '1 1 95px', minWidth: 0 }} value={customMudaName}
-          onChange={e => setCustomMudaName(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitCustomMuda(); } }} />
-        <input type="text" id="input-custom-muda-note" placeholder="Cause note" style={{ flex: '1 1 80px', minWidth: 0 }} value={customMudaNote} onChange={e => setCustomMudaNote(e.target.value)} />
-        <input type="number" id="input-custom-muda-dur" min={0} step="0.1" placeholder="s" style={{ width: 48 }} value={customMudaDur} onChange={e => setCustomMudaDur(e.target.value)} />
-        <button type="button" className="btn sm" id="btn-add-custom-muda" style={{ flexShrink: 0 }} onClick={submitCustomMuda} data-tip="Declare and apply custom Muda (reusable across this study)">＋ Apply</button>
-      </div>
-
-      {/* 2. Mix M2 + M3 Time & Playhead Card */}
+      {/* 1. Mix M2 + M3 Time & Playhead Card */}
       <div className="obs-time-card" id="obs-time-card">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, alignItems: 'end' }}>
           <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={58} onChange={v => { if (v >= o.endSec) store.moveObs(o.id, v); else store.editObs(o.id, { startSec: v }); }} /></label>
@@ -910,23 +916,17 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
           ) : null}
 
           <h4>Muda / optimization</h4>
-          <div className="row wrap" id="obs-muda">
-            {project.mudaTags.map(t => (
-              <button key={t.id} className={`chip ${o.mudaTagIds.includes(t.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(o.id, t.id)}><span className="dot" style={{ background: t.color }} />{t.name}</button>
-            ))}
-          </div>
-          <DeclaredMudaPicker
-            id="obs-reuse-mudas"
-            project={project}
-            targetObs={[o]}
-            onToggle={pr => store.toggleDeclaredMudaNote([o.id], pr)}
-          />
-          <MudaCausesBlock
+          <MudaEntryEditor
             o={o}
             mudaTags={project.mudaTags}
-            id="obs-muda-durations"
-            onChangeNote={(oid, mid, note) => store.setMudaNote(oid, mid, note)}
-            onChangeDur={(oid, mid, sec) => store.setMudaDuration(oid, mid, sec)}
+            declaredPresets={getDeclaredMudaPresets(project)}
+            expanded
+            inlineActive
+            lang={lang}
+            onAddEntry={(oid, entry) => store.addObsMudaEntry(oid, entry)}
+            onUpdateEntry={(oid, eid, patch) => store.updateObsMudaEntry(oid, eid, patch)}
+            onRemoveEntry={(oid, eid) => store.removeObsMudaEntry(oid, eid)}
+            onAddCustomType={name => store.addCustomMudaType(name)}
           />
           <label className="field">Kaizen note<textarea id="obs-note" rows={2} value={o.kaizenNote} onChange={e => store.editObs(o.id, { kaizenNote: e.target.value })} placeholder="Observed problem / improvement idea" /></label>
           <div className="row">

@@ -104,12 +104,21 @@ export interface Operation {
   ergo?: ErgoAssessment;
 }
 
+export interface MudaEntry {
+  id: string;
+  tagId: string;
+  note?: string;
+  durationSec?: number;
+}
+
 export interface Observation {
   id: string; videoId: string; operationId: string;
   stationId?: string; locationId?: string; operatorId: string;
   startSec: number; endSec: number;
   batchMode: BatchMode; batchSize: number;
   mudaTagIds: string[];
+  /** Multi-occurrence Muda declarations (supports multiple entries of the same Muda type with independent notes & durations). */
+  mudaEntries?: MudaEntry[];
   /** Optional real Muda duration (in raw seconds) per tagged mudaId for this observation. */
   mudaDurations?: Record<string, number>;
   /** Optional per-Muda-tag root-cause note (mudaTagId -> note) enabling exact multi-occurrence linking even when multiple Mudas share one observation. */

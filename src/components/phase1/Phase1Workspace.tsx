@@ -56,7 +56,10 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
       const selIds = store.state.ui.selectedObsIds;
       const sel = store.state.ui.selectedObsId;
       if (selIds.length > 1) { store.applyDeclaredMuda(selIds, { mudaTagId: 'muda-motion' }); return true; }
-      if (sel) { store.toggleMuda(sel, 'muda-motion'); return true; }
+      if (sel) {
+        window.dispatchEvent(new CustomEvent('ticktakt:open-muda-picker', { detail: { obsId: sel } }));
+        return true;
+      }
     }
     return false;
   }
