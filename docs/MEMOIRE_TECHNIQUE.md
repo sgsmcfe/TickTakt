@@ -131,47 +131,71 @@ t_unit_batch = t_raw / batchSize
 
 <a id="mod-phase1"></a>
 
-### 3. Time Study (Video & Live Stopwatch) (`phase1` — Pillar 1)
+### 3. Video & Live Timing (`phase1` — Pillar 1)
 
-**Why this module?** Capturing cycle-by-cycle durations directly from video or live Gemba observation exposes true process variation and anchors every waste cause to verifiable evidence (Ohno, 1988; Niebel & Freivalds).
+**Why this module?** Timing directly from shop-floor video (multi-angle or before/after) or live on the Gemba reveals true cycle-by-cycle variation and ties every lost second to verifiable visual evidence (Ohno, 1988; Niebel & Freivalds, Methods, Standards, and Work Design).
 
-**Why this methodological choice?** Every observation receives an immutable `takeCode` (e.g., `Assembly-T0014`) preserved across trims, splits, and `segmentGroupId` merges. Per-tag `mudaNotes` are strictly isolated so adding a second Muda tag never overwrites the first tag’s root-cause note.
+**Why this methodological choice?** Every recorded take receives an immutable reference ID (e.g., `Vid1-T0014`) preserved across trims, splits, and linked interrupted segments. Each Muda tag keeps its own isolated root-cause note so adding a second waste tag to the same take never overwrites the first cause.
 
-**Cross-module data flow:** Reads: Operations, Operators, Stations. Feeds: Variations & Mudas, Observed Gantt, Yamazumi, SOP (per-take snapshots), and Multi-Clip PiP.
+**Cross-module data flow:** Reads: Operations & Steps, Operators, Stations, and Locations. Feeds: Variations & Mudas, Gantt & SWCT, Yamazumi, SMED Analysis, Standard Work & SOP (per-take frame snapshots), and Multi-Clip PiP viewer.
 
 **How to use this module properly:**
-1. Follow the 3-step cold-start strip (1. Local video, 0-video Live Stopwatch, or `#btn-sample-demo-ready` 'Demo video + 3 starter steps', 2. Operations `+ Op`, 3. Play `Space` + `A–Z` / `Enter` timing).
-2. Set operator routing ('Next takes assigned to' / `Alt+0` Auto or `Alt+1–9` Override), display filters (`Filters`), and the dedicated **Loop** module (`#btn-ctx-loop` + `#ctx-loop-popover`: 4 types `Cyclic` / `SMED only` / `Cyclic+SMED` / `All ops`, multi-select Stations & Operators, `#chk-loop-follow-filters` option, default `Cyclic` independent of timeline display filters) directly in `#context-bar`.
-3. Choose Single mode (exclusive lap-split: starting a step closes the active manual capture) or Parallel mode (`#btn-capture-parallel`, concurrent multi-step/machine timing). A confirmation dialog (`#active-capture-confirm-dialog`) protects open captures before switching video sources or collapsing Parallel → Single.
-4. Toggle `Auto-Pause` (`#btn-autopause-quick`, enabled by default) or `Chain` (`#btn-autochain-quick`, `Enter`), and toggle `⌖ Follow` (`#chk-follow-playhead`) inside the timeline Zoom island. SMED steps display compact 1-letter pills (`I` = Internal, `E` = External).
-5. Use `Alt+Shift+S` to stop all open captures at once, `Alt+X` to split the selected take at the playhead with a 2-option choice (`1`/`Enter` = linked segments via `segmentGroupId`, `2` = 2 separate takes), or `+ Take` (`#btn-quick-add-take`) to log a quick manual take.
-6. Use `Delete` to remove selected bars (`Backspace` is intentionally disabled to prevent accidental deletes); an inline `#toast` **Undo** button restores them immediately.
-7. Expand **Details** in Lap Feed & Inspector to edit Start / Dur. / Cycle # / End and use the always-visible **Link** row (`#obs-segment-link`) inside `#obs-time-card` to link or unlink takes of the same operation.
+1. **Load your video (or start with zero video)** — On an empty stage, click **＋ Add a video file** to open a local recording (MP4, WebM, MOV — it stays 100% on your computer and is never uploaded). You can also click **⚡ Demo video + 3 starter steps** to practice right away, or **Open Live Stopwatch (No Video)** to time live on the shop floor. Anytime below the player, **＋ Video** and **Live** add extra angles or live sessions, **⧉ Compare** plays two local videos side by side in sync (with a `Δt` offset), and when reopening a saved study, click **Relink Video** or **Video Folder** to reconnect your local files.
+2. **Prepare your operations (the timeline lanes)** — Each row in the timeline is an operation (or SMED step marked with a compact **I** = Internal or **E** = External pill, and **O** = Off-cycle) mapped to a hotkey (`A`–`Z` for the first 26 visible rows). To add a step without leaving this page, click **＋ Op** in the timeline bar, type its name, and click **Add** (or **▶ Add & Start** / `Shift+Enter` to start timing it immediately). Click the wrench icon **🔧** on the right of any lane label to edit its Lean category (VA / NNVA / NVA / Machine), default operator, batch size, or SMED type.
+3. **Set the top context bar (Assignment, Filters, and Loop)** — Three separate menus control your session: (1) **Next takes assigned to: Auto ▾** assigns each upcoming take to the operation’s default operator and station, or lets you force a specific operator (`Alt+1`–`Alt+9`, back to Auto with `Alt+0`); (2) **Filters ▾** controls only which lanes are shown in the timeline (by operator, station, *Time study* / *SMED* scope, category, or measurement status); (3) **🔁 Loop ▾** independently defines the sequence cycled by `Enter` (*Cyclic* by default, *SMED only*, *Cyclic+SMED*, or *All ops*, combinable by station/operator or synced via **Follow active display filters**).
+4. **Play the video and pick your capture mode** — Press `Space` (or click **▶ Play**), adjust playback speed (`0.25×`–`4×`) on the right of the player, and nudge to the exact motion boundary with `←` / `→` (frame by frame) or `Shift+←` / `Shift+→` (± 5 s). In the timeline bar, pick your modes: **Single** (default: starting a step closes the running one) or **Parallel** (time overlapping manual/machine tasks simultaneously), **Chain** (automatically starts the next loop step when one stops), **Auto-Pause** (pauses playback whenever a take stops — ON by default; turn it OFF for continuous timing), and **⌖ Follow** in the Zoom island so the timeline scrolls with the playhead.
+5. **Time operations in real time (keyboard or clicks)** — Three equivalent ways: (1) click the blue **▶ [Next step]** button or press `Enter` at each motion boundary to walk through your **Loop** cycle after cycle; (2) click any lane label on the left (or press its `A`–`Z` hotkey) to start/stop any visible operation on demand; (3) press `/` to search and start (or create) an out-of-sequence step. Click **■ Stop** (`Shift+Enter` or `Alt+S`) to stop without chaining, press `Alt+Shift+S` to stop all open parallel timers at once, or click **＋ Take** to enter a manual duration directly. A confirmation prompt protects open captures if you switch videos or return from Parallel to Single.
+6. **Trim bars and handle interrupted cycles (Split / Link)** — On the timeline, drag a bar’s left or right edge to fine-tune start/end, or drag the bar onto another lane to reassign its operation. Select multiple bars (`Ctrl+Click`, `Shift+Click`, or drag a lasso) to move or batch-edit them together. If an operator is interrupted mid-step, place the playhead at the break, select the bar, and press `Alt+X`: choose **1 / Enter** (**Interrupted cycle — link segments**) so the fragments count as **1 logical cycle**, or **2** (**2 separate takes**) for independent takes. You can also link or unlink existing takes anytime under **▾ Details → Link**. Press `Delete` to remove selected bars (an inline **Undo** toast appears, or press `Ctrl+Z`; `Backspace` is intentionally disabled).
+7. **Qualify each take in Lap Feed & Inspector** — Every recorded take appears immediately in **Lap Feed & Inspector** (newest on top): click **▶ XX.XX s** to jump to its start in the video, click the operation, operator, station, or location pill to change it in 1 click, switch to **Batch** or **Periodic** when a take covers multiple pieces, or tick **Masked** when executed during automatic machine time. Click any **Muda** chip (or **♻ Declared Mudas & notes** to reuse an existing cause in 1 click) and enter the note and optional duration. Expand **▾ Details** for exact `Start`, `Dur.`, `Cycle #`, `End`, the mini adjustment bar, or **Link**, and click **⊘** to exclude an anomalous take from statistics without deleting it.
+8. **Adapt the layout to your screen** — Click **⊞ Layout ▾** (top right of the context bar) to switch between 6 presets (Video top, left, right, 3 columns, or **Cinema** mode) or hide/show the Feed panel. Drag any pane’s **⋮⋮** handle onto another pane to swap positions, or click **▣ Float** / **🗗 Detach** to pop the video, timeline, or inspector out onto a **second monitor**.
+
+**Essential keyboard shortcuts:**
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Play / Pause the video or Live stopwatch |
+| `Enter` | Start or chain the next step in the **Loop** |
+| `A – Z` | Start / stop visible operation `#1`–`#26` |
+| `Shift+Enter / Alt+S` | Stop the current step without chaining |
+| `Alt+Shift+S` | Stop all open parallel timers at once |
+| `← / →` | Step backward / forward 1 frame (`Shift` = ± 5 s) |
+| `Alt+0 / Alt+1–9` | **Auto** operator routing or manual override (`Alt+O` cycles) |
+| `/` | Quick-Jump search to start or create any operation |
+| `Alt+X` | Split selected bar at playhead (linked segments or 2 takes) |
+| `Alt+M` | Tag selected bar(s) as Muda |
+| `Delete / Ctrl+Z` | Delete selected bar(s) (with Undo) / Undo (`Ctrl+Y` Redo) |
+| `Esc` | Close popover / cancel open capture without saving |
 
 **Key formulas:**
 ```text
 raw_duration = max(0, endSec - startSec)
 unit_time = raw_duration / max(1, batchSize)
-segmentGroupId: sums raw durations of linked fragments before dividing by batchSize
+Linked segments: sums raw durations of linked fragments before dividing by batchSize
 ```
 
-**Worked example — Interrupted take (Split & Link) & isolated multi-Muda notes:**
-1. An 18.0 s operation is interrupted from 6.0 s to 9.0 s by a cart wait: `Alt+X` (choice `1` · Linked segments) divides it and keeps segments linked via `segmentGroupId`.
-2. Statistics collapses linked fragments (6.0 + 9.0 = 15.0 s) into 1 logical cycle.
-3. Tagging Transport ("Cart wait") then Motion ("Tool far") stores independent entries in `mudaNotes` for separate Pareto tracking.
+**Worked example — Interrupted cycle (Split & Link) and isolated multi-Muda notes:**
+1. An 18.0 s assembly step is interrupted between 6.0 s and 9.0 s by a cart wait: move the playhead to 6.0 s, press `Alt+X`, and choose **1 / Enter (Interrupted cycle — link segments)**.
+2. Drag the second fragment’s left edge to 9.0 s on the timeline: the engine sums both active fragments (6.0 + 9.0 = 15.0 s) as **1 logical cycle**.
+3. In **Lap Feed & Inspector**, tag **Transport** ("Cart wait") then **Motion** ("Tool far"): each tag keeps its own note and aggregates separately in the Muda Pareto.
 
 **Glossary:**
-- **takeCode**: Immutable unique take anchor (e.g., Vid1-T0003) never reused even after deletion.
-- **Auto-Chain**: Immediately starts the next operation on Enter with zero dead time.
-- **Masked once**: Flags this specific observation as executed inside parallel machine time.
+- **Loop vs Filters**: **Filters ▾** controls which lanes are visible on screen (and mapped to `A`–`Z`). **🔁 Loop ▾** independently controls which operations `Enter` cycles through — defaulting to *Cyclic* so `Enter` never lands on off-cycle steps.
+- **Single vs Parallel**: In **Single** mode, starting an operation closes the running one automatically (ideal for a single operator). In **Parallel** mode, multiple timers run concurrently (e.g., machine cycle + operator task, or 2 operators).
+- **Chain (Auto-Chain)**: When enabled, stopping an operation immediately starts the next operation in the **Loop** with zero dead time.
+- **Auto-Pause**: Automatically pauses the video whenever a capture stops so you can qualify the take. Turn it OFF for uninterrupted multi-cycle timing.
+- **Linked segments (Interrupted cycle)**: Links multiple fragments of the same operation (via `Alt+X` option `1` or **▾ Details → Link**) so statistics sum them as 1 single cycle.
+- **Masked time (Masked)**: Flags a specific observation as performed during automatic machine time (counted as masked internal work in Yamazumi).
+- **Take anchor (takeCode)**: Immutable unique take ID (e.g., `Vid1-T0003`) assigned once and preserved across Excel exports, SOP snapshots, and Multi-Clip PiP, even if other takes are deleted.
 
 **Model limits:**
-- Video binaries remain local (never embedded in JSON); use "Relink Video" when reopening an existing study.
-- Video timestamp resolution depends on browser frame step (~16–33 ms).
+- Video binaries stay 100% local and are never embedded in `.ticktakt.json`; use **Relink Video** or **Video Folder** when reopening a study in a new session or on another machine.
+- Video timestamp resolution depends on browser frame step (~16–33 ms depending on recording frame rate).
+- `A`–`Z` hotkeys map to the first 26 visible lanes; beyond 26 visible ops, narrow with **Filters ▾** or use Quick-Jump `/`.
 
 **Best practices:**
-- Use A–Z hotkeys to start/stop, Space for Play/Pause, `Alt+Shift+S` to stop all captures, `Alt+X` to split at playhead, `Delete` to delete (with Undo toast), and Alt+0 / Alt+1–9 to toggle Auto vs Override operator routing.
-- Click ♻ Declared Mudas & notes to reuse an existing cause in 1 click without retyping.
+- Fastest way to start: leave **Next takes assigned to: Auto**, keep **🔁 Loop** on *Cyclic*, press `Space` to play, and simply tap `Enter` at each step transition.
+- Turn **Auto-Pause** OFF once your operations are set up to time several full cycles smoothly, then review the longer bars in **Lap Feed & Inspector** to tag Mudas.
+- Click **♻ Declared Mudas & notes** on a lap card to reuse an existing cause in 1 click: all occurrences automatically group together in **Variations & Mudas** for a single unified PDCA action.
 
 <a id="mod-settings"></a>
 

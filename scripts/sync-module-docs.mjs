@@ -65,6 +65,16 @@ export function renderModuleHelpMarkdown(moduleHelp) {
     en.howToUse.forEach((step, idx) => {
       lines.push(`${idx + 1}. ${step}`);
     });
+    if (en.quickShortcuts && en.quickShortcuts.length > 0) {
+      lines.push('');
+      lines.push('**Essential keyboard shortcuts:**');
+      lines.push('');
+      lines.push('| Shortcut | Action |');
+      lines.push('| --- | --- |');
+      for (const sc of en.quickShortcuts) {
+        lines.push(`| \`${sc.keys}\` | ${sc.action} |`);
+      }
+    }
     lines.push('');
     lines.push('**Key formulas:**');
     lines.push('```text');
