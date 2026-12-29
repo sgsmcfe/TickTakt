@@ -38,7 +38,8 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
             const innerW = Math.max(4, bw - inset * 2);
             let mAcc = baseAcc;
             const waitSec = s.machineWaitSec ?? 0;
-            const maskedSum = Math.max(0, s.sec - waitSec);
+            const maskedVarSec = s.maskedVariationSec ?? 0;
+            const maskedSum = Math.max(0, s.sec - waitSec - maskedVarSec);
             return (
               <g key={j} className="yam-machine-window" data-machine-op={s.operationId}>
                 <rect x={x} y={y0} width={bw} height={Math.max(0, h)} fill="url(#hatch-machine)"
@@ -46,7 +47,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                   className="yam-bar yam-machine-backdrop" data-op={s.operationId}
                   onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
                   onClick={() => onClickSeg?.(s.operationId)}>
-                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)} · Temps masqué : ${fmt(maskedSum)}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
+                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)} · Temps masqué : ${fmt(maskedSum)}${maskedVarSec > 0.01 ? ` · Variation masquée : ${fmt(maskedVarSec)}` : ''}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
                 </rect>
                 {s.maskedChildren.map((mc, k) => {
                   const my0 = y(mAcc + mc.sec);
@@ -63,6 +64,18 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                     </rect>
                   );
                 })}
+                {maskedVarSec > 0.001 ? (() => {
+                  const mvY0 = y(mAcc + maskedVarSec);
+                  const mvH = Math.max(0, (maskedVarSec / max) * ih);
+                  mAcc += maskedVarSec;
+                  return (
+                    <rect x={innerX} y={mvY0} width={innerW} height={mvH}
+                      fill="url(#hatch)" stroke="var(--muda)" strokeWidth={1} strokeDasharray="3 2"
+                      className="yam-masked-variation" data-masked-variation={s.operationId}>
+                      <title>{`Variation masquée (${opName(s.operationId)}) — ${fmt(maskedVarSec)}`}</title>
+                    </rect>
+                  );
+                })() : null}
                 {waitSec > 0.001 ? (
                   <rect x={innerX} y={y(mAcc + waitSec)} width={innerW} height={Math.max(0, (waitSec / max) * ih)}
                     fill="url(#hatch-wait)" stroke="var(--text-3)" strokeWidth={1} strokeDasharray="3 2"
@@ -71,6 +84,15 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                   </rect>
                 ) : null}
               </g>
+            );
+          }
+          if (s.isVariation) {
+            return (
+              <rect key={j} x={x} y={y0} width={bw} height={Math.max(0, h)} fill="url(#hatch)"
+                stroke="var(--muda)" strokeWidth={1} strokeDasharray="3 2"
+                className="yam-bar yam-variation-overflow" data-variation-overflow={s.operationId}>
+                <title>{`${s.label ?? 'Variation masquée (dépassement)'} — ${fmt(s.sec)}`}</title>
+              </rect>
             );
           }
           return (

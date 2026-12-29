@@ -39,6 +39,10 @@ export interface YamSegment {
   maskedChildren?: YamMaskedChild[];
   /** Operator idle wait time inside this MACHINE window when machine > sum(maskedChildren). */
   machineWaitSec?: number;
+  /** Grouped variation of masked manual ops absorbed inside this MACHINE window (LRT+Var mode). */
+  maskedVariationSec?: number;
+  /** True for a variation-only overflow segment rendered with variation hatching right above its MACHINE block. */
+  isVariation?: boolean;
   shared?: boolean;
 }
 export interface YamBar {
@@ -48,6 +52,10 @@ export interface YamBar {
   machineWait: number;
   /** Manual work performed in masked/parallel mode inside machine windows */
   maskedManual: number;
+  /** Variation of masked manual ops absorbed inside machine windows (does not extend cycle/bottleneck). */
+  maskedVariation?: number;
+  /** Variation of masked manual ops overflowing beyond machine windows (rendered right above the machine block & counted in total). */
+  maskedVariationOverflow?: number;
   offCycle: number; variation: number; total: number; manual: number;
   /** Present when ProductVariants are defined: min/max load across individual variants */
   variantMinTotal?: number; variantMaxTotal?: number; peakVariantCode?: string;
@@ -364,6 +372,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     barKey: string;
     sec: number;
     used: number;
+    maskedVarAsk: number;
     maskedChildren: YamMaskedChild[];
     overflowSegs: YamSegment[];
     segRef?: YamSegment;
@@ -375,7 +384,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
       const par = parallelNForOp(op, bKey);
       const sec = (prev.afterBase * variantMult(op.id)) / Math.max(1, par);
-      machineTimeByOp.set(op.id, { opId: op.id, barKey: bKey, sec, used: 0, maskedChildren: [], overflowSegs: [] });
+      machineTimeByOp.set(op.id, { opId: op.id, barKey: bKey, sec, used: 0, maskedVarAsk: 0, maskedChildren: [], overflowSegs: [] });
     }
   }
   // Identify which machines have at least one masked manual op on the same bar
@@ -441,10 +450,13 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       const ratio = clamp(mCfg.ratio, 0, 1);
       const parallelAsk = effBase * ratio;
       const seqBase = effBase * (1 - ratio);
+      const maskedVarAsk = effVar * ratio;
+      const seqVar = effVar * (1 - ratio);
       const free = Math.max(0, mInfo.sec - mInfo.used);
       const maskedPart = Math.min(parallelAsk, free);
       const overflowFromMask = Math.max(0, parallelAsk - maskedPart);
       mInfo.used += parallelAsk;
+      mInfo.maskedVarAsk += maskedVarAsk;
       const freqTag = mCfg.everyK && mCfg.everyK > 1 ? `masked 1/${mCfg.everyK}` : ratio < 1 - EPS ? `masked ${Math.round(ratio * 100)}%` : 'masked';
       if (maskedPart > EPS) {
         const maskedLabel = `${op.name} (${freqTag})`;
@@ -453,21 +465,22 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
         bar.maskedManual += maskedPart;
       }
       if (seqBase > EPS) {
-        const varOnSeq = overflowFromMask > EPS ? 0 : effVar;
-        addToBar(bar, op.id, cat, seqBase, varOnSeq, op.name, false, isShared);
-        addVariantLoad(key, op.id, seqBase / Math.max(EPS, vm || 1) + (overflowFromMask > EPS ? 0 : rawVar));
+        addToBar(bar, op.id, cat, seqBase, seqVar, op.name, false, isShared);
+        addVariantLoad(key, op.id, (seqBase + seqVar) / Math.max(EPS, vm || 1));
+      } else if (seqVar > EPS) {
+        bar.variation += seqVar;
+        addVariantLoad(key, op.id, seqVar / Math.max(EPS, vm || 1));
       }
-      if (overflowFromMask > EPS || (seqBase <= EPS && effVar > EPS)) {
+      if (overflowFromMask > EPS) {
         const ovLabel = maskedPart > EPS ? `${op.name} (dépassement)` : op.name;
         const ovSeg: YamSegment = { operationId: op.id, category: cat, sec: overflowFromMask, label: ovLabel, ...(isShared ? { shared: true } : {}) };
-        if (overflowFromMask > EPS) mInfo.overflowSegs.push(ovSeg);
+        mInfo.overflowSegs.push(ovSeg);
         if (cat === 'VA') bar.va += overflowFromMask;
         else if (cat === 'NNVA') bar.nnva += overflowFromMask;
         else if (cat === 'MUDA') bar.muda += overflowFromMask;
         else if (cat === 'MACHINE') bar.machine += overflowFromMask;
         else bar.offCycle += overflowFromMask;
-        bar.variation += effVar;
-        addVariantLoad(key, op.id, overflowFromMask / Math.max(EPS, vm || 1) + rawVar);
+        addVariantLoad(key, op.id, overflowFromMask / Math.max(EPS, vm || 1));
       }
     } else {
       const seg = addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
@@ -479,17 +492,35 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     }
   }
 
-  // Pass 2: Attach steady-state maskedChildren & machineWaitSec to each MACHINE segment,
+  // Pass 2: Attach steady-state maskedChildren, grouped maskedVariationSec & machineWaitSec to each MACHINE segment,
   // and order bar segments: non-masked manual -> machine window (with overflow right above it) -> off-cycle.
   const machinesByBar = new Map<string, MachineWindow[]>();
   for (const mw of machineTimeByOp.values()) {
     if (!mw.segRef) continue;
-    if (mw.maskedChildren.length > 0) {
+    const freeAfterLrt = Math.max(0, mw.sec - Math.min(mw.sec, mw.used));
+    const maskedVarInWindow = Math.min(mw.maskedVarAsk, freeAfterLrt);
+    const maskedVarOverflow = Math.max(0, mw.maskedVarAsk - maskedVarInWindow);
+    const bar = bars.get(mw.barKey);
+    if (mw.maskedChildren.length > 0 || maskedVarInWindow > EPS) {
       mw.segRef.maskedChildren = mw.maskedChildren;
-      const waitSec = Math.max(0, mw.sec - Math.min(mw.sec, mw.used));
+      if (maskedVarInWindow > EPS) mw.segRef.maskedVariationSec = maskedVarInWindow;
+      const waitSec = Math.max(0, freeAfterLrt - maskedVarInWindow);
       mw.segRef.machineWaitSec = waitSec;
-      const bar = bars.get(mw.barKey);
-      if (bar) bar.machineWait += waitSec;
+      if (bar) {
+        bar.machineWait += waitSec;
+        if (maskedVarInWindow > EPS) bar.maskedVariation = (bar.maskedVariation ?? 0) + maskedVarInWindow;
+      }
+    }
+    if (maskedVarOverflow > EPS) {
+      mw.overflowSegs.push({
+        operationId: mw.opId,
+        category: 'MUDA',
+        sec: maskedVarOverflow,
+        label: 'Variation masquée (dépassement)',
+        isVariation: true,
+      });
+      if (bar) bar.maskedVariationOverflow = (bar.maskedVariationOverflow ?? 0) + maskedVarOverflow;
+      addVariantLoad(mw.barKey, mw.opId, maskedVarOverflow / Math.max(EPS, variantMult(mw.opId) || 1));
     }
     const list = machinesByBar.get(mw.barKey) ?? [];
     list.push(mw);
@@ -515,7 +546,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       b.segments = ordered;
     }
     b.manual = b.va + b.nnva + b.muda + b.offCycle + b.maskedManual;
-    b.total = b.va + b.nnva + b.muda + b.machine + b.offCycle + b.variation;
+    b.total = b.va + b.nnva + b.muda + b.machine + b.offCycle + b.variation + (b.maskedVariationOverflow ?? 0);
     if (hasVariants) {
       const vLoads = barVarLoads.get(b.key);
       if (vLoads && vLoads.length) {
@@ -581,7 +612,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       headcountRaw: headRaw, headcount: Math.max(0, Math.ceil(headRaw - 1e-9)),
       vaPct: baseAll > 0 ? (list.reduce((s, b) => s + b.va, 0) / baseAll) * 100 : 0,
       offCyclePct: baseAll > 0 ? (list.reduce((s, b) => s + b.offCycle, 0) / baseAll) * 100 : 0,
-      savingsSec: list.reduce((s, b) => s + b.muda + b.variation, 0), taktSec,
+      savingsSec: list.reduce((s, b) => s + b.muda + b.variation + (b.maskedVariationOverflow ?? 0), 0), taktSec,
       barsOverTakt: taktSec > 0 ? core.filter(b => b.total > taktSec + EPS).length : 0,
     },
   };

@@ -379,7 +379,7 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 
 **Why this module?** A Yamazumi chart stacks work content (VA, NNVA, Muda, Machine, Off-cycle) by operator or station against Takt Time to expose bottlenecks, overburden (Muri), and unevenness (Mura) at a glance (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
+**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. In **LRT + Variation** mode, variation from masked operations (proportional to masking ratio) is removed from the top-of-bar stack, grouped inside the machine window (absorbing idle machine wait first), and any surplus overflows as a hatched variation block right above that machine block. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
 
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
 
