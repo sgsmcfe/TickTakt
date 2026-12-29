@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
-import { captureOps, isSmedOp, opHotkeyLetter, sortedOps, touch, type OpFilterCategory, type OpFilterState } from '../../state/actions';
+import { captureOps, isSmedOp, opHotkeyLetter, sortedOps, touch, type LoopScope, type OpFilterCategory, type OpFilterState } from '../../state/actions';
 import { CAT_COLOR, Check } from '../common';
 import { Icon } from '../Icons';
 import { FloatingPopup, useDetachedWindow } from '../FloatingPopup';
@@ -149,9 +149,11 @@ export function ContextBar() {
   const open = Object.keys(ui.openCaptures).length;
   const [captureOpen, setCaptureOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [loopOpen, setLoopOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
+  const loopRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
@@ -160,19 +162,20 @@ export function ContextBar() {
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!captureOpen && !filtersOpen && !menuOpen) return;
+    if (!captureOpen && !filtersOpen && !loopOpen && !menuOpen) return;
     const h = (e: MouseEvent) => {
       if (captureOpen && captureRef.current && !captureRef.current.contains(e.target as Node)) setCaptureOpen(false);
       if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
+      if (loopOpen && loopRef.current && !loopRef.current.contains(e.target as Node)) setLoopOpen(false);
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); }
+      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setLoopOpen(false); setMenuOpen(false); }
     };
     window.addEventListener('mousedown', h);
     window.addEventListener('keydown', k);
     return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
-  }, [captureOpen, filtersOpen, menuOpen]);
+  }, [captureOpen, filtersOpen, loopOpen, menuOpen]);
 
   const totalOpsCount = useMemo(() => sortedOps(project).length, [project]);
   const visibleCount = useMemo(
@@ -197,9 +200,36 @@ export function ContextBar() {
   if (activeOperator) captureParts.push(activeOperator.name);
   if (activeStation) captureParts.push(activeStation.code || activeStation.name);
   if (activeLocation) captureParts.push(activeLocation.code || activeLocation.name);
-  if (ui.loopOperatorOnly && activeOperator) captureParts.push('Loop');
   const captureSummary = captureParts.length ? captureParts.join(' · ') : 'Auto';
   const hasCaptureOverride = !!(activeOperator || activeStation || activeLocation);
+
+  const loopPool = store.getLoopPool();
+  const loopScopeShort = ui.loopScope === 'smed'
+    ? tr(lang, 'p1.ctx.loopSmed')
+    : ui.loopScope === 'cyclic_smed'
+      ? tr(lang, 'p1.ctx.loopCyclicSmed')
+      : ui.loopScope === 'all'
+        ? tr(lang, 'p1.ctx.loopAll')
+        : tr(lang, 'p1.ctx.loopCyclic');
+  const loopParts: string[] = [loopScopeShort];
+  if (ui.loopFollowFilters) {
+    loopParts.push(tr(lang, 'p1.ctx.filters'));
+  } else {
+    if (ui.loopStationIds.length === 1) {
+      const s = project.stations.find(x => x.id === ui.loopStationIds[0]);
+      if (s) loopParts.push(s.code || s.name);
+    } else if (ui.loopStationIds.length > 1) {
+      loopParts.push(`${ui.loopStationIds.length} st.`);
+    }
+    if (ui.loopOperatorIds.length === 1) {
+      const o = project.operators.find(x => x.id === ui.loopOperatorIds[0]);
+      if (o) loopParts.push(o.code || o.name);
+    } else if (ui.loopOperatorIds.length > 1) {
+      loopParts.push(`${ui.loopOperatorIds.length} op.`);
+    }
+  }
+  const loopSummary = loopParts.join(' · ');
+  const hasCustomLoop = ui.loopScope !== 'cyclic' || ui.loopFollowFilters || ui.loopStationIds.length > 0 || ui.loopOperatorIds.length > 0;
 
   const toggleId = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
   const toggleCat = (c: OpFilterCategory) => {
@@ -242,7 +272,7 @@ export function ContextBar() {
           id="btn-ctx-capture"
           className={`btn sm ${hasCaptureOverride || captureOpen ? 'primary' : ''}`}
           aria-expanded={captureOpen}
-          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setMenuOpen(false); }}
+          onClick={() => { setCaptureOpen(o => !o); setFiltersOpen(false); setLoopOpen(false); setMenuOpen(false); }}
           title={tr(lang, 'p1.ctx.assignTip')}
         >
           <span>{tr(lang, 'p1.ctx.assignLabel')} <b>{captureSummary}</b> ▾</span>
@@ -307,10 +337,6 @@ export function ContextBar() {
                 <InlineQuickAdd id="btn-quick-add-location" placeholder={lang === 'fr' ? 'Zone…' : 'Location…'} title={lang === 'fr' ? 'Ajouter une zone' : 'Add a new location'} onAdd={n => store.quickAddLocation(n)} />
               </div>
             </label>
-            <Check id="chk-loop-op-only" checked={ui.loopOperatorOnly && !!activeOperator} disabled={!activeOperator}
-              title={activeOperator ? (lang === 'fr' ? `Boucler uniquement sur les opérations de ${activeOperator.name} avec Entrée` : `Loop only ${activeOperator.name}'s operations on Enter`) : (lang === 'fr' ? 'Sélectionnez un opérateur ci-dessus' : 'Select an operator above to loop one operator only')}
-              onChange={b => store.setUiFlag({ loopOperatorOnly: b })}
-              label={<span>{lang === 'fr' ? `Boucler ${activeOperator ? activeOperator.name : 'opérateur'}` : `Loop ${activeOperator ? activeOperator.name : 'operator'}`}</span>} />
             <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
               <button
                 type="button"
@@ -334,7 +360,7 @@ export function ContextBar() {
           id="btn-ctx-filters"
           className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
           aria-expanded={filtersOpen}
-          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setMenuOpen(false); }}
+          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setLoopOpen(false); setMenuOpen(false); }}
           title={tr(lang, 'p1.ctx.filtersTip')}
         >
           <Icon name="filter" size={12} />
@@ -426,28 +452,107 @@ export function ContextBar() {
 
       <span className="ctx-divider" aria-hidden="true" />
 
-      <div className="ctx-loop-group" id="ctx-loop-module">
+      <div ref={loopRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button
           type="button"
-          id="btn-video-loop"
-          className={`btn sm ${ui.videoLoop ? 'on' : ''}`}
-          aria-pressed={ui.videoLoop}
-          onClick={() => store.setUiFlag({ videoLoop: !ui.videoLoop })}
-          title={lang === 'fr' ? 'Boucler la lecture sur la prise sélectionnée ou le périmètre choisi' : 'Loop playback over selected clip or active loop scope'}
+          id="btn-ctx-loop"
+          className={`btn sm ${hasCustomLoop || loopOpen ? 'primary' : ''}`}
+          aria-expanded={loopOpen}
+          onClick={() => { setLoopOpen(o => !o); setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); }}
+          title={tr(lang, 'p1.ctx.loopTitle')}
         >
-          🔁 {tr(lang, 'p1.ctx.loop')}
+          <span>🔁 {tr(lang, 'p1.ctx.loop')} : <b>{loopSummary}</b></span>
+          <span className={`badge mono ${loopPool.length === 0 ? 'bad' : ''}`}>{loopPool.length}</span>
+          <span> ▾</span>
         </button>
-        <select
-          id="sel-loop-scope"
-          aria-label="Loop scope"
-          value={ui.loopScope}
-          onChange={e => store.setUiFlag({ loopScope: e.target.value as 'cyclic' | 'cyclic_smed' | 'all' })}
-          title={lang === 'fr' ? 'Périmètre utilisé pour la boucle vidéo et la boucle Entrée' : 'Scope used by both Enter capture loop and video playback loop'}
-        >
-          <option value="cyclic">{tr(lang, 'p1.ctx.loopCyclic')}</option>
-          <option value="cyclic_smed">{tr(lang, 'p1.ctx.loopCyclicSmed')}</option>
-          <option value="all">{tr(lang, 'p1.ctx.loopAll')}</option>
-        </select>
+        {loopOpen ? (
+          <div id="ctx-loop-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 330, maxWidth: '90vw', maxHeight: '72vh', overflowY: 'auto', padding: 10, gap: 10 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">{tr(lang, 'p1.ctx.loopTitle')}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setLoopOpen(false)}>✕</button>
+            </div>
+            <div className="col" style={{ gap: 4 }}>
+              <span className="small muted">{lang === 'fr' ? 'Type d’opérations' : 'Operation scope'}</span>
+              <div className="ctx-popover-grid">
+                {(['cyclic', 'smed', 'cyclic_smed', 'all'] as const).map((sc: LoopScope) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    data-loop-scope={sc}
+                    className={`btn sm ${ui.loopScope === sc ? 'primary' : ''}`}
+                    style={{ justifyContent: 'center' }}
+                    onClick={() => store.setUiFlag({ loopScope: sc })}
+                  >
+                    {sc === 'cyclic'
+                      ? tr(lang, 'p1.ctx.loopCyclic')
+                      : sc === 'smed'
+                        ? tr(lang, 'p1.ctx.loopSmed')
+                        : sc === 'cyclic_smed'
+                          ? tr(lang, 'p1.ctx.loopCyclicSmed')
+                          : tr(lang, 'p1.ctx.loopAll')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Check
+              id="chk-loop-follow-filters"
+              checked={ui.loopFollowFilters}
+              onChange={b => store.setUiFlag({ loopFollowFilters: b })}
+              label={<span>{tr(lang, 'p1.ctx.loopFollowFilters')}</span>}
+            />
+            {project.operators.length > 0 ? (
+              <div className="col" style={{ gap: 4, opacity: ui.loopFollowFilters ? 0.5 : 1 }}>
+                <span className="small muted">{tr(lang, 'p1.ctx.opsMulti')}</span>
+                <div className="ctx-popover-grid">
+                  {project.operators.map(o => (
+                    <label key={o.id} className="ctx-popover-opt">
+                      <input
+                        type="checkbox"
+                        data-loop-op={o.id}
+                        disabled={ui.loopFollowFilters}
+                        checked={ui.loopOperatorIds.includes(o.id)}
+                        onChange={() => store.setUiFlag({ loopOperatorIds: toggleId(ui.loopOperatorIds, o.id) })}
+                      />
+                      <span className="truncate">{o.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {project.stations.length > 0 ? (
+              <div className="col" style={{ gap: 4, opacity: ui.loopFollowFilters ? 0.5 : 1 }}>
+                <span className="small muted">{tr(lang, 'p1.ctx.stMulti')}</span>
+                <div className="col" style={{ gap: 2 }}>
+                  {project.stations.map(s => (
+                    <label key={s.id} className="ctx-popover-opt">
+                      <input
+                        type="checkbox"
+                        data-loop-st={s.id}
+                        disabled={ui.loopFollowFilters}
+                        checked={ui.loopStationIds.includes(s.id)}
+                        onChange={() => store.setUiFlag({ loopStationIds: toggleId(ui.loopStationIds, s.id) })}
+                      />
+                      <span className="truncate">{s.code ? `${s.code} · ${s.name}` : s.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+              <span className={`badge mono ${loopPool.length === 0 ? 'bad' : ''}`} id="ctx-loop-pool-count">
+                {loopPool.length} {lang === 'fr' ? 'ops dans la boucle' : 'ops in loop'}
+              </span>
+              <div className="row" style={{ gap: 4 }}>
+                <button type="button" id="btn-ctx-loop-reset" className="btn sm ghost" onClick={() => store.resetLoopConfig()}>
+                  {tr(lang, 'p1.ctx.loopReset')}
+                </button>
+                <button type="button" className="btn sm primary" onClick={() => setLoopOpen(false)}>
+                  {tr(lang, 'p1.ctx.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="ctx-scroll">

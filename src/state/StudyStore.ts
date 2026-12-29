@@ -12,7 +12,7 @@ import { FolderAutosaver, OpfsAutosaver, ProjectStore, defaultPanePositions, def
 import { VideoRelinkManager, matchFilesToVideos, normalizeVideoPath, supportsFilePicker, type AutoRelinkMatch, type VideoFolderStatus } from '../storage/videoRelink';
 import {
   type OpenCapture, type CaptureScope, type LoopScope, type OpFilterCategory, type OpFilterState,
-  isSmedOp, captureOps, nextCaptureOp,
+  isSmedOp, opMatchesLoopScope, captureOps, nextCaptureOp, loopOps, nextLoopOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
   batchUpdateObservations, shiftObservations,
@@ -81,7 +81,7 @@ export interface UiState {
   openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureParallel: boolean; captureScope: CaptureScope; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
-  loopOperatorOnly: boolean; loopScope: LoopScope; videoLoop: boolean; cycleRegime: 'steady' | 'first';
+  loopOperatorOnly: boolean; loopScope: LoopScope; loopFollowFilters: boolean; loopOperatorIds: string[]; loopStationIds: string[]; videoLoop: boolean; cycleRegime: 'steady' | 'first';
   nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number; tlAutoScale: boolean;
   welcomeOpen: boolean;
   pip: PipClip | null;
@@ -143,7 +143,7 @@ export class StudyStore {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
-      loopOperatorOnly: false, loopScope: 'all', videoLoop: false, cycleRegime: 'steady',
+      loopOperatorOnly: false, loopScope: 'cyclic', loopFollowFilters: false, loopOperatorIds: [], loopStationIds: [], videoLoop: false, cycleRegime: 'steady',
       tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false,
@@ -556,7 +556,7 @@ export class StudyStore {
         UiState,
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
         | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
-        | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
+        | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'loopFollowFilters' | 'loopOperatorIds' | 'loopStationIds' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
       >
     >,
@@ -1192,20 +1192,53 @@ export class StudyStore {
     }
     return list[0];
   }
+  getLoopPool(): Operation[] {
+    if (this.ui.loopFollowFilters) {
+      const visible = captureOps(
+        this.project,
+        this.ui.captureScope,
+        this.ui.activeOperatorId,
+        this.ui.filterByOperator && !!this.ui.activeOperatorId,
+        this.ui.activeStationId,
+        this.ui.filterByStation && !!this.ui.activeStationId,
+        {
+          operatorIds: this.ui.filterOperatorIds,
+          stationIds: this.ui.filterStationIds,
+          categories: this.ui.filterCategories,
+          states: this.ui.filterStates,
+        },
+      );
+      return visible.filter(o => opMatchesLoopScope(o, this.ui.loopScope));
+    }
+    const opIds = this.ui.loopOperatorIds.length > 0
+      ? this.ui.loopOperatorIds
+      : (this.ui.loopOperatorOnly && this.ui.activeOperatorId ? [this.ui.activeOperatorId] : []);
+    return loopOps(this.project, {
+      loopScope: this.ui.loopScope,
+      operatorIds: opIds,
+      stationIds: this.ui.loopStationIds,
+    });
+  }
+  resetLoopConfig() {
+    this.setUi({
+      loopScope: 'cyclic',
+      loopFollowFilters: false,
+      loopOperatorIds: [],
+      loopStationIds: [],
+      loopOperatorOnly: false,
+    });
+  }
   getNextOpForActiveOperator(): Operation | undefined {
     if (this.ui.nextStepOverrideOpId) {
       const ov = captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId);
       if (ov) return ov;
     }
-    const filterByOp = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
+    const pool = this.getLoopPool();
+    if (!pool.length) return undefined;
     const cur = this.getActiveOperatorCapture();
-    if (cur) return nextCaptureOp(this.project, cur.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp, this.ui.loopScope)?.op;
-    const list = captureOps(this.project, this.ui.captureScope, this.ui.activeOperatorId, filterByOp);
-    const pool = this.ui.captureScope === 'smed' ? list : list.filter(o => o.scope === 'cyclic');
-    const ops = pool.length ? pool : list;
-    if (!ops.length) return undefined;
-    const lastObs = [...this.project.observations].reverse().find(o => (!filterByOp || o.operatorId === this.ui.activeOperatorId) && o.videoId === this.ui.activeVideoId && ops.some(x => x.id === o.operationId));
-    return lastObs ? nextCaptureOp(this.project, lastObs.operationId, this.ui.captureScope, this.ui.activeOperatorId, filterByOp, this.ui.loopScope)?.op : ops[0];
+    if (cur) return nextLoopOp(pool, cur.operationId)?.op;
+    const lastObs = [...this.project.observations].reverse().find(o => o.videoId === this.ui.activeVideoId && pool.some(x => x.id === o.operationId));
+    return lastObs ? nextLoopOp(pool, lastObs.operationId)?.op : pool[0];
   }
   /** Enter key / Next Step button: stop current step for active operator and immediately start their next step (looping). */
   advanceOperatorStep(at?: number) {
@@ -1218,7 +1251,7 @@ export class StudyStore {
     const cur = this.getActiveOperatorCapture();
     if (!cur) {
       const first = this.getNextOpForActiveOperator();
-      if (!first) { this.toast(this.ui.captureScope === 'smed' ? 'Add a SMED step first' : 'Add a cyclic operation first'); return; }
+      if (!first) { this.toast(this.ui.loopScope === 'smed' ? 'Add a SMED step first' : 'No operations match the active loop'); return; }
       this.setUi({ openCaptures: { ...this.ui.openCaptures, [first.id]: this.buildOpen(first, ts) }, nextStepOverrideOpId: undefined });
       return;
     }
@@ -1266,15 +1299,15 @@ export class StudyStore {
     const clearedManualSmed = !!(recordedOp && isSmedOp(recordedOp) && recordedOp.frequencyConfig?.manualDurationSec !== undefined);
     const effectiveAutoChain = this.ui.autoChain;
     const shouldChain = opts?.forceChain !== undefined ? opts.forceChain : effectiveAutoChain;
-    const canChain = recordedOp && (recordedOp.scope === 'cyclic' || isSmedOp(recordedOp) || this.ui.loopScope === 'all');
-    const filterLoop = this.ui.loopOperatorOnly && !!this.ui.activeOperatorId;
+    const pool = this.getLoopPool();
+    const canChain = !!recordedOp && (opts?.forceChain === true || pool.some(o => o.id === recordedOp.id));
     const overrideNext = shouldChain && this.ui.nextStepOverrideOpId
       ? captureOps(this.project, this.ui.captureScope).find(o => o.id === this.ui.nextStepOverrideOpId)
       : undefined;
     const next = overrideNext
       ? { op: overrideNext, wrapped: false }
       : shouldChain && canChain
-        ? nextCaptureOp(this.project, operationId, this.ui.captureScope, this.ui.activeOperatorId ?? open.operatorId, filterLoop, this.ui.loopScope)
+        ? nextLoopOp(pool, operationId)
         : undefined;
     const nextOpen = next && !rest[next.op.id]
       ? { ...rest, [next.op.id]: this.buildOpen(next.op, at, this.ui.activeOperatorId) }

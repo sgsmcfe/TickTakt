@@ -7,7 +7,7 @@ import { resolveEffectiveBuffers } from '../engine/buffers';
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
 
 export type CaptureScope = 'all' | 'time_study' | 'smed';
-export type LoopScope = 'cyclic' | 'cyclic_smed' | 'all';
+export type LoopScope = 'cyclic' | 'smed' | 'cyclic_smed' | 'all';
 
 export type OperationKind = 'cyclic' | 'off_cycle' | 'smed';
 
@@ -19,6 +19,7 @@ export const getOperationKind = (o: Operation): OperationKind =>
 
 export const opMatchesLoopScope = (o: Operation, loopScope: LoopScope): boolean =>
   loopScope === 'all' ? true
+    : loopScope === 'smed' ? isSmedOp(o)
     : loopScope === 'cyclic_smed' ? (o.scope === 'cyclic' || isSmedOp(o))
     : o.scope === 'cyclic';
 
@@ -160,6 +161,39 @@ export function nextCaptureOp(
   if (cycAll.length) return { op: cycAll[0]!, wrapped: false };
   if (scope === 'all' && smedList.length) return { op: smedList[0]!, wrapped: false };
   return undefined;
+}
+
+/** Resolve operations belonging to the active timing loop (independent of display filters unless fallbackOps is provided). */
+export function loopOps(
+  p: Project,
+  opts: {
+    loopScope: LoopScope;
+    operatorIds?: string[];
+    stationIds?: string[];
+    fallbackOps?: Operation[];
+  },
+): Operation[] {
+  let list = (opts.fallbackOps ? [...opts.fallbackOps] : sortedOps(p))
+    .filter(o => opMatchesLoopScope(o, opts.loopScope));
+  if (opts.operatorIds && opts.operatorIds.length > 0) {
+    const opSet = new Set(opts.operatorIds);
+    list = list.filter(o => !!o.defaultOperatorId && opSet.has(o.defaultOperatorId));
+  }
+  if (opts.stationIds && opts.stationIds.length > 0) {
+    const stSet = new Set(opts.stationIds);
+    list = list.filter(o => !!o.defaultStationId && stSet.has(o.defaultStationId));
+  }
+  return list;
+}
+
+/** Next operation in a resolved loop pool (wraps 1 -> N -> 1). */
+export function nextLoopOp(pool: Operation[], currentOpId?: string): { op: Operation; wrapped: boolean } | undefined {
+  if (!pool.length) return undefined;
+  if (!currentOpId) return { op: pool[0]!, wrapped: false };
+  const i = pool.findIndex(o => o.id === currentOpId);
+  if (i < 0) return { op: pool[0]!, wrapped: false };
+  const j = (i + 1) % pool.length;
+  return { op: pool[j]!, wrapped: j === 0 };
 }
 
 /** Allocate the next monotonic, globally unique take anchor (takeSeq + video-prefixed takeCode). */
