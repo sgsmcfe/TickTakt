@@ -488,7 +488,16 @@ export function OperationsSetupView() {
                             {simSteps.filter(x => x.id !== s.id).map(x => <option key={x.id} value={x.id}>[Sim] {x.name}</option>)}
                           </select>
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn sm ghost"
+                            data-promote-sim-step={s.id}
+                            title="Passer cette étape virtuelle en opération réelle à chronométrer"
+                            onClick={() => store.promoteSimEntityToMeasured('step', s.id)}
+                          >
+                            Passer en réel
+                          </button>
                           <button
                             type="button"
                             className="btn sm ghost danger"
@@ -715,14 +724,27 @@ export function OperationsSetupView() {
                             </span>
                           </td>
                           <td>
-                            <input
-                              type="text"
-                              className="inline-input"
-                              aria-label={`Operation name ${op.name}`}
-                              value={op.name}
-                              data-tip={op.name}
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
-                            />
+                            <div className="row" style={{ gap: 4, minWidth: 0, flexWrap: 'nowrap' }}>
+                              <input
+                                type="text"
+                                className="inline-input"
+                                style={{ flex: 1, minWidth: 110, width: 'auto' }}
+                                aria-label={`Operation name ${op.name}`}
+                                value={op.name}
+                                data-tip={op.name}
+                                onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
+                              />
+                              {op.inheritedFromPhase ? (
+                                <span className="badge info" data-inherited-phase={op.inheritedFromPhase} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                                  Hérité {op.inheritedFromPhase}
+                                </span>
+                              ) : null}
+                              {op.simFallbackSec && !project.observations.some(o => !o.excluded && o.operationId === op.id) ? (
+                                <span className="badge warn" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                                  Cible {op.simFallbackSec}s
+                                </span>
+                              ) : null}
+                            </div>
                           </td>
                           <td>
                             <select

@@ -578,8 +578,9 @@ export function analyze(project: Project): Analysis {
     const effectiveMostCode = op.mostCode || twinSrc?.mostCode;
     const mostFallback = !override && rawUnitTimes.length === 0 && effectiveMostCode ? parseBasicMost(effectiveMostCode) : undefined;
     const hasMostFallback = !!(mostFallback?.valid && mostFallback.sec > 0);
-    const rawLrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : l.lrt;
-    const effectiveOverride = override || hasMostFallback;
+    const hasSimFallback = !override && !hasMostFallback && rawUnitTimes.length === 0 && typeof op.simFallbackSec === 'number' && Number.isFinite(op.simFallbackSec) && op.simFallbackSec > 0;
+    const rawLrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : hasSimFallback ? op.simFallbackSec! : l.lrt;
+    const effectiveOverride = override || hasMostFallback || hasSimFallback;
     const occurrenceRatio = amortize && !effectiveOverride && pieceCount > 0 && refPieces > 0
       ? pieceCount / refPieces
       : 1;

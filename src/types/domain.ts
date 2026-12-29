@@ -112,6 +112,10 @@ export interface Operation {
   sameProcessAsOpId?: string;
   /** Optional conditional routing share in (0, 1] (default 1). */
   routingShare?: number;
+  /** Temporary simulated fallback duration (s) used strictly while n === 0 after 1-click handover to Measured. */
+  simFallbackSec?: number;
+  /** Source phase label (e.g. 'T0') when unchanged operation was carried over into T1+; purged on 1st new take. */
+  inheritedFromPhase?: string;
 }
 
 export interface MudaEntry {
@@ -386,6 +390,14 @@ export interface ProductVariant {
   opMultipliers?: Record<string, number>;
 }
 
+export interface StudyPhaseArchive {
+  id: string;
+  phaseLabel: string;
+  createdAt: number;
+  note?: string;
+  snapshot: Omit<Project, 'archives'>;
+}
+
 export interface Project {
   id: string; name: string; description: string; schemaVersion: number;
   videos: VideoAsset[]; stations: Station[]; locations: Location[]; operators: Operator[];
@@ -404,6 +416,10 @@ export interface Project {
   conwipPallets?: number;
   /** Dismissed auto-inference suggestion IDs. */
   dismissedSuggestions?: string[];
+  /** Active study phase label (default 'T0'). */
+  phaseLabel?: string;
+  /** Embedded historical phase snapshots (T0, T1, ...) for 1-click Compare & Restore. */
+  archives?: StudyPhaseArchive[];
 }
 
 export const SCHEMA_VERSION = 1;
