@@ -95,7 +95,9 @@ export function GanttView() {
         <button className={`btn sm ${isFull ? 'primary' : ''}`} onClick={() => { setIsFull(true); setWin({ from: 0, len: maxT }); }}>Full</button>
       </div>}>
         <ChartFrame name="observed-gantt"><GanttChart id="chart-gantt-observed" lanes={lanesA} from={from} to={to} fmt={fmt} onMoveBar={(id, ns) => store.moveObs(id, ns)} /></ChartFrame>
-        <Legend items={[{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine / Masked (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
+        <Legend items={group === 'station' && project.operators.length > 0
+          ? project.operators.map(o => ({ label: o.code ? `${o.code} (${o.name})` : o.name, color: o.color }))
+          : [{ label: 'VA', color: CAT_COLOR.VA! }, { label: 'NNVA', color: CAT_COLOR.NNVA! }, { label: 'Muda', color: CAT_COLOR.MUDA! }, { label: 'Machine / Masked (dashed)', color: CAT_COLOR.MACHINE! }, { label: 'Off-cycle', color: CAT_COLOR.OFFCYCLE! }]} />
         <p className="small faint">Tip: drag any bar horizontally to reposition it in time (Ctrl+Z to undo), or click a bar to replay its clip and tag a Muda.</p>
       </Card>
       <div style={{ height: 14 }} />
