@@ -5,6 +5,7 @@ import { computeOpKaizen, resolveOpMasking } from './yamazumi';
 import { clamp, EPS, safe } from './timeFormat';
 import { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry } from './buffers';
 import { effectivePredecessors } from './pert';
+import { resolveEffectiveTopology } from './topology';
 
 export { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry };
 export type VsmPace = 'takt' | 'bottleneck';
@@ -49,6 +50,8 @@ export interface VsmResult {
   totalWip: number; processSec: number; vaSec: number; waitSec: number; leadSec: number; pcePct: number;
   totalProcessSec: number; totalVaSec: number;
   whatIf: { halfWip: { leadSec: number; pcePct: number }; onePiece: { leadSec: number; pcePct: number } };
+  flowGroups?: import('../types/domain').FlowGroup[];
+  conwipPallets?: number;
 }
 
 function addCatTime(box: VsmBox, cat: Category, sec: number) {
@@ -61,6 +64,7 @@ function addCatTime(box: VsmBox, cat: Category, sec: number) {
 
 export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: Analysis = analyze(project), opts?: { future?: boolean }): VsmResult {
   const future = !!opts?.future;
+  const effTopo = resolveEffectiveTopology(project, future, analysis);
   const ops = [...project.operations].filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
   const resolvedBuffers = resolveEffectiveBuffers(project, future);
   const activeBuffers = resolvedBuffers.filter(e => !e.isSimRemoved);
@@ -238,12 +242,16 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     const effWip = entry.effectiveWipAvg;
     const simActiveOnBuf = entry.isSimAdded || entry.isSimModified;
     const overflowCheckVal = simActiveOnBuf ? effWip : normBufferWip(b).max;
+    const afterOp = b.afterOperationId ? ops.find(o => o.id === b.afterOperationId) : undefined;
+    const afterStId = afterOp ? (primaryStation(project, afterOp) || afterOp.defaultStationId) : b.fromStationId;
+    const branchInfo = afterStId ? effTopo.stationBranchMap[afterStId] : undefined;
+    const branchShare = branchInfo ? Math.max(0.05, branchInfo.share) : 1;
     placed.push({
       buffer: b,
       afterBoxIndex: idx,
       baselineWip,
       wip: effWip,
-      waitSec: effWip * paceSec,
+      waitSec: effWip * (paceSec / branchShare),
       overflow: b.maxCapacity > 0 && overflowCheckVal > b.maxCapacity,
       ...(entry.isSimAdded ? { isSim: true } : {}),
       ...(entry.isSimModified ? { isModified: true } : {}),
@@ -458,5 +466,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
       halfWip: { leadSec: halfEval.leadSec, pcePct: halfEval.pcePct },
       onePiece: { leadSec: oneEval.leadSec, pcePct: oneEval.pcePct },
     },
+    ...(effTopo.flowGroups.length ? { flowGroups: effTopo.flowGroups } : {}),
+    ...(effTopo.conwipPallets !== undefined ? { conwipPallets: effTopo.conwipPallets } : {}),
   };
 }

@@ -101,14 +101,16 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 1. Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step), or bulk-load via Import Matrix (.csv/.xlsx).
 2. Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.
 3. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
-4. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station (immovable monument in Yamazumi), link PERT Predecessors, or override Rating/PFD.
-5. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.
+4. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (`sameProcessAsOpId` to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
+5. Use `⑂ Structurer le flux` to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).
+6. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.
 
 **Key formulas:**
 ```text
 t_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)
 t_offcycle_amortized = t_base / everyPieces   (or × pace / everyMinutes × 60)
 t_unit_batch = t_raw / batchSize
+t_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]
 ```
 
 **Worked example — Basic MOST fallback & amortized off-cycle task:**
@@ -292,6 +294,7 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 3. Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED` — pinned to actual max + 2% margin — or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.
 4. Toggle `Kaizen notes from video` between `Grouped` (default, deduplicates identical notes across takes with `×N` badge and total/avg lost time) and `Per take` (Excel export remains unchanged).
 5. Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.
+6. When twin operations are linked via `sameProcessAsOpId`, inspect the **Twin-Station Homogeneity (Welch)** panel to detect inter-station drift without pooling samples (Welch, 1947) and launch `+ PDCA` on the slowest station.
 
 **Key formulas:**
 ```text
@@ -299,6 +302,7 @@ N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [two-sided Student-t, ε 
 Tukey Outlier: x < Q1 - 1.5·IQR  or  x > Q3 + 1.5·IQR
 Grubbs Outlier: |x_i - x̄| / s > G_crit(n, α=0.05)
 CV% = (s / x̄) × 100
+t_Welch = (x̄_1 - x̄_2) / √(s_1²/n_1 + s_2²/n_2)   [Welch, 1947 — unpooled variances]
 ```
 
 **Worked example — Outlier detection & Student sample adequacy calculation:**
@@ -372,7 +376,8 @@ masked_start = machine_start + masked_offset   (superimposed inside machine wind
 1. Read the network left-to-right: red-highlighted nodes form the Critical Path (Slack = 0), setting the minimum theoretical cycle time.
 2. To add a precedence constraint (A must finish before B), drag from A connector (●) onto B; cyclic loops are automatically prevented.
 3. Click any arrow to remove a link, or edit predecessors directly in the numbered table below the diagram.
-4. Toggle Sim to test parallelizing tasks without altering measured precedence, then check the ripple effect in Yamazumi and SWCT Gantt.
+4. Check "Contention opérateur (RCPSP)" to serialize operations sharing the same operator across parallel branches (e.g., central island B/B bis).
+5. Toggle Sim to test parallelizing tasks without altering measured precedence, then check the ripple effect in Yamazumi and SWCT Gantt.
 
 **Key formulas:**
 ```text
@@ -410,9 +415,10 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 
 **How to use this module properly:**
 1. Select grouping (By Operator / By Station), cycle regime ("1st cycle" cold-start without masking vs "2nd+ steady" with active masking), and metric (LRT, LRT + Variation, Mean, Max).
-2. Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.
-3. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
-4. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
+2. On OR-parallel lines, switch between `Base pièce` (piece-weighted load vs line Takt) and `Cycle branche` (local branch cycle vs stepped `Takt / flowShare` line). Multi-manned Bi-Face stations render side-by-side (`st::op`) bars with CPM sync wait.
+3. Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.
+4. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
+5. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
 
 **Key formulas:**
 ```text
@@ -530,14 +536,14 @@ t_walk/piece (s) = d_total/piece / walkingSpeedMps
 **Cross-module data flow:** Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.
 
 **How to use this module properly:**
-1. Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically).
-2. Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (Little’s Law) and PCE (%) update immediately.
+1. Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically with `⑂ OU (÷)`, `⑂ ET (+ Kitting)`, and `🔄 CONWIP` badges).
+2. Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (branch-weighted Little’s Law via `α_b`) and PCE (%) update immediately.
 3. Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.
 4. Toggle Sim to trim WIP or merge steps, then click "Create PDCA" (vsmEffect) to capture Lead Time and working-capital gains.
 
 **Key formulas:**
 ```text
-waitSec_j = WIP_eff_j × P   (Little’s Law: L = λ·W  ⇒  W = L / λ = WIP × Pace)
+waitSec_j = WIP_eff_j × (P / α_b)   (Branch-weighted Little’s Law: Hopp & Spearman, 2008)
 LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )
 PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)
 ```
@@ -571,7 +577,7 @@ PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)
 
 **How to use this module properly:**
 1. Enter Customer Demand (units/day or week), Net Available Time per shift, and target OEE (%) to compute true Takt Time.
-2. Compare the Yamazumi Bottleneck against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).
+2. Compare the universal effective Bottleneck (incorporating `×N` parallel stations, Bi-Face, OR/AND branches, rework, and CONWIP ceiling — Spearman et al., 1990) against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).
 3. Inspect the 1×8 to 5×8 Shift Matrix and assign a Shojinka Staffing Scenario per shift to evaluate weekly capacity and utilization.
 4. In Sim mode, test a custom Sim Takt or enable capacity PDCA cards to validate volume ramp-up readiness.
 

@@ -152,10 +152,11 @@ export function opsWithEffectivePredecessors(project: Project, future = false): 
 export function computePert(
   project: Project,
   analysis: Analysis = analyze(project),
-  opts?: { future?: boolean; respectBuffers?: boolean },
+  opts?: { future?: boolean; respectBuffers?: boolean; respectOperatorContention?: boolean },
 ): PertResult {
   const future = !!opts?.future;
   const respectBuffers = !!opts?.respectBuffers;
+  const respectOperatorContention = !!opts?.respectOperatorContention;
   const cyclic = opsWithEffectivePredecessors(project, future).filter(o => o.scope === 'cyclic');
   const { order, hasCycle } = topologicalSortOps(cyclic);
   const byId = new Map(order.map(o => [o.id, o]));
@@ -172,7 +173,9 @@ export function computePert(
 
   const durOf = (op: Operation): number => {
     const st = primaryStation(project, op);
-    const par = future && st ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[st] ?? 1)) : 1;
+    const stObj = st ? project.stations.find(s => s.id === st) : undefined;
+    const basePar = Math.max(1, Math.floor(stObj?.parallelCount ?? 1));
+    const par = future && st ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[st] ?? basePar)) : basePar;
     const base = future
       ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec
       : referenceBaseSec(analysis.ops[op.id], op, project.methodology);
@@ -216,12 +219,19 @@ export function computePert(
     }
   }
 
-  // Forward pass (ES, EF, DAG level)
+  // Forward pass (ES, EF, DAG level) — with optional RCPSP operator contention serialization
+  const opClock = new Map<string, number>();
   for (const op of order) {
     const n = nodeMap[op.id]!;
     const ap = activePreds.get(op.id) ?? [];
-    n.es = ap.length ? Math.max(...ap.map(pid => nodeMap[pid]!.ef)) : 0;
+    const predReady = ap.length ? Math.max(...ap.map(pid => nodeMap[pid]!.ef)) : 0;
+    const oprId = respectOperatorContention && op.category !== 'MACHINE'
+      ? ((future ? project.kaizen.moves[op.id] : undefined) || op.defaultOperatorId || '')
+      : '';
+    const oprReady = oprId ? (opClock.get(oprId) ?? 0) : 0;
+    n.es = Math.max(predReady, oprReady);
     n.ef = n.es + n.durationSec;
+    if (oprId) opClock.set(oprId, n.ef);
     // Visual DAG level uses all logical predecessors so graph remains cleanly layered
     const lp = n.predecessorIds;
     n.level = lp.length ? Math.max(...lp.map(pid => nodeMap[pid]!.level)) + 1 : 0;

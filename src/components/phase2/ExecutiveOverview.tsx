@@ -80,7 +80,7 @@ export function ExecutiveOverview() {
       ) : null}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
-        <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} />
+        <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} sub={yam.kpis.bottleneckKind && yam.kpis.bottleneckKind !== 'serial' ? yam.kpis.bottleneckLabel : undefined} />
         <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />
         <Kpi label="Headcount" value={`${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}`} />
         <Kpi label={sim ? 'Lost time vs LRT (Sim)' : 'Lost time vs LRT'} value={fmt(displayedLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />

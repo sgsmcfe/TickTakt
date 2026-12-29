@@ -25,6 +25,7 @@ export function LayoutEditorView() {
   const [newStSetupName, setNewStSetupName] = useState('');
   const [newLocSetupName, setNewLocSetupName] = useState('');
   const [newLocKind, setNewLocKind] = useState<LocationKind>('rack');
+  const [expandedStOpts, setExpandedStOpts] = useState<Record<string, boolean>>({});
 
   const activeBlocks = sim && project.kaizen.layoutBlocks !== undefined ? project.kaizen.layoutBlocks : L.blocks;
   const simStations = project.kaizen.simStations ?? [];
@@ -197,6 +198,11 @@ export function LayoutEditorView() {
             <div className="col" style={{ gap: 5 }}>
               {project.stations.map(s => {
                 const shared = s.sharedOperatorIds ?? [];
+                const effPar = sim ? (project.kaizen.stationParallel?.[s.id] ?? s.parallelCount ?? 1) : (s.parallelCount ?? 1);
+                const effMode = sim ? (project.kaizen.simWorkMode?.[s.id] ?? s.workMode ?? 'single') : (s.workMode ?? 'single');
+                const effRework = sim ? (project.kaizen.simReworkRatePct?.[s.id] ?? s.reworkRatePct ?? 0) : (s.reworkRatePct ?? 0);
+                const hasNonDefault = effPar > 1 || effMode === 'multi_manned' || effRework > 0;
+                const openOpts = !!expandedStOpts[s.id] || hasNonDefault;
                 return (
                   <div key={s.id} className="col" style={{ gap: 3, paddingBottom: 4, borderBottom: '1px solid var(--border)' }}>
                     <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
@@ -206,8 +212,78 @@ export function LayoutEditorView() {
                         onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, code: e.target.value } : x)) }), `scd:${s.id}`)} />
                       <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Station name" value={s.name}
                         onChange={e => store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, name: e.target.value } : x)) }), `sn:${s.id}`)} />
+                      <button
+                        type="button"
+                        className={`btn sm ${openOpts ? 'primary' : 'ghost'}`}
+                        aria-label={`Parallel and rework options for ${s.name}`}
+                        title="Poste ×N · Bi-Face · Retouche %"
+                        style={{ minWidth: 24, minHeight: 24, padding: '0 5px', flexShrink: 0 }}
+                        onClick={() => setExpandedStOpts(prev => ({ ...prev, [s.id]: !prev[s.id] }))}
+                      >
+                        ⚙
+                      </button>
                       {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>}
                     </div>
+                    {openOpts ? (
+                      <div className="row wrap" style={{ gap: 6, paddingLeft: 2, paddingTop: 2 }} data-station-lever1={s.id}>
+                        <label className="row small" style={{ gap: 3 }}>
+                          <span>×N</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={64}
+                            aria-label={`Parallel count for ${s.name}`}
+                            style={{ width: 46, padding: '1px 4px', fontSize: 11 }}
+                            value={effPar}
+                            onChange={e => {
+                              const n = Math.max(1, Math.min(64, Math.floor(Number(e.target.value) || 1)));
+                              if (sim) {
+                                store.commit(p => ({ ...p, kaizen: { ...p.kaizen, stationParallel: { ...(p.kaizen.stationParallel ?? {}), [s.id]: n } } }), `spar:${s.id}`);
+                              } else {
+                                store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, parallelCount: n > 1 ? n : undefined } : x)) }), `par:${s.id}`);
+                              }
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className={`btn sm ${effMode === 'multi_manned' ? 'primary' : ''}`}
+                          aria-pressed={effMode === 'multi_manned'}
+                          aria-label={`Bi-Face multi-operator mode for ${s.name}`}
+                          style={{ fontSize: 11, minHeight: 24, padding: '1px 6px' }}
+                          onClick={() => {
+                            const nextMode: 'single' | 'multi_manned' = effMode === 'multi_manned' ? 'single' : 'multi_manned';
+                            if (sim) {
+                              store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simWorkMode: { ...(p.kaizen.simWorkMode ?? {}), [s.id]: nextMode } } }));
+                            } else {
+                              store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, workMode: nextMode === 'multi_manned' ? 'multi_manned' : undefined } : x)) }));
+                            }
+                          }}
+                        >
+                          Bi-Face
+                        </button>
+                        <label className="row small" style={{ gap: 3 }}>
+                          <span>Retouche %</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            step={1}
+                            aria-label={`Rework percentage for ${s.name}`}
+                            style={{ width: 48, padding: '1px 4px', fontSize: 11 }}
+                            value={effRework}
+                            onChange={e => {
+                              const rw = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                              if (sim) {
+                                store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simReworkRatePct: { ...(p.kaizen.simReworkRatePct ?? {}), [s.id]: rw } } }), `srw:${s.id}`);
+                              } else {
+                                store.commit(p => touch({ ...p, stations: p.stations.map(x => (x.id === s.id ? { ...x, reworkRatePct: rw > 0 ? rw : undefined } : x)) }), `rw:${s.id}`);
+                              }
+                            }}
+                          />
+                        </label>
+                      </div>
+                    ) : null}
                     {!sim ? (
                       <div className="row wrap" style={{ gap: 3, paddingLeft: 2 }}>
                         <span className="small faint" style={{ fontSize: 10 }}>{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>

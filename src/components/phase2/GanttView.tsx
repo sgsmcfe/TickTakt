@@ -17,6 +17,7 @@ export function GanttView() {
     ? selectedVideoId
     : '__all';
   const [isFull, setIsFull] = useState(true);
+  const [includeWalk, setIncludeWalk] = useState(false);
   const [win, setWin] = useState<{ from: number; len: number }>({ from: 0, len: 120 });
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const opColor = (id: string) => project.operators.find(o => o.id === id)?.color ?? '#64748b';
@@ -24,8 +25,8 @@ export function GanttView() {
   const sim = project.kaizen.active;
   const cycleRegime = ui.cycleRegime;
   const obsLanes = useMemo(() => observedGantt(project, { videoId, group, includeEmpty: showEmpty }), [project, videoId, group, showEmpty]);
-  const swCur = useMemo(() => standardGantt(project, swGroup, a, { future: false, cycleRegime }), [project, swGroup, a, cycleRegime]);
-  const sw = useMemo(() => (sim ? standardGantt(project, swGroup, a, { future: true, cycleRegime }) : swCur), [project, swGroup, a, sim, swCur, cycleRegime]);
+  const swCur = useMemo(() => standardGantt(project, swGroup, a, { future: false, cycleRegime, includeWalk }), [project, swGroup, a, cycleRegime, includeWalk]);
+  const sw = useMemo(() => (sim ? standardGantt(project, swGroup, a, { future: true, cycleRegime, includeWalk }) : swCur), [project, swGroup, a, sim, swCur, cycleRegime, includeWalk]);
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
   const from = isFull ? 0 : Math.min(win.from, Math.max(0, maxT - 5));
   const to = isFull ? maxT : Math.min(maxT, from + Math.max(5, win.len));
@@ -104,6 +105,7 @@ export function GanttView() {
       <Card title={sim ? 'B · Standard cycle (SWCT — Sim) vs takt' : 'B · Standard cycle (SWCT) vs takt'} actions={<div className="row wrap" style={{ gap: 6 }}>
         <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle (start)' }, { v: 'steady', l: '2nd+ cycle (steady)' }]} />
         <Seg label="SWCT grouping" value={swGroup} onChange={setSwGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }]} />
+        <Check id="chk-swct-walk" checked={includeWalk} onChange={setIncludeWalk} label="+ Walk A*" />
         <button className="btn sm" onClick={() => store.setView('pert')}><Icon name="pert" size={13} /> Edit PERT links</button>
         {over > 0 || sw.totalWaitSec > 0 ? <button className="btn sm" onClick={() => {
           const val = Math.max(0.5, +Math.max(sw.maxSec - sw.taktSec, sw.totalWaitSec).toFixed(1));

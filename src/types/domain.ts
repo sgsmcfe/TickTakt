@@ -21,6 +21,12 @@ export interface Station {
   id: string; name: string; code: string; color: string; order: number;
   /** Optional list of eligible operator IDs (>= 2 = Shared / Baton Zone where whoever has free time performs the tasks). */
   sharedOperatorIds?: string[];
+  /** Optional number of identical parallel stations (>= 1, default 1). */
+  parallelCount?: number;
+  /** Single operator or simultaneous multi-operator (Bi-Face) station work mode. */
+  workMode?: 'single' | 'multi_manned';
+  /** Optional station rework rate % (0..50, default 0) scaling effective flow by 1 / (1 - p). */
+  reworkRatePct?: number;
 }
 export interface Location { id: string; name: string; code: string; kind: LocationKind; isOffProcess: boolean; color: string; }
 export interface Operator { id: string; name: string; code: string; color: string; role: 'line' | 'support'; defaultStationId?: string; }
@@ -102,6 +108,10 @@ export interface Operation {
   sop?: OperationSopStep;
   /** Ergonomic posture & load assessment (REBA/RULA inputs). */
   ergo?: ErgoAssessment;
+  /** Twin process operation ID for shared SOP/MOST/REBA & Welch homogeneity check (never pools samples). */
+  sameProcessAsOpId?: string;
+  /** Optional conditional routing share in (0, 1] (default 1). */
+  routingShare?: number;
 }
 
 export interface MudaEntry {
@@ -294,6 +304,35 @@ export interface KaizenState {
   simLocations?: Location[];
   /** simulation-only virtual operators (leaves measured project.operators intact) */
   simOperators?: Operator[];
+  /** simulation-only station workMode overrides (Bi-Face) */
+  simWorkMode?: Record<string, 'single' | 'multi_manned'>;
+  /** simulation-only station rework % overrides (0..50) */
+  simReworkRatePct?: Record<string, number>;
+  /** simulation-only operation routingShare overrides (0 < s <= 1) */
+  simRoutingShare?: Record<string, number>;
+  /** simulation-only FlowGroups override (null flattens branches to linear in Simulation) */
+  simFlowGroups?: FlowGroup[] | null;
+  /** simulation-only closed-loop CONWIP pallet count W (null opens loop in Simulation) */
+  simConwipPallets?: number | null;
+}
+
+export interface FlowBranch {
+  id: string;
+  name: string;
+  stationIds: string[];
+  /** For or_parallel: normalized share of total line flow (sum = 1, default 1/K). */
+  flowShare?: number;
+  /** For and_assembly / DLBP: units required/produced per finished product (default 1). */
+  qtyPerUnit?: number;
+}
+
+export interface FlowGroup {
+  id: string;
+  name: string;
+  kind: 'or_parallel' | 'and_assembly' | 'parallel_lines';
+  branches: FlowBranch[];
+  coupling?: 'async' | 'sync';
+  includeWalkInSwct?: boolean;
 }
 
 export type ReferenceTimeBasis = 'lrt' | 'mean' | 'median' | 'min';
@@ -359,6 +398,12 @@ export interface Project {
   /** Monotonic counter for assigning unique takeSeq / takeCode values (never decremented on delete). */
   nextTakeSeq?: number;
   updatedAt: number;
+  /** Optional parallel/convergent flow groups (Lever 2). */
+  flowGroups?: FlowGroup[];
+  /** Optional closed-loop CONWIP pallet limit W. */
+  conwipPallets?: number;
+  /** Dismissed auto-inference suggestion IDs. */
+  dismissedSuggestions?: string[];
 }
 
 export const SCHEMA_VERSION = 1;

@@ -538,6 +538,25 @@ export function ContextBar() {
                 </div>
               </div>
             ) : null}
+            {project.flowGroups && project.flowGroups.length > 0 ? (
+              <div className="col" style={{ gap: 4, opacity: ui.loopFollowFilters ? 0.5 : 1 }}>
+                <span className="small muted">{lang === 'fr' ? 'Branches (1 clic)' : 'Flow branches (1-click)'}</span>
+                <div className="row wrap" style={{ gap: 4 }}>
+                  {project.flowGroups.flatMap(g => g.branches).map(b => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      data-loop-branch={b.id}
+                      disabled={ui.loopFollowFilters}
+                      className="btn sm"
+                      onClick={() => store.setUiFlag({ loopStationIds: [...b.stationIds] })}
+                    >
+                      ⑂ {b.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <div className="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 6 }}>
               <span className={`badge mono ${loopPool.length === 0 ? 'bad' : ''}`} id="ctx-loop-pool-count">
                 {loopPool.length} {lang === 'fr' ? 'ops dans la boucle' : 'ops in loop'}

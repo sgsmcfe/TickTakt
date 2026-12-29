@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Empty, Kpi, Seg, pageTitle } from '../common';
+import { Card, ChartFrame, Check, Empty, Kpi, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { checkPrecedenceViolations, computePert, effectivePredecessors, opsWithEffectivePredecessors, wouldCreateCycle } from '../../engine/pert';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
@@ -14,6 +14,7 @@ export function PertView() {
   const fmt = useFmt();
   const sim = project.kaizen.active;
   const [respectBuffers, setRespectBuffers] = useState<'logical' | 'buffered'>('buffered');
+  const [respectContention, setRespectContention] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selOps, setSelOps] = useState<string[]>([]);
   const [winOffset, setWinOffset] = useState<Record<string, number>>({});
@@ -22,12 +23,12 @@ export function PertView() {
 
   const effOps = useMemo(() => opsWithEffectivePredecessors(project, sim), [project, sim]);
   const pertCur = useMemo(
-    () => computePert(project, a, { future: false, respectBuffers: respectBuffers === 'buffered' }),
-    [project, a, respectBuffers],
+    () => computePert(project, a, { future: false, respectBuffers: respectBuffers === 'buffered', respectOperatorContention: respectContention }),
+    [project, a, respectBuffers, respectContention],
   );
   const pert = useMemo(
-    () => (sim ? computePert(project, a, { future: true, respectBuffers: respectBuffers === 'buffered' }) : pertCur),
-    [project, a, sim, respectBuffers, pertCur],
+    () => (sim ? computePert(project, a, { future: true, respectBuffers: respectBuffers === 'buffered', respectOperatorContention: respectContention }) : pertCur),
+    [project, a, sim, respectBuffers, respectContention, pertCur],
   );
   const hasSimPredecessors = Object.keys(project.kaizen.simPredecessors ?? {}).length > 0;
 
@@ -255,6 +256,12 @@ export function PertView() {
                 { v: 'logical', l: 'Logical (1-piece)' },
                 { v: 'buffered', l: 'Buffered (lift WIP block)' },
               ]}
+            />
+            <Check
+              id="chk-pert-rcpsp"
+              checked={respectContention}
+              onChange={setRespectContention}
+              label="Contention opérateur (RCPSP)"
             />
             <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}><Icon name="link" size={13} /> Auto-chain sequence</button>
             <button type="button" className="btn sm" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>

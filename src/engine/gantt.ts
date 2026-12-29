@@ -2,6 +2,7 @@ import type { Observation, Project } from '../types/domain';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, validObservation, type Analysis } from './statistics';
 import { computeOpKaizen, resolveOpMasking, OFF_STATION, UNASSIGNED } from './yamazumi';
 import { effectivePredecessors, isDecoupledByBuffer, opsWithEffectivePredecessors, topologicalSortOps } from './pert';
+import { computeStationWalkMatrix } from './spaghetti';
 import { clamp, EPS } from './timeFormat';
 
 export type GanttGroup = 'operator' | 'station' | 'operation' | 'combined';
@@ -84,10 +85,12 @@ export interface SwctResult {
 }
 
 /** Standard cycle: sequential manual work per lane; enforces PERT precedence blocking unless decoupled by a WIP buffer or in steady-state pipeline. */
-export function standardGantt(project: Project, group: 'operator' | 'station', analysis: Analysis = analyze(project), opts?: { future?: boolean; includeEmpty?: boolean; cycleRegime?: 'steady' | 'first' }): SwctResult {
+export function standardGantt(project: Project, group: 'operator' | 'station', analysis: Analysis = analyze(project), opts?: { future?: boolean; includeEmpty?: boolean; cycleRegime?: 'steady' | 'first'; includeWalk?: boolean }): SwctResult {
   const future = !!opts?.future;
   const disableMasking = opts?.cycleRegime === 'first';
   const pipelineSteady = opts?.cycleRegime === 'steady';
+  const walkMatrix = opts?.includeWalk && group === 'operator' ? computeStationWalkMatrix(project, future) : undefined;
+  const lastStationByLane = new Map<string, string>();
   const k = future ? project.kaizen : undefined;
   const lanes = new Map<string, SwctLane>();
   const clocks = new Map<string, number>();
@@ -300,7 +303,19 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const ratio = opMaskRatio.get(op.id) ?? 0;
     const seqDur = dur * (1 - ratio);
     if (seqDur <= EPS) continue; // Fully masked: already scheduled inside its MACHINE window
-    const clock = clocks.get(key) ?? 0;
+    let clock = clocks.get(key) ?? 0;
+    if (walkMatrix && stId) {
+      const prevSt = lastStationByLane.get(key);
+      if (prevSt && prevSt !== stId) {
+        const wSec = walkMatrix[prevSt]?.[stId] ?? 0;
+        if (wSec > EPS) {
+          lane.items.push({ operationId: op.id, start: clock, end: clock + wSec, category: 'MUDA', machine: false, labelSuffix: '🚶 Walk' });
+          clock += wSec;
+          clocks.set(key, clock);
+        }
+      }
+      lastStationByLane.set(key, stId);
+    }
     const start = Math.max(clock, predReady);
     const waitSec = start > clock + EPS ? start - clock : 0;
     if (waitSec > 0) totalWaitSec += waitSec;

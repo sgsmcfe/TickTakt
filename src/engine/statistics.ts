@@ -574,7 +574,9 @@ export function analyze(project: Project): Analysis {
     const rawTotalSec = obs.reduce((s, o) => s + rawDuration(o), 0);
     const l = computeLrt(rawUnitTimes, project.lrt);
     const override = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
-    const mostFallback = !override && rawUnitTimes.length === 0 && op.mostCode ? parseBasicMost(op.mostCode) : undefined;
+    const twinSrc = !op.mostCode && op.sameProcessAsOpId ? project.operations.find(x => x.id === op.sameProcessAsOpId) : undefined;
+    const effectiveMostCode = op.mostCode || twinSrc?.mostCode;
+    const mostFallback = !override && rawUnitTimes.length === 0 && effectiveMostCode ? parseBasicMost(effectiveMostCode) : undefined;
     const hasMostFallback = !!(mostFallback?.valid && mostFallback.sec > 0);
     const rawLrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : l.lrt;
     const effectiveOverride = override || hasMostFallback;
