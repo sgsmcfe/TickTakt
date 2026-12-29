@@ -96,4 +96,30 @@ describe('ModuleHelpButton UI modal', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(document.getElementById('module-help-modal')).toBeNull();
   });
+
+  it('renders phase1 click-by-click guide cleanly in FR with formatted kbd/strong tags, shortcuts card, and zero raw DOM IDs', () => {
+    const store = makeStore('fr');
+    render(
+      <StudyProvider store={store}>
+        <ModuleHelpButton viewId="phase1" />
+      </StudyProvider>,
+    );
+
+    fireEvent.click(document.getElementById('btn-help-phase1')!);
+    const modal = document.getElementById('module-help-modal')!;
+    expect(modal).not.toBeNull();
+    expect(screen.getByText('Guide clic par clic')).toBeInTheDocument();
+    expect(screen.getByText('Mémo raccourcis essentiels')).toBeInTheDocument();
+
+    const steps = modal.querySelectorAll('.help-howto-item');
+    expect(steps.length).toBe(MODULE_HELP.phase1.fr.howToUse.length);
+    expect(modal.querySelectorAll('kbd.help-kbd').length).toBeGreaterThan(10);
+    expect(modal.querySelectorAll('strong').length).toBeGreaterThan(5);
+
+    const text = modal.textContent ?? '';
+    expect(text).not.toContain('*');
+    expect(text).not.toContain('`');
+    expect(text).not.toMatch(/#btn-|#chk-|#obs-|#ctx-/);
+    expect(modal.querySelectorAll('em').length).toBeGreaterThan(0);
+  });
 });
