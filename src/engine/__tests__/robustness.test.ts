@@ -12,6 +12,7 @@ import { evaluatePdcaPortfolio } from '../pdca';
 import { comparePdcaPortfolios } from '../studyDiff';
 import { computeYamazumiErgo } from '../ergonomics';
 import { observedGantt, standardGantt } from '../gantt';
+import { computeWelchHomogeneity, resolveEffectiveTopology } from '../topology';
 import { emptyProject } from '../../data/defaults';
 import { randomFactory } from './helpers';
 import type { Project } from '../../types/domain';
@@ -21,6 +22,9 @@ export function runAllEngines(p: Project) {
   const a = analyze(p); const nums: number[] = [];
   const walk = (v: unknown) => { if (typeof v === 'number') nums.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v as object).forEach(walk); };
   walk(a);
+  walk(resolveEffectiveTopology(p, false, a));
+  walk(resolveEffectiveTopology(p, true, a));
+  walk(computeWelchHomogeneity(p, a));
   const yamOps = { includeOffCycle: true } as const;
   for (const view of ['operator', 'station'] as const) for (const metric of ['lrt', 'lrt_var', 'mean', 'max'] as const) { const y = computeYamazumi(p, { view, metric, ...yamOps }, a); walk(y); }
   const yf = computeYamazumi({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, { view: 'operator', metric: 'lrt_var', ...yamOps, future: true }, a); walk(yf);

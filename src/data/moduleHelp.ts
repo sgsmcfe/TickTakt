@@ -117,13 +117,15 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Choisissez le type d’opération avant d’ajouter : Cyclic / Periodic pour le cycle produit ou SMED pour un changement de série (+ Add SMED step), ou importez en masse via Import Matrix (.csv/.xlsx).",
         "Renseignez pour chaque ligne la Catégorie Lean (VA, NNVA, MUDA, MACHINE, OFFCYCLE), le poste par défaut, l’opérateur par défaut et le raccourci clavier (A–Z).",
         "Configurez le Batch Mode avec précision : 1-piece (temps unitaire), Batch total ÷ B (divisé par la taille du lot B), ou Periodic 1/F (exécuté toutes les F pièces).",
-        "Dépliez Advanced pour saisir un code Basic MOST (fallback si n = 0 prise), cocher Fixed Station (monument non déplaçable en Yamazumi), lier des Prédécesseurs PERT ou ajuster l’allure/PFD.",
+        "Dépliez Advanced pour saisir un code Basic MOST (fallback si n = 0 prise), cocher Fixed Station, lier des Prédécesseurs PERT, lier un Processus jumeau (`sameProcessAsOpId` pour partager la SOP et le test de Welch sans jamais mélanger les échantillons) ou ajuster l’allure/PFD.",
+        "Utilisez `⑂ Structurer le flux` pour cloner une branche en 1 clic, déclarer un routage OU (÷ débit) ou Kitting ET (synchronisation d’assemblage), ou plafonner les palettes CONWIP (Spearman et al., 1990).",
         "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier le catalogue mesuré.",
       ],
       formulas: [
         't_MOST (s) = TMU_total × 0,036   (1 TMU = 0,00001 h = 0,036 s — Maynard / Zandin, 2002)',
         't_offcycle_amorti = t_base / everyPieces   (ou × pace / everyMinutes × 60)',
         't_unitaire_lot = t_brut / batchSize',
+        't_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]',
       ],
       workedExample: {
         title: 'Repli Basic MOST et opération hors-cycle amortie',
@@ -156,13 +158,15 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step), or bulk-load via Import Matrix (.csv/.xlsx).",
         "Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.",
         "Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).",
-        "Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station (immovable monument in Yamazumi), link PERT Predecessors, or override Rating/PFD.",
+        "Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (`sameProcessAsOpId` to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.",
+        "Use `⑂ Structurer le flux` to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).",
         "Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog.",
       ],
       formulas: [
         't_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)',
         't_offcycle_amortized = t_base / everyPieces   (or × pace / everyMinutes × 60)',
         't_unit_batch = t_raw / batchSize',
+        't_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]',
       ],
       workedExample: {
         title: 'Basic MOST fallback & amortized off-cycle task',
@@ -487,12 +491,14 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Ajustez l’échelle X de la colonne Dispersion (`Global`, `Capped` hors SMED — calée sur la valeur max réelle + 2 % de marge — ou `Per row % vs LRT`) et zoomez la piste (100 %–400 %) pour inspecter les cycles courts sans écrasement.",
         "Basculez `Kaizen notes from video` entre `Grouped` (par défaut, regroupe les notes identiques sur plusieurs prises avec badge `×N` et temps perdu cumulé/moyen) et `Per take` (l’export Excel reste inchangé).",
         "Activez le mode Simulation dans la barre supérieure pour visualiser le Pareto simulé et le temps perdu restant après activation des cartes PDCA (`muda_note`).",
+        "Lorsque des opérations jumelles sont liées par `sameProcessAsOpId`, inspectez la carte **Homogénéité inter-postes jumeaux (Welch)** pour détecter toute dérive inter-postes sans jamais mélanger les échantillons (Welch, 1947) et créer un `+ PDCA` sur le poste le plus lent.",
       ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [Student-t bilatéral, ε = targetPrecisionPct / 100]',
         'Outlier Tukey : x < Q1 - 1,5·IQR  ou  x > Q3 + 1,5·IQR',
         'Outlier Grubbs : |x_i - x̄| / s > G_crit(n, α=0,05)',
         'CV% = (s / x̄) × 100',
+        't_Welch = (x̄_1 - x̄_2) / √(s_1²/n_1 + s_2²/n_2)   [Welch, 1947 — sans pooling des variances]',
       ],
       workedExample: {
         title: 'Détection d’outlier et calcul d’adéquation d’échantillon Student',
@@ -526,12 +532,14 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED` — pinned to actual max + 2% margin — or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.",
         "Toggle `Kaizen notes from video` between `Grouped` (default, deduplicates identical notes across takes with `×N` badge and total/avg lost time) and `Per take` (Excel export remains unchanged).",
         "Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.",
+        "When twin operations are linked via `sameProcessAsOpId`, inspect the **Twin-Station Homogeneity (Welch)** panel to detect inter-station drift without pooling samples (Welch, 1947) and launch `+ PDCA` on the slowest station.",
       ],
       formulas: [
         'N_req = ceil( (t_(α/2, n-1) · s / (ε · x̄))² )   [two-sided Student-t, ε = targetPrecisionPct / 100]',
         'Tukey Outlier: x < Q1 - 1.5·IQR  or  x > Q3 + 1.5·IQR',
         'Grubbs Outlier: |x_i - x̄| / s > G_crit(n, α=0.05)',
         'CV% = (s / x̄) × 100',
+        't_Welch = (x̄_1 - x̄_2) / √(s_1²/n_1 + s_2²/n_2)   [Welch, 1947 — unpooled variances]',
       ],
       workedExample: {
         title: 'Outlier detection & Student sample adequacy calculation',
@@ -647,6 +655,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Lisez le graphe de gauche à droite : les nœuds en surbrillance rouge forment le Chemin Critique (marge nulle) qui fixe le temps de cycle théorique minimal.",
         "Pour créer une contrainte (A doit précéder B), glissez depuis le connecteur (●) de A vers B ; l’application bloque automatiquement toute boucle cyclique.",
         "Cliquez sur une flèche existante pour la supprimer, ou éditez les prédécesseurs directement dans le tableau numéroté sous le graphe.",
+        "Cochez « Contention opérateur (RCPSP) » pour sérialiser les opérations partageant un même opérateur sur des branches parallèles (ex. îlot central B/B bis).",
         "Activez Sim pour tester une mise en parallèle sans modifier les précédences mesurées, puis vérifiez l’impact dans Yamazumi et Gantt SWCT.",
       ],
       formulas: [
@@ -684,6 +693,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Read the network left-to-right: red-highlighted nodes form the Critical Path (Slack = 0), setting the minimum theoretical cycle time.",
         "To add a precedence constraint (A must finish before B), drag from A connector (●) onto B; cyclic loops are automatically prevented.",
         "Click any arrow to remove a link, or edit predecessors directly in the numbered table below the diagram.",
+        "Check \"Contention opérateur (RCPSP)\" to serialize operations sharing the same operator across parallel branches (e.g., central island B/B bis).",
         "Toggle Sim to test parallelizing tasks without altering measured precedence, then check the ripple effect in Yamazumi and SWCT Gantt.",
       ],
       formulas: [
@@ -724,6 +734,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Lit : Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Alimente : PDCA (actions d’équilibrage & ergo), Capacitaire (scénarios Shojinka 1→N) et Mini-VSM.',
       howToUse: [
         "Choisissez le regroupement (By Operator / By Station), le régime (« 1st cycle » sans masquage machine ou « 2nd+ steady » en régime établi) et la métrique (LRT, LRT + Variation, Mean, Max).",
+        "Sur les lignes à branches parallèles OU, basculez entre `Base pièce` (charge pondérée face au Takt ligne) et `Cycle branche` (temps local face au Takt en escalier `Takt / flowShare`). Les postes Bi-Face (`multi_manned`) affichent des barres côte à côte (`st::op`) avec attente de synchronisation CPM.",
         "Activez le mode Sim (isolé de la baseline mesurée) pour glisser-déposer des opérations, éditer les réductions NVA/Muda dans le tableau Kaizen (colonnes `#` et `Operation` fixes), ou lancer Auto-Balance RPW / Shared Baton Zones.",
         "Cochez « REBA Ergonomics » pour colorer les barres selon le score postural (Hignett & McAtamney, 2000), utiliser les préréglages 1-clic ou le réglage fin 9 facteurs dans `#table-ergo-ops`, et créer une carte `+ PDCA Ergo` si pic ≥ 8 ou moyenne pondérée ≥ 6.",
         "Affectez les tâches périodiques/logistiques au Water Spider (ws-*), puis explorez les Scénarios Shojinka (1→N) et les variantes Mixed-Model pour dimensionner l’effectif.",
@@ -763,6 +774,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.',
       howToUse: [
         "Select grouping (By Operator / By Station), cycle regime (\"1st cycle\" cold-start without masking vs \"2nd+ steady\" with active masking), and metric (LRT, LRT + Variation, Mean, Max).",
+        "On OR-parallel lines, switch between `Base pièce` (piece-weighted load vs line Takt) and `Cycle branche` (local branch cycle vs stepped `Takt / flowShare` line). Multi-manned Bi-Face stations render side-by-side (`st::op`) bars with CPM sync wait.",
         "Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.",
         "Check \"REBA Ergonomics\" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.",
         "Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.",
@@ -962,13 +974,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Les opérations continues par couple `(Station, Opérateur)` forment des boîtes processus découpées uniquement aux buffers actifs. Lorsque le PERT définit des branches parallèles qui convergent vers un assemblage, TickTakt contracte le PERT sur les boîtes (méthode VSM multi-flux de Braglia et al., 2006) : les branches s’affichent en couloirs convergents et le Lead Time / PCE est calculé sur le **chemin critique** (`max` des branches) via la **Loi de Little** (Little, 1961), pour que le PCE reste strictement `≤ 100 %`.',
       dataFlow: 'Lit : Statistics/Kaizen (boîtes), PERT (branches convergentes), Buffers (`resolveEffectiveBuffers`) et Takt/Bottleneck. Alimente : PDCA (`vsmEffect`), PERT (découplage) et SWCT (attente).',
       howToUse: [
-        "Inspectez le flux généré automatiquement depuis vos opérations chronométrées et le graphe PERT (les branches parallèles convergentes s’affichent automatiquement).",
-        "Cliquez entre deux boîtes pour insérer ou éditer un Buffer WIP (nombre de pièces en attente) : le Lead Time (Loi de Little) et le PCE (%) se mettent à jour instantanément.",
+        "Inspectez le flux généré automatiquement depuis vos opérations chronométrées et le graphe PERT (les branches parallèles convergentes s’affichent automatiquement, avec badges `⑂ OU (÷)`, `⑂ ET (+ Kitting)` et `🔄 CONWIP`).",
+        "Cliquez entre deux boîtes pour insérer ou éditer un Buffer WIP (nombre de pièces en attente) : le Lead Time (Loi de Little pondérée par la part de flux `α_b`) et le PCE (%) se mettent à jour instantanément.",
         "Repérez les tampons en dépassement (bordure rouge) et vérifiez quel buffer découple les postes dans le PERT.",
         "Activez Sim pour réduire les WIP ou fusionner des étapes, puis cliquez sur « Create PDCA » (vsmEffect) pour valoriser la réduction de Lead Time.",
       ],
       formulas: [
-        'waitSec_j = WIP_eff_j × P   (Loi de Little : L = λ·W  ⇒  W = L / λ = WIP × Pace)',
+        'waitSec_j = WIP_eff_j × (P / α_b)   (Loi de Little pondérée par branche : Hopp & Spearman, 2008)',
         'LeadTime = max_{chemin π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
         'PCE (%) = min(100, (VA_chemin_critique / LeadTime) × 100)',
       ],
@@ -999,13 +1011,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'Consecutive `(Station, Operator)` operations form continuous-flow boxes cut only at active buffers. When PERT defines feeder branches merging into an assembly station, TickTakt contracts PERT onto VSM boxes (complex multi-flow VSM approach, Braglia et al., 2006): branches render in swimlanes and Lead Time / PCE follow the **critical path** (`max` across branches) via **Little’s Law** (Little, 1961), keeping `PCE ≤ 100%`.',
       dataFlow: 'Reads: Statistics/Kaizen (boxes), PERT (converging branches), Buffers (`resolveEffectiveBuffers`), and Takt/Bottleneck. Feeds: PDCA (`vsmEffect`), PERT (decoupling), and SWCT.',
       howToUse: [
-        "Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically).",
-        "Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (Little’s Law) and PCE (%) update immediately.",
+        "Inspect the auto-generated value stream from your timed operations and PERT graph (converging parallel branches render automatically with `⑂ OU (÷)`, `⑂ ET (+ Kitting)`, and `🔄 CONWIP` badges).",
+        "Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (branch-weighted Little’s Law via `α_b`) and PCE (%) update immediately.",
         "Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.",
         "Toggle Sim to trim WIP or merge steps, then click \"Create PDCA\" (vsmEffect) to capture Lead Time and working-capital gains.",
       ],
       formulas: [
-        'waitSec_j = WIP_eff_j × P   (Little’s Law: L = λ·W  ⇒  W = L / λ = WIP × Pace)',
+        'waitSec_j = WIP_eff_j × (P / α_b)   (Branch-weighted Little’s Law: Hopp & Spearman, 2008)',
         'LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
         'PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)',
       ],
@@ -1042,7 +1054,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Lit : Paramètres Takt/OEE, Goulot Yamazumi & Scénarios Shojinka. Alimente : PDCA (actions capacitaires), Mini-VSM (`Pace = takt`) et Synthèse Exécutive.',
       howToUse: [
         "Saisissez la Demande client (pièces/jour ou semaine), le Temps d’ouverture net par équipe et l’OEE / TRS (%) cible pour calculer le Takt Time réel.",
-        "Comparez le Goulot Yamazumi au Takt et au Temps de cycle cible (ex. 90–95 % du Takt pour absorber les aléas).",
+        "Comparez le Goulot effectif universel (qui intègre postes parallèles `×N`, Bi-Face, branches OU/ET, retouche et plafond CONWIP — Spearman et al., 1990) au Takt et au Temps de cycle cible (ex. 90–95 % du Takt pour absorber les aléas).",
         "Explorez la matrice des régimes 1×8 à 5×8 et associez un Scénario Shojinka à chaque poste pour évaluer la capacité hebdomadaire et la saturation.",
         "En mode Sim, testez un Sim Takt personnalisé ou activez des cartes PDCA capacitaires pour valider la montée en cadence.",
       ],
@@ -1079,7 +1091,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Reads: Takt/OEE settings, Yamazumi Bottleneck & Shojinka scenarios. Feeds: PDCA (capacity actions), Mini-VSM (`Pace = takt`), and Executive Overview.',
       howToUse: [
         "Enter Customer Demand (units/day or week), Net Available Time per shift, and target OEE (%) to compute true Takt Time.",
-        "Compare the Yamazumi Bottleneck against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).",
+        "Compare the universal effective Bottleneck (incorporating `×N` parallel stations, Bi-Face, OR/AND branches, rework, and CONWIP ceiling — Spearman et al., 1990) against both Takt and Target Cycle Time (e.g., 90–95% of Takt as a safety buffer).",
         "Inspect the 1×8 to 5×8 Shift Matrix and assign a Shojinka Staffing Scenario per shift to evaluate weekly capacity and utilization.",
         "In Sim mode, test a custom Sim Takt or enable capacity PDCA cards to validate volume ramp-up readiness.",
       ],

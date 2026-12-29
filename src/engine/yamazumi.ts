@@ -3,6 +3,7 @@ import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardize
 import { computeCapacity, computeTakt } from './capacity';
 import { isDecoupledByBuffer, topologicalSortOps } from './pert';
 import { clamp, EPS } from './timeFormat';
+import { computeIntraStationMakespan, resolveEffectiveTopology, type BottleneckKind } from './topology';
 
 export type YamView = 'operator' | 'station';
 export type YamMetric = 'lrt' | 'lrt_var' | 'mean' | 'max';
@@ -19,6 +20,8 @@ export interface YamOptions {
   variantMode?: 'weighted' | 'peak' | string;
   /** 'steady' (2nd cycle+, machine masking active — default) or 'first' (1st cycle cold-start, no masking) */
   cycleRegime?: 'steady' | 'first';
+  /** 'piece' (default: weighted by flowShare per finished piece) or 'local' (unweighted branch times vs local Stepped Takt). */
+  branchBasis?: 'piece' | 'local';
 }
 export interface YamMaskedChild {
   operationId: string;
@@ -59,10 +62,15 @@ export interface YamBar {
   offCycle: number; variation: number; total: number; manual: number;
   /** Present when ProductVariants are defined: min/max load across individual variants */
   variantMinTotal?: number; variantMaxTotal?: number; peakVariantCode?: string;
+  /** Optional local Stepped Takt (e.g. Takt / flowShare) when branchBasis === 'local'. */
+  localTaktSec?: number;
+  /** Parent station ID when rendered as side-by-side multi_manned (Bi-Face) operator sub-bars. */
+  multiMannedStationId?: string;
 }
 export interface YamKpis {
   bottleneckSec: number; bottleneckKey?: string; sumLoad: number; lbePct: number; headcountRaw: number; headcount: number;
   vaPct: number; offCyclePct: number; savingsSec: number; taktSec: number; barsOverTakt: number;
+  effectiveBottleneckSec?: number; bottleneckLabel?: string; bottleneckKind?: BottleneckKind;
 }
 export interface YamResult { bars: YamBar[]; kpis: YamKpis; }
 
@@ -288,12 +296,23 @@ function addToBar(
 export function computeYamazumi(project: Project, opts: YamOptions, analysis: Analysis = analyze(project)): YamResult {
   const sc = opts.scenario;
   const k: KaizenState | undefined = (opts.future || sc) ? project.kaizen : undefined;
+  const topo = resolveEffectiveTopology(project, !!(opts.future || sc), analysis);
   const bars = new Map<string, YamBar>();
   const order: string[] = [];
   const sharedStationMap = new Map(project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).map(s => [s.id, s.sharedOperatorIds!]));
   const ensure = (key: string, label: string, kind: YamBar['kind'] = 'normal') => {
     if (!bars.has(key)) { bars.set(key, emptyBar(key, label, kind)); order.push(key); } return bars.get(key)!;
   };
+  const multiMannedSplitStations = new Set<string>();
+  if (!sc && opts.view === 'station') {
+    for (const s of project.stations) {
+      if (topo.stationWorkMode[s.id] === 'multi_manned') {
+        const opsOnSt = project.operations.filter(o => o.scope === 'cyclic' && (primaryStation(project, o) || o.defaultStationId) === s.id);
+        const oprs = new Set(opsOnSt.map(o => (k?.moves[o.id] && project.operators.some(op => op.id === k.moves[o.id]) ? k.moves[o.id]! : (primaryOperator(project, o) || o.defaultOperatorId || '__unassigned'))));
+        if (oprs.size >= 2) multiMannedSplitStations.add(s.id);
+      }
+    }
+  }
   if (sc) {
     const cnt = Math.max(1, Math.floor(sc.operatorCount));
     for (let i = 1; i <= cnt; i++) ensure(scenarioBarKey(i), `Operator ${i}`, 'normal');
@@ -301,14 +320,31 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     project.operators.forEach(o => ensure(o.id, o.name));
   } else {
     [...project.stations].sort((a, b) => a.order - b.order).forEach(s => {
-      const b = ensure(s.id, s.sharedOperatorIds && s.sharedOperatorIds.length >= 2 ? `${s.name} ⇄` : s.name);
-      if (s.sharedOperatorIds && s.sharedOperatorIds.length >= 2) b.sharedOperators = s.sharedOperatorIds;
+      if (multiMannedSplitStations.has(s.id)) {
+        const opsOnSt = project.operations.filter(o => o.scope === 'cyclic' && (primaryStation(project, o) || o.defaultStationId) === s.id);
+        const oprIds = [...new Set(opsOnSt.map(o => (k?.moves[o.id] && project.operators.some(op => op.id === k.moves[o.id]) ? k.moves[o.id]! : (primaryOperator(project, o) || o.defaultOperatorId || '__unassigned'))))];
+        for (const oprId of oprIds) {
+          const opr = project.operators.find(o => o.id === oprId);
+          const subKey = `${s.id}::${oprId}`;
+          const b = ensure(subKey, `${s.name} · ${opr?.code || opr?.name || oprId}`);
+          b.multiMannedStationId = s.id;
+        }
+      } else {
+        const b = ensure(s.id, s.sharedOperatorIds && s.sharedOperatorIds.length >= 2 ? `${s.name} ⇄` : s.name);
+        if (s.sharedOperatorIds && s.sharedOperatorIds.length >= 2) b.sharedOperators = s.sharedOperatorIds;
+      }
     });
   }
   if (!sc) k?.virtualBars.forEach(v => ensure(v.id, v.name, 'virtual'));
 
   const labelFor = (key: string) => {
     if (sc && key.startsWith('sc-op-')) return `Operator ${key.slice(6)}`;
+    if (key.includes('::')) {
+      const [sid, oid] = key.split('::');
+      const st = project.stations.find(s => s.id === sid);
+      const opr = project.operators.find(o => o.id === oid);
+      return `${st?.name ?? sid} · ${opr?.code || opr?.name || oid}`;
+    }
     return key === OFF_STATION ? 'Off-Station / Line Support' : key === UNASSIGNED ? 'Unassigned'
       : opts.view === 'operator' ? project.operators.find(o => o.id === key)?.name ?? key : project.stations.find(s => s.id === key)?.name ?? key;
   };
@@ -330,15 +366,22 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const moved = movesMap?.[op.id];
     if (moved) {
       const validMove = opts.view === 'operator' ? !stationIdSet.has(moved) : !operatorIdSet.has(moved);
-      if (validMove) return moved;
+      if (validMove) key = moved;
+    }
+    if (opts.view === 'station' && !isOff && multiMannedSplitStations.has(key)) {
+      const oprId = (k?.moves[op.id] && operatorIdSet.has(k.moves[op.id]!))
+        ? k.moves[op.id]!
+        : (primaryOperator(project, op) || op.defaultOperatorId || '__unassigned');
+      return `${key}::${oprId}`;
     }
     return key;
   };
 
   const parallelNForOp = (op: Operation, key: string): number => {
+    const rawKey = key.includes('::') ? key.split('::')[0]! : key;
     const stId = primaryStation(project, op);
-    const parKey = opts.view === 'station' && !sc ? key : stId;
-    return k && parKey ? Math.max(1, Math.floor(k.stationParallel?.[parKey] ?? 1)) : 1;
+    const parKey = opts.view === 'station' && !sc ? rawKey : stId;
+    return parKey ? Math.max(1, Math.floor(topo.stationParallel[parKey] ?? 1)) : 1;
   };
 
   const variants = project.variants ?? [];
@@ -424,8 +467,18 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
 
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
     const vm = variantMult(op.id);
-    const rawBase = prev.afterBase / parallelN;
-    const rawVar = prev.afterVariation / parallelN;
+    const stRework = stId ? (topo.stationReworkFactor[stId] ?? 1) : 1;
+    const opRoute = clamp(k?.simRoutingShare?.[op.id] ?? op.routingShare ?? 1, 0.01, 1);
+    const flowMult = sc ? 1 : (opts.branchBasis === 'local' ? stRework * opRoute : (topo.opFlowShare[op.id] ?? 1));
+    if (!sc && opts.branchBasis === 'local' && !isOff) {
+      const localMult = topo.opLocalTaktMult[op.id] ?? 1;
+      if (Math.abs(localMult - 1) > EPS) {
+        const simTaktTmp = opts.future && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : computeTakt(project.takt).taktSec;
+        bar.localTaktSec = simTaktTmp * localMult;
+      }
+    }
+    const rawBase = (prev.afterBase * flowMult) / parallelN;
+    const rawVar = (prev.afterVariation * flowMult) / parallelN;
     const effBase = rawBase * vm;
     const effVar = rawVar * vm;
     const cat: YamSegment['category'] = isOff ? 'OFFCYCLE' : op.category;
@@ -593,6 +646,34 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       }
     }
   }
+  // Inject intra-station CPM sync wait for multi_manned (Bi-Face) stations in station view
+  if (multiMannedSplitStations.size > 0) {
+    const simTaktTmp = opts.future && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : 0;
+    const durByOpId: Record<string, number> = {};
+    for (const op of sorted) {
+      if (op.scope !== 'cyclic') continue;
+      const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
+      const stId = primaryStation(project, op) || op.defaultStationId || '';
+      const par = Math.max(1, topo.stationParallel[stId] ?? 1);
+      durByOpId[op.id] = (prev.afterSec * (topo.opFlowShare[op.id] ?? 1)) / par;
+    }
+    for (const stId of multiMannedSplitStations) {
+      const stOps = sorted.filter(o => o.scope === 'cyclic' && (primaryStation(project, o) || o.defaultStationId) === stId);
+      const m = computeIntraStationMakespan(stOps, durByOpId, !!opts.future, project);
+      for (const [oprId, sum] of Object.entries(m.byOperator)) {
+        if (sum.syncWaitSec > EPS) {
+          const b = bars.get(`${stId}::${oprId}`);
+          if (b) {
+            addToBar(b, '__sync', 'MUDA', sum.syncWaitSec, 0, 'Sync wait');
+            b.manual += sum.syncWaitSec;
+            b.total += sum.syncWaitSec;
+          }
+        }
+      }
+    }
+    void simTaktTmp;
+  }
+
   const list = order.map(x => bars.get(x)!).filter(b => b.key !== UNASSIGNED || b.total > 0);
   if (bars.has(OFF_STATION)) { const i = list.findIndex(b => b.key === OFF_STATION); if (i >= 0) list.push(list.splice(i, 1)[0]!); }
 
@@ -605,15 +686,26 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const manualAll = list.reduce((s, b) => s + b.manual, 0);
   const baseAll = list.reduce((s, b) => s + b.va + b.nnva + b.muda + b.machine + b.offCycle, 0);
   const headRaw = taktSec > 0 ? manualAll / taktSec : 0;
+  const useTopoBottleneck = !sc && topo.hasNonTrivialTopology && opts.branchBasis !== 'local' && (topo.flowGroups.length > 0 || topo.conwipPallets !== undefined || multiMannedSplitStations.size > 0);
+  const reportedBottleneck = useTopoBottleneck && topo.effectiveBottleneckSec > EPS ? topo.effectiveBottleneckSec : (bottleneck?.total ?? 0);
+  const barsOver = taktSec > 0 ? core.filter(b => {
+    const refTakt = opts.branchBasis === 'local' && b.localTaktSec ? b.localTaktSec : taktSec;
+    return b.total > refTakt + EPS;
+  }).length : 0;
   return {
     bars: list,
     kpis: {
-      bottleneckSec: bottleneck?.total ?? 0, bottleneckKey: bottleneck?.key, sumLoad, lbePct: Math.min(100, lbe),
+      bottleneckSec: reportedBottleneck, bottleneckKey: bottleneck?.key, sumLoad, lbePct: Math.min(100, lbe),
       headcountRaw: headRaw, headcount: Math.max(0, Math.ceil(headRaw - 1e-9)),
       vaPct: baseAll > 0 ? (list.reduce((s, b) => s + b.va, 0) / baseAll) * 100 : 0,
       offCyclePct: baseAll > 0 ? (list.reduce((s, b) => s + b.offCycle, 0) / baseAll) * 100 : 0,
       savingsSec: list.reduce((s, b) => s + b.muda + b.variation + (b.maskedVariationOverflow ?? 0), 0), taktSec,
-      barsOverTakt: taktSec > 0 ? core.filter(b => b.total > taktSec + EPS).length : 0,
+      barsOverTakt: barsOver,
+      ...(topo.hasNonTrivialTopology ? {
+        effectiveBottleneckSec: topo.effectiveBottleneckSec,
+        bottleneckLabel: topo.bottleneckLabel,
+        bottleneckKind: topo.bottleneckKind,
+      } : {}),
     },
   };
 }

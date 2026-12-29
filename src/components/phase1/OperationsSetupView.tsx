@@ -1,15 +1,17 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
-  addMudaTag, addOperation, addSimStep, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
-  getOperationKind, parseOffCycleCsv, reorderOperation, sortedOps, updateOperation, updateSimStep,
+  addMudaTag, addOperation, addSimStep, addStation, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
+  getOperationKind, parseOffCycleCsv, renumberAutoOperationCodes, reorderOperation, sortedOps, touch, updateOperation, updateSimStep,
   type OperationKind,
 } from '../../state/actions';
+import { detectTopologySuggestions } from '../../engine/topology';
+import { uid } from '../../data/defaults';
 import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
 import { Card, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { OperationAdvancedFields } from './SmartInspectorPanel';
-import type { BatchMode, Category, Operation } from '../../types/domain';
+import type { BatchMode, Category, FlowGroup, Operation } from '../../types/domain';
 
 interface ColumnFilters {
   code: string;
@@ -63,10 +65,20 @@ export function OperationsSetupView() {
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [dragArmedId, setDragArmedId] = useState<string | null>(null);
   const [newMudaName, setNewMudaName] = useState('');
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [cloneStationIds, setCloneStationIds] = useState<string[]>([]);
+  const [cloneKind, setCloneKind] = useState<'or_parallel' | 'and_assembly'>('or_parallel');
 
   const ops = useMemo(() => sortedOps(project), [project]);
   const machineOps = useMemo(() => ops.filter(o => o.category === 'MACHINE'), [ops]);
   const simSteps = project.kaizen.simSteps ?? [];
+  const suggestions = useMemo(() => detectTopologySuggestions(project), [project]);
+  const activeFlowGroups = sim && project.kaizen.simFlowGroups !== undefined
+    ? (project.kaizen.simFlowGroups ?? [])
+    : (project.flowGroups ?? []);
+  const activeConwip = sim && project.kaizen.simConwipPallets !== undefined
+    ? (project.kaizen.simConwipPallets ?? undefined)
+    : project.conwipPallets;
 
   const obsStatsByOp = useMemo(() => {
     const map = new Map<string, { totalObs: number; vidObs: number; totalPieces: number; vidPieces: number }>();
@@ -179,10 +191,200 @@ export function OperationsSetupView() {
               </button>
             </>
           ) : null}
+          <button type="button" className={`btn sm ${flowOpen || activeFlowGroups.length > 0 || activeConwip ? 'primary' : ''}`} id="btn-flow-structure" onClick={() => setFlowOpen(o => !o)}>
+            ⑂ {ui.prefs.lang === 'fr' ? 'Flux parallèle / Cloner' : 'Parallel Flow / Clone'}{activeFlowGroups.length ? ` (${activeFlowGroups.length})` : ''}
+          </button>
           <button type="button" className="btn sm" id="btn-ops-open-layout" onClick={() => store.setView('layout')}>
             <Icon name="map" size={13} /> Shopfloor &amp; Line Setup →
           </button>
         </header>
+
+        {suggestions.length > 0 ? (
+          <div className="row wrap" id="auto-inference-chips" style={{ gap: 6, padding: '6px 14px', borderBottom: '1px solid var(--border)', background: 'var(--panel-2)' }}>
+            {suggestions.map(sug => (
+              <div key={sug.id} className="row" style={{ gap: 6, padding: '3px 8px', borderRadius: 999, border: '1px solid var(--warn)', background: 'var(--panel)' }}>
+                <span className="small">💡 <b>{sug.title}</b> — {sug.detail}</span>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  style={{ minHeight: 24, padding: '1px 7px' }}
+                  onClick={() => {
+                    if (sug.kind === 'multi_manned' && sug.targetId) {
+                      store.commit(p => touch({ ...p, stations: p.stations.map(s => (s.id === sug.targetId ? { ...s, workMode: 'multi_manned' } : s)) }));
+                    } else if (sug.kind === 'auto_masking' && sug.targetId && sug.secondaryId) {
+                      store.commit(p => updateOperation(p, sug.targetId!, { maskedByMachineOpId: sug.secondaryId! }));
+                    } else if (sug.kind === 'branch_flow') {
+                      setFlowOpen(true);
+                    } else if (sug.kind === 'welch_drift' && sug.targetId) {
+                      store.addPdcaAction({
+                        title: sug.title,
+                        source: 'yamazumi',
+                        operationIds: [sug.targetId],
+                        reductionMode: 'pct',
+                        reductionValue: 15,
+                      }, { openPdca: true });
+                    }
+                  }}
+                >
+                  ✓ Appliquer
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  aria-label={`Dismiss ${sug.title}`}
+                  style={{ minHeight: 24, minWidth: 24, padding: '0 4px' }}
+                  onClick={() => store.commit(p => touch({ ...p, dismissedSuggestions: [...(p.dismissedSuggestions ?? []), sug.id] }))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {flowOpen ? (
+          <div className="body col" id="flow-structure-panel" style={{ gap: 10, borderBottom: '1px solid var(--border)', background: 'var(--panel-2)' }}>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+              <b>⑂ Structurer un flux parallèle / Cloner une branche (Levier 2)</b>
+              <label className="row small" style={{ gap: 6 }}>
+                <span>Boucle fermée CONWIP (palettes W) :</span>
+                <input
+                  id="in-conwip-pallets"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  placeholder="Ouvert"
+                  aria-label="CONWIP pallets W"
+                  style={{ width: 72 }}
+                  value={activeConwip ?? ''}
+                  onChange={e => {
+                    const raw = e.target.value.trim();
+                    const n = raw === '' ? undefined : Math.max(1, Math.floor(Number(raw) || 0));
+                    if (sim) {
+                      store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simConwipPallets: n ?? null } }), 'simconwip');
+                    } else {
+                      store.commit(p => touch({ ...p, conwipPallets: n }), 'conwip');
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            {!sim && project.stations.length > 0 ? (
+              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                <span className="small muted">1. Postes source à cloner :</span>
+                {project.stations.map(st => {
+                  const sel = cloneStationIds.includes(st.id);
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`chip ${sel ? 'on' : ''}`}
+                      onClick={() => setCloneStationIds(prev => (sel ? prev.filter(x => x !== st.id) : [...prev, st.id]))}
+                    >
+                      {st.code || st.name}
+                    </button>
+                  );
+                })}
+                <Seg
+                  label="Type de jonction"
+                  value={cloneKind}
+                  onChange={setCloneKind}
+                  options={[
+                    { v: 'or_parallel', l: '1 pièce = A OU A bis (×2)' },
+                    { v: 'and_assembly', l: '1 pièce = A ET B (Kitting)' },
+                  ]}
+                />
+                <button
+                  type="button"
+                  id="btn-clone-branch"
+                  className="btn sm primary"
+                  disabled={cloneStationIds.length === 0}
+                  onClick={() => {
+                    const srcStIds = [...cloneStationIds];
+                    store.commit(p => {
+                      let next = p;
+                      const stMap = new Map<string, string>();
+                      const clonedStationIds: string[] = [];
+                      for (const sid of srcStIds) {
+                        const srcSt = next.stations.find(s => s.id === sid);
+                        if (!srcSt) continue;
+                        const added = addStation(next, `${srcSt.name} bis`);
+                        next = added.project;
+                        stMap.set(sid, added.item.id);
+                        clonedStationIds.push(added.item.id);
+                      }
+                      const opMap = new Map<string, string>();
+                      const srcOps = next.operations.filter(o => o.scope === 'cyclic' && o.defaultStationId && stMap.has(o.defaultStationId));
+                      const newOps: Operation[] = [];
+                      for (const o of srcOps) {
+                        const newId = uid('op');
+                        opMap.set(o.id, newId);
+                        newOps.push({
+                          ...o,
+                          id: newId,
+                          name: `${o.name} bis`,
+                          code: '',
+                          defaultStationId: stMap.get(o.defaultStationId!) ?? o.defaultStationId,
+                          sameProcessAsOpId: o.sameProcessAsOpId ?? o.id,
+                          sequenceOrder: next.operations.length + newOps.length,
+                        });
+                      }
+                      for (const no of newOps) {
+                        if (no.predecessorIds?.length) {
+                          no.predecessorIds = no.predecessorIds.map(pid => opMap.get(pid) ?? pid);
+                        }
+                      }
+                      const fg: FlowGroup = {
+                        id: uid('fg'),
+                        name: cloneKind === 'or_parallel' ? 'Branches parallèles OU' : 'Sous-assemblage ET',
+                        kind: cloneKind,
+                        branches: [
+                          { id: uid('fb'), name: 'Branche 1', stationIds: srcStIds, ...(cloneKind === 'or_parallel' ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
+                          { id: uid('fb'), name: 'Branche 2 (bis)', stationIds: clonedStationIds, ...(cloneKind === 'or_parallel' ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
+                        ],
+                      };
+                      next = renumberAutoOperationCodes(touch({
+                        ...next,
+                        operations: [...next.operations, ...newOps],
+                        flowGroups: [...(next.flowGroups ?? []), fg],
+                      }));
+                      return next;
+                    });
+                    setCloneStationIds([]);
+                    store.toast('Branche clonée et liée (SOP + test Welch actifs)');
+                  }}
+                >
+                  ⑂ Cloner &amp; Structurer
+                </button>
+              </div>
+            ) : null}
+            {activeFlowGroups.length > 0 ? (
+              <div className="row wrap" style={{ gap: 6 }}>
+                {activeFlowGroups.map(fg => (
+                  <span key={fg.id} className="badge accent" style={{ gap: 6 }}>
+                    <b>{fg.kind === 'or_parallel' ? 'OU (÷)' : 'ET (+ Kitting)'}</b> · {fg.name} ({fg.branches.length} branches)
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      aria-label={`Remove flow group ${fg.name}`}
+                      style={{ minHeight: 20, minWidth: 20, padding: '0 4px' }}
+                      onClick={() => {
+                        const next = activeFlowGroups.filter(x => x.id !== fg.id);
+                        if (sim) {
+                          store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simFlowGroups: next.length ? next : null } }));
+                        } else {
+                          store.commit(p => touch({ ...p, flowGroups: next }));
+                        }
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {sim ? (
           <div className="body col" style={{ gap: 12 }} id="ops-sim-panel">

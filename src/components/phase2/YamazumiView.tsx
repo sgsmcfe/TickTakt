@@ -35,6 +35,7 @@ export function YamazumiView() {
   const [off, setOff] = useState(true);
   const [machine, setMachine] = useState<boolean>(true);
   const [variantMode, setVariantMode] = useState<'weighted' | 'peak' | string>('weighted');
+  const [branchBasis, setBranchBasis] = useState<'piece' | 'local'>('piece');
   const [colorByErgo, setColorByErgo] = useState(false);
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
   const [expandedErgoOpId, setExpandedErgoOpId] = useState<string | null>(null);
@@ -48,9 +49,10 @@ export function YamazumiView() {
   const showMachine = machine;
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
+  const hasOrFlow = (future && k.simFlowGroups !== undefined ? (k.simFlowGroups ?? []) : (project.flowGroups ?? [])).some(g => g.kind === 'or_parallel');
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off', cycleRegime }, a), [project, view, metric, off, showMachine, cycleRegime, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off', cycleRegime }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, cycleRegime, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off', cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, cycleRegime, branchBasis, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off', cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, cycleRegime, branchBasis, a]);
   const shown = future ? fut : cur;
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);
@@ -187,6 +189,9 @@ export function YamazumiView() {
             </select>
           </label>
         ) : null}
+        {hasOrFlow ? (
+          <Seg label="Branch basis" value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: 'Base pièce' }, { v: 'local', l: 'Cycle branche' }]} />
+        ) : null}
         <span className="spacer" />
         <Seg label="State" value={future ? 'future' : 'current'} onChange={v => setK(kz => ({ ...kz, active: v === 'future' }))} options={[{ v: 'current', l: 'Current State' }, { v: 'future', l: 'Kaizen Future State' }]} />
       </div>
@@ -199,8 +204,11 @@ export function YamazumiView() {
         <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
       </div>
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
-        actions={(activeScenario || totalMachineWait > 0.01) ? (
+        actions={(activeScenario || totalMachineWait > 0.01 || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
           <div className="row wrap" style={{ gap: 6 }}>
+            {shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind && shown.kpis.bottleneckKind !== 'serial' ? (
+              <span className="badge accent" id="badge-yam-bottleneck-kind">Goulot : {shown.kpis.bottleneckLabel}</span>
+            ) : null}
             {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">Machine wait: {fmt(totalMachineWait)}</span> : null}
             {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}
           </div>

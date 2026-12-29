@@ -3,6 +3,7 @@ import { analyze, mode, primaryStation, validObservation, type Analysis } from '
 import { computeTakt } from './capacity';
 import { computeOpKaizen } from './yamazumi';
 import { EPS, safe } from './timeFormat';
+import { resolveEffectiveTopology } from './topology';
 
 export const CELL_M = { metric_25cm: 0.25, imperial_1ft: 0.3048 } as const;
 export const cellMeters = (l: ShopfloorLayout) => CELL_M[l.unitSystem] ?? 0.25;
@@ -209,9 +210,15 @@ export function computeSpaghetti(project: Project, opts: SpaghettiOptions, analy
     }
   }
 
+  const topo = resolveEffectiveTopology(project, future, analysis);
+  const stWeight = (stId?: string) => {
+    if (!stId) return 1;
+    const bInfo = topo.stationBranchMap[stId];
+    return bInfo && bInfo.kind === 'or_parallel' ? bInfo.share : 1;
+  };
   const cyclicTrips = trips.filter(t => t.kind === 'cyclic');
   const cyclicMeters = cyclicTrips.reduce((s, t) => s + t.meters, 0);
-  let cyclicPerPiece = cyclicMeters / cycleCount;
+  let cyclicPerPiece = cyclicTrips.reduce((s, t) => s + t.meters * stWeight(t.fromNode), 0) / cycleCount;
   let offCyclePerPiece = offPerPiece;
   let totalPerPiece = cyclicPerPiece + offCyclePerPiece;
   const piecesPerShift = taktSec > 0 ? netShiftSec / taktSec : 0;
@@ -222,8 +229,9 @@ export function computeSpaghetti(project: Project, opts: SpaghettiOptions, analy
     f.count += 1; f.meters += t.meters; flowMap.set(fk, f);
     const [a, b] = [t.fromNode, t.toNode].sort(); const ck = `${a}|${b}`; const c = corMap.get(ck) ?? { a: a!, b: b!, trips: 0, meters: 0 };
     c.trips += 1; c.meters += t.meters; corMap.set(ck, c);
-    corPerPiece.set(ck, (corPerPiece.get(ck) ?? 0) + (t.kind === 'cyclic' ? t.meters / cycleCount : t.meters * t.weight));
-    byOperator[t.operatorId] = (byOperator[t.operatorId] ?? 0) + t.meters * (t.kind === 'cyclic' ? 1 / cycleCount : t.weight);
+    const w = t.kind === 'cyclic' ? stWeight(t.fromNode) / cycleCount : t.weight;
+    corPerPiece.set(ck, (corPerPiece.get(ck) ?? 0) + t.meters * w);
+    byOperator[t.operatorId] = (byOperator[t.operatorId] ?? 0) + t.meters * w;
   }
 
   const walkingSpeedMps = Math.max(0.1, project.methodology?.walkingSpeedMps ?? 1.2);
@@ -292,4 +300,28 @@ export function computeSpaghetti(project: Project, opts: SpaghettiOptions, analy
     ...(pdcaSavedMetersPerPiece > EPS ? { pdcaSavedMetersPerPiece } : {}),
     ...(simLayoutActive ? { simLayoutActive: true } : {}),
   };
+}
+
+/** Pairwise A* walking time (seconds) between all mapped stations for SWCT and DES. */
+export function computeStationWalkMatrix(project: Project, future = false): Record<string, Record<string, number>> {
+  const blocks = future && project.kaizen.layoutBlocks !== undefined ? project.kaizen.layoutBlocks : project.layout.blocks;
+  const effLayout = blocks === project.layout.blocks ? project.layout : { ...project.layout, blocks };
+  const grid = buildGrid(effLayout);
+  const cm = cellMeters(effLayout);
+  const speed = Math.max(0.1, project.methodology?.walkingSpeedMps ?? 1.2);
+  const stBlocks = blocks.filter(b => b.type === 'station' && b.refId);
+  const out: Record<string, Record<string, number>> = {};
+  for (const a of stBlocks) {
+    const idA = a.refId!;
+    out[idA] = out[idA] ?? {};
+    for (const b of stBlocks) {
+      const idB = b.refId!;
+      if (idA === idB) { out[idA]![idB] = 0; continue; }
+      const pA = accessCell(a, grid);
+      const pB = accessCell(b, grid);
+      const res = astar(grid, pA, pB, cm);
+      out[idA]![idB] = res.meters / speed;
+    }
+  }
+  return out;
 }

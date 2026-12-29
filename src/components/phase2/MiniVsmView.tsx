@@ -175,6 +175,21 @@ export function MiniVsmView() {
                 options={[{ v: 'wrap', l: 'Multi-line' }, { v: 'single', l: 'Single line' }]}
               />
             )}
+            {(v.flowGroups ?? []).map(fg => (
+              <span
+                key={fg.id}
+                className={`badge ${fg.kind === 'or_parallel' ? 'info' : 'warn'}`}
+                data-vsm-flow-group={fg.id}
+                title={fg.kind === 'or_parallel' ? 'Routage OU (÷ débit entre branches)' : 'Kitting ET (synchronisation des branches)'}
+              >
+                {fg.kind === 'or_parallel' ? `⑂ OU (÷) ${fg.name}` : `⑂ ET (+ Kitting) ${fg.name}`}
+              </span>
+            ))}
+            {(v.conwipPallets ?? 0) > 0 ? (
+              <span className="badge info" id="badge-vsm-conwip" title="Plafond de cartes/palettes CONWIP actif">
+                🔄 CONWIP {v.conwipPallets} pal.
+              </span>
+            ) : null}
             <Seg
               label="Pace"
               value={pace}

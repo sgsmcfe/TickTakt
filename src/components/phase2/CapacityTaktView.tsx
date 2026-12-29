@@ -73,7 +73,7 @@ export function CapacityTaktView() {
       {pageTitle(`Takt & Capacity${sim ? ' (Simulation)' : ''}`, 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes', 'capacity')}
       <div className="kpis">
         <Kpi id="kpi-takt" label={sim && project.kaizen.simTaktSec ? 'Fixed Sim Takt' : 'Takt time'} value={effectiveTaktSec > 0 ? fmt(effectiveTaktSec) : '—'} sub={sim && project.kaizen.simTaktSec ? `Measured ${fmt(takt.taktSec)} · target ${fmt(effectiveTargetCycleSec)}` : `target cycle ${fmt(takt.targetCycleSec)} (${t.targetCyclePct}%)`} />
-        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={effectiveTaktSec > 0 && baseYam.kpis.bottleneckSec > effectiveTaktSec ? 'bad' : 'good'} />
+        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={effectiveTaktSec > 0 && baseYam.kpis.bottleneckSec > effectiveTaktSec ? 'bad' : 'good'} sub={baseYam.kpis.bottleneckKind && baseYam.kpis.bottleneckKind !== 'serial' ? baseYam.kpis.bottleneckLabel : undefined} />
         <Kpi label="Net shift time" value={`${netShiftMin(t)} min`} />
         <Kpi label="Demand / week" value={fmtInt(demandPerWeek(t))} />
         <Kpi label="Minimum regime" value={cap.minRegime?.label ?? 'none sufficient'} tone={cap.minRegime ? 'good' : 'bad'} />

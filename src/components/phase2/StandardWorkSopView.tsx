@@ -239,7 +239,10 @@ export function StandardWorkSopView() {
       ) : docMode === 'sop' ? (
         <div className="col" id="sop-steps-list">
           {steps.map(({ op, seq, dur, cum, station, operator, reba, obs, opTakes, lrtIds }) => {
-            const sop = op.sop ?? {};
+            const twinSrc = op.sameProcessAsOpId ? project.operations.find(x => x.id === op.sameProcessAsOpId) : undefined;
+            const hasOwnSop = !!(op.sop?.keyPoints || op.sop?.snapshotDataUrl || op.sop?.safetyNotes || op.sop?.qualityCheck || op.sop?.toolsAndParts);
+            const inheritedSop = !hasOwnSop && twinSrc?.sop ? twinSrc.sop : undefined;
+            const sop = inheritedSop ?? op.sop ?? {};
             const obsVideo = obs ? project.videos.find(v => v.id === obs.videoId) : undefined;
             const isObsLive = !obs || Boolean(obsVideo?.isLiveStopwatch) || obs.videoId.startsWith('live-');
             return (
@@ -249,6 +252,20 @@ export function StandardWorkSopView() {
                   <span className={`badge ${op.category.toLowerCase()}`}>{op.category}</span>
                   <b>{op.name}</b>
                   <span className="small muted">· {station} · {operator}</span>
+                  {twinSrc ? (
+                    <span className="badge accent">
+                      ⇄ {inheritedSop ? `SOP liée à ${twinSrc.code || twinSrc.name}` : `Liée à ${twinSrc.code || twinSrc.name}`}
+                      <button
+                        type="button"
+                        className="btn sm ghost no-print"
+                        style={{ minHeight: 20, padding: '0 4px', marginLeft: 4 }}
+                        aria-label={`Detach twin SOP link from ${op.name}`}
+                        onClick={() => store.commit(p => ({ ...p, operations: p.operations.map(x => (x.id === op.id ? { ...x, sameProcessAsOpId: undefined } : x)) }))}
+                      >
+                        Détacher
+                      </button>
+                    </span>
+                  ) : null}
                 </div>
               } actions={
                 <div className="row wrap">

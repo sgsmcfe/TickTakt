@@ -46,10 +46,18 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(rawSize !== undefined ? { fileSize: rawSize } : {}),
     };
   }), 'video');
-  const stations = dedupe(arr(raw.stations).map((s, i) => ({
-    id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
-    ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),
-  })), 'station');
+  const stations = dedupe(arr(raw.stations).map((s, i) => {
+    const par = typeof s.parallelCount === 'number' && Number.isFinite(s.parallelCount) && s.parallelCount > 1 ? clamp(Math.floor(s.parallelCount), 1, 64) : undefined;
+    const wm: 'multi_manned' | undefined = s.workMode === 'multi_manned' ? 'multi_manned' : undefined;
+    const rw = typeof s.reworkRatePct === 'number' && Number.isFinite(s.reworkRatePct) && s.reworkRatePct > 0 ? clamp(s.reworkRatePct, 0, 50) : undefined;
+    return {
+      id: str(s.id), name: str(s.name, 'Station'), code: str(s.code), color: str(s.color, '#0ea5e9'), order: num(s.order, i),
+      ...(Array.isArray(s.sharedOperatorIds) ? { sharedOperatorIds: [...new Set(s.sharedOperatorIds.filter((x): x is string => typeof x === 'string' && x.length > 0))] } : {}),
+      ...(par && par > 1 ? { parallelCount: par } : {}),
+      ...(wm ? { workMode: wm } : {}),
+      ...(rw && rw > 0 ? { reworkRatePct: rw } : {}),
+    };
+  }), 'station');
   const locations = dedupe(arr(raw.locations).map(l => ({ id: str(l.id), name: str(l.name, 'Location'), code: str(l.code), kind: oneOf(l.kind, ['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'] as const, 'other'), isOffProcess: l.isOffProcess === true, color: str(l.color, '#f59e0b') })), 'location');
   const operators = dedupe(arr(raw.operators).map(o => ({ id: str(o.id), name: str(o.name, 'Operator'), code: str(o.code), color: str(o.color, '#10b981'), role: oneOf(o.role, ['line', 'support'] as const, 'line'), defaultStationId: optStr(o.defaultStationId) })), 'operator');
   const stationIds = new Set(stations.map(s => s.id)); const locIds = new Set(locations.map(s => s.id)); const opIds = new Set(operators.map(s => s.id));
@@ -137,6 +145,8 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(smedCrewIndex !== undefined ? { smedCrewIndex } : {}),
       ...(sop ? { sop } : {}),
       ...(ergo ? { ergo } : {}),
+      ...(optStr(o.sameProcessAsOpId) ? { sameProcessAsOpId: optStr(o.sameProcessAsOpId) } : {}),
+      ...(typeof o.routingShare === 'number' && Number.isFinite(o.routingShare) && o.routingShare > 0 && o.routingShare < 1 ? { routingShare: clamp(o.routingShare, 0.01, 1) } : {}),
     };
     if (f || scope === 'off_cycle') {
       const defaultFreqMode = scope === 'off_cycle' && smedType ? 'per_changeover' : 'every_x_pieces';
@@ -149,11 +159,25 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     return op;
   }), 'operation');
   const operationIds = new Set(operations.map(o => o.id));
+  const opById = new Map(operations.map(o => [o.id, o]));
   operations.forEach(o => {
     if (o.maskedByMachineOpId && (!operationIds.has(o.maskedByMachineOpId) || o.maskedByMachineOpId === o.id)) o.maskedByMachineOpId = undefined;
     if (o.predecessorIds) {
       o.predecessorIds = o.predecessorIds.filter(id => operationIds.has(id) && id !== o.id);
       if (!o.predecessorIds.length) delete o.predecessorIds;
+    }
+    if (o.sameProcessAsOpId) {
+      if (!operationIds.has(o.sameProcessAsOpId) || o.sameProcessAsOpId === o.id) {
+        delete o.sameProcessAsOpId;
+      } else {
+        const seen = new Set<string>([o.id]);
+        let cur: string | undefined = o.sameProcessAsOpId;
+        while (cur) {
+          if (seen.has(cur)) { delete o.sameProcessAsOpId; break; }
+          seen.add(cur);
+          cur = opById.get(cur)?.sameProcessAsOpId;
+        }
+      }
     }
   });
 
@@ -465,6 +489,69 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       simPredecessors[opId] = clean;
     }
   }
+  const simStationIds = new Set(simStations.map(s => s.id));
+  const allStationIds = new Set([...stationIds, ...simStationIds]);
+  const cleanFlowGroups = (rawGroups: unknown, validStIds: Set<string>): import('../types/domain').FlowGroup[] => {
+    const out: import('../types/domain').FlowGroup[] = [];
+    for (let gi = 0; gi < arr(rawGroups).length; gi++) {
+      const g = arr(rawGroups)[gi]!;
+      const kind = oneOf(g.kind, ['or_parallel', 'and_assembly', 'parallel_lines'] as const, 'or_parallel');
+      const branches = dedupe(arr(g.branches).map((b, bi) => {
+        const stIds = [...new Set((Array.isArray(b.stationIds) ? b.stationIds : []).filter((id): id is string => typeof id === 'string' && validStIds.has(id)))];
+        const flowShare = typeof b.flowShare === 'number' && Number.isFinite(b.flowShare) && b.flowShare > 0 ? clamp(b.flowShare, 0.001, 1) : undefined;
+        const qtyPerUnit = typeof b.qtyPerUnit === 'number' && Number.isFinite(b.qtyPerUnit) && b.qtyPerUnit > 0 ? clamp(b.qtyPerUnit, 0.01, 1000) : undefined;
+        return {
+          id: str(b.id) || `fb-${gi}-${bi}`,
+          name: str(b.name, `Branch ${bi + 1}`),
+          stationIds: stIds,
+          ...(kind === 'or_parallel' && flowShare !== undefined ? { flowShare } : {}),
+          ...(kind === 'and_assembly' && qtyPerUnit !== undefined ? { qtyPerUnit } : {}),
+        };
+      }), 'flowBranch').filter(b => b.stationIds.length > 0);
+      if (branches.length < 2) continue;
+      if (kind === 'or_parallel') {
+        const sumShare = branches.reduce((s, b) => s + (b.flowShare ?? (1 / branches.length)), 0);
+        if (sumShare > 0) {
+          for (const b of branches) b.flowShare = +((b.flowShare ?? (1 / branches.length)) / sumShare).toFixed(6);
+        }
+      }
+      out.push({
+        id: str(g.id) || `fg-${gi}`,
+        name: str(g.name, `Flow Group ${gi + 1}`),
+        kind,
+        branches,
+        ...(kind === 'or_parallel' && (g.coupling === 'async' || g.coupling === 'sync') ? { coupling: g.coupling } : {}),
+        ...(g.includeWalkInSwct === true ? { includeWalkInSwct: true } : {}),
+      });
+    }
+    return dedupe(out, 'flowGroup');
+  };
+
+  const simWorkMode: Record<string, 'single' | 'multi_manned'> = {};
+  if (isObj(kr.simWorkMode)) {
+    for (const [k, v] of Object.entries(kr.simWorkMode)) {
+      if (allStationIds.has(k) && (v === 'single' || v === 'multi_manned')) simWorkMode[k] = v;
+    }
+  }
+  const simReworkRatePct: Record<string, number> = {};
+  if (isObj(kr.simReworkRatePct)) {
+    for (const [k, v] of Object.entries(kr.simReworkRatePct)) {
+      if (allStationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) simReworkRatePct[k] = clamp(v, 0, 50);
+    }
+  }
+  const simRoutingShare: Record<string, number> = {};
+  if (isObj(kr.simRoutingShare)) {
+    for (const [k, v] of Object.entries(kr.simRoutingShare)) {
+      if (operationIds.has(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) simRoutingShare[k] = clamp(v, 0.01, 1);
+    }
+  }
+  const simFlowGroups = kr.simFlowGroups === null ? null : Array.isArray(kr.simFlowGroups) ? cleanFlowGroups(kr.simFlowGroups, allStationIds) : undefined;
+  const simConwipPallets = kr.simConwipPallets === null
+    ? null
+    : typeof kr.simConwipPallets === 'number' && Number.isFinite(kr.simConwipPallets) && kr.simConwipPallets >= 1
+      ? clamp(Math.floor(kr.simConwipPallets), 1, 10000)
+      : undefined;
+
   const kaizen = {
     ...dk, active: kr.active === true, moves, targetTimes,
     ...(Object.keys(reductionPct).length ? { reductionPct } : {}),
@@ -485,6 +572,11 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(simStations.length ? { simStations } : {}),
     ...(simLocations.length ? { simLocations } : {}),
     ...(simOperators.length ? { simOperators } : {}),
+    ...(Object.keys(simWorkMode).length ? { simWorkMode } : {}),
+    ...(Object.keys(simReworkRatePct).length ? { simReworkRatePct } : {}),
+    ...(Object.keys(simRoutingShare).length ? { simRoutingShare } : {}),
+    ...(simFlowGroups !== undefined ? { simFlowGroups } : {}),
+    ...(simConwipPallets !== undefined ? { simConwipPallets } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
@@ -540,6 +632,14 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     };
   }), 'variant');
 
+  const flowGroups = Array.isArray(raw.flowGroups) ? cleanFlowGroups(raw.flowGroups, stationIds) : [];
+  const conwipPallets = typeof raw.conwipPallets === 'number' && Number.isFinite(raw.conwipPallets) && raw.conwipPallets >= 1
+    ? clamp(Math.floor(raw.conwipPallets), 1, 10000)
+    : undefined;
+  const dismissedSuggestions = Array.isArray(raw.dismissedSuggestions)
+    ? [...new Set(raw.dismissedSuggestions.filter((x): x is string => typeof x === 'string' && x.length > 0))]
+    : [];
+
   const project: Project = {
     id: str(raw.id) || `prj-${Date.now().toString(36)}`, name: str(raw.name, 'Imported Study'), description: str(raw.description), schemaVersion: SCHEMA_VERSION,
     videos, stations, locations, operators, operations, observations, buffers, mudaTags,
@@ -548,6 +648,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(governance ? { governance } : {}),
     ...(costing ? { costing } : {}),
     ...(variantsRaw.length ? { variants: variantsRaw } : {}),
+    ...(flowGroups.length ? { flowGroups } : {}),
+    ...(conwipPallets !== undefined ? { conwipPallets } : {}),
+    ...(dismissedSuggestions.length ? { dismissedSuggestions } : {}),
     timeUnit: oneOf(raw.timeUnit, ['sec', 'cmin', 'tmu', 'mmss'] as const, 'sec'), kaizen,
     nextTakeSeq: anchored.nextTakeSeq,
     updatedAt: safe(num(raw.updatedAt, Date.now()), Date.now()),

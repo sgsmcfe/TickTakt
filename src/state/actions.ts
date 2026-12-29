@@ -549,12 +549,30 @@ export function addMudaTag(p: Project, name: string): { project: Project; item: 
 }
 
 export function removeStation(p: Project, id: string): Project {
+  const cleanGroups = (groups?: import('../types/domain').FlowGroup[]) =>
+    groups?.map(g => ({
+      ...g,
+      branches: g.branches.map(b => ({ ...b, stationIds: b.stationIds.filter(sid => sid !== id) })).filter(b => b.stationIds.length > 0),
+    })).filter(g => g.branches.length >= 2);
+  const nextFlowGroups = cleanGroups(p.flowGroups);
+  const nextSimFlowGroups = p.kaizen.simFlowGroups ? cleanGroups(p.kaizen.simFlowGroups) : p.kaizen.simFlowGroups;
+  const nextSimWorkMode = p.kaizen.simWorkMode ? { ...p.kaizen.simWorkMode } : undefined;
+  if (nextSimWorkMode) delete nextSimWorkMode[id];
+  const nextSimRework = p.kaizen.simReworkRatePct ? { ...p.kaizen.simReworkRatePct } : undefined;
+  if (nextSimRework) delete nextSimRework[id];
   return touch({
     ...p, stations: p.stations.filter(s => s.id !== id),
     operations: p.operations.map(o => (o.defaultStationId === id ? { ...o, defaultStationId: undefined } : o)),
     observations: p.observations.map(o => (o.stationId === id ? { ...o, stationId: undefined } : o)),
     operators: p.operators.map(o => (o.defaultStationId === id ? { ...o, defaultStationId: undefined } : o)),
     layout: { ...p.layout, blocks: p.layout.blocks.filter(b => !(b.type === 'station' && b.refId === id)) },
+    ...(p.flowGroups ? { flowGroups: nextFlowGroups } : {}),
+    kaizen: {
+      ...p.kaizen,
+      ...(nextSimWorkMode ? { simWorkMode: nextSimWorkMode } : {}),
+      ...(nextSimRework ? { simReworkRatePct: nextSimRework } : {}),
+      ...(p.kaizen.simFlowGroups !== undefined ? { simFlowGroups: nextSimFlowGroups } : {}),
+    },
   });
 }
 export function removeLocation(p: Project, id: string): Project {

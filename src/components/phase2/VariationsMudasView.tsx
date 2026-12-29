@@ -6,6 +6,7 @@ import { Icon } from '../Icons';
 import { ParetoChart } from './charts';
 import { computeSimulatedPareto, findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { computeReba } from '../../engine/ergonomics';
+import { computeWelchHomogeneity } from '../../engine/topology';
 import { parseBasicMost } from '../../engine/timeFormat';
 import { primaryOperator, primaryStation, type OpStats } from '../../engine/statistics';
 import { addMudaTag, isSmedOp, sortedOps } from '../../state/actions';
@@ -61,6 +62,7 @@ export function VariationsMudasView() {
   const [kaizenMode, setKaizenMode] = useState<'grouped' | 'per_take'>('grouped');
 
   const allSortedOps = useMemo(() => sortedOps(project), [project]);
+  const welchGroups = useMemo(() => computeWelchHomogeneity(project, a), [project, a]);
   const seqByOpId = useMemo(() => {
     const map = new Map<string, number>();
     allSortedOps.forEach((o, i) => map.set(o.id, i + 1));
@@ -344,6 +346,70 @@ export function VariationsMudasView() {
           ) : <Empty>Every significant variation is explained by a Muda tag.</Empty>}
         </Card>
       </div>
+      {welchGroups.length > 0 ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card title={`Homogénéité inter-postes jumeaux (Welch — ${welchGroups.length})`} id="welch-homogeneity-panel" flush>
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="t" id="table-welch-homogeneity" data-sticky-cols="1">
+                <thead>
+                  <tr>
+                    <th>Processus lié</th>
+                    <th>Comparaison postes (Mean ± σ, N)</th>
+                    <th className="num">Δ %</th>
+                    <th className="num">p-value (Welch)</th>
+                    <th>Statut</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {welchGroups.map(g => (
+                    <tr key={g.groupId} data-welch-group={g.groupId}>
+                      <td><strong>{g.rootName}</strong></td>
+                      <td>
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          {g.ops.map(op => (
+                            <span key={op.operationId} className="tag" style={{ fontSize: 11 }}>
+                              {op.code} ({op.stationName}): {fmt(op.mean)} ± {fmt(op.std)} (n={op.n})
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="num mono" style={{ color: g.driftDetected ? 'var(--bad)' : undefined }}>
+                        {g.relDeltaPct.toFixed(1)}%
+                      </td>
+                      <td className="num mono">{g.pValue < 0.001 ? '<0.001' : g.pValue.toFixed(3)}</td>
+                      <td>
+                        <span className={`badge ${g.driftDetected ? 'warn' : 'good'}`}>
+                          {g.driftDetected ? '⚠ Dérive' : 'Homogène'}
+                        </span>
+                      </td>
+                      <td>
+                        {g.driftDetected ? (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            onClick={() => store.addPdcaAction({
+                              title: `Aligner poste jumeau ${g.rootName} (Δ ${g.relDeltaPct.toFixed(0)}%)`,
+                              source: 'muda',
+                              operationIds: [g.slowestOpId],
+                              reductionMode: 'pct',
+                              reductionValue: Math.min(40, Math.max(5, Math.round(g.relDeltaPct))),
+                              simLink: { kind: 'op_reduction', meta: `Welch p=${g.pValue.toFixed(3)}` },
+                            })}
+                          >
+                            + PDCA
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : null}
       <div style={{ height: 14 }} />
       <Card title={`Linked Muda Causes — Frequency, Mean & Total (${a.mudaGroups.length})`} id="muda-groups-panel" flush>
         {a.mudaGroups.length ? (
