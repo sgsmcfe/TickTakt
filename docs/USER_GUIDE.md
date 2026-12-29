@@ -48,6 +48,7 @@ TickTakt strictly separates shop-floor measurement from analytics and improvemen
    - **🔁 Loop ▾**: Independently controls the sequence stepped through by `Enter` / **▶ [Next step]** — defaults to **Cyclic** (independent of display filters so `Enter` never accidentally lands on off-cycle tasks), with 4 combinable scopes (*Cyclic*, *SMED only*, *Cyclic+SMED*, *All ops*), optional Station/Operator multi-select, or **Follow active display filters**.
 4. **Play the video and choose capture modes**:
    - Press `Space` (or click **▶ Play**) to start playback, set speed (`0.25×`–`4×`) on the right of the player, and step precisely with `←` / `→` (1 frame) or `Shift+←` / `Shift+→` (± 5 s).
+   - Use **Video Zoom (`1×`–`8×`)** across the main player, side-by-side **Compare**, and **PiP** viewer (`Solo` & `2×2 Grid`): scroll the mouse wheel centered on the cursor, drag to pan, double-click (`2.5×` / `1×`), click **Zone** (`Alt+Z` or `Shift+Drag`) to frame a rectangle, use the interactive bottom-right minimap, toggle **Sync** in Compare / PiP 2×2, or click **1×** to reset.
    - In the timeline bar, pick **Single** (exclusive: starting a step closes the running one) or **Parallel** (time overlapping manual/machine tasks simultaneously), toggle **Chain** (auto-starts the next loop step when a step stops) and **Auto-Pause** (pauses video when a capture stops — ON by default; turn OFF for continuous flow), and use the Zoom island (`−`, scale selector, `+`, `Fit`, `Auto`, **⌖ Follow**) to keep the playhead in view. A confirmation dialog protects open captures before switching videos or returning from Parallel to Single.
 5. **Time steps in real time (keyboard or mouse)**:
    - Click **▶ [Next step]** or press `Enter` at each transition to cycle smoothly through your **Loop**.
@@ -76,12 +77,13 @@ TickTakt strictly separates shop-floor measurement from analytics and improvemen
 | `Shift+Enter` / `Alt+S` | Stop current step without chaining |
 | `Alt+Shift+S` | Stop all open parallel captures at once |
 | `←` / `→` | Previous / next frame (`Shift` = ± 5 s) |
+| `Alt+Z` | Arm video zoom **Zone** marquee (or reset to `1×`) |
 | `Alt+0` / `Alt+1`–`9` / `Alt+O` | Auto operator routing / manual override / cycle operator |
 | `/` | Quick-Jump search to start or create any operation |
 | `Alt+X` | Split selected bar at playhead (linked segments or 2 separate takes) |
 | `Alt+M` | Tag selected bar(s) as Muda |
 | `Delete` / `Ctrl+Z` / `Ctrl+Y` | Delete selected bar(s) (with Undo) / Undo / Redo |
-| `Esc` | Close menu/popup or cancel open capture without saving |
+| `Esc` | Close menu/popup, exit Zone, or cancel open capture |
 
 ### Masking & Reusable Mudas (Downstream Integration)
 - **Masking (steady-state 2nd piece+)**: Tick **Masked** on a single observation in Lap Feed, or link an operation to a machine (`100%` or `1 every K cycles`) in the operation editor (`🔧` or **Operations & Steps**). In Yamazumi (Station & Operator views, Current & Future), masked ops appear superimposed inside the hatched machine height, remaining machine wait displays as **Machine Wait** (gray, counted in cycle time & KPIs), and any excess stacks above the machine.

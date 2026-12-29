@@ -7,6 +7,8 @@ import { computeTakt } from '../../engine/capacity';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { supportsVideoFolderPicker } from '../../storage/videoRelink';
 import { SyntheticStage } from './SyntheticStage';
+import { ZoomableVideoViewport } from '../shared/ZoomableVideoViewport';
+import { getVideoZoom, isZoomed, resetVideoZoom, setVideoZoom, useVideoZoom } from '../../utils/videoZoom';
 import { Icon } from '../Icons';
 import { tr } from '../../utils/i18n';
 
@@ -32,15 +34,68 @@ export function VideoPlayerPanel() {
   const [compareVideoId, setCompareVideoId] = useState('');
   const [compareOffsetSec, setCompareOffsetSec] = useState(0);
   const [pathDraft, setPathDraft] = useState('');
+  const [zoneMode, setZoneMode] = useState(false);
+  const [compareZoomSync, setCompareZoomSync] = useState(false);
 
   useEffect(() => {
     setPathDraft(video?.sourcePath ?? video?.fileName ?? '');
-  }, [video?.id, video?.sourcePath, video?.fileName]);
+    setZoneMode(false);
+  }, [video?.id, video?.sourcePath, video?.fileName, isLive]);
 
   const otherVideos = realVideos.filter(v => v.id !== video?.id);
   const cmpVideo = !isLive && comparing ? (otherVideos.find(v => v.id === compareVideoId) ?? otherVideos[0]) : undefined;
   const cmpUrl = cmpVideo ? ui.videoUrls[cmpVideo.id] : undefined;
   const cmpTime = Math.max(0, m.time + compareOffsetSec);
+
+  const mainZoomKey = video ? `main:${video.id}` : 'main:none';
+  const cmpZoomKey = cmpVideo ? `cmp:${cmpVideo.id}` : 'cmp:none';
+  const mainZoom = useVideoZoom(mainZoomKey);
+  const cmpZoom = useVideoZoom(cmpZoomKey);
+  const canZoomMain = !isLive && !!video && (synthetic || !!url);
+  const mainZoomed = isZoomed(mainZoom);
+  const cmpZoomed = !isLive && comparing && !!cmpVideo && isZoomed(cmpZoom);
+  const anyZoomed = mainZoomed || cmpZoomed;
+  const compareSyncKeys = !isLive && comparing && cmpVideo && compareZoomSync ? [mainZoomKey, cmpZoomKey] : undefined;
+
+  const toggleCompareZoomSync = () => {
+    setCompareZoomSync(prev => {
+      const next = !prev;
+      if (next && cmpVideo) {
+        const mz = getVideoZoom(mainZoomKey);
+        const cz = getVideoZoom(cmpZoomKey);
+        if (isZoomed(mz)) setVideoZoom(cmpZoomKey, mz);
+        else if (isZoomed(cz)) setVideoZoom(mainZoomKey, cz);
+      }
+      return next;
+    });
+  };
+
+  const resetAllZooms = () => {
+    const keys = [mainZoomKey, ...(comparing && cmpVideo ? [cmpZoomKey] : [])];
+    resetVideoZoom(keys);
+    setZoneMode(false);
+  };
+
+  useEffect(() => {
+    const onHotkey = () => {
+      if (!canZoomMain) return;
+      const mz = getVideoZoom(mainZoomKey);
+      const cz = comparing && cmpVideo ? getVideoZoom(cmpZoomKey) : undefined;
+      if (isZoomed(mz) || (cz && isZoomed(cz))) {
+        resetVideoZoom([mainZoomKey, ...(comparing && cmpVideo ? [cmpZoomKey] : [])]);
+        setZoneMode(false);
+      } else {
+        setZoneMode(z => !z);
+      }
+    };
+    const onEsc = () => setZoneMode(false);
+    window.addEventListener('ticktakt:video-zoom-hotkey', onHotkey);
+    window.addEventListener('ticktakt:video-zoom-escape', onEsc);
+    return () => {
+      window.removeEventListener('ticktakt:video-zoom-hotkey', onHotkey);
+      window.removeEventListener('ticktakt:video-zoom-escape', onEsc);
+    };
+  }, [canZoomMain, mainZoomKey, cmpZoomKey, comparing, cmpVideo]);
 
   useEffect(() => {
     if (isLive) {
@@ -113,6 +168,21 @@ export function VideoPlayerPanel() {
     },
     onClose: () => store.setUiFlag({ videoPopout: 'docked' }),
   });
+
+  useEffect(() => {
+    const win = popoutHost?.ownerDocument?.defaultView;
+    if (!win || !canZoomMain) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'z' || e.key === 'Z' || e.key === 'Ω' || e.key === 'Â')) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('ticktakt:video-zoom-hotkey'));
+      } else if (e.key === 'Escape') {
+        setZoneMode(false);
+      }
+    };
+    win.addEventListener('keydown', onKey);
+    return () => win.removeEventListener('keydown', onKey);
+  }, [popoutHost, canZoomMain]);
 
   const curCap = store.getActiveOperatorCapture();
   const curCapOp = curCap ? project.operations.find(o => o.id === curCap.operationId) : undefined;
@@ -234,11 +304,21 @@ export function VideoPlayerPanel() {
             </div>
             <p className="small" style={{ color: 'var(--transport-muted)', margin: 0 }}>{tr(lang, 'p1.empty.privacy')}</p>
           </div>
-        ) : synthetic ? (
-          <SyntheticStage project={project} time={m.time} videoId={video.id} />
-        ) : url ? (
-          <video key={video.id} ref={vref} src={url} id="video-el" playsInline preload="auto" onClick={() => store.media.toggle()}
-            onLoadedMetadata={e => store.setVideoDuration(video.id, e.currentTarget.duration)} />
+        ) : synthetic || url ? (
+          <ZoomableVideoViewport
+            id="video-zoom-stage"
+            zoomKey={mainZoomKey}
+            syncKeys={compareSyncKeys}
+            zoneMode={zoneMode}
+            onZoneModeDone={() => setZoneMode(false)}
+          >
+            {synthetic ? (
+              <SyntheticStage project={project} time={m.time} videoId={video.id} />
+            ) : (
+              <video key={video.id} ref={vref} src={url} id="video-el" playsInline preload="auto" onClick={() => store.media.toggle()}
+                onLoadedMetadata={e => store.setVideoDuration(video.id, e.currentTarget.duration)} />
+            )}
+          </ZoomableVideoViewport>
         ) : (
           <div className="empty" style={{ color: 'var(--transport-text)', gap: 8 }} id="relink-prompt">
             <p style={{ margin: 0 }}>
@@ -334,10 +414,20 @@ export function VideoPlayerPanel() {
             <span className="badge" style={{ position: 'absolute', bottom: 6, left: 6, zIndex: 2, background: 'rgba(22,21,18,.88)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
               Compare: {cmpVideo.name} ({timecode(cmpTime)})
             </span>
-            {cmpVideo.isSyntheticDemo ? (
-              <SyntheticStage project={project} time={cmpTime} videoId={cmpVideo.id} />
-            ) : cmpUrl ? (
-              <video key={cmpVideo.id} ref={cmpRef} src={cmpUrl} muted playsInline style={{ maxWidth: '100%', maxHeight: '100%' }} />
+            {cmpVideo.isSyntheticDemo || cmpUrl ? (
+              <ZoomableVideoViewport
+                id="compare-zoom-stage"
+                zoomKey={cmpZoomKey}
+                syncKeys={compareSyncKeys}
+                zoneMode={zoneMode}
+                onZoneModeDone={() => setZoneMode(false)}
+              >
+                {cmpVideo.isSyntheticDemo ? (
+                  <SyntheticStage project={project} time={cmpTime} videoId={cmpVideo.id} />
+                ) : (
+                  <video key={cmpVideo.id} ref={cmpRef} src={cmpUrl} muted playsInline style={{ maxWidth: '100%', maxHeight: '100%' }} />
+                )}
+              </ZoomableVideoViewport>
             ) : (
               <span className="small" style={{ color: 'var(--transport-muted)', padding: 12, textAlign: 'center' }}>
                 Relink "{cmpVideo.fileName}" to preview side-by-side.
@@ -394,6 +484,16 @@ export function VideoPlayerPanel() {
               <label className="row small" style={{ gap: 4 }}>Δt
                 <input type="number" step="0.5" style={{ width: 58 }} aria-label="Comparison offset seconds" value={compareOffsetSec} onChange={e => setCompareOffsetSec(Number(e.target.value) || 0)} />s
               </label>
+              <button
+                type="button"
+                className={`btn sm ${compareZoomSync ? 'on' : ''}`}
+                id="btn-compare-zoom-sync"
+                aria-pressed={compareZoomSync}
+                onClick={toggleCompareZoomSync}
+                data-tip={fr ? 'Synchroniser le zoom et le déplacement entre les 2 vidéos' : 'Synchronize zoom and pan across both videos'}
+              >
+                <Icon name="link" size={12} /> {fr ? 'Synchro' : 'Sync'}
+              </button>
             </>
           ) : null}
         </div>
@@ -428,6 +528,42 @@ export function VideoPlayerPanel() {
               <span className="mono transport-tc" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
             </div>
             <div className="transport-right">
+              {canZoomMain ? (
+                <div className="video-zoom-controls">
+                  <button
+                    type="button"
+                    className={`btn sm ${zoneMode ? 'on' : ''}`}
+                    id="btn-video-zoom-zone"
+                    aria-pressed={zoneMode}
+                    aria-label={fr ? 'Tracer une zone de zoom (Alt+Z ou Maj+Glisser)' : 'Draw zoom region (Alt+Z or Shift+Drag)'}
+                    data-tip={fr ? 'Tracer une zone de zoom (Alt+Z ou Maj+Glisser)' : 'Draw zoom region (Alt+Z or Shift+Drag)'}
+                    onClick={() => setZoneMode(z => !z)}
+                  >
+                    <Icon name="search" size={12} /> Zone
+                  </button>
+                  <span
+                    className={`video-zoom-badge mono ${anyZoomed ? 'on' : ''}`}
+                    id="video-zoom-badge"
+                    title={fr ? 'Niveau de zoom vidéo (molette ou double-clic)' : 'Video zoom level (wheel or double-click)'}
+                  >
+                    {comparing && !compareZoomSync && cmpZoomed
+                      ? `${mainZoom.scale.toFixed(1)}×·${cmpZoom.scale.toFixed(1)}×`
+                      : `${mainZoom.scale.toFixed(1)}×`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm mono"
+                    id="btn-video-zoom-reset"
+                    style={{ minWidth: 28 }}
+                    disabled={!anyZoomed}
+                    aria-label={fr ? 'Réinitialiser le zoom à 1× (Alt+Z)' : 'Reset zoom to 1× (Alt+Z)'}
+                    data-tip={fr ? 'Réinitialiser le zoom à 1× (Alt+Z)' : 'Reset zoom to 1× (Alt+Z)'}
+                    onClick={resetAllZooms}
+                  >
+                    1×
+                  </button>
+                </div>
+              ) : null}
               <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
                 {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
               </select>

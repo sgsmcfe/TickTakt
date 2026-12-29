@@ -61,6 +61,13 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
         return true;
       }
     }
+    if (k === 'z' || k === 'Z' || k === 'Ω' || k === 'Â') {
+      const activeSrc = store.state.project.videos.find(v => v.id === store.state.ui.activeVideoId);
+      if (!activeSrc?.isLiveStopwatch && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ticktakt:video-zoom-hotkey'));
+        return true;
+      }
+    }
     return false;
   }
   if (e.ctrlKey || e.metaKey) return false;
@@ -89,6 +96,10 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   const letterIdx = opIndexFromKey(k);
   if (letterIdx >= 0) { store.toggleByIndex(letterIdx); return true; }
   if (k === 'Escape') {
+    if (typeof document !== 'undefined' && document.querySelector('[data-zoom-zone-active="true"]')) {
+      window.dispatchEvent(new CustomEvent('ticktakt:video-zoom-escape'));
+      return true;
+    }
     if (store.state.ui.editingOpId) { store.setUiFlag({ editingOpId: undefined }); return true; }
     if (store.state.ui.obsPopupOpen) { store.setUiFlag({ obsPopupOpen: false }); return true; }
     store.cancelCaptures();
