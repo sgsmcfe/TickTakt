@@ -83,8 +83,8 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#btn-collapse')!);
     expect(store.state.ui.prefs.sidebarCollapsed).toBe(true);
   }, 15000);
-  it('opens PiP from Variations unexplained spikes and tagging a Muda removes the spike', () => {
-    const { container } = mountApp();
+  it('opens PiP from Variations unexplained spikes and supports multi-occurrence MudaEntryEditor', () => {
+    const { store, container } = mountApp();
     fireEvent.click(container.querySelector('#nav-variations')!);
     const spikesBefore = Number(container.querySelector('#kpi-spikes .v')!.textContent);
     expect(spikesBefore).toBeGreaterThan(0);
@@ -92,12 +92,27 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     const watchBtn = within(container.querySelector('#table-spikes')!).getAllByText(/Watch & tag/i)[0]!;
     fireEvent.click(watchBtn);
     expect(container.querySelector('#pip-modal')).not.toBeNull();
+    const activeObsId = store.state.ui.pip?.obsId;
+    expect(activeObsId).toBeTruthy();
 
-    // Tag Motion muda inside PiP
-    const motionChip = within(container.querySelector('#pip-muda')!).getByText('Motion');
-    fireEvent.click(motionChip);
+    // Tag Motion muda inside PiP via Concept A2 combobox
+    const searchIn = container.querySelector('#pip-muda-search') as HTMLInputElement;
+    expect(searchIn).not.toBeNull();
+    fireEvent.focus(searchIn);
+    fireEvent.click(within(container.querySelector('#pip-muda')!).getByText('Motion'));
     const spikesAfter = Number(container.querySelector('#kpi-spikes .v')!.textContent);
     expect(spikesAfter).toBe(spikesBefore - 1);
+
+    // Add a 2nd occurrence of the same Motion Muda with a distinct note
+    fireEvent.focus(searchIn);
+    fireEvent.change(searchIn, { target: { value: 'Outil éloigné' } });
+    fireEvent.click(within(container.querySelector('#pip-muda')!).getByText('Motion'));
+
+    const durList = container.querySelector('#pip-muda-durations')!;
+    expect(durList.querySelectorAll('[data-muda-entry]').length).toBe(2);
+    const updatedObs = store.state.project.observations.find(o => o.id === activeObsId)!;
+    expect(updatedObs.mudaEntries?.length).toBe(2);
+    expect(updatedObs.mudaEntries?.[1]?.note).toBe('Outil éloigné');
 
     fireEvent.click(container.querySelector('#pip-close')!);
     expect(container.querySelector('#pip-modal')).toBeNull();

@@ -849,6 +849,7 @@ try {
 
     await step(10, 'Tag Muda inside PiP and verify spike count drops by 1', async () => {
       const before = Number(await page.textContent('#kpi-spikes .v'));
+      await page.locator('#pip-muda-search').focus();
       await page.locator('#pip-muda button:has-text("Motion")').click();
       const after = Number(await page.textContent('#kpi-spikes .v'));
       assert(after === before - 1, `Expected spikes to drop from ${before} to ${before - 1}, got ${after}`);

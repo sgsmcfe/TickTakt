@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
-import { analyze, resolveObsMudaNote, type Analysis } from '../../engine/statistics';
+import { analyze, getDeclaredMudaPresets, resolveObsMudaEntries, type Analysis } from '../../engine/statistics';
 import type { Observation, Project } from '../../types/domain';
 import type { PipClip, PipFilterMode } from '../../state/StudyStore';
 import { formatTime, timecode } from '../../engine/timeFormat';
 import { SyntheticStage } from '../phase1/SyntheticStage';
-import { DeclaredMudaPicker } from '../phase1/SmartInspectorPanel';
+import { MudaEntryEditor } from '../phase1/MudaEntryEditor';
 import { ZoomableVideoViewport } from '../shared/ZoomableVideoViewport';
 import { getVideoZoom, isZoomed, resetVideoZoom, setVideoZoom, subscribeVideoZoom } from '../../utils/videoZoom';
 import { Icon } from '../Icons';
@@ -149,6 +149,7 @@ function PipClipStage({
 /** Floating multi-clip Picture-in-Picture player with Solo / 2x2 Grid, LRT cluster filter, unique take anchors & Muda+Note reuse. */
 export function PipVideoModal() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const a = useAnalysis();
   const pip = ui.pip;
   const [viewMode, setViewMode] = useState<'solo' | 'grid'>('solo');
@@ -157,9 +158,11 @@ export function PipVideoModal() {
   const [currentVideoOnly, setCurrentVideoOnly] = useState(false);
   const [pipZoneMode, setPipZoneMode] = useState(false);
   const [pipZoomSync, setPipZoomSync] = useState(false);
+  const [pipMudaSignal, setPipMudaSignal] = useState(0);
   const [, setZoomTick] = useState(0);
 
   useEffect(() => subscribeVideoZoom(() => setZoomTick(t => t + 1)), []);
+  const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
 
   const vidOrder = useMemo(() => new Map(project.videos.map((v, i) => [v.id, i])), [project.videos]);
   const statMap = useMemo(() => {
@@ -246,7 +249,7 @@ export function PipVideoModal() {
     if (visibleTakes.length <= 1) setViewMode('solo');
   }, [pip?.operationId, pip?.obsIds?.length, pip?.filter, visibleTakes.length]);
 
-  const pipKeyRef = useRef({ active: false, canZoom: false, anyZoomed: false, resetKeys: [] as string[] });
+  const pipKeyRef = useRef({ active: false, canZoom: false, anyZoomed: false, resetKeys: [] as string[], hasActiveObs: false });
 
   useEffect(() => {
     if (!pip) return;
@@ -265,6 +268,11 @@ export function PipVideoModal() {
         } else {
           setPipZoneMode(z => !z);
         }
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'm' || e.key === 'M' || e.key === 'µ')) {
+        if (!cur.hasActiveObs) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setPipMudaSignal(s => s + 1);
       } else if (e.key === 'Escape' && pipZoneMode) {
         e.preventDefault();
         e.stopPropagation();
@@ -287,6 +295,10 @@ export function PipVideoModal() {
     ? project.observations.filter(o => o.operationId === activeObs.operationId && !o.excluded).length
     : 0;
   const activeStat = activeObs ? statMap.get(activeObs.id) : undefined;
+  const activeOpLrt = activeObs ? a.ops[activeObs.operationId]?.lrt : undefined;
+  const activeObsDelta = activeObs && activeOpLrt !== undefined
+    ? Math.max(0, (activeObs.endSec - activeObs.startSec) - activeOpLrt * Math.max(1, activeObs.batchSize))
+    : undefined;
   const multi = visibleTakes.length > 1;
   const effectiveGrid = multi && viewMode === 'grid';
   const totalPages = Math.max(1, Math.ceil(visibleTakes.length / 4));
@@ -302,7 +314,7 @@ export function PipVideoModal() {
     ? gridZoomKeys.some(k => isZoomed(getVideoZoom(k)))
     : isZoomed(activeZoom);
   const canPipZoom = !activeVideo?.isLiveStopwatch;
-  pipKeyRef.current = { active: true, canZoom: canPipZoom, anyZoomed: anyPipZoomed, resetKeys: pipResetKeys };
+  pipKeyRef.current = { active: true, canZoom: canPipZoom, anyZoomed: anyPipZoomed, resetKeys: pipResetKeys, hasActiveObs: !!activeObs };
 
   const togglePipZoomSync = () => {
     setPipZoomSync(prev => {
@@ -504,7 +516,8 @@ export function PipVideoModal() {
                 const vName = project.videos.find(v => v.id === take.videoId)?.name ?? take.videoId;
                 const dur = Math.max(0, take.endSec - take.startSec);
                 const isSel = take.id === activeObs?.id;
-                const noteTxt = take.kaizenNote || take.mudaTagIds.map(id => resolveObsMudaNote(take, id)).filter(Boolean).join(' · ');
+                const entryNotes = resolveObsMudaEntries(take).map(e => (e.note ?? '').trim()).filter(Boolean).join(' · ');
+                const noteTxt = entryNotes || take.kaizenNote;
                 return (
                   <button key={take.id} type="button" data-pip-take={take.id} className={`pip-take-row ${isSel ? 'on' : ''}`}
                     onClick={() => selectTake(take)}>
@@ -522,49 +535,35 @@ export function PipVideoModal() {
         ) : null}
 
         {activeObs ? (
-          <div style={{ padding: 8 }} className="col">
+          <div style={{ padding: 8, gap: 6 }} className="col">
             <div className="row">
-              <span className="small muted grow">Quick Muda tag ({(activeObs.endSec - activeObs.startSec).toFixed(1)} s)</span>
+              <span className="small muted grow">
+                {lang === 'fr' ? 'Déclaration Muda' : 'Muda declaration'} ({(activeObs.endSec - activeObs.startSec).toFixed(1)} s)
+              </span>
               {activeStat?.inLrtCluster ? <span className="badge good">★ Cluster LRT</span> : null}
             </div>
-            <div className="row wrap" id="pip-muda">
-              {project.mudaTags.map(m => (
-                <button key={m.id} className={`chip ${activeObs.mudaTagIds.includes(m.id) ? 'on' : ''}`} onClick={() => store.toggleMuda(activeObs.id, m.id)}>
-                  <span className="dot" style={{ background: m.color }} />{m.name}
-                </button>
-              ))}
-            </div>
-            <DeclaredMudaPicker
-              id="pip-reuse-mudas"
-              project={project}
-              targetObs={[activeObs]}
-              onToggle={pr => store.toggleDeclaredMudaNote([activeObs.id], pr)}
-              label="♻ Mudas & notes déclarés :"
+            <MudaEntryEditor
+              key={activeObs.id}
+              o={activeObs}
+              mudaTags={project.mudaTags}
+              declaredPresets={declaredPresets}
+              deltaSec={activeObsDelta}
+              expanded
+              idPrefix="pip"
+              lang={lang}
+              openPickerSignal={pipMudaSignal}
+              onAddEntry={(oid, entry) => store.addObsMudaEntry(oid, entry)}
+              onUpdateEntry={(oid, eid, patch) => store.updateObsMudaEntry(oid, eid, patch)}
+              onRemoveEntry={(oid, eid) => store.removeObsMudaEntry(oid, eid)}
+              onAddCustomType={name => store.addCustomMudaType(name)}
             />
-            {activeObs.mudaTagIds.length ? (
-              <div className="col" style={{ gap: 4 }}>
-                {activeObs.mudaTagIds.map(mid => {
-                  const tag = project.mudaTags.find(x => x.id === mid);
-                  const dur = Math.max(0, activeObs.endSec - activeObs.startSec);
-                  return (
-                    <div key={mid} className="row wrap small" style={{ gap: 4 }}>
-                      <span className="dot" style={{ background: tag?.color ?? 'var(--muda)' }} />
-                      <span style={{ fontWeight: 600, minWidth: 68 }}>{tag?.name ?? mid}</span>
-                      <input type="text" className="grow" style={{ minWidth: 96 }} placeholder="Note / cause…"
-                        aria-label={`PiP Muda note ${tag?.name ?? mid}`}
-                        value={resolveObsMudaNote(activeObs, mid)}
-                        onChange={e => store.setMudaNote(activeObs.id, mid, e.target.value)} />
-                      <input type="number" min={0} max={+dur.toFixed(2)} step="0.1" style={{ width: 62 }} placeholder="auto"
-                        aria-label={`PiP Muda duration ${tag?.name ?? mid}`}
-                        value={activeObs.mudaDurations?.[mid] ?? ''}
-                        onChange={e => store.setMudaDuration(activeObs.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
-                      <span className="muted">s</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            <input type="text" aria-label="PiP Kaizen note" placeholder="Kaizen note" value={activeObs.kaizenNote} onChange={e => store.editObs(activeObs.id, { kaizenNote: e.target.value })} />
+            <input
+              type="text"
+              aria-label="PiP Kaizen note"
+              placeholder={lang === 'fr' ? 'Note Kaizen / idée d’amélioration…' : 'Kaizen note / improvement idea…'}
+              value={activeObs.kaizenNote}
+              onChange={e => store.editObs(activeObs.id, { kaizenNote: e.target.value })}
+            />
           </div>
         ) : null}
       </div>
