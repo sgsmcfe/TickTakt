@@ -35,6 +35,7 @@ export interface VsmBuffer {
   baselineWip: number;
   wip: number;
   waitSec: number;
+  branchShare?: number;
   overflow: boolean;
   isSim?: boolean;
   isModified?: boolean;
@@ -252,6 +253,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
       baselineWip,
       wip: effWip,
       waitSec: effWip * (paceSec / branchShare),
+      branchShare,
       overflow: b.maxCapacity > 0 && overflowCheckVal > b.maxCapacity,
       ...(entry.isSimAdded ? { isSim: true } : {}),
       ...(entry.isSimModified ? { isModified: true } : {}),
@@ -352,9 +354,9 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
   const evalDagPath = (wipValue: (pb: VsmBuffer) => number) => {
     const edgeWait = (u: number, v: number) => placed
       .filter(pb => pb.afterBoxIndex === u && (pb.toBoxIndex === undefined || pb.toBoxIndex === v))
-      .reduce((s, pb) => s + wipValue(pb) * paceSec, 0);
+      .reduce((s, pb) => s + wipValue(pb) * (paceSec / (pb.branchShare ?? 1)), 0);
     const sinkWait = (u: number) => (outList[u]!.length === 0
-      ? placed.filter(pb => pb.afterBoxIndex === u).reduce((s, pb) => s + wipValue(pb) * paceSec, 0)
+      ? placed.filter(pb => pb.afterBoxIndex === u).reduce((s, pb) => s + wipValue(pb) * (paceSec / (pb.branchShare ?? 1)), 0)
       : 0);
 
     const bestEnd = new Array<number>(nBoxes).fill(0);

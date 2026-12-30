@@ -154,7 +154,8 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     isShared: boolean;
   }
   const machineLaneByOp = new Map<string, string>();
-  const parallelMachHost = new Map<string, { hostId: string; ratio: number }>();
+  const machClusterRoot = new Map<string, string>();
+  const clusterMembersByRoot = new Map<string, string[]>();
   const maskedTaskList: PlannedMaskedTask[] = [];
   const opDurMap = new Map<string, number>();
   const opKeyMap = new Map<string, string>();
@@ -175,29 +176,40 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
   }
 
   if (!disableMasking) {
-    // Resolve parallel MACHINE // MACHINE on same lane (cycle-safe root host)
-    for (const op of cyclicOrdered) {
-      if (k?.eliminateMuda && op.category === 'MUDA') continue;
-      if (op.category !== 'MACHINE') continue;
+    // Union-Find over cyclic MACHINE ops on the same lane linked by resolveOpMasking
+    const machOps = cyclicOrdered.filter(o => o.category === 'MACHINE');
+    const ufParent = new Map<string, string>(machOps.map(o => [o.id, o.id]));
+    const ufFind = (x: string): string => {
+      let r = x;
+      while (ufParent.get(r) !== r) r = ufParent.get(r)!;
+      let c = x;
+      while (c !== r) { const nxt = ufParent.get(c)!; ufParent.set(c, r); c = nxt; }
+      return r;
+    };
+    const ufUnion = (a: string, b: string) => {
+      const ra = ufFind(a); const rb = ufFind(b);
+      if (ra !== rb) ufParent.set(rb, ra);
+    };
+    for (const op of machOps) {
       const key = opKeyMap.get(op.id)!;
       const mCfg = resolveOpMasking(project, op, future);
-      if (!mCfg) continue;
-      const firstSameLane = mCfg.machineOpIds.find(mid => machineLaneByOp.get(mid) === key);
-      if (!firstSameLane) continue;
-      const seen = new Set<string>([op.id]);
-      let root = firstSameLane;
-      while (true) {
-        if (seen.has(root)) { root = ''; break; }
-        seen.add(root);
-        const rOp = opById.get(root);
-        const rCfg = rOp ? resolveOpMasking(project, rOp, future) : undefined;
-        const next = rCfg?.machineOpIds.find(mid => machineLaneByOp.get(mid) === key);
-        if (!next) break;
-        root = next;
+      if (!mCfg || mCfg.ratio <= EPS) continue;
+      for (const mid of mCfg.machineOpIds) {
+        if (machineLaneByOp.get(mid) === key) ufUnion(op.id, mid);
       }
-      if (root && root !== op.id) {
-        parallelMachHost.set(op.id, { hostId: root, ratio: mCfg.ratio });
-      }
+    }
+    const comps = new Map<string, string[]>();
+    for (const op of machOps) {
+      const r = ufFind(op.id);
+      const list = comps.get(r) ?? [];
+      list.push(op.id);
+      comps.set(r, list);
+    }
+    for (const comp of comps.values()) {
+      if (comp.length < 2) continue;
+      const firstId = comp[0]!;
+      clusterMembersByRoot.set(firstId, comp);
+      for (const mid of comp) machClusterRoot.set(mid, firstId);
     }
 
     for (const op of cyclicOrdered) {
@@ -213,8 +225,8 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
       const targetMachineIds: string[] = [];
       for (const mid of mCfg.machineOpIds) {
         if (machineLaneByOp.get(mid) !== key) continue;
-        const host = parallelMachHost.get(mid)?.hostId ?? mid;
-        if (!targetMachineIds.includes(host)) targetMachineIds.push(host);
+        const root = machClusterRoot.get(mid) ?? mid;
+        if (!targetMachineIds.includes(root)) targetMachineIds.push(root);
       }
       if (targetMachineIds.length === 0) continue;
       const ratio = clamp(mCfg.ratio, 0, 1);
@@ -269,15 +281,15 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const { predReady, waitForOpId, decoupledByBuffer } = resolvePredReady(op);
 
     if (op.category === 'MACHINE') {
-      const parHost = parallelMachHost.get(op.id);
-      if (parHost) {
-        const hostStart = opStart.get(parHost.hostId) ?? Math.max(clocks.get(key) ?? 0, predReady);
-        const start = Math.max(hostStart, predReady);
+      const cRoot = machClusterRoot.get(op.id);
+      if (cRoot && cRoot !== op.id) {
+        const rootStart = opStart.get(cRoot) ?? Math.max(clocks.get(key) ?? 0, predReady);
+        const start = Math.max(rootStart, predReady);
         const machEnd = start + dur;
-        const hostOp = opById.get(parHost.hostId);
+        const rootOp = opById.get(cRoot);
         lane.items.push({
           operationId: op.id, start, end: machEnd, category: 'MACHINE', machine: true, masked: true, shared: isShared,
-          ...(hostOp ? { labelSuffix: `// ${hostOp.name}` } : {}),
+          ...(rootOp ? { labelSuffix: `// ${rootOp.name}` } : {}),
           ...(decoupledByBuffer ? { decoupledByBuffer } : {}),
         });
         opStart.set(op.id, start);
@@ -291,6 +303,9 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
       const waitSec = start > clock + EPS ? start - clock : 0;
       if (waitSec > 0) totalWaitSec += waitSec;
       const machEnd = start + dur;
+      const members = clusterMembersByRoot.get(op.id);
+      const clusterMaxDur = members ? Math.max(...members.map(mid => opDurMap.get(mid) ?? 0)) : dur;
+      const clusterWindowEnd = start + clusterMaxDur;
       lane.items.push({
         operationId: op.id, start, end: machEnd, category: 'MACHINE', machine: true, shared: isShared,
         ...(waitSec > 0 ? { waitSec, waitForOpId } : {}),
@@ -298,14 +313,14 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
       });
       opStart.set(op.id, start);
 
-      // Cascade masked manual tasks inside [start, machEnd]
+      // Cascade masked manual tasks inside [start, clusterWindowEnd]
       let mCursor = start;
       for (const mt of maskedTaskList) {
         if (mt.laneKey !== key || mt.remainingDur <= EPS || !mt.targetMachineIds.includes(op.id)) continue;
         const mInfo = resolvePredReady(mt.op, op.id);
         const mStart = Math.max(mCursor, mInfo.predReady);
         const isLastTarget = mt.targetMachineIds[mt.targetMachineIds.length - 1] === op.id;
-        const capLeft = Math.max(0, machEnd - mStart);
+        const capLeft = Math.max(0, clusterWindowEnd - mStart);
         const alloc = isLastTarget ? mt.remainingDur : Math.min(mt.remainingDur, capLeft);
         if (alloc <= EPS) continue;
         const mEnd = mStart + alloc;

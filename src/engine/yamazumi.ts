@@ -67,6 +67,8 @@ export interface YamBar {
   variantMinTotal?: number; variantMaxTotal?: number; peakVariantCode?: string;
   /** Optional local Stepped Takt (e.g. Takt / flowShare) when branchBasis === 'local'. */
   localTaktSec?: number;
+  /** Effective OU branch flow share (< 1) when branchBasis === 'piece'. */
+  flowShare?: number;
   /** Parent station ID when rendered as side-by-side multi_manned (Bi-Face) operator sub-bars. */
   multiMannedStationId?: string;
 }
@@ -469,12 +471,34 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       if (comp.length < 2) continue;
       const host = comp.find(o => !outRatioByMach.has(o.id)) ?? comp[0]!;
       const hostMw = machineTimeByOp.get(host.id)!;
+      const compIdSet = new Set(comp.map(m => m.id));
+      const compStations = new Set(comp.map(m => primaryStation(project, m)).filter(Boolean));
+      const isMultiStationOpView = opts.view === 'operator' && compStations.size >= 2;
       let envelopeSec = 0;
       const members: { operationId: string; sec: number; label: string }[] = [];
       for (const m of comp) {
         const mw = machineTimeByOp.get(m.id)!;
         const ratio = m.id === host.id ? 1 : (outRatioByMach.get(m.id) ?? 1);
-        const parSpan = mw.rawSec * ratio;
+        let extraSeqSec = 0;
+        if (isMultiStationOpView) {
+          const stM = primaryStation(project, m);
+          if (stM) {
+            for (const mop of sorted) {
+              if (mop.scope !== 'cyclic' || mop.category === 'MACHINE') continue;
+              if (k?.eliminateMuda && mop.category === 'MUDA') continue;
+              if (barKeyForOp(mop) !== mw.barKey) continue;
+              if (primaryStation(project, mop) !== stM) continue;
+              const mCfgMop = resolveOpMasking(project, mop, !!k);
+              if (!mCfgMop || mCfgMop.ratio <= EPS) continue;
+              if (mCfgMop.machineOpIds.includes(m.id)) continue;
+              if (!mCfgMop.machineOpIds.some(mid => compIdSet.has(mid))) continue;
+              const prevM = computeOpKaizen(project, mop, opts.metric, analysis, !!k);
+              const parM = parallelNForOp(mop, mw.barKey);
+              extraSeqSec += (prevM.afterBase * flowMultForOp(mop) * variantMult(mop.id)) / Math.max(1, parM);
+            }
+          }
+        }
+        const parSpan = mw.rawSec * ratio + extraSeqSec;
         if (parSpan > envelopeSec) envelopeSec = parSpan;
         members.push({ operationId: m.id, sec: parSpan, label: m.name });
       }
@@ -494,6 +518,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       }
     }
   }
+  const barFlowShares = new Map<string, Set<number>>();
   // Identify which machines have at least one masked manual op (or parallel machine) on the same bar
   const machinesWithMasked = new Set<string>();
   for (const op of sorted) {
@@ -541,6 +566,11 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
     const vm = variantMult(op.id);
     const flowMult = flowMultForOp(op);
+    if (!sc && opts.branchBasis !== 'local' && !isOff && flowMult < 0.999) {
+      const set = barFlowShares.get(key) ?? new Set<number>();
+      set.add(+flowMult.toFixed(4));
+      barFlowShares.set(key, set);
+    }
     if (!sc && opts.branchBasis === 'local' && !isOff) {
       const localMult = topo.opLocalTaktMult[op.id] ?? 1;
       if (Math.abs(localMult - 1) > EPS) {
@@ -748,6 +778,11 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     }
     b.manual = b.va + b.nnva + b.muda + b.offCycle + b.maskedManual;
     b.total = b.va + b.nnva + b.muda + b.machine + b.offCycle + b.variation + (b.maskedVariationOverflow ?? 0);
+    const fsSet = barFlowShares.get(b.key);
+    if (!sc && opts.branchBasis !== 'local' && fsSet && fsSet.size === 1) {
+      const fs = [...fsSet][0]!;
+      if (fs > 0 && fs < 0.999) b.flowShare = fs;
+    }
     if (hasVariants) {
       const vLoads = barVarLoads.get(b.key);
       if (vLoads && vLoads.length) {
@@ -834,8 +869,8 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const manualAll = list.reduce((s, b) => s + b.manual, 0);
   const baseAll = list.reduce((s, b) => s + b.va + b.nnva + b.muda + b.machine + b.offCycle, 0);
   const headRaw = taktSec > 0 ? manualAll / taktSec : 0;
-  const useTopoBottleneck = !sc && topo.hasNonTrivialTopology && opts.branchBasis !== 'local' && (topo.flowGroups.length > 0 || topo.conwipPallets !== undefined || multiMannedSplitStations.size > 0);
-  const reportedBottleneck = useTopoBottleneck && topo.effectiveBottleneckSec > EPS ? topo.effectiveBottleneckSec : (bottleneck?.total ?? 0);
+  const useTopoBottleneck = !sc && opts.metric === 'lrt' && topo.hasNonTrivialTopology && opts.branchBasis !== 'local' && (topo.flowGroups.length > 0 || topo.conwipPallets !== undefined || multiMannedSplitStations.size > 0);
+  const reportedBottleneck = useTopoBottleneck && topo.effectiveBottleneckSec > EPS ? Math.max(topo.effectiveBottleneckSec, bottleneck?.total ?? 0) : (bottleneck?.total ?? 0);
   const barsOver = taktSec > 0 ? core.filter(b => {
     const refTakt = opts.branchBasis === 'local' && b.localTaktSec ? b.localTaktSec : taktSec;
     return b.total > refTakt + EPS;

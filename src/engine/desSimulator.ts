@@ -316,7 +316,7 @@ function buildDesTopology(
     const match = rawBuffers.find(b => b.fromStationId === fromId && b.toStationId === toId);
     edges.push({
       id: match?.id ?? `edge-${fromId}-${toId}`,
-      name: match?.name ?? `${fromId} → ${toId}`,
+      name: match?.name ?? `${stationById.get(fromId)?.name ?? fromId} → ${stationById.get(toId)?.name ?? toId}`,
       fromStationId: fromId,
       toStationId: toId,
       capacity: findEdgeCapacity(fromId, toId),

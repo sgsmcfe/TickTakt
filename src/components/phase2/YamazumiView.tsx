@@ -205,8 +205,19 @@ export function YamazumiView() {
         <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
       </div>
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
-        actions={(activeScenario || totalMachineWait > 0.01 || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
+        actions={(hasOrFlow || activeScenario || totalMachineWait > 0.01 || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
           <div className="row wrap" style={{ gap: 6 }}>
+            {hasOrFlow ? (
+              <span
+                className={`badge ${branchBasis === 'piece' ? 'warn' : 'info'}`}
+                id="badge-yam-branch-basis"
+                title={branchBasis === 'piece'
+                  ? 'Mode Base pièce : chaque opération sur branche parallèle OU est pondérée par sa part de flux (ex. ÷2 sur 50%/50%) pour comparer au Takt ligne. Basculez sur « Cycle branche » pour voir les temps locaux ×1.'
+                  : 'Mode Cycle branche : temps locaux réels ×1 comparés au Takt branche en pointillés.'}
+              >
+                {branchBasis === 'piece' ? 'Base pièce · OU pondéré (÷N)' : 'Cycle branche · temps locaux (×1)'}
+              </span>
+            ) : null}
             {shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind && shown.kpis.bottleneckKind !== 'serial' ? (
               <span className="badge accent" id="badge-yam-bottleneck-kind">Goulot : {shown.kpis.bottleneckLabel}</span>
             ) : null}
@@ -870,8 +881,26 @@ export function YamazumiView() {
       <div style={{ height: 14 }} />
       <Card title="Bar details" flush>
         <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><caption className="visually-hidden">Yamazumi balance breakdown by operator or station</caption><thead><tr><th scope="col">Bar</th><th scope="col" className="num">VA</th><th scope="col" className="num">NNVA</th><th scope="col" className="num">Muda</th><th scope="col" className="num">Machine</th><th scope="col" className="num">Off-cycle</th><th scope="col" className="num">Variation</th><th scope="col" className="num">Total</th><th scope="col" className="num">% of takt</th></tr></thead><tbody>
-          {shown.bars.map(b => <tr key={b.key}><td>{b.label}</td><td className="num">{fmt(b.va)}</td><td className="num">{fmt(b.nnva)}</td><td className="num">{fmt(b.muda)}</td><td className="num">{fmt(b.machine)}</td><td className="num">{fmt(b.offCycle)}</td><td className="num">{fmt(b.variation)}</td><td className="num"><b>{fmt(b.total)}</b></td>
-            <td className="num" style={{ color: effectiveTakt > 0 && b.total > effectiveTakt ? 'var(--bad)' : undefined }}>{effectiveTakt > 0 ? `${((b.total / effectiveTakt) * 100).toFixed(0)}%` : '—'}</td></tr>)}
+          {shown.bars.map(b => {
+            const refTakt = branchBasis === 'local' && b.localTaktSec ? b.localTaktSec : effectiveTakt;
+            const totalVar = b.variation + (b.maskedVariationOverflow ?? 0);
+            return (
+              <tr key={b.key}>
+                <td>
+                  {b.label}
+                  {branchBasis === 'piece' && b.flowShare !== undefined && b.flowShare < 0.999 ? (
+                    <span className="badge mono small" style={{ marginLeft: 6 }} title={`Temps cycliques pondérés ×${b.flowShare} (branche parallèle OU)`}>
+                      ×{b.flowShare}
+                    </span>
+                  ) : null}
+                </td>
+                <td className="num">{fmt(b.va)}</td><td className="num">{fmt(b.nnva)}</td><td className="num">{fmt(b.muda)}</td><td className="num">{fmt(b.machine)}</td><td className="num">{fmt(b.offCycle)}</td><td className="num">{fmt(totalVar)}</td><td className="num"><b>{fmt(b.total)}</b></td>
+                <td className="num" style={{ color: refTakt > 0 && b.total > refTakt + 1e-6 ? 'var(--bad)' : undefined }} title={refTakt > 0 ? `vs ${fmt(refTakt)} (${branchBasis === 'local' && b.localTaktSec ? 'Takt branche' : 'Takt ligne'})` : undefined}>
+                  {refTakt > 0 ? `${((b.total / refTakt) * 100).toFixed(0)}%` : '—'}
+                </td>
+              </tr>
+            );
+          })}
         </tbody></table></div>
       </Card>
     </div>
