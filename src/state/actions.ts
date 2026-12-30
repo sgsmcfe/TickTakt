@@ -57,6 +57,7 @@ export interface CaptureDisplayFilters {
   stationIds: string[];
   categories: OpFilterCategory[];
   states: OpFilterState[];
+  groupByStation?: boolean;
 }
 
 /** Filter operations for Phase 1 / Live timeline and pads by CaptureScope and optional operator/station/display filters. */
@@ -108,6 +109,13 @@ export function captureOps(
           return false;
         });
       });
+    }
+    if (displayFilters.groupByStation) {
+      const stationRank = new Map(
+        [...p.stations].sort((a, b) => a.order - b.order).map((s, i) => [s.id, i]),
+      );
+      const rankOf = (stationId?: string) => (stationId && stationRank.has(stationId) ? stationRank.get(stationId)! : Number.MAX_SAFE_INTEGER);
+      list = [...list].sort((a, b) => rankOf(a.defaultStationId) - rankOf(b.defaultStationId));
     }
   }
   return list;

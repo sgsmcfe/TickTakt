@@ -13,6 +13,16 @@ import { tr } from '../../utils/i18n';
  * - Shift+Enter or Alt+S stops without chaining
  * - / opens the instant-search Quick-Jump palette for out-of-sequence ops
  */
+function readableFg(color: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(color.trim());
+  let r = 0, g = 0, b = 0;
+  if (m) { const n = parseInt(m[1]!, 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+  else { const p = color.match(/\d+/g); if (!p || p.length < 3) return '#ffffff'; [r, g, b] = p.slice(0, 3).map(Number) as [number, number, number]; }
+  const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.05) ? '#ffffff' : '#0b0b0b';
+}
+
 export function CaptureControlsInline() {
   const { project, ui, store } = useStudy();
   const lang = ui.prefs.lang ?? 'en';
@@ -21,6 +31,12 @@ export function CaptureControlsInline() {
   const nextOp = store.getNextOpForActiveOperator();
   const curOp = cur ? project.operations.find(o => o.id === cur.operationId) : undefined;
   const curOpr = cur ? project.operators.find(o => o.id === cur.operatorId) : undefined;
+  const curSt = (cur?.stationId ?? curOp?.defaultStationId)
+    ? project.stations.find(s => s.id === (cur?.stationId ?? curOp?.defaultStationId))
+    : undefined;
+  const nextSt = nextOp?.defaultStationId
+    ? project.stations.find(s => s.id === nextOp.defaultStationId)
+    : undefined;
   const elapsed = cur ? Math.max(0, m.time - cur.startSec) : 0;
 
   const visibleOps = useMemo(
@@ -36,9 +52,10 @@ export function CaptureControlsInline() {
         stationIds: ui.filterStationIds,
         categories: ui.filterCategories,
         states: ui.filterStates,
+        groupByStation: ui.tlGroupByStation,
       },
     ),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates, ui.tlGroupByStation],
   );
   const visibleLetterMap = useMemo(
     () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
@@ -62,9 +79,14 @@ export function CaptureControlsInline() {
       <div className="tl-island tl-island-capture">
         {cur && curOp ? (
           <span className="row small" id="active-step-pill" style={{ background: 'var(--muda-soft)', color: 'var(--muda-ink)', flexShrink: 0 }}
-            data-tip={`Recording: ${curOp.name}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
+            data-tip={`Recording: ${curOp.name}${curSt ? ` @ ${curSt.code ? `${curSt.code} — ${curSt.name}` : curSt.name}` : ''}${curOpr ? ` (${curOpr.name})` : ''} · ${elapsed.toFixed(1)}s`}>
             <span className="rec-dot" />
             {curLetter ? <span className="badge mono">{curLetter}</span> : null}
+            {curSt ? (
+              <span className="tl-st-pill mono" data-active-station={curSt.id} style={{ background: curSt.color, color: readableFg(curSt.color) }}>
+                {curSt.code?.trim() || curSt.name.trim().slice(0, 4)}
+              </span>
+            ) : null}
             {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
             {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
             {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
@@ -90,8 +112,13 @@ export function CaptureControlsInline() {
             }
             store.advanceOperatorStep();
           }}
-          data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'} (Enter)`}>
+          data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'}${nextSt ? ` @ ${nextSt.code ? `${nextSt.code} — ${nextSt.name}` : nextSt.name}` : ''} (Enter)`}>
           {cur ? '→ ' : '▶ '}
+          {nextSt ? (
+            <span className="tl-st-pill mono" data-next-station={nextSt.id} style={{ background: nextSt.color, color: readableFg(nextSt.color) }}>
+              {nextSt.code?.trim() || nextSt.name.trim().slice(0, 4)}
+            </span>
+          ) : null}
           <span className="qbar-step-name" style={{ maxWidth: 135, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
           <span className="kbd">Enter</span>
         </button>
@@ -218,10 +245,11 @@ export function QuickJumpPalette() {
         stationIds: ui.filterStationIds,
         categories: ui.filterCategories,
         states: ui.filterStates,
+        groupByStation: ui.tlGroupByStation,
       },
     );
     return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates]);
+  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates, ui.tlGroupByStation]);
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();

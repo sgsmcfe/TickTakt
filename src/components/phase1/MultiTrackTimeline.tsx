@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react';
 import { createPortal } from 'react-dom';
 import { useMedia, useStudy } from '../../state/StudyContext';
 import { captureOps, isSmedOp, opHotkeyLetter, sortedOps, touch, type LoopScope, type OpFilterCategory, type OpFilterState } from '../../state/actions';
@@ -740,6 +740,9 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     }
   }, [ui.tlAutoScale, autoZoom, zoom, store]);
 
+  const [collapsedStations, setCollapsedStations] = useState<string[]>([]);
+  const pendingCenterOpRef = useRef<string | null>(null);
+
   const visibleOps = useMemo(
     () => captureOps(
       project,
@@ -753,10 +756,41 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         stationIds: ui.filterStationIds,
         categories: ui.filterCategories,
         states: ui.filterStates,
+        groupByStation: ui.tlGroupByStation,
       },
     ),
-    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates],
+    [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates, ui.tlGroupByStation],
   );
+
+  const centerLaneByOpId = (opId: string) => {
+    const el = scrollRef.current;
+    const laneEl = laneRefs.current.get(opId);
+    if (!el || !laneEl) return;
+    const rulerH = 24;
+    const scrollRect = el.getBoundingClientRect();
+    const laneRect = laneEl.getBoundingClientRect();
+    const viewH = el.clientHeight || scrollRect.height;
+    const availH = Math.max(0, viewH - rulerH);
+    const laneTop = (scrollRect.height > 0 && laneRect.height > 0)
+      ? (laneRect.top - scrollRect.top + el.scrollTop)
+      : laneEl.offsetTop;
+    const laneH = laneRect.height || laneEl.offsetHeight || (ROW_H + LANE_PAD * 2);
+    if (viewH > 0) {
+      const rawTargetTop = laneTop + laneH / 2 - (rulerH + availH / 2);
+      const maxTop = el.scrollHeight > viewH ? el.scrollHeight - viewH : Infinity;
+      el.scrollTop = Math.max(0, Math.min(maxTop, rawTargetTop));
+    } else if (typeof laneEl.scrollIntoView === 'function') {
+      laneEl.scrollIntoView({ block: 'center' });
+    }
+  };
+
+  useEffect(() => {
+    if (!pendingCenterOpRef.current) return;
+    const opId = pendingCenterOpRef.current;
+    if (!laneRefs.current.has(opId)) return;
+    pendingCenterOpRef.current = null;
+    centerLaneByOpId(opId);
+  }, [collapsedStations, ui.tlGroupByStation]);
 
   useEffect(() => {
     if (!ui.followPlayhead || (!m.playing && !video?.isLiveStopwatch)) return;
@@ -788,24 +822,15 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
 
     if (startedOpId) {
       const cap = ui.openCaptures[startedOpId];
-      const laneEl = laneRefs.current.get(startedOpId);
-      if (laneEl) {
-        const rulerH = 24;
-        const scrollRect = el.getBoundingClientRect();
-        const laneRect = laneEl.getBoundingClientRect();
-        const viewH = el.clientHeight || scrollRect.height;
-        const availH = Math.max(0, viewH - rulerH);
-        const laneTop = (scrollRect.height > 0 && laneRect.height > 0)
-          ? (laneRect.top - scrollRect.top + el.scrollTop)
-          : laneEl.offsetTop;
-        const laneH = laneRect.height || laneEl.offsetHeight || (ROW_H + LANE_PAD * 2);
-        if (viewH > 0) {
-          const rawTargetTop = laneTop + laneH / 2 - (rulerH + availH / 2);
-          const maxTop = el.scrollHeight > viewH ? el.scrollHeight - viewH : Infinity;
-          el.scrollTop = Math.max(0, Math.min(maxTop, rawTargetTop));
-        } else if (typeof laneEl.scrollIntoView === 'function') {
-          laneEl.scrollIntoView({ block: 'center' });
-        }
+      const op = project.operations.find(o => o.id === startedOpId);
+      const gk = (op?.defaultStationId && project.stations.some(s => s.id === op.defaultStationId))
+        ? op.defaultStationId
+        : '__unassigned__';
+      if (ui.tlGroupByStation && collapsedStations.includes(gk)) {
+        pendingCenterOpRef.current = startedOpId;
+        setCollapsedStations(prev => prev.filter(k => k !== gk));
+      } else {
+        centerLaneByOpId(startedOpId);
       }
       if (cap && ui.followPlayhead) {
         const trackViewW = (el.clientWidth || el.getBoundingClientRect().width) - labelW;
@@ -822,6 +847,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     if (ui.selectedObsId && ui.selectedObsId !== prevSel) {
       const obs = project.observations.find(o => o.id === ui.selectedObsId && o.videoId === ui.activeVideoId);
       if (!obs) return;
+      const op = project.operations.find(o => o.id === obs.operationId);
+      const gk = (op?.defaultStationId && project.stations.some(s => s.id === op.defaultStationId))
+        ? op.defaultStationId
+        : '__unassigned__';
+      if (ui.tlGroupByStation && collapsedStations.includes(gk)) {
+        pendingCenterOpRef.current = obs.operationId;
+        setCollapsedStations(prev => prev.filter(k => k !== gk));
+      }
       const viewW = el.clientWidth - labelW;
       if (viewW > 0) {
         el.scrollLeft = Math.max(0, obs.startSec * zoom - viewW * 0.35);
@@ -831,7 +864,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         barEl.scrollIntoView({ block: 'nearest' });
       }
     }
-  }, [ui.openCaptures, ui.selectedObsId, ui.activeVideoId, ui.followPlayhead, project.observations, zoom, labelW]);
+  }, [ui.openCaptures, ui.selectedObsId, ui.activeVideoId, ui.followPlayhead, ui.tlGroupByStation, collapsedStations, project.observations, project.operations, project.stations, zoom, labelW]);
 
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
@@ -866,6 +899,45 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const stById = useMemo(() => new Map(project.stations.map(s => [s.id, s])), [project.stations]);
   const operatorColor = (id: string) => oprById.get(id)?.color ?? '#64748b';
   const sortedIndex = useMemo(() => new Map(visibleOps.map((o, i) => [o.id, i])), [visibleOps]);
+
+  const stationGroups = useMemo(() => {
+    if (!ui.tlGroupByStation) return [];
+    const groups: {
+      key: string;
+      stationId?: string;
+      code: string;
+      name: string;
+      color: string;
+      lanes: Lane[];
+      totalVideoPieces: number;
+      hasRecording: boolean;
+    }[] = [];
+    const byKey = new Map<string, (typeof groups)[number]>();
+    for (const l of lanes) {
+      const op = l.opId ? opById.get(l.opId) : undefined;
+      const st = op?.defaultStationId ? stById.get(op.defaultStationId) : undefined;
+      const key = st ? st.id : '__unassigned__';
+      let grp = byKey.get(key);
+      if (!grp) {
+        grp = {
+          key,
+          stationId: st?.id,
+          code: st?.code?.trim() ?? '',
+          name: st?.name ?? tr(lang, 'p1.tl.unassignedStation'),
+          color: st?.color ?? '#64748b',
+          lanes: [],
+          totalVideoPieces: 0,
+          hasRecording: false,
+        };
+        byKey.set(key, grp);
+        groups.push(grp);
+      }
+      grp.lanes.push(l);
+      grp.totalVideoPieces += l.videoPieces;
+      if (l.opId && ui.openCaptures[l.opId]) grp.hasRecording = true;
+    }
+    return groups;
+  }, [ui.tlGroupByStation, lanes, opById, stById, ui.openCaptures, lang]);
 
   const detectLaneAtY = (clientY: number): string | null => {
     for (const [k, el] of laneRefs.current) {
@@ -1141,6 +1213,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             title={lang === 'fr' ? 'Suivre automatiquement la tête de lecture dans la timeline' : 'Automatically scroll timeline to follow the playhead'}
             onClick={() => store.setUiFlag({ followPlayhead: !ui.followPlayhead })}
           >⌖ {tr(lang, 'p1.tl.follow')}</button>
+          <button
+            type="button"
+            id="btn-tl-group-station"
+            className={`btn sm ${ui.tlGroupByStation ? 'primary' : 'ghost'}`}
+            aria-pressed={ui.tlGroupByStation}
+            title={lang === 'fr' ? 'Regrouper les opérations par station (ordre des stations)' : 'Group operations by station (station order)'}
+            onClick={() => store.setUiFlag({ tlGroupByStation: !ui.tlGroupByStation })}
+          >{tr(lang, 'p1.tl.groupStation')}</button>
         </div>
         {isMain ? (
           <div className="row" style={{ gap: 2, flexShrink: 0 }}>
@@ -1193,115 +1273,186 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
               <div className="playhead ruler-head" style={{ left: m.time * zoom }} />
             </div>
           </div>
-          {lanes.map(l => {
-            const h = l.rows * ROW_H + LANE_PAD * 2;
-            const recording = l.opId ? !!ui.openCaptures[l.opId] : false;
-            const op = l.opId ? opById.get(l.opId) : undefined;
-            const isSmed = op ? isSmedOp(op) : false;
-            const smedType = isSmed ? (op?.smedType === 'external' ? 'EXT' : 'INT') : '';
-            const dropTarget = hoverLaneKey === l.key;
-            const hasMultiVidDiff = l.totalStudyPieces > l.videoPieces;
-            const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
-            const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
-            const hasSelected = l.obs.some(o => o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id));
-            const smedBg = isSmed ? 'repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--nnva) 8%, transparent) 6px 12px)' : undefined;
-            return (
-              <div
-                key={l.key}
-                ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
-                className={`tl-lane${recording ? ' rec' : ''}${hasSelected ? ' tl-lane-sel' : ''}`}
-                style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : smedBg }}
-              >
-                <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: `3px solid ${isSmed ? 'var(--nnva)' : l.color}` }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
-                  data-tip={l.opId ? `${l.label}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
-                  onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
-                  {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
-                  {hotkey ? <span className="badge mono tl-keycap" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
-                  <span className="tl-label-text">{l.label}</span>
-                  {isSmed ? (
-                    <span
-                      className={`tl-smed-pill ${smedType === 'EXT' ? 'external' : 'internal'}`}
-                      data-tip={smedType === 'EXT'
-                        ? (lang === 'fr' ? 'SMED Externe (temps masqué)' : 'SMED External (running / masked)')
-                        : (lang === 'fr' ? 'SMED Interne (machine à l’arrêt)' : 'SMED Internal (machine stopped)')}
-                    >
-                      {smedType === 'EXT' ? 'E' : 'I'}
-                    </span>
-                  ) : op?.scope === 'off_cycle' ? (
-                    <span className="tl-smed-pill offcycle" data-tip={lang === 'fr' ? 'Opération hors-cycle' : 'Off-cycle operation'}>O</span>
-                  ) : null}
-                  <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
-                    {`${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`}
-                  </span>
-                  {op ? (
-                    <button
-                      type="button"
-                      className="btn sm ghost tl-op-wrench"
-                      data-op-wrench={op.id}
-                      aria-label={`Configure ${op.name}`}
-                      data-tip={`Configure ${op.code ? `${op.code} · ` : ''}${op.name}`}
-                      onClick={e => {
-                        e.stopPropagation();
-                        store.setUiFlag({ editingOpId: ui.editingOpId === op.id ? undefined : op.id });
-                      }}
-                    >
-                      <Icon name="wrench" size={12} />
-                    </button>
-                  ) : null}
-                  <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} onClick={e => e.stopPropagation()} />
-                </div>
+          {(() => {
+            const renderLane = (l: Lane) => {
+              const h = l.rows * ROW_H + LANE_PAD * 2;
+              const recording = l.opId ? !!ui.openCaptures[l.opId] : false;
+              const op = l.opId ? opById.get(l.opId) : undefined;
+              const laneSt = op?.defaultStationId ? stById.get(op.defaultStationId) : undefined;
+              const isSmed = op ? isSmedOp(op) : false;
+              const smedType = isSmed ? (op?.smedType === 'external' ? 'EXT' : 'INT') : '';
+              const dropTarget = hoverLaneKey === l.key;
+              const hasMultiVidDiff = l.totalStudyPieces > l.videoPieces;
+              const visIdx = l.opId ? sortedIndex.get(l.opId) : undefined;
+              const hotkey = visIdx !== undefined ? opHotkeyLetter(visIdx) : undefined;
+              const hasSelected = l.obs.some(o => o.id === ui.selectedObsId || ui.selectedObsIds.includes(o.id));
+              const smedBg = isSmed ? 'repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--nnva) 8%, transparent) 6px 12px)' : undefined;
+              const stLabel = laneSt ? (laneSt.code?.trim() || laneSt.name.trim().slice(0, 4)) : '';
+              const stFull = laneSt ? (laneSt.code ? `${laneSt.code} — ${laneSt.name}` : laneSt.name) : '';
+              return (
                 <div
-                  style={{ position: 'relative', width }}
-                  onPointerDown={e => {
-                    if (e.target !== e.currentTarget || e.button !== 0) return;
-                    lasso.current = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, moved: false };
-                  }}
-                  onClick={e => { if (e.target === e.currentTarget) seekAt(e.clientX, e.currentTarget); }}
+                  key={l.key}
+                  ref={el => { if (el) laneRefs.current.set(l.key, el); else laneRefs.current.delete(l.key); }}
+                  className={`tl-lane${recording ? ' rec' : ''}${hasSelected ? ' tl-lane-sel' : ''}`}
+                  style={{ display: 'flex', height: h, borderBottom: '1px solid var(--border)', background: dropTarget ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : smedBg }}
                 >
-                  {l.obs.map(o => {
-                    const opx = opById.get(o.operationId);
-                    const opr = oprById.get(o.operatorId);
-                    const st = o.stationId ? stById.get(o.stationId) : undefined;
-                    const bg = isSmed ? 'var(--nnva)' : operatorColor(o.operatorId);
-                    const fg = isSmed ? 'var(--bar-fg-nnva)' : readableFg(bg ?? '#64748b');
-                    const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
-                    const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
-                    const qStatus = o.qualityStatus;
-                    const qLabel = qStatus === 'scrap' ? (lang === 'fr' ? ' · REBUT' : ' · SCRAP') : qStatus === 'rework' ? ' · REWORK' : '';
-                    const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${qLabel}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
-                    return (
-                      <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''} ${isSmed ? 'smed-bar' : ''} ${qStatus === 'rework' ? 'quality-rework' : qStatus === 'scrap' ? 'quality-scrap' : ''}`} data-obs={o.id}
-                        style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, color: fg, lineHeight: `${ROW_H - 6}px` }}
-                        data-tip={tip}
-                        onPointerDown={e => startDrag(e, o, 'move', l.key)}
-                        onDoubleClick={() => {
-                          const mode = 'replace';
-                          store.selectObservation(o.id, mode, orderedObsIds, ui.sidePanelHidden && !onSelectObs);
-                          onSelectObs?.(o.id);
-                          store.media.seek(o.startSec);
-                        }}>
-                        {qStatus === 'scrap' ? '✕ ' : qStatus === 'rework' ? '↺ ' : null}{isSmed ? <><Icon name="bolt" size={9} />{' '}</> : null}{isMasked ? 'M ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}
-                        {sel ? <><span className="handle" style={{ left: 0 }} onPointerDown={e => startDrag(e, o, 'start', l.key)} /><span className="handle" style={{ right: 0 }} onPointerDown={e => startDrag(e, o, 'end', l.key)} /></> : null}
-                      </div>
-                    );
-                  })}
-                  {l.opId && ui.openCaptures[l.opId] ? (() => {
-                    const oc = ui.openCaptures[l.opId]!;
-                    const invalid = m.time < oc.startSec;
-                    return (
-                      <div
-                        className={`tl-open${invalid ? ' invalid' : ''}${oc.qualityStatus === 'rework' ? ' quality-rework' : oc.qualityStatus === 'scrap' ? ' quality-scrap' : ''}`}
-                        style={{ left: Math.min(oc.startSec, m.time) * zoom, width: Math.max(4, Math.abs(m.time - oc.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }}
+                  <div className={`tl-label ${recording ? 'rec' : ''} ${hasSelected ? 'sel' : ''}`} style={{ width: labelW, flex: 'none', zIndex: 7, borderLeft: `3px solid ${isSmed ? 'var(--nnva)' : (laneSt?.color ?? l.color)}` }} id={`lane-${l.key}`} role={l.opId ? 'button' : undefined}
+                    data-tip={l.opId ? `${l.label}${stFull ? ` @ ${stFull}` : ''}${hotkey ? ` [Key ${hotkey}]` : ''} — click to start/stop timing at playhead (${l.videoPieces} pcs / ${l.obs.length} obs on this video, ${l.totalStudyPieces} pcs / ${l.totalStudyObs} obs total)` : l.label}
+                    onClick={() => { if (l.opId) store.toggleCapture(l.opId); }}>
+                    {recording ? <span className="rec-dot" /> : <span className="dot" style={{ background: isSmed ? 'var(--nnva)' : l.color }} />}
+                    {hotkey ? <span className="badge mono tl-keycap" data-tip={`Hotkey: ${hotkey}`}>{hotkey}</span> : visIdx !== undefined ? <span className="badge mono">#{visIdx + 1}</span> : null}
+                    {laneSt ? (
+                      <span
+                        className="tl-st-pill mono"
+                        data-lane-station={laneSt.id}
+                        style={{ background: laneSt.color, color: readableFg(laneSt.color) }}
+                        data-tip={stFull}
                       >
-                        {invalid ? <span>{tr(lang, 'p1.tl.beforeStart')}</span> : null}
-                      </div>
-                    );
-                  })() : null}
-                  <div className="playhead" style={{ left: m.time * zoom }} />
+                        {stLabel}
+                      </span>
+                    ) : null}
+                    <span className="tl-label-text">{l.label}</span>
+                    {isSmed ? (
+                      <span
+                        className={`tl-smed-pill ${smedType === 'EXT' ? 'external' : 'internal'}`}
+                        data-tip={smedType === 'EXT'
+                          ? (lang === 'fr' ? 'SMED Externe (temps masqué)' : 'SMED External (running / masked)')
+                          : (lang === 'fr' ? 'SMED Interne (machine à l’arrêt)' : 'SMED Internal (machine stopped)')}
+                      >
+                        {smedType === 'EXT' ? 'E' : 'I'}
+                      </span>
+                    ) : op?.scope === 'off_cycle' ? (
+                      <span className="tl-smed-pill offcycle" data-tip={lang === 'fr' ? 'Opération hors-cycle' : 'Off-cycle operation'}>O</span>
+                    ) : null}
+                    <span className="faint small mono" style={{ flexShrink: 0 }} data-tip={`${l.videoPieces} pcs (${l.obs.length} obs) in active video · ${l.totalStudyPieces} pcs (${l.totalStudyObs} obs) total in study`}>
+                      {`${hasMultiVidDiff ? `${l.videoPieces}/${l.totalStudyPieces}` : l.videoPieces} pcs`}
+                    </span>
+                    {op ? (
+                      <button
+                        type="button"
+                        className="btn sm ghost tl-op-wrench"
+                        data-op-wrench={op.id}
+                        aria-label={`Configure ${op.name}`}
+                        data-tip={`Configure ${op.code ? `${op.code} · ` : ''}${op.name}`}
+                        onClick={e => {
+                          e.stopPropagation();
+                          store.setUiFlag({ editingOpId: ui.editingOpId === op.id ? undefined : op.id });
+                        }}
+                      >
+                        <Icon name="wrench" size={12} />
+                      </button>
+                    ) : null}
+                    <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} onClick={e => e.stopPropagation()} />
+                  </div>
+                  <div
+                    style={{ position: 'relative', width }}
+                    onPointerDown={e => {
+                      if (e.target !== e.currentTarget || e.button !== 0) return;
+                      lasso.current = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, moved: false };
+                    }}
+                    onClick={e => { if (e.target === e.currentTarget) seekAt(e.clientX, e.currentTarget); }}
+                  >
+                    {l.obs.map(o => {
+                      const opx = opById.get(o.operationId);
+                      const opr = oprById.get(o.operatorId);
+                      const st = o.stationId ? stById.get(o.stationId) : undefined;
+                      const overrideSt = (o.stationId && o.stationId !== opx?.defaultStationId) ? st : undefined;
+                      const overrideLabel = overrideSt ? (overrideSt.code?.trim() || overrideSt.name.trim().slice(0, 4)) : '';
+                      const bg = isSmed ? 'var(--nnva)' : operatorColor(o.operatorId);
+                      const fg = isSmed ? 'var(--bar-fg-nnva)' : readableFg(bg ?? '#64748b');
+                      const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
+                      const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
+                      const qStatus = o.qualityStatus;
+                      const qLabel = qStatus === 'scrap' ? (lang === 'fr' ? ' · REBUT' : ' · SCRAP') : qStatus === 'rework' ? ' · REWORK' : '';
+                      const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${qLabel}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
+                      return (
+                        <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''} ${isSmed ? 'smed-bar' : ''} ${qStatus === 'rework' ? 'quality-rework' : qStatus === 'scrap' ? 'quality-scrap' : ''}`} data-obs={o.id}
+                          style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, color: fg, lineHeight: `${ROW_H - 6}px` }}
+                          data-tip={tip}
+                          onPointerDown={e => startDrag(e, o, 'move', l.key)}
+                          onDoubleClick={() => {
+                            const mode = 'replace';
+                            store.selectObservation(o.id, mode, orderedObsIds, ui.sidePanelHidden && !onSelectObs);
+                            onSelectObs?.(o.id);
+                            store.media.seek(o.startSec);
+                          }}>
+                          {qStatus === 'scrap' ? '✕ ' : qStatus === 'rework' ? '↺ ' : null}{isSmed ? <><Icon name="bolt" size={9} />{' '}</> : null}{isMasked ? 'M ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{overrideSt ? <span className="tl-bar-st-override" data-obs-st-override={overrideSt.id}>@{overrideLabel} </span> : null}{(o.endSec - o.startSec).toFixed(1)}
+                          {sel ? <><span className="handle" style={{ left: 0 }} onPointerDown={e => startDrag(e, o, 'start', l.key)} /><span className="handle" style={{ right: 0 }} onPointerDown={e => startDrag(e, o, 'end', l.key)} /></> : null}
+                        </div>
+                      );
+                    })}
+                    {l.opId && ui.openCaptures[l.opId] ? (() => {
+                      const oc = ui.openCaptures[l.opId]!;
+                      const invalid = m.time < oc.startSec;
+                      return (
+                        <div
+                          className={`tl-open${invalid ? ' invalid' : ''}${oc.qualityStatus === 'rework' ? ' quality-rework' : oc.qualityStatus === 'scrap' ? ' quality-scrap' : ''}`}
+                          style={{ left: Math.min(oc.startSec, m.time) * zoom, width: Math.max(4, Math.abs(m.time - oc.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }}
+                        >
+                          {invalid ? <span>{tr(lang, 'p1.tl.beforeStart')}</span> : null}
+                        </div>
+                      );
+                    })() : null}
+                    <div className="playhead" style={{ left: m.time * zoom }} />
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            };
+
+            if (!ui.tlGroupByStation) {
+              return lanes.map(renderLane);
+            }
+
+            return stationGroups.map(g => {
+              const collapsed = collapsedStations.includes(g.key);
+              const isIsolated = !!g.stationId && ui.filterStationIds.length === 1 && ui.filterStationIds[0] === g.stationId;
+              const headerTitle = g.code ? `${g.code} — ${g.name}` : g.name;
+              return (
+                <Fragment key={`st-grp:${g.key}`}>
+                  <div className="tl-station-hdr" data-station-group={g.key} style={{ display: 'flex', height: 26, borderBottom: '1px solid var(--border)' }}>
+                    <div className="tl-station-hdr-label" style={{ width: labelW, flex: 'none', position: 'sticky', left: 0, zIndex: 7, borderLeft: `3px solid ${g.color}` }}>
+                      <button
+                        type="button"
+                        className="tl-station-toggle-btn"
+                        data-station-toggle={g.key}
+                        aria-expanded={!collapsed}
+                        onClick={() => setCollapsedStations(prev => (prev.includes(g.key) ? prev.filter(k => k !== g.key) : [...prev, g.key]))}
+                      >
+                        <span className="mono" style={{ fontSize: '0.72rem', opacity: 0.8 }}>{collapsed ? '▸' : '▾'}</span>
+                        <span className="dot" style={{ background: g.color }} />
+                        {collapsed && g.hasRecording ? <span className="rec-dot" /> : null}
+                        <span className="tl-station-hdr-name">{headerTitle}</span>
+                      </button>
+                      <span className="faint small mono" style={{ flexShrink: 0 }}>{`${g.lanes.length} ops · ${g.totalVideoPieces} pcs`}</span>
+                      {g.stationId ? (
+                        <button
+                          type="button"
+                          className={`btn sm tl-station-filter-btn ${isIsolated ? 'primary' : 'ghost'}`}
+                          data-station-filter={g.stationId}
+                          aria-pressed={isIsolated}
+                          aria-label={isIsolated ? tr(lang, 'p1.tl.clearStationFilter') : tr(lang, 'p1.tl.isolateStation')}
+                          data-tip={isIsolated ? tr(lang, 'p1.tl.clearStationFilter') : tr(lang, 'p1.tl.isolateStation')}
+                          onClick={e => {
+                            e.stopPropagation();
+                            store.setUiFlag({
+                              filterStationIds: isIsolated ? [] : [g.stationId!],
+                              filterByStation: false,
+                            });
+                          }}
+                        >
+                          <Icon name="filter" size={11} />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div style={{ width, flex: 'none', position: 'relative', background: `color-mix(in srgb, ${g.color} 6%, var(--panel-2))` }}>
+                      <div className="playhead" style={{ left: m.time * zoom }} />
+                    </div>
+                  </div>
+                  {!collapsed ? g.lanes.map(renderLane) : null}
+                </Fragment>
+              );
+            });
+          })()}
           {lassoBox ? <div className="tl-lasso" id="tl-lasso" style={lassoBox} /> : null}
           {lanes.length === 0 ? (
             <div className="empty row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
