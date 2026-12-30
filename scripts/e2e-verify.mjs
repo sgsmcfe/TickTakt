@@ -184,6 +184,7 @@ try {
   await page.locator('#table-spikes button:has-text("Watch")').first().click();
   await page.waitForSelector('#pip-modal');
   await page.screenshot({ path: path.join(SHOTS, '03-variations-pip.png') });
+  await page.locator('#pip-muda-search').focus();
   await page.locator('#pip-muda button:has-text("Motion")').click();
   const spikes1 = Number(await page.textContent('#kpi-spikes .v'));
   if (spikes1 !== spikes0 - 1) throw new Error(`Expected spikes to drop from ${spikes0} to ${spikes0 - 1}, got ${spikes1}`);

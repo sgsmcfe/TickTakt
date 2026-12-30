@@ -20,6 +20,8 @@ export interface MudaEntryEditorProps {
   expanded: boolean;
   /** True when this card/inspector owns the primary DOM IDs (#obs-muda, #obs-reuse-mudas, #obs-muda-durations). */
   inlineActive?: boolean;
+  /** Optional DOM ID prefix ('obs' | 'pip'); defaults to 'obs' when inlineActive is true. */
+  idPrefix?: string;
   lang?: 'fr' | 'en';
   /** Triggered when user clicks "+ Muda" on a collapsed card. */
   onRequestExpand?: () => void;
@@ -38,6 +40,7 @@ export function MudaEntryEditor({
   deltaSec,
   expanded,
   inlineActive = false,
+  idPrefix,
   lang = 'fr',
   onRequestExpand,
   openPickerSignal = 0,
@@ -46,6 +49,7 @@ export function MudaEntryEditor({
   onRemoveEntry,
   onAddCustomType,
 }: MudaEntryEditorProps) {
+  const prefix = idPrefix ?? (inlineActive ? 'obs' : undefined);
   const entries = useMemo(() => resolveObsMudaEntries(o), [o]);
   const obsDur = Math.max(0.05, o.endSec - o.startSec);
   const refDelta = deltaSec !== undefined && Number.isFinite(deltaSec) ? Math.max(0, deltaSec) : obsDur;
@@ -245,7 +249,7 @@ export function MudaEntryEditor({
       ) : null}
 
       {/* 1-line compact occurrence list (click any row to edit inline) */}
-      <div className="col" id={inlineActive ? 'obs-muda-durations' : undefined} data-muda-causes={o.id} style={{ gap: 4 }}>
+      <div className="col" id={prefix ? `${prefix}-muda-durations` : undefined} data-muda-causes={o.id} style={{ gap: 4 }}>
         {entries.map((e: MudaEntry) => {
           const t = getTag(e.tagId);
           const isAuto = !(typeof e.durationSec === 'number' && Number.isFinite(e.durationSec));
@@ -400,7 +404,7 @@ export function MudaEntryEditor({
         <input
           ref={searchRef}
           type="text"
-          id={inlineActive ? 'obs-muda-search' : undefined}
+          id={prefix ? `${prefix}-muda-search` : undefined}
           className="muda-a2-combo-input"
           aria-label={lang === 'fr' ? 'Saisir une cause ou rechercher un Muda' : 'Type a cause or search Muda'}
           placeholder={lang === 'fr' ? '＋ Saisir une cause / chercher un Muda…' : '＋ Type a cause / search Muda…'}
@@ -423,7 +427,7 @@ export function MudaEntryEditor({
         {pickerOpen ? (
           <div className="muda-a2-dropdown">
             {filteredPresets.length > 0 ? (
-              <div className="col" style={{ gap: 3 }} id={inlineActive ? 'obs-reuse-mudas' : undefined}>
+              <div className="col" style={{ gap: 3 }} id={prefix ? `${prefix}-reuse-mudas` : undefined}>
                 <span className="muda-a2-group-title">
                   {lang === 'fr' ? '♻ Causes déjà déclarées (clic = ajoute)' : '♻ Declared causes (click = add)'}
                 </span>
@@ -453,7 +457,7 @@ export function MudaEntryEditor({
                   ? (lang === 'fr' ? `Catégoriser « ${trimmedQuery} » comme :` : `Categorize "${trimmedQuery}" as:`)
                   : (lang === 'fr' ? 'Types de Muda (clic = ajoute)' : 'Muda categories (click = add)')}
               </span>
-              <div className="row wrap" id={inlineActive ? 'obs-muda' : undefined} style={{ gap: 4 }}>
+              <div className="row wrap" id={prefix ? `${prefix}-muda` : undefined} style={{ gap: 4 }}>
                 {mudaTags.map(t => {
                   const cnt = countByTag.get(t.id) ?? 0;
                   return (
@@ -479,7 +483,7 @@ export function MudaEntryEditor({
               <div style={{ paddingTop: 4, borderTop: '1px dashed var(--border)' }}>
                 <button
                   type="button"
-                  id={inlineActive ? 'btn-create-custom-muda-type' : undefined}
+                  id={prefix === 'obs' ? 'btn-create-custom-muda-type' : prefix ? `btn-${prefix}-create-custom-muda-type` : undefined}
                   className="btn sm ghost"
                   style={{ width: '100%', justifyContent: 'flex-start', fontSize: '0.74rem' }}
                   onClick={handleCreateCustomType}
