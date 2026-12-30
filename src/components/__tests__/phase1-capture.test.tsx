@@ -1431,5 +1431,66 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
     const obsIds = Array.from(cells).map(c => c.getAttribute('data-pip-stage-cell')!);
     expect(getVideoZoom(`pip-cell:${obsIds[1]}`).scale).toBeCloseTo(2.5, 2);
   });
+
+  it('vertically centers newly started recording operation on the timeline (Enter / hotkey / toggleCapture)', async () => {
+    const { store, container } = mountApp();
+    await act(async () => { await store.newProject('Timeline Center'); });
+    act(() => {
+      store.addSampleDemoVideo();
+      for (let i = 1; i <= 12; i++) store.quickAddOperation(`Op ${i}`);
+    });
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    const tlEl = container.querySelector('.p1-tl') as HTMLDivElement;
+    expect(tlEl).not.toBeNull();
+    Object.defineProperty(tlEl, 'clientHeight', { value: 224, configurable: true });
+    Object.defineProperty(tlEl, 'scrollHeight', { value: 600, configurable: true });
+    Object.defineProperty(tlEl, 'clientWidth', { value: 800, configurable: true });
+    vi.spyOn(tlEl, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 224, width: 800, height: 224, toJSON: () => ({}),
+    } as DOMRect);
+
+    const laneEls = Array.from(tlEl.querySelectorAll('.tl-lane')) as HTMLDivElement[];
+    expect(laneEls).toHaveLength(12);
+    laneEls.forEach((lane, idx) => {
+      vi.spyOn(lane, 'getBoundingClientRect').mockImplementation(() => {
+        const top = 24 + idx * 48 - tlEl.scrollTop;
+        return { x: 0, y: top, left: 0, top, right: 800, bottom: top + 48, width: 800, height: 48, toJSON: () => ({}) } as DOMRect;
+      });
+    });
+
+    // 1. Enter across steps 1..6 -> Op 6 (idx=5) centered at scrollTop = 24 + 5*48 + 24 - (24 + 100) = 164
+    for (let step = 0; step < 6; step++) {
+      act(() => {
+        store.media.seek(step + 1);
+        store.advanceOperatorStep();
+      });
+    }
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([store.state.project.operations[5]!.id]);
+    expect(tlEl.scrollTop).toBe(164);
+
+    // 2. Starting another operation directly (Op 10, idx=9) centers Op 10 at scrollTop = 24 + 9*48 + 24 - 124 = 356
+    const op10 = store.state.project.operations[9]!;
+    act(() => {
+      store.media.seek(10);
+      store.toggleCapture(op10.id);
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([op10.id]);
+    expect(tlEl.scrollTop).toBe(356);
+
+    // 3. Advancing to Op 12 and wrapping back to Op 1 resets scrollTop to 0
+    const op12 = store.state.project.operations[11]!;
+    act(() => {
+      store.media.seek(12);
+      store.toggleCapture(op12.id);
+    });
+    expect(tlEl.scrollTop).toBe(376); // clamped to scrollHeight - clientHeight (600 - 224)
+    act(() => {
+      store.media.seek(13);
+      store.advanceOperatorStep();
+    });
+    expect(Object.keys(store.state.ui.openCaptures)).toEqual([store.state.project.operations[0]!.id]);
+    expect(tlEl.scrollTop).toBe(0);
+  });
 });
 
