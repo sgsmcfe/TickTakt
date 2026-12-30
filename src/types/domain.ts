@@ -364,6 +364,12 @@ export interface MethodologyConfig {
   targetPrecisionPct?: number;
   /** Amortize cyclic operations by total video/study pieces (sum of batchSize) instead of per-observation occurrences. Default: true. */
   amortizeByStudyPieces?: boolean;
+  /** Welch homogeneity test alpha threshold (0.001..0.25). Default: 0.05. */
+  welchAlpha?: number;
+  /** Welch minimum relative drift % threshold (0..50). Default: 5. */
+  welchMinDeltaPct?: number;
+  /** Exclude Waiting-tagged Muda from DES service times to prevent EPT double-counting. Default: true. */
+  desExcludeWaitingMuda?: boolean;
 }
 
 export interface StudyGovernance {

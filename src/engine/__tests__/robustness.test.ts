@@ -13,6 +13,7 @@ import { comparePdcaPortfolios } from '../studyDiff';
 import { computeYamazumiErgo } from '../ergonomics';
 import { observedGantt, standardGantt } from '../gantt';
 import { computeWelchHomogeneity, resolveEffectiveTopology } from '../topology';
+import { simulateLineDes } from '../desSimulator';
 import { emptyProject } from '../../data/defaults';
 import { randomFactory } from './helpers';
 import type { Project } from '../../types/domain';
@@ -25,6 +26,7 @@ export function runAllEngines(p: Project) {
   walk(resolveEffectiveTopology(p, false, a));
   walk(resolveEffectiveTopology(p, true, a));
   walk(computeWelchHomogeneity(p, a));
+  walk(simulateLineDes(p, { horizonPieces: 10, warmupPieces: 2 }, a));
   const yamOps = { includeOffCycle: true } as const;
   for (const view of ['operator', 'station'] as const) for (const metric of ['lrt', 'lrt_var', 'mean', 'max'] as const) { const y = computeYamazumi(p, { view, metric, ...yamOps }, a); walk(y); }
   const yf = computeYamazumi({ ...p, kaizen: { ...p.kaizen, active: true, eliminateMuda: true } }, { view: 'operator', metric: 'lrt_var', ...yamOps, future: true }, a); walk(yf);

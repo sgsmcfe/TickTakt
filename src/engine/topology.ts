@@ -509,8 +509,8 @@ export function computeWelchHomogeneity(
   analysis: Analysis = analyze(project),
   opts: { alpha?: number; minRelDeltaPct?: number } = {},
 ): WelchGroupResult[] {
-  const alpha = opts.alpha ?? 0.05;
-  const minRelDeltaPct = opts.minRelDeltaPct ?? 5;
+  const alpha = opts.alpha ?? project.methodology?.welchAlpha ?? 0.05;
+  const minRelDeltaPct = opts.minRelDeltaPct ?? project.methodology?.welchMinDeltaPct ?? 5;
   const opById = new Map(project.operations.map(o => [o.id, o]));
 
   const findRoot = (id: string): string => {

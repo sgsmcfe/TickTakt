@@ -601,6 +601,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     confidenceLevelPct,
     targetPrecisionPct: clamp(num(mr.targetPrecisionPct, dm.targetPrecisionPct ?? 5), 1, 50),
     amortizeByStudyPieces: mr.amortizeByStudyPieces === true,
+    welchAlpha: clamp(num(mr.welchAlpha, dm.welchAlpha ?? 0.05), 0.001, 0.25),
+    welchMinDeltaPct: clamp(num(mr.welchMinDeltaPct, dm.welchMinDeltaPct ?? 5), 0, 50),
+    desExcludeWaitingMuda: mr.desExcludeWaitingMuda !== false,
   };
 
   const governance = isObj(raw.governance) ? {

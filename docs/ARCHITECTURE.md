@@ -24,6 +24,8 @@ src/
 │   ├── studyDiff.ts                 # T0 vs T1 study comparator (8 KPIs incl. SMED downtime) & Kaizen realization %
 │   ├── spaghetti.ts                 # Grid builder, 8-directional octile A* pathfinder, flow aggregation & Simulation mode (layoutBlocks / moves / PDCA walking deductions)
 │   ├── buffers.ts                   # Pure Simulation buffer overlay resolver (normBufferWip, resolveEffectiveBuffers: vsmBufferOverrides / null removals / simBuffers)
+│   ├── topology.ts                  # Generalized parallel topology contract (OR/AND/Bi-Face/CONWIP/rework/masking), intra-station CPM, Welch unpooled t-test, silent auto-inferences
+│   ├── desSimulator.ts              # Universal DES Lite discrete-event engine (OR/AND/Bi-Face/shared-operator A* walk/P_MI/CONWIP sweep, EPT Waiting guard, guarded Bootstrap N>=8)
 │   ├── vsm.ts                       # Dynamic process boxes (moves/splits/masking/simSteps/scenario & fixed sim takt/active buffer cuts), Little's Law, PCE, What-Ifs
 │   ├── capacity.ts                  # Takt + 1×8..5×8 extrapolation + shift-modulated capacity
 │   └── sanitizer.ts                 # Defensive JSON repair (idempotent round-trips, deterministic `takeSeq`/`takeCode`, `mudaNotes`, `'muda_note'` PDCA cleanup)
@@ -34,7 +36,8 @@ src/
 │   └── imageExport.ts               # SVG → 2× theme-aware PNG (fragment URL normalized, `.svg-no-export` stripped) + A3 landscape print helper
 ├── state/
 │   ├── actions.ts                   # Pure project reducers, monotonic `allocateTakeAnchor` (non-destructive across edit/shift/split), A–Z hotkey helpers (`opHotkeyLetter`, `opIndexFromKey`, `opBadgeLabel`), unified Time Study / SMED capture filters & CSV parser
-│   ├── StudyStore.ts                # External store (useSyncExternalStore), 16 ViewIds / 3 PillarIds, client-side startup deep-links (`?view=&sim=&live=`), Operator Auto (routing) vs override + unified `filterByOperator`, standalone Live sessions, multi-clip `openOpClips`/`openObsClips`/`openObservationInTimeline`, `relinkVideoFiles`, `toggleDeclaredMudaNote`/`setMudaNote`/`upsertMudaNotePdca`, 200-step undo/redo
+│   ├── phaseLifecycle.ts            # Pure Measured <-> Simulation promotion (`T0 -> T1 -> T2`), 1-click SimStep handover (`simFallbackSec`), epoch hygiene, embedded archive restore
+│   ├── StudyStore.ts                # External store (useSyncExternalStore), 16 ViewIds / 3 PillarIds, client-side startup deep-links (`?view=&sim=&live=`), Operator Auto (routing) vs override + unified `filterByOperator`, standalone Live sessions, multi-clip `openOpClips`/`openObsClips`/`openObservationInTimeline`, `relinkVideoFiles`, `toggleDeclaredMudaNote`/`setMudaNote`/`upsertMudaNotePdca`, read-only archive preview, 200-step undo/redo
 │   └── StudyContext.tsx             # React context + media hooks
 ├── utils/
 │   ├── mediaController.ts           # Unified <video> (with deferred `pendingSeekSec` after load), virtual clock & Live Stopwatch playback controller

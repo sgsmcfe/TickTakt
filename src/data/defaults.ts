@@ -38,6 +38,9 @@ export const defaultMethodology = (): MethodologyConfig => ({
   confidenceLevelPct: 95,
   targetPrecisionPct: 5,
   amortizeByStudyPieces: false,
+  welchAlpha: 0.05,
+  welchMinDeltaPct: 5,
+  desExcludeWaitingMuda: true,
 });
 export const defaultCosting = () => ({
   currency: 'EUR',
