@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export const MIN_VIDEO_ZOOM = 1;
-export const MAX_VIDEO_ZOOM = 8;
+export const MAX_VIDEO_ZOOM = 12;
 export const DBLCLICK_VIDEO_ZOOM = 2.5;
 export const ZOOM_SNAP_EPS = 1.01;
 

@@ -23,7 +23,7 @@ describe('videoZoom pure math & session store', () => {
     clearAllVideoZooms();
   });
 
-  it('clamps scale and pan bounds strictly within [1, 8] and [0, 1 - 1/scale]', () => {
+  it('clamps scale and pan bounds strictly within [1, 12] and [0, 1 - 1/scale]', () => {
     expect(clampZoomState({ scale: 0.5, panX: 0.5, panY: 0.5 })).toEqual(DEFAULT_VIDEO_ZOOM);
     expect(clampZoomState({ scale: 1.005, panX: 0.3, panY: 0.3 })).toEqual(DEFAULT_VIDEO_ZOOM);
     expect(clampZoomState({ scale: NaN, panX: Infinity, panY: -Infinity })).toEqual(DEFAULT_VIDEO_ZOOM);
@@ -33,8 +33,13 @@ describe('videoZoom pure math & session store', () => {
     expect(c.panX).toBeCloseTo(0.75, 6);
     expect(c.panY).toBe(0);
 
+    const z12 = clampZoomState({ scale: 12, panX: 0.5, panY: 0.5 });
+    expect(z12.scale).toBe(12);
+    expect(z12.panX).toBe(0.5);
+
     const max = clampZoomState({ scale: 99, panX: 0.5, panY: 0.5 });
     expect(max.scale).toBe(MAX_VIDEO_ZOOM);
+    expect(max.scale).toBe(12);
     expect(max.panX).toBe(0.5);
   });
 
