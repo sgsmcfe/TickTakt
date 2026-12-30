@@ -12,6 +12,7 @@ import { CAT_COLOR, Check, NumField } from '../common';
 import { Icon } from '../Icons';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
+import { getOpMaskMachineIds, wouldCreateMachineMaskCycle } from '../../engine/topology';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
 import { tr } from '../../utils/i18n';
@@ -1118,17 +1119,50 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
           ) : null}
         </div>
       </div>
-      {op.scope === 'cyclic' && op.category !== 'MACHINE' ? (() => {
+      {op.scope === 'cyclic' && project.operations.some(x => x.id !== op.id && x.category === 'MACHINE') ? (() => {
         const ratioPct = op.maskedFrequencyRatio !== undefined ? Math.round(op.maskedFrequencyRatio * 100) : (op.maskedEveryK && op.maskedEveryK > 1 ? Math.round(100 / op.maskedEveryK) : 100);
+        const maskIds = getOpMaskMachineIds(op);
+        const availMachines = project.operations.filter(x => x.id !== op.id && x.scope === 'cyclic' && x.category === 'MACHINE' && !wouldCreateMachineMaskCycle(project.operations, op.id, x.id));
+        const setMaskIds = (next: string[]) => up({
+          maskedByMachineOpId: next[0],
+          maskedByMachineOpIds: next.length > 1 ? next : undefined,
+        });
         return (
           <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
-            <label className="field">Masked during machine op (parallel work)
-              <select aria-label="Masked during machine op" data-op-masked={op.id} value={op.maskedByMachineOpId ?? ''} onChange={e => up({ maskedByMachineOpId: e.target.value || undefined })}>
+            <label className="field">{op.category === 'MACHINE' ? 'Parallel during machine (//)' : 'Masked during machine op (parallel work)'}
+              <select aria-label="Masked during machine op" data-op-masked={op.id} value={maskIds[0] ?? ''} onChange={e => {
+                const v = e.target.value;
+                if (!v) setMaskIds([]);
+                else setMaskIds([v, ...maskIds.filter(id => id !== v)]);
+              }}>
                 <option value="">— not masked (sequential) —</option>
-                {project.operations.filter(x => x.id !== op.id && x.category === 'MACHINE').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {availMachines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             </label>
-            {op.maskedByMachineOpId ? (
+            {op.category !== 'MACHINE' && maskIds.length >= 1 && availMachines.length > 1 ? (
+              <div className="row wrap" style={{ gap: 4 }}>
+                <span className="small faint">Cascade machines:</span>
+                {availMachines.map(m => {
+                  const active = maskIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`chip ${active ? 'on' : ''}`}
+                      data-op-mask-extra={m.id}
+                      style={{ fontSize: 11, padding: '1px 6px' }}
+                      onClick={() => {
+                        const next = active ? maskIds.filter(id => id !== m.id) : [...maskIds, m.id];
+                        setMaskIds(next);
+                      }}
+                    >
+                      {m.code || m.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {maskIds.length > 0 ? (
               <div className="row wrap">
                 <label className="field">Masking frequency
                   <select aria-label="Masking frequency preset"

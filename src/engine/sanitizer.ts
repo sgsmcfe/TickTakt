@@ -134,6 +134,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       defaultMudaTagIds: cleanMuda(o.defaultMudaTagIds), kaizenNote: str(o.kaizenNote),
       manualLrtOverrideSec: typeof o.manualLrtOverrideSec === 'number' && Number.isFinite(o.manualLrtOverrideSec) && o.manualLrtOverrideSec >= 0 ? o.manualLrtOverrideSec : undefined,
       maskedByMachineOpId: optStr(o.maskedByMachineOpId),
+      ...(Array.isArray(o.maskedByMachineOpIds)
+        ? { maskedByMachineOpIds: o.maskedByMachineOpIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map(x => x.trim()) }
+        : {}),
       maskedFrequencyRatio: typeof o.maskedFrequencyRatio === 'number' && Number.isFinite(o.maskedFrequencyRatio) ? clamp(o.maskedFrequencyRatio, 0, 1) : undefined,
       maskedEveryK: typeof o.maskedEveryK === 'number' && Number.isFinite(o.maskedEveryK) && o.maskedEveryK >= 1 ? Math.min(100, Math.round(o.maskedEveryK)) : undefined,
       ...(rawPreds && rawPreds.length ? { predecessorIds: rawPreds } : {}),
@@ -162,8 +165,39 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   }), 'operation');
   const operationIds = new Set(operations.map(o => o.id));
   const opById = new Map(operations.map(o => [o.id, o]));
+  const machineOpIds = new Set(operations.filter(o => o.category === 'MACHINE').map(o => o.id));
+  const machineMaskEdges = new Map<string, string[]>();
+  const reaches = (start: string, target: string): boolean => {
+    const seen = new Set<string>();
+    const q = [start];
+    while (q.length) {
+      const cur = q.shift()!;
+      if (cur === target) return true;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      for (const nxt of machineMaskEdges.get(cur) ?? []) q.push(nxt);
+    }
+    return false;
+  };
   operations.forEach(o => {
-    if (o.maskedByMachineOpId && (!operationIds.has(o.maskedByMachineOpId) || o.maskedByMachineOpId === o.id)) o.maskedByMachineOpId = undefined;
+    const rawList = [...(o.maskedByMachineOpIds ?? []), ...(o.maskedByMachineOpId ? [o.maskedByMachineOpId] : [])];
+    const dedup: string[] = [];
+    for (const mid of rawList) {
+      if (!machineOpIds.has(mid) || mid === o.id || dedup.includes(mid)) continue;
+      if (o.category === 'MACHINE' && reaches(mid, o.id)) continue;
+      dedup.push(mid);
+    }
+    if (o.category === 'MACHINE' && dedup.length > 0) machineMaskEdges.set(o.id, dedup);
+    if (dedup.length === 0) {
+      o.maskedByMachineOpId = undefined;
+      delete o.maskedByMachineOpIds;
+    } else if (dedup.length === 1) {
+      o.maskedByMachineOpId = dedup[0];
+      delete o.maskedByMachineOpIds;
+    } else {
+      o.maskedByMachineOpId = dedup[0];
+      o.maskedByMachineOpIds = dedup;
+    }
     if (o.predecessorIds) {
       o.predecessorIds = o.predecessorIds.filter(id => operationIds.has(id) && id !== o.id);
       if (!o.predecessorIds.length) delete o.predecessorIds;
@@ -312,14 +346,29 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   if (isObj(kr.mudaReductionPct)) for (const [k, v] of Object.entries(kr.mudaReductionPct)) if (mudaIds.has(k) && typeof v === 'number' && Number.isFinite(v)) mudaReductionPct[k] = clamp(v, 0, 100);
   const stationParallel: Record<string, number> = {};
   if (isObj(kr.stationParallel)) for (const [k, v] of Object.entries(kr.stationParallel)) if (stationIds.has(k) && typeof v === 'number' && Number.isFinite(v)) stationParallel[k] = clamp(Math.floor(v), 1, 10);
-  const maskedOverrides: Record<string, { machineOpId: string; ratio: number; everyK?: number } | null> = {};
+  const maskedOverrides: Record<string, { machineOpId: string; machineOpIds?: string[]; ratio: number; everyK?: number } | null> = {};
   if (isObj(kr.maskedOverrides)) {
     for (const [k, v] of Object.entries(kr.maskedOverrides)) {
       if (!operationIds.has(k)) continue;
       if (v === null) { maskedOverrides[k] = null; continue; }
-      if (isObj(v) && typeof v.machineOpId === 'string' && operationIds.has(v.machineOpId) && v.machineOpId !== k) {
-        const everyK = typeof v.everyK === 'number' && Number.isFinite(v.everyK) && v.everyK >= 1 ? clamp(Math.round(v.everyK), 1, 1000) : undefined;
-        maskedOverrides[k] = { machineOpId: v.machineOpId, ratio: clamp(num(v.ratio, 1), 0, 1), ...(everyK ? { everyK } : {}) };
+      if (isObj(v)) {
+        const rawIds = [
+          ...(Array.isArray(v.machineOpIds) ? v.machineOpIds.filter((x): x is string => typeof x === 'string') : []),
+          ...(typeof v.machineOpId === 'string' ? [v.machineOpId] : []),
+        ];
+        const dedup: string[] = [];
+        for (const mid of rawIds) {
+          if (machineOpIds.has(mid) && mid !== k && !dedup.includes(mid)) dedup.push(mid);
+        }
+        if (dedup.length > 0) {
+          const everyK = typeof v.everyK === 'number' && Number.isFinite(v.everyK) && v.everyK >= 1 ? clamp(Math.round(v.everyK), 1, 1000) : undefined;
+          maskedOverrides[k] = {
+            machineOpId: dedup[0]!,
+            ...(dedup.length > 1 ? { machineOpIds: dedup } : {}),
+            ratio: clamp(num(v.ratio, 1), 0, 1),
+            ...(everyK ? { everyK } : {}),
+          };
+        }
       }
     }
   }

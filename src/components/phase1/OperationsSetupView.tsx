@@ -5,7 +5,7 @@ import {
   getOperationKind, parseOffCycleCsv, renumberAutoOperationCodes, reorderOperation, sortedOps, touch, updateOperation, updateSimStep,
   type OperationKind,
 } from '../../state/actions';
-import { detectTopologySuggestions } from '../../engine/topology';
+import { detectTopologySuggestions, getOpMaskMachineIds, wouldCreateMachineMaskCycle } from '../../engine/topology';
 import { uid } from '../../data/defaults';
 import { downloadMatrixTemplate, type MatrixLayoutMode } from '../../export/matrixImport';
 import { Card, Seg, pageTitle } from '../common';
@@ -120,7 +120,7 @@ export function OperationsSetupView() {
       if (filters.operatorId === '__none__' ? !!op.defaultOperatorId : filters.operatorId && op.defaultOperatorId !== filters.operatorId) return false;
       if (filters.locationId === '__none__' ? !!op.defaultLocationId : filters.locationId && op.defaultLocationId !== filters.locationId) return false;
       if (filters.batchMode && op.batchMode !== filters.batchMode) return false;
-      if (filters.masked === '__any__' ? !op.maskedByMachineOpId : filters.masked === '__none__' ? !!op.maskedByMachineOpId : filters.masked && op.maskedByMachineOpId !== filters.masked) return false;
+      if (filters.masked === '__any__' ? getOpMaskMachineIds(op).length === 0 : filters.masked === '__none__' ? getOpMaskMachineIds(op).length > 0 : filters.masked && !getOpMaskMachineIds(op).includes(filters.masked)) return false;
       if (filters.pcs && !matchesNumExpr(stats.totalPieces, filters.pcs)) return false;
       return true;
     });
@@ -661,7 +661,7 @@ export function OperationsSetupView() {
                     const advOpen = !!expandedAdv[op.id];
                     const isDragging = dragId === op.id;
                     const isDropTarget = dragOverId === op.id && dragId !== op.id;
-                    const canMask = op.scope === 'cyclic' && op.category !== 'MACHINE';
+                    const canMask = op.scope === 'cyclic' && (op.category !== 'MACHINE' || machineOps.length > 1);
                     const ratioPct = op.maskedFrequencyRatio !== undefined
                       ? Math.round(op.maskedFrequencyRatio * 100)
                       : (op.maskedEveryK && op.maskedEveryK > 1 ? Math.round(100 / op.maskedEveryK) : 100);
@@ -839,26 +839,75 @@ export function OperationsSetupView() {
                             </select>
                           </td>
                           <td>
-                            {canMask ? (
-                              <div className="row" style={{ gap: 4, alignItems: 'center' }}>
-                                <select
-                                  aria-label={`Masked during machine op ${op.name}`}
-                                  data-op-masked={op.id}
-                                  value={op.maskedByMachineOpId ?? ''}
-                                  style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                                  data-tip={op.maskedByMachineOpId ? `Masked (${ratioPct}%) during machine op — edit frequency in + Advanced` : 'Not masked (sequential)'}
-                                  onChange={e => store.commit(p => updateOperation(p, op.id, { maskedByMachineOpId: e.target.value || undefined }), `op:${op.id}:mask`)}
-                                >
-                                  <option value="">—</option>
-                                  {machineOps.filter(m => m.id !== op.id).map(m => (
-                                    <option key={m.id} value={m.id}>{m.code ? `${m.code} · ${m.name}` : m.name}</option>
-                                  ))}
-                                </select>
-                                {op.maskedByMachineOpId && ratioPct < 100 ? (
-                                  <span className="badge mono small" style={{ flexShrink: 0 }}>{ratioPct}%</span>
-                                ) : null}
-                              </div>
-                            ) : (
+                            {canMask ? (() => {
+                              const maskIds = getOpMaskMachineIds(op);
+                              const availMachines = machineOps.filter(m => m.id !== op.id && !wouldCreateMachineMaskCycle(project.operations, op.id, m.id));
+                              const commitMaskIds = (next: string[]) => store.commit(
+                                p => updateOperation(p, op.id, {
+                                  maskedByMachineOpId: next[0],
+                                  maskedByMachineOpIds: next.length > 1 ? next : undefined,
+                                }),
+                                `op:${op.id}:mask`,
+                              );
+                              return (
+                                <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                                  <select
+                                    aria-label={`Masked during machine op ${op.name}`}
+                                    data-op-masked={op.id}
+                                    value={maskIds[0] ?? ''}
+                                    style={{ width: '100%', minWidth: 90, flex: '1 1 90px', fontSize: 12, padding: '2px 4px' }}
+                                    data-tip={maskIds.length > 0 ? `${op.category === 'MACHINE' ? 'Parallel //' : `Masked (${ratioPct}%)`} during machine op — edit frequency in + Advanced` : 'Not masked (sequential)'}
+                                    onChange={e => {
+                                      const v = e.target.value;
+                                      if (!v) commitMaskIds([]);
+                                      else commitMaskIds([v, ...maskIds.filter(id => id !== v)]);
+                                    }}
+                                  >
+                                    <option value="">—</option>
+                                    {availMachines.map(m => (
+                                      <option key={m.id} value={m.id}>{m.code ? `${m.code} · ${m.name}` : m.name}</option>
+                                    ))}
+                                  </select>
+                                  {maskIds.slice(1).map(extraId => {
+                                    const mx = availMachines.find(m => m.id === extraId);
+                                    if (!mx) return null;
+                                    return (
+                                      <button
+                                        key={extraId}
+                                        type="button"
+                                        className="chip on"
+                                        data-op-mask-extra-chip={`${op.id}:${extraId}`}
+                                        style={{ fontSize: 10, padding: '1px 5px' }}
+                                        title={`Remove ${mx.name}`}
+                                        onClick={() => commitMaskIds(maskIds.filter(id => id !== extraId))}
+                                      >
+                                        +{mx.code || mx.name.slice(0, 6)} ×
+                                      </button>
+                                    );
+                                  })}
+                                  {op.category !== 'MACHINE' && maskIds.length >= 1 && availMachines.some(m => !maskIds.includes(m.id)) ? (
+                                    <select
+                                      aria-label={`Add cascade machine ${op.name}`}
+                                      data-op-mask-add={op.id}
+                                      value=""
+                                      style={{ width: 48, fontSize: 11, padding: '1px 2px' }}
+                                      onChange={e => {
+                                        const v = e.target.value;
+                                        if (v && !maskIds.includes(v)) commitMaskIds([...maskIds, v]);
+                                      }}
+                                    >
+                                      <option value="">+ M</option>
+                                      {availMachines.filter(m => !maskIds.includes(m.id)).map(m => (
+                                        <option key={m.id} value={m.id}>{m.code || m.name}</option>
+                                      ))}
+                                    </select>
+                                  ) : null}
+                                  {maskIds.length > 0 && ratioPct < 100 ? (
+                                    <span className="badge mono small" style={{ flexShrink: 0 }}>{ratioPct}%</span>
+                                  ) : null}
+                                </div>
+                              );
+                            })() : (
                               <span className="small faint">—</span>
                             )}
                           </td>

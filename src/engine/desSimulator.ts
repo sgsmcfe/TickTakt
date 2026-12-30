@@ -1,6 +1,6 @@
 import type { Analysis } from './statistics';
 import { analyze, primaryOperator, primaryStation, referenceBaseSec } from './statistics';
-import { resolveEffectiveTopology, computeIntraStationMakespan } from './topology';
+import { resolveEffectiveTopology, computeIntraStationMakespan, resolveStationParallelMachines } from './topology';
 import { computeStationWalkMatrix } from './spaghetti';
 import { clamp } from './timeFormat';
 import type { Operation, Project, Station, WipBuffer } from '../types/domain';
@@ -260,23 +260,9 @@ function buildDesTopology(
       const cpm = computeIntraStationMakespan(ops, durByOpId, future, project);
       manualSec = cpm.makespanSec;
     } else {
-      for (const op of ops) {
-        const d = durByOpId[op.id] ?? 0;
-        if (op.category === 'MACHINE') {
-          machineSec += d;
-        } else if (!op.maskedByMachineOpId) {
-          manualSec += d;
-        }
-      }
-      // Check if masked manual tasks exceed machine time
-      const maskedSum = ops
-        .filter(o => Boolean(o.maskedByMachineOpId))
-        .reduce((s, o) => s + (durByOpId[o.id] ?? 0), 0);
-      if (machineSec > 0 && maskedSum > machineSec) {
-        manualSec += maskedSum - machineSec;
-      } else if (machineSec === 0 && maskedSum > 0) {
-        manualSec += maskedSum;
-      }
+      const res = resolveStationParallelMachines(ops, durByOpId, project, future);
+      machineSec = res.machineSec;
+      manualSec = res.unmaskedManualSec;
     }
     manualSec += simStepsByStation.get(stId) ?? 0;
 

@@ -1361,7 +1361,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                       const bg = isSmed ? 'var(--nnva)' : operatorColor(o.operatorId);
                       const fg = isSmed ? 'var(--bar-fg-nnva)' : readableFg(bg ?? '#64748b');
                       const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
-                      const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
+                      const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId || (opx?.maskedByMachineOpIds?.length ?? 0) > 0);
                       const qStatus = o.qualityStatus;
                       const qLabel = qStatus === 'scrap' ? (lang === 'fr' ? ' · REBUT' : ' · SCRAP') : qStatus === 'rework' ? ' · REWORK' : '';
                       const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${qLabel}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
