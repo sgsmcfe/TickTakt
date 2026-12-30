@@ -22,6 +22,178 @@ export interface IntraStationMakespan {
   byOperator: Record<string, IntraStationOperatorSummary>;
 }
 
+export interface ResolvedMasking {
+  machineOpId: string;
+  machineOpIds: string[];
+  ratio: number;
+  everyK?: number;
+}
+
+export function getOpMaskMachineIds(op: Pick<Operation, 'id' | 'maskedByMachineOpId' | 'maskedByMachineOpIds'>): string[] {
+  const raw = [...(op.maskedByMachineOpIds ?? []), ...(op.maskedByMachineOpId ? [op.maskedByMachineOpId] : [])];
+  const out: string[] = [];
+  for (const id of raw) {
+    if (id && id !== op.id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+export function wouldCreateMachineMaskCycle(ops: Operation[], opId: string, candidateHostId: string): boolean {
+  if (!opId || !candidateHostId) return false;
+  if (opId === candidateHostId) return true;
+  const opMap = new Map(ops.map(o => [o.id, o]));
+  const target = opMap.get(opId);
+  if (!target || target.category !== 'MACHINE') return false;
+  const seen = new Set<string>();
+  const q = [candidateHostId];
+  while (q.length) {
+    const cur = q.shift()!;
+    if (cur === opId) return true;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    const curOp = opMap.get(cur);
+    if (!curOp || curOp.category !== 'MACHINE') continue;
+    for (const nxt of getOpMaskMachineIds(curOp)) q.push(nxt);
+  }
+  return false;
+}
+
+export function resolveOpMasking(project: Project, op: Operation, future: boolean): ResolvedMasking | undefined {
+  if (op.scope !== 'cyclic') return undefined;
+  const validMach = new Set(project.operations.filter(o => o.scope === 'cyclic' && o.category === 'MACHINE' && o.id !== op.id).map(o => o.id));
+  if (future && project.kaizen.maskedOverrides && op.id in project.kaizen.maskedOverrides) {
+    const ov = project.kaizen.maskedOverrides[op.id];
+    if (!ov) return undefined;
+    const raw = ov.machineOpIds?.length ? ov.machineOpIds : (ov.machineOpId ? [ov.machineOpId] : []);
+    const machineOpIds = raw.filter((id, i) => validMach.has(id) && raw.indexOf(id) === i);
+    const ratio = clamp(ov.ratio, 0, 1);
+    if (machineOpIds.length === 0 || ratio <= EPS) return undefined;
+    return { machineOpId: machineOpIds[0]!, machineOpIds, ratio, ...(ov.everyK ? { everyK: ov.everyK } : {}) };
+  }
+  const machineOpIds = getOpMaskMachineIds(op).filter(id => validMach.has(id));
+  if (machineOpIds.length === 0) return undefined;
+  const ratio = op.maskedFrequencyRatio !== undefined ? clamp(op.maskedFrequencyRatio, 0, 1)
+    : (op.maskedEveryK && op.maskedEveryK >= 1 ? clamp(1 / op.maskedEveryK, 0, 1) : 1);
+  if (ratio <= EPS) return undefined;
+  return { machineOpId: machineOpIds[0]!, machineOpIds, ratio, ...(op.maskedEveryK ? { everyK: op.maskedEveryK } : {}) };
+}
+
+export function resolveStationParallelMachines(
+  stOps: Operation[],
+  opDurById: Record<string, number>,
+  project: Project,
+  future: boolean,
+): { machineSec: number; unmaskedManualSec: number; totalSec: number } {
+  const stMachineIds = new Set(stOps.filter(o => o.category === 'MACHINE').map(o => o.id));
+  const stMachMap = new Map(stOps.filter(o => o.category === 'MACHINE').map(o => [o.id, o]));
+  const rawMachDur = new Map<string, number>();
+  for (const o of stOps) {
+    if (o.category === 'MACHINE') rawMachDur.set(o.id, Math.max(0, opDurById[o.id] ?? 0));
+  }
+
+  // Resolve parallel MACHINE // MACHINE host root (cycle-safe)
+  const hostOf = new Map<string, { hostId: string; ratio: number }>();
+  for (const o of stOps) {
+    if (o.category !== 'MACHINE') continue;
+    const mCfg = resolveOpMasking(project, o, future);
+    if (!mCfg) continue;
+    const firstStMach = mCfg.machineOpIds.find(id => stMachineIds.has(id));
+    if (!firstStMach) continue;
+    const visited = new Set<string>([o.id]);
+    let root = firstStMach;
+    while (true) {
+      if (visited.has(root)) { root = ''; break; }
+      visited.add(root);
+      const rOp = stMachMap.get(root);
+      const rCfg = rOp ? resolveOpMasking(project, rOp, future) : undefined;
+      const next = rCfg?.machineOpIds.find(id => stMachineIds.has(id));
+      if (!next) break;
+      root = next;
+    }
+    if (root && stMachineIds.has(root)) {
+      hostOf.set(o.id, { hostId: root, ratio: mCfg.ratio });
+    }
+  }
+
+  // Physical real-time windows (host windows + overflow windows if parallel machine > host)
+  const winCap = new Map<string, number>();
+  const winUsed = new Map<string, number>();
+  const winListForMach = new Map<string, string[]>();
+  let machineSec = 0;
+
+  for (const o of stOps) {
+    if (o.category !== 'MACHINE') continue;
+    const d = rawMachDur.get(o.id) ?? 0;
+    const par = hostOf.get(o.id);
+    if (!par) {
+      winCap.set(o.id, d);
+      winListForMach.set(o.id, [o.id]);
+      machineSec += d;
+    }
+  }
+  for (const o of stOps) {
+    if (o.category !== 'MACHINE') continue;
+    const par = hostOf.get(o.id);
+    if (!par) continue;
+    const d = rawMachDur.get(o.id) ?? 0;
+    const hostCap = winCap.get(par.hostId) ?? 0;
+    const parAsk = d * par.ratio;
+    const seqPart = d * (1 - par.ratio);
+    const overflow = Math.max(0, parAsk - hostCap);
+    const list = [par.hostId];
+    if (seqPart > EPS) {
+      const seqKey = `${o.id}__seq`;
+      winCap.set(seqKey, seqPart);
+      list.push(seqKey);
+      machineSec += seqPart;
+    }
+    if (overflow > EPS) {
+      const ovKey = `${o.id}__ov`;
+      winCap.set(ovKey, overflow);
+      list.push(ovKey);
+      machineSec += overflow;
+    }
+    winListForMach.set(o.id, list);
+  }
+
+  let unmaskedManualSec = 0;
+  for (const o of stOps) {
+    if (o.category === 'MACHINE') continue;
+    const d = Math.max(0, opDurById[o.id] ?? 0);
+    const mCfg = resolveOpMasking(project, o, future);
+    if (!mCfg) {
+      unmaskedManualSec += d;
+      continue;
+    }
+    const targetWindows: string[] = [];
+    for (const mid of mCfg.machineOpIds) {
+      if (!stMachineIds.has(mid)) continue;
+      for (const wk of winListForMach.get(mid) ?? []) {
+        if (!targetWindows.includes(wk)) targetWindows.push(wk);
+      }
+    }
+    if (targetWindows.length === 0) {
+      unmaskedManualSec += d;
+      continue;
+    }
+    let rem = d * mCfg.ratio;
+    const seqPart = d * (1 - mCfg.ratio);
+    for (const wk of targetWindows) {
+      if (rem <= EPS) break;
+      const cap = winCap.get(wk) ?? 0;
+      const used = winUsed.get(wk) ?? 0;
+      const take = Math.min(rem, Math.max(0, cap - used));
+      if (take > EPS) {
+        winUsed.set(wk, used + take);
+        rem -= take;
+      }
+    }
+    unmaskedManualSec += seqPart + Math.max(0, rem);
+  }
+
+  return { machineSec, unmaskedManualSec, totalSec: machineSec + unmaskedManualSec };
+}
+
 export interface EffectiveTopology {
   stationParallel: Record<string, number>;
   stationWorkMode: Record<string, 'single' | 'multi_manned'>;
@@ -324,31 +496,8 @@ export function resolveEffectiveTopology(
       const m = computeIntraStationMakespan(stOps, opDurById, future, project);
       stationLoad.set(stId, m.makespanSec);
     } else {
-      // Respect steady-state machine masking on the same station
-      const machineDur = new Map<string, number>();
-      for (const o of stOps) {
-        if (o.category === 'MACHINE') machineDur.set(o.id, opDurById[o.id] ?? 0);
-      }
-      const machineUsed = new Map<string, number>();
-      let sum = 0;
-      for (const o of stOps) {
-        const d = opDurById[o.id] ?? 0;
-        if (o.category === 'MACHINE') { sum += d; continue; }
-        const ov = future ? k?.maskedOverrides?.[o.id] : undefined;
-        const mOpId = ov === null ? undefined : (ov?.machineOpId ?? o.maskedByMachineOpId);
-        const mRatio = ov ? clamp(ov.ratio, 0, 1) : (o.maskedFrequencyRatio !== undefined ? clamp(o.maskedFrequencyRatio, 0, 1) : (o.maskedEveryK && o.maskedEveryK >= 1 ? 1 / o.maskedEveryK : 1));
-        if (mOpId && machineDur.has(mOpId) && mRatio > EPS) {
-          const cap = machineDur.get(mOpId)!;
-          const used = machineUsed.get(mOpId) ?? 0;
-          const ask = d * mRatio;
-          const absorbed = Math.min(ask, Math.max(0, cap - used));
-          machineUsed.set(mOpId, used + absorbed);
-          sum += Math.max(0, d - absorbed);
-        } else {
-          sum += d;
-        }
-      }
-      stationLoad.set(stId, sum);
+      // Respect steady-state multi-machine & parallel machine-during-machine masking on the same station
+      stationLoad.set(stId, resolveStationParallelMachines(stOps, opDurById, project, future).totalSec);
     }
   }
 

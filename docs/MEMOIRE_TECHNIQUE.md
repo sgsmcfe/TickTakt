@@ -331,7 +331,7 @@ FTY % = (OK pieces / total pieces) × 100   [LRT computed strictly on OK takes]
 
 **Why this module?** The Toyota Standard Work Combination Table (SWCT) overlays manual work, automated machine time, and blocking waits against the Takt Time line to expose synchronization losses invisible in simple totals (Liker, 2004; Ohno, 1988).
 
-**Why this methodological choice?** The view strictly separates **A · Observed Gantt** (real shop-floor timestamps) from **B · Standard Cycle SWCT** (rebuilt in PERT topological order). Masked manual tasks run in parallel inside their machine window (dashed), and cross-operator PERT precedences insert ochre `Wait` bars unless decoupled by an active WIP buffer (`wipAvg > 0`).
+**Why this methodological choice?** The view strictly separates **A · Observed Gantt** (real shop-floor timestamps) from **B · Standard Cycle SWCT** (rebuilt in PERT topological order). Masked manual tasks cascade across selected machine windows (`maskedByMachineOpIds`), parallel machines (`MACHINE // MACHINE`) start alongside their host machine (Ohno, 1988), and cross-operator PERT precedences insert ochre `Wait` bars unless decoupled by an active WIP buffer (`wipAvg > 0`).
 
 **Cross-module data flow:** Reads: Observations (A), LRT / Kaizen + PERT + Buffers + Off-cycle (B). Click any bar to inspect its video clips in `#pip-modal`.
 
@@ -413,7 +413,7 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 
 **Why this module?** A Yamazumi chart stacks work content (VA, NNVA, Muda, Machine, Off-cycle) by operator or station against Takt Time to expose bottlenecks, overburden (Muri), and unevenness (Mura) at a glance (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpId`) superimpose inside the hatched machine window: remaining machine time displays as **Attente machine**, and only manual excess stacks above. In **LRT + Variation** mode, variation from masked operations (proportional to masking ratio) is removed from the top-of-bar stack, grouped inside the machine window (absorbing idle machine wait first), and any surplus overflows as a hatched variation block right above that machine block. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
+**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpIds`) cascade in order across selected machine windows (M1 then M2 before overflowing), and a `MACHINE` operation can run in parallel inside another `MACHINE` (`max(M1, M2)` physical clock, without doubling manual masking capacity) (Ohno, 1988; Monden, 2011): remaining machine time displays as **Attente machine**, and only manual excess stacks above. In **LRT + Variation** mode, variation from masked operations (proportional to masking ratio) is removed from the top-of-bar stack, grouped inside the machine window (absorbing idle machine wait first), and any surplus overflows as a hatched variation block right above that machine block. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
 
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
 

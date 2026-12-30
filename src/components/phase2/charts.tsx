@@ -32,10 +32,13 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
         const segs: ReactNode[] = b.segments.filter(s => !s.masked).map((s, j) => {
           const baseAcc = acc;
           const y0 = y(baseAcc + s.sec); const h = (s.sec / max) * ih; acc += s.sec;
-          if (s.category === 'MACHINE' && s.maskedChildren && s.maskedChildren.length > 0) {
+          if (s.category === 'MACHINE' && ((s.maskedChildren && s.maskedChildren.length > 0) || (s.parallelMachines && s.parallelMachines.length > 0))) {
             const inset = Math.min(6, Math.max(3, Math.round(bw * 0.08)));
+            const parMachines = s.parallelMachines ?? [];
+            const parRailW = parMachines.length > 0 ? Math.max(5, Math.min(12, Math.round(bw * 0.16))) : 0;
             const innerX = x + inset;
-            const innerW = Math.max(4, bw - inset * 2);
+            const innerW = Math.max(4, bw - inset * 2 - (parRailW > 0 ? parRailW + 2 : 0));
+            const parX = x + bw - inset - parRailW;
             let mAcc = baseAcc;
             const waitSec = s.machineWaitSec ?? 0;
             const maskedVarSec = s.maskedVariationSec ?? 0;
@@ -47,9 +50,9 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                   className="yam-bar yam-machine-backdrop" data-op={s.operationId}
                   onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
                   onClick={() => onClickSeg?.(s.operationId)}>
-                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)} · Temps masqué : ${fmt(maskedSum)}${maskedVarSec > 0.01 ? ` · Variation masquée : ${fmt(maskedVarSec)}` : ''}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
+                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)}${parMachines.length ? ` · // ${parMachines.map(pm => `${opName(pm.operationId)} ${fmt(pm.sec)}`).join(', ')}` : ''} · Temps masqué : ${fmt(maskedSum)}${maskedVarSec > 0.01 ? ` · Variation masquée : ${fmt(maskedVarSec)}` : ''}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
                 </rect>
-                {s.maskedChildren.map((mc, k) => {
+                {(s.maskedChildren ?? []).map((mc, k) => {
                   const my0 = y(mAcc + mc.sec);
                   const mh = (mc.sec / max) * ih;
                   mAcc += mc.sec;
@@ -61,6 +64,19 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                       onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: mc.operationId, fromBar: b.key }; } }}
                       onClick={() => onClickSeg?.(mc.operationId)}>
                       <title>{`${mc.label ?? opName(mc.operationId)} — ${fmt(mc.sec)} · ⚙ En temps masqué // ${opName(s.operationId)}${mc.shared ? ' · ⇄ Shared Baton Zone' : ''}`}</title>
+                    </rect>
+                  );
+                })}
+                {parMachines.map((pm, k) => {
+                  const py0 = y(baseAcc + pm.sec);
+                  const ph = Math.max(0, (pm.sec / max) * ih);
+                  return (
+                    <rect key={`${j}-pm-${k}`} x={parX} y={py0} width={parRailW} height={ph}
+                      fill="var(--machine)" fillOpacity={0.65}
+                      stroke="var(--panel)" strokeWidth={0.9}
+                      className="yam-bar yam-parallel-machine" data-op={pm.operationId} data-parallel-of={s.operationId}
+                      onClick={() => onClickSeg?.(pm.operationId)}>
+                      <title>{`${pm.label} (Machine //) — ${fmt(pm.sec)} // ${opName(s.operationId)}`}</title>
                     </rect>
                   );
                 })}

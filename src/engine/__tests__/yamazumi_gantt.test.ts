@@ -5,6 +5,9 @@ import { buildDemoProject } from '../../data/demoProject';
 import { obs, op, proj } from './helpers';
 import { observedGantt, standardGantt, packRows, mergedBusy } from '../gantt';
 import { analyze, getDeclaredMudaPresets } from '../statistics';
+import { sanitizeProject } from '../sanitizer';
+import { resolveEffectiveTopology, resolveStationParallelMachines } from '../topology';
+import { simulateLineDes } from '../desSimulator';
 
 const small = () => {
   const p = proj();
@@ -511,5 +514,137 @@ describe('Gantt', () => {
     expect(mPart.maskedVariationSec).toBeCloseTo(2, 6);
     expect(bPart.variation).toBeCloseTo(4, 6); // 2s from Op1 (1 - 0.5) + 2s from Machine own variation
     expect(bPart.total).toBeCloseTo(29, 6); // 5s seq Op1 + 20s Machine + 4s top variation
+  });
+
+  it('cascades manual masking across multiple machines (maskedByMachineOpIds) and handles overflow cleanly', () => {
+    const pCascade = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('op1', 3, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1', maskedByMachineOpIds: ['m1', 'm2'] }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 10),
+        obs('m2-1', 'm2', 'o1', 10, 22), // M1=10s, M2=12s
+        obs('op1-1', 'op1', 'o1', 22, 40), // 18s manual -> 10s in M1, 8s in M2, 4s wait on M2
+      ],
+    });
+    const r1 = computeYamazumi(pCascade, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const b1 = r1.bars.find(b => b.key === 's1')!;
+    const segM1 = b1.segments.find(s => s.operationId === 'm1' && !s.masked)!;
+    const segM2 = b1.segments.find(s => s.operationId === 'm2' && !s.masked)!;
+    expect(segM1.maskedChildren?.reduce((s, c) => s + c.sec, 0)).toBeCloseTo(10, 6);
+    expect(segM1.machineWaitSec).toBeCloseTo(0, 6);
+    expect(segM2.maskedChildren?.reduce((s, c) => s + c.sec, 0)).toBeCloseTo(8, 6);
+    expect(segM2.machineWaitSec).toBeCloseTo(4, 6);
+    expect(b1.total).toBeCloseTo(22, 6);
+
+    // Overflow case: 25s manual across M1=10s + M2=12s -> 3s overflow stacked above M2
+    const pOver = proj({
+      ...pCascade,
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 10),
+        obs('m2-1', 'm2', 'o1', 10, 22),
+        obs('op1-1', 'op1', 'o1', 22, 47), // 25s
+      ],
+    });
+    const r2 = computeYamazumi(pOver, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const b2 = r2.bars.find(b => b.key === 's1')!;
+    expect(b2.total).toBeCloseTo(25, 6);
+    expect(b2.va).toBeCloseTo(3, 6);
+
+    // Topology, DES, and SWCT Gantt agree on 22s (no overflow)
+    expect(resolveStationParallelMachines(pCascade.operations, { m1: 10, m2: 12, op1: 18 }, pCascade, false).totalSec).toBeCloseTo(22, 6);
+    expect(resolveEffectiveTopology(pCascade, false, analyze(pCascade)).opFlowShare['op1']).toBeCloseTo(1, 6);
+    const des1 = simulateLineDes(pCascade, { future: false }, analyze(pCascade));
+    expect(des1.stations[0]!.workingPct).toBeLessThan(5);
+    expect(des1.stations[0]!.machinePct).toBeGreaterThan(50);
+    const gantt1 = standardGantt(pCascade, 'station', analyze(pCascade), { future: false, cycleRegime: 'steady' });
+    expect(gantt1.lanes.find(l => l.key === 's1')!.totalSec).toBeCloseTo(22, 6);
+  });
+
+  it('models parallel MACHINE // MACHINE with physical max(M1, M2) envelope, overflow, and cycle protection', () => {
+    // M2 (15s) runs in parallel inside M1 (25s); manual op (30s) masked by [M1, M2] can only absorb max(25,15)=25s
+    const pPar = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+        op('op1', 3, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1', maskedByMachineOpIds: ['m1', 'm2'] }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 25),
+        obs('m2-1', 'm2', 'o1', 0, 15),
+        obs('op1-1', 'op1', 'o1', 25, 55), // 30s
+      ],
+    });
+    const rPar = computeYamazumi(pPar, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const bPar = rPar.bars.find(b => b.key === 's1')!;
+    const hostSeg = bPar.segments.find(s => s.operationId === 'm1' && !s.masked)!;
+    expect(hostSeg.parallelMachines?.some(pm => pm.operationId === 'm2' && Math.abs(pm.sec - 15) < 1e-6)).toBe(true);
+    expect(bPar.machine).toBeCloseTo(25, 6);
+    expect(bPar.va).toBeCloseTo(5, 6);
+    expect(bPar.total).toBeCloseTo(30, 6);
+    expect(resolveStationParallelMachines(pPar.operations, { m1: 25, m2: 15, op1: 30 }, pPar, false).totalSec).toBeCloseTo(30, 6);
+
+    // M2 (30s) > M1 (20s): total machine = max(20, 30) = 30s (10s overflow segment); manual 26s -> 20s in M1 + 6s in M2 overflow -> 4s wait
+    const pParOver = proj({
+      ...pPar,
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 20),
+        obs('m2-1', 'm2', 'o1', 0, 30),
+        obs('op1-1', 'op1', 'o1', 30, 56), // 26s
+      ],
+    });
+    const rOver = computeYamazumi(pParOver, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const bOver = rOver.bars.find(b => b.key === 's1')!;
+    expect(bOver.machine).toBeCloseTo(30, 6);
+    expect(bOver.va).toBeCloseTo(0, 6);
+    expect(bOver.machineWait).toBeCloseTo(4, 6);
+    expect(bOver.total).toBeCloseTo(30, 6);
+
+    // SWCT Gantt schedules M2 in parallel with M1
+    const gPar = standardGantt(pPar, 'station', analyze(pPar), { future: false, cycleRegime: 'steady' });
+    const s1Items = gPar.lanes.find(l => l.key === 's1')!.items;
+    const m1Item = s1Items.find(it => it.operationId === 'm1' && !it.masked)!;
+    const m2Item = s1Items.find(it => it.operationId === 'm2')!;
+    expect(m2Item.start).toBeCloseTo(m1Item.start, 6);
+    expect(m2Item.end - m2Item.start).toBeCloseTo(15, 6);
+
+    // Cycle protection in sanitizeProject: M1 // M2 and M2 // M1 breaks cycle cleanly
+    const pCyclic = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm2' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+      ],
+      observations: [obs('m1-1', 'm1', 'o1', 0, 10), obs('m2-1', 'm2', 'o1', 0, 12)],
+    });
+    const clean = sanitizeProject(pCyclic).project!;
+    const cleanM1 = clean.operations.find(o => o.id === 'm1')!;
+    const cleanM2 = clean.operations.find(o => o.id === 'm2')!;
+    expect(Boolean(cleanM1.maskedByMachineOpId && cleanM2.maskedByMachineOpId)).toBe(false);
+
+    // Simulation override with machineOpIds never mutates project.operations
+    const pSim = proj({
+      ...pPar,
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('op1', 3, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      ],
+      kaizen: {
+        ...pPar.kaizen,
+        active: true,
+        maskedOverrides: { op1: { machineOpId: 'm1', machineOpIds: ['m1', 'm2'], ratio: 1 } },
+      },
+    });
+    const rSim = computeYamazumi(pSim, { view: 'station', metric: 'lrt', includeOffCycle: false, future: true });
+    expect(rSim.bars.find(b => b.key === 's1')!.total).toBeCloseTo(40, 6); // M1(25)+M2(15)=40 sequential machines, 30s manual fully masked inside 40s
+    expect(pSim.operations.find(o => o.id === 'op1')!.maskedByMachineOpId).toBeUndefined();
   });
 });

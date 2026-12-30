@@ -84,8 +84,10 @@ export interface Operation {
   batchMode: BatchMode; defaultBatchSize: number;
   frequencyConfig?: FrequencyConfig;
   defaultMudaTagIds: string[]; kaizenNote: string; manualLrtOverrideSec?: number;
-  /** Optional machine operation ID during which this manual operation runs in masked time. */
+  /** Optional machine operation ID during which this operation runs in masked/parallel time. */
   maskedByMachineOpId?: string;
+  /** Optional ordered list of machine operation IDs for multi-machine cascade masking (or parallel machine-during-machine). */
+  maskedByMachineOpIds?: string[];
   /** Fraction (0..1] of this operation performed in parallel / masked behind machine time (default 1 = 100%, or derived from maskedEveryK). */
   maskedFrequencyRatio?: number;
   /** Periodic masking interval: masked 1 time every K cycles (e.g., 5 => once per 5 parts, ratio = 1/5). */
@@ -251,6 +253,8 @@ export interface StaffingScenario {
 
 export interface KaizenMaskedOverride {
   machineOpId: string;
+  /** Optional ordered list of machine operation IDs for multi-machine cascade masking. */
+  machineOpIds?: string[];
   /** Parallel frequency ratio in [0, 1] (e.g. 0.5 = 1 out of 2 cycles). */
   ratio: number;
   everyK?: number;

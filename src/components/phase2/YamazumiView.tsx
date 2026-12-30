@@ -5,7 +5,7 @@ import { Card, ChartFrame, Check, Kpi, Legend, Seg, pageTitle, CAT_COLOR, Empty 
 import { Icon } from '../Icons';
 import { YamazumiChart } from './charts';
 import {
-  computeYamazumi, computeOpKaizen, resolveOpMasking, addWaterSpider, moveOperation, resetKaizen,
+  computeYamazumi, computeOpKaizen, getOpMaskMachineIds, resolveOpMasking, wouldCreateMachineMaskCycle, addWaterSpider, moveOperation, resetKaizen,
   generateStaffingScenarios, evaluateScenario, scenarioBarKey, autoBalanceSharedZones, autoBalanceRpw,
   type YamView, type YamMetric, type YamKpis,
 } from '../../engine/yamazumi';
@@ -436,9 +436,10 @@ export function YamazumiView() {
                   const isVa = op.scope === 'cyclic' && op.category === 'VA';
                   const stObj = project.stations.find(s => s.id === primaryStation(project, op));
                   const sharedOps = (stObj?.sharedOperatorIds?.length ?? 0) >= 2 ? stObj!.sharedOperatorIds! : undefined;
-                  const machineOps = project.operations.filter(x => x.id !== op.id && x.category === 'MACHINE');
+                  const machineOps = project.operations.filter(x => x.id !== op.id && x.scope === 'cyclic' && x.category === 'MACHINE' && !wouldCreateMachineMaskCycle(project.operations, op.id, x.id));
                   const mCfg = resolveOpMasking(project, op, true);
-                  const curMachId = mCfg && mCfg.ratio > 0 ? mCfg.machineOpId : '';
+                  const curMachIds = mCfg && mCfg.ratio > 0 ? mCfg.machineOpIds : [];
+                  const curMachId = curMachIds[0] ?? '';
                   const curEveryK = mCfg?.everyK ?? (mCfg && mCfg.ratio > 0 ? Math.max(1, Math.round(1 / mCfg.ratio)) : 1);
                   const checked = selOps.includes(op.id);
                   const st = a.ops[op.id];
@@ -530,27 +531,67 @@ export function YamazumiView() {
                         </div>
                       </td>
                       <td>
-                        {op.scope === 'cyclic' && op.category !== 'MACHINE' && machineOps.length > 0 ? (
-                          <div className="row wrap" style={{ gap: 4 }}>
+                        {op.scope === 'cyclic' && machineOps.length > 0 ? (
+                          <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
                             <select aria-label={`Sim parallel machine ${op.name}`} data-yam-mask-op={op.id} value={curMachId}
                               style={{ maxWidth: 112 }}
                               onChange={e => {
                                 const mid = e.target.value;
                                 if (!mid) {
-                                  store.setKaizenMaskedOverride(op.id, op.maskedByMachineOpId ? { machineOpId: op.maskedByMachineOpId, ratio: 0 } : null);
+                                  store.setKaizenMaskedOverride(op.id, getOpMaskMachineIds(op).length > 0 ? { machineOpId: op.maskedByMachineOpId ?? '', ratio: 0 } : null);
                                 } else {
-                                  store.setKaizenMaskedOverride(op.id, { machineOpId: mid, everyK: curEveryK, ratio: +(1 / curEveryK).toFixed(4) });
+                                  const nextIds = [mid, ...curMachIds.filter(id => id !== mid)];
+                                  store.setKaizenMaskedOverride(op.id, { machineOpId: nextIds[0]!, ...(nextIds.length > 1 ? { machineOpIds: nextIds } : {}), everyK: curEveryK, ratio: +(1 / curEveryK).toFixed(4) });
                                 }
                               }}>
                               <option value="">Seq (none)</option>
                               {machineOps.map(mx => <option key={mx.id} value={mx.id}>{mx.name}</option>)}
                             </select>
+                            {curMachIds.slice(1).map(extraId => {
+                              const mx = machineOps.find(m => m.id === extraId);
+                              if (!mx) return null;
+                              return (
+                                <button
+                                  key={extraId}
+                                  type="button"
+                                  className="chip on"
+                                  data-yam-mask-extra-chip={`${op.id}:${extraId}`}
+                                  style={{ fontSize: 10, padding: '1px 5px' }}
+                                  title={`Remove ${mx.name} from cascade`}
+                                  onClick={() => {
+                                    const nextIds = curMachIds.filter(id => id !== extraId);
+                                    store.setKaizenMaskedOverride(op.id, { machineOpId: nextIds[0]!, ...(nextIds.length > 1 ? { machineOpIds: nextIds } : {}), everyK: curEveryK, ratio: +(1 / curEveryK).toFixed(4) });
+                                  }}
+                                >
+                                  +{mx.code || mx.name.slice(0, 6)} ×
+                                </button>
+                              );
+                            })}
+                            {op.category !== 'MACHINE' && curMachIds.length >= 1 && machineOps.some(mx => !curMachIds.includes(mx.id)) ? (
+                              <select
+                                aria-label={`Add cascade machine ${op.name}`}
+                                data-yam-mask-add={op.id}
+                                value=""
+                                style={{ width: 52, fontSize: 11 }}
+                                onChange={e => {
+                                  const mid = e.target.value;
+                                  if (!mid || curMachIds.includes(mid)) return;
+                                  const nextIds = [...curMachIds, mid];
+                                  store.setKaizenMaskedOverride(op.id, { machineOpId: nextIds[0]!, machineOpIds: nextIds, everyK: curEveryK, ratio: +(1 / curEveryK).toFixed(4) });
+                                }}
+                              >
+                                <option value="">+ M</option>
+                                {machineOps.filter(mx => !curMachIds.includes(mx.id)).map(mx => (
+                                  <option key={mx.id} value={mx.id}>{mx.code || mx.name}</option>
+                                ))}
+                              </select>
+                            ) : null}
                             {curMachId ? (
                               <select aria-label={`Sim masking freq ${op.name}`} data-yam-mask-freq={op.id} value={String(curEveryK)}
                                 style={{ width: 76 }}
                                 onChange={e => {
                                   const ek = Math.max(1, Number(e.target.value) || 1);
-                                  store.setKaizenMaskedOverride(op.id, { machineOpId: curMachId, everyK: ek, ratio: +(1 / ek).toFixed(4) });
+                                  store.setKaizenMaskedOverride(op.id, { machineOpId: curMachId, ...(curMachIds.length > 1 ? { machineOpIds: curMachIds } : {}), everyK: ek, ratio: +(1 / ek).toFixed(4) });
                                 }}>
                                 <option value="1">1/1 (100%)</option>
                                 <option value="2">1/2 (50%)</option>

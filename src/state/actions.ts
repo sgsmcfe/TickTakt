@@ -440,15 +440,28 @@ export function deleteOperation(p: Project, id: string): Project {
   delete k.reductionPct[id];
   delete k.splits[id];
   delete k.maskedOverrides[id];
+  for (const [opKey, ov] of Object.entries(k.maskedOverrides)) {
+    if (!ov) continue;
+    if (ov.machineOpIds?.includes(id) || ov.machineOpId === id) {
+      const nextIds = (ov.machineOpIds ?? [ov.machineOpId]).filter(mid => mid && mid !== id);
+      if (nextIds.length === 0) delete k.maskedOverrides[opKey];
+      else k.maskedOverrides[opKey] = { ...ov, machineOpId: nextIds[0]!, ...(nextIds.length > 1 ? { machineOpIds: nextIds } : { machineOpIds: undefined }) };
+    }
+  }
   return renumberAutoOperationCodes(touch({
     ...p,
     operations: p.operations
       .filter(o => o.id !== id)
-      .map(o => ({
-        ...o,
-        predecessorIds: o.predecessorIds?.filter(pid => pid !== id),
-        maskedByMachineOpId: o.maskedByMachineOpId === id ? undefined : o.maskedByMachineOpId,
-      })),
+      .map(o => {
+        const nextMaskIds = o.maskedByMachineOpIds?.filter(mid => mid !== id);
+        const nextPrimary = o.maskedByMachineOpId === id ? nextMaskIds?.[0] : o.maskedByMachineOpId;
+        return {
+          ...o,
+          predecessorIds: o.predecessorIds?.filter(pid => pid !== id),
+          maskedByMachineOpId: nextPrimary,
+          ...(nextMaskIds && nextMaskIds.length > 1 ? { maskedByMachineOpIds: nextMaskIds } : { maskedByMachineOpIds: undefined }),
+        };
+      }),
     observations: p.observations
       .filter(o => o.operationId !== id)
       .map(o => (o.maskedByMachineOpId === id ? { ...o, maskedByMachineOpId: undefined } : o)),
