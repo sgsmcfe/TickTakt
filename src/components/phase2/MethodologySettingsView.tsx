@@ -341,6 +341,26 @@ export function MethodologySettingsView() {
             </div>
           </div>
         </Card>
+
+        {/* 8. Parallel Homogeneity (Welch) & DES Simulation */}
+        <Card title="8. Parallel Homogeneity (Welch) & DES Simulation" id="card-meth-welch-des">
+          <div className="col" style={{ gap: 10 }}>
+            <div className="row wrap">
+              <NumField id="in-welch-alpha" label="Welch α threshold" min={0.001} max={0.25} step={0.01} value={m.welchAlpha ?? 0.05} onChange={v => upM({ welchAlpha: v })} width={145} />
+              <NumField id="in-welch-delta" label="Welch min drift (%)" min={0} max={50} step={1} value={m.welchMinDeltaPct ?? 5} onChange={v => upM({ welchMinDeltaPct: v })} width={155} />
+            </div>
+            <Check
+              id="chk-des-exclude-waiting"
+              checked={m.desExcludeWaitingMuda !== false}
+              onChange={v => upM({ desExcludeWaitingMuda: v })}
+              label="Exclude Waiting Muda in DES (prevent EPT double-counting)"
+            />
+            <details style={{ marginTop: 2 }}><summary className="small muted" style={{ cursor: 'pointer' }}>Formulas &amp; definitions</summary><div className="method-def">
+              <div><b>Welch Unpooled t-Test:</b> Compares twin operations linked via <code>sameProcessAsOpId</code> without pooling variances (<code>Welch, 1947</code>); drift triggers when <code>p &lt; α</code> and <code>Δ% &gt; threshold</code>.</div>
+              <div><b>DES EPT Guard:</b> Excludes measured <code>Waiting</code> Muda from station service times so discrete-event blocking/starvation is never double-counted.</div>
+            </div></details>
+          </div>
+        </Card>
       </div>
     </div>
   );

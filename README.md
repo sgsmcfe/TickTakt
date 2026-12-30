@@ -164,9 +164,9 @@ Every link below opens TickTakt directly on **Demo · E-Drive Assembly Cell** at
 
 **The pain:** Weeks after a Kaizen event, nobody can cleanly verify whether the simulated gain materialized on the line — and turning analysis screens into clean Excel files or A3 board reports eats another half-day.
 
-- **1 · 8 Normalized KPI Deltas (`Compare T0 vs T1`)**: Compare Measured `T0` against Active Simulation — or load any archived `.ticktakt.json` (or legacy `.timestudy.json`) follow-up study `T1` — across Bottleneck, LBE%, Headcount, Muda Lost Time, Walk/pc, VSM Lead Time, PCE%, and SMED Downtime.
-- **2 · Visual Before/After Verification**: Inspect side-by-side Yamazumi, Mini-VSM, and Spaghetti diffs with explicit `Improved` / `Regressed` trend badges.
-- **3 · Ready-to-Present Industrial Deliverables**: Export a reconciled **12-sheet `.xlsx` workbook** (zero macros, zero `#REF!`/`NaN`), **2× retina PNG** on every chart, and **print-ready A3 Landscape PDF** with revision governance header.
+- **1 · 8 Normalized KPI Deltas (`Compare T0 vs T1`) & Embedded Phase Lifecycle**: Promote a validated Simulation straight into `T1` (`✓ Valider en T1`), archiving `T0` in-study for 1-click **Embedded Archive** comparison (`#sel-compare-archive`) and **Read-only Preview** alongside `.ticktakt.json` imports.
+- **2 · Generalized Parallel Topologies & Universal `DES Lite`**: Model `×N` parallel stations, `Bi-Face` multi-manned cells, `OR`/`AND` kitting branches, Welch twin-station homogeneity checks, and **CONWIP $\text{TH}(W)$** / Man-Machine interference (`P_MI`) via pure discrete-event simulation.
+- **3 · Visual Before/After Verification & Industrial Deliverables**: Inspect side-by-side Yamazumi, Mini-VSM, and Spaghetti diffs with explicit `Improved` / `Regressed` trend badges, then export a reconciled **12-sheet `.xlsx` workbook** (zero macros, zero `#REF!`/`NaN`), **2× retina PNG** on every chart, and **print-ready A3 Landscape PDF** with revision governance header.
 
 **Demo A proof:** Every KPI reconciled across 12 Excel tabs, A3 print report, and T0 vs Simulation comparison (`-27.1 s` bottleneck, `-63.3%` walking, `-32.9%` Lead Time, `-76.9%` SMED).  
 👉 [**Try Compare (T0 vs T1) live →**](https://sgsmcfe.github.io/TickTakt/?view=compare)

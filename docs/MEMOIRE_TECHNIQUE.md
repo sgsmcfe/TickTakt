@@ -215,6 +215,7 @@ Linked segments: sums raw durations of linked fragments before dividing by batch
 2. Choose the Reference Basis (LRT, Mean, Min, Max, or LRT + Variation) that drives Yamazumi, SWCT Gantt, PERT, and Mini-VSM.
 3. Tune the LRT bounds (tolerance %, tolerance s, minRepeats), Outlier filter (Tukey IQR or Grubbs), and Sample Adequacy (confidence %, error margin ±%).
 4. Configure Performance Rating (%) and PFD Allowance (%) defaults, then review the live KPI impact summary at the bottom before moving to Pillar 2.
+5. Tune **Welch** twin-station drift thresholds (`α`, min drift `%`) and **DES Lite** `Waiting` Muda exclusion in Card 8 (prevents Effective Process Time double-counting — Hopp & Spearman, 2008).
 
 **Key formulas:**
 ```text
@@ -337,6 +338,7 @@ t_Welch = (x̄_1 - x̄_2) / √(s_1²/n_1 + s_2²/n_2)   [Welch, 1947 — unpool
 2. In View B — SWCT, toggle between "1st cycle (start)" (cold-start empty line: inter-lane PERT waits active, no machine masking) and "2nd+ cycle (steady)" (parallel pipeline with active machine masking packed on separate sub-rows).
 3. Spot ochre Wait segments caused by blocking predecessors and compare the Longest Standard Cycle against Takt.
 4. Enable Simulation mode in the top bar to preview moves, splits, and decoupling WIP buffers against the measured baseline.
+5. In **C · Man-Machine & DES** (`#card-des-man-machine`), inspect steady-state operator/machine interference (`P_MI`), A* walk segments, blocking/starvation, and Little’s Law self-check; **Bootstrap 30× (95% CI)** activates only when `N ≥ 8` takes per operation (Law, 2015).
 
 **Key formulas:**
 ```text
@@ -540,6 +542,7 @@ t_walk/piece (s) = d_total/piece / walkingSpeedMps
 2. Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (branch-weighted Little’s Law via `α_b`) and PCE (%) update immediately.
 3. Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.
 4. Toggle Sim to trim WIP or merge steps, then click "Create PDCA" (vsmEffect) to capture Lead Time and working-capital gains.
+5. Check `DES & CONWIP` (`#chk-vsm-des`) to inspect dynamic buffer gauges (`% Blocking`, `% Starvation`, `% Kitting`) and the **CONWIP $\text{TH}(W)$** curve against critical WIP `W₀` (Spearman et al., 1990).
 
 **Key formulas:**
 ```text

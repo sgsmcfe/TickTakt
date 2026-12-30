@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useAnalysis, useFmt } from './shared';
-import { Card, ChartFrame, Kpi, Seg, pageTitle, Empty } from '../common';
+import { Card, ChartFrame, Check, Kpi, Seg, pageTitle, Empty } from '../common';
 import { computeVsm, resolveEffectiveBuffers, type VsmPace } from '../../engine/vsm';
+import { simulateLineDes, sweepConwipCurve } from '../../engine/desSimulator';
 import {
   addBuffer, updateBuffer, deleteBuffer, cyclicOps,
   setSimVsmWip, updateSimMeasuredBuffer, removeSimMeasuredBuffer, restoreSimMeasuredBuffer,
@@ -20,6 +21,9 @@ export function MiniVsmView() {
   const vCur = useMemo(() => computeVsm(project, pace, a, { future: false }), [project, pace, a]);
   const v = useMemo(() => (sim ? computeVsm(project, pace, a, { future: true }) : vCur), [project, pace, a, sim, vCur]);
   const resolvedBuffers = useMemo(() => resolveEffectiveBuffers(project, sim), [project, sim]);
+  const [showDes, setShowDes] = useState(() => ((v.conwipPallets ?? 0) > 0 || (v.flowGroups?.length ?? 0) > 0));
+  const desVsm = useMemo(() => (showDes ? simulateLineDes(project, { future: sim }, a) : null), [showDes, project, sim, a]);
+  const conwipSweep = useMemo(() => (showDes ? sweepConwipCurve(project, { future: sim }, a) : null), [showDes, project, sim, a]);
 
   const stName = (id?: string) => project.stations.find(s => s.id === id)?.name ?? 'Unassigned';
   const opName = (id?: string) => {
@@ -190,6 +194,7 @@ export function MiniVsmView() {
                 🔄 CONWIP {v.conwipPallets} pal.
               </span>
             ) : null}
+            <Check id="chk-vsm-des" checked={showDes} onChange={setShowDes} label="DES & CONWIP" />
             <Seg
               label="Pace"
               value={pace}
@@ -746,6 +751,64 @@ export function MiniVsmView() {
           <Kpi label="One-piece flow → lead time" value={fmt(v.whatIf.onePiece.leadSec)} sub={`PCE ${v.whatIf.onePiece.pcePct.toFixed(1)}%`} tone="good" />
         </div>
       </Card>
+      {showDes && desVsm && conwipSweep && v.boxes.length > 0 ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card title="CONWIP Throughput Curve &amp; Buffer Dynamics (DES Lite)" id="card-vsm-conwip-des">
+            <div className="row wrap" style={{ gap: 8, marginBottom: 10 }}>
+              {desVsm.buffers.map(b => (
+                <span key={b.bufferId} className="badge" title={`WIP moyen DES: ${b.avgWip.toFixed(1)} pcs`}>
+                  {b.name}: Blocage {b.fullBlockingPct.toFixed(0)}% · Famine {b.emptyStarvationPct.toFixed(0)}%
+                </span>
+              ))}
+              {desVsm.stations.filter(s => s.kittingWaitPct > 0.5).map(s => (
+                <span key={s.stationId} className="badge warn">
+                  {s.label} Kitting {s.kittingWaitPct.toFixed(0)}%
+                </span>
+              ))}
+            </div>
+            {(() => {
+              const pts = conwipSweep.points;
+              if (!pts.length) return null;
+              const W = 820; const H = 240; const m = { l: 56, r: 24, t: 20, b: 36 };
+              const iw = W - m.l - m.r; const ih = H - m.t - m.b;
+              const maxTh = Math.max(1, conwipSweep.asymptoticThroughputPerHour, ...pts.map(p => p.throughputPerHour)) * 1.12;
+              const maxW = Math.max(2, pts[pts.length - 1]!.w);
+              const xOf = (w: number) => m.l + ((w - 1) / Math.max(1, maxW - 1)) * iw;
+              const yOf = (th: number) => m.t + ih - (th / maxTh) * ih;
+              const poly = pts.map(p => `${xOf(p.w).toFixed(1)},${yOf(p.throughputPerHour).toFixed(1)}`).join(' ');
+              const yAsym = yOf(conwipSweep.asymptoticThroughputPerHour);
+              const xCrit = xOf(Math.min(maxW, conwipSweep.criticalWip));
+              return (
+                <ChartFrame name="conwip-curve">
+                  <svg className="chart" id="chart-conwip-curve" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="CONWIP throughput curve">
+                    <line className="grid" x1={m.l} x2={W - m.r} y1={yAsym} y2={yAsym} strokeDasharray="4 4" />
+                    <text x={W - m.r} y={yAsym - 4} textAnchor="end" fontSize={10}>
+                      Max {conwipSweep.asymptoticThroughputPerHour.toFixed(1)} pcs/h
+                    </text>
+                    <line className="grid" x1={xCrit} x2={xCrit} y1={m.t} y2={H - m.b} strokeDasharray="4 4" />
+                    <text x={xCrit + 4} y={m.t + 12} fontSize={10}>W₀={conwipSweep.criticalWip}</text>
+                    {conwipSweep.activeConwip && conwipSweep.activeConwip <= maxW ? (
+                      <line x1={xOf(conwipSweep.activeConwip)} x2={xOf(conwipSweep.activeConwip)} y1={m.t} y2={H - m.b} stroke="var(--accent, #3b82f6)" strokeWidth={2} />
+                    ) : null}
+                    <line className="axis" x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} />
+                    <line className="axis" x1={m.l} x2={m.l} y1={m.t} y2={H - m.b} />
+                    <polyline fill="none" stroke="var(--accent, #3b82f6)" strokeWidth={2.5} points={poly} />
+                    {pts.map(p => (
+                      <circle key={p.w} cx={xOf(p.w)} cy={yOf(p.throughputPerHour)} r={3.5} fill="var(--accent, #3b82f6)">
+                        <title>{`W=${p.w} pal. → ${p.throughputPerHour.toFixed(1)} pcs/h (LT ${fmt(p.leadTimeSec)})`}</title>
+                      </circle>
+                    ))}
+                    {pts.filter((_, idx) => idx % 2 === 0 || idx === pts.length - 1).map(p => (
+                      <text key={`xl-${p.w}`} x={xOf(p.w)} y={H - 12} textAnchor="middle" fontSize={10}>W={p.w}</text>
+                    ))}
+                  </svg>
+                </ChartFrame>
+              );
+            })()}
+          </Card>
+        </>
+      ) : null}
     </div>
   );
 }

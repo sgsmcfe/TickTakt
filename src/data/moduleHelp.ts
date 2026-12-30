@@ -336,6 +336,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Sélectionnez la Base de référence (LRT, Mean, Min, Max ou LRT + Variation) qui alimentera Yamazumi, Gantt SWCT, PERT et Mini-VSM.",
         "Réglez les bornes LRT (tolérance en % et en s, répétitions minimales minRepeats), le filtre Outliers (Tukey IQR ou Grubbs) et les seuils d’échantillonnage (confiance %, erreur ±%).",
         "Paramétrez les coefficients d’Allure (Rating %) et de Majoration (PFD %), puis vérifiez immédiatement l’impact chiffré en bas de page avant de passer au Pilier 2.",
+        "Ajustez dans la carte 8 les seuils d’homogénéité **Welch** (`α`, dérive min `%`) et l’exclusion du Muda `Waiting` en **DES Lite** (évite le double-comptage de l’EPT — Hopp & Spearman, 2008).",
       ],
       formulas: [
         'facteur_manuel = (performanceRatingPct / 100) × (1 + pfdAllowancePct / 100)',
@@ -373,6 +374,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Choose the Reference Basis (LRT, Mean, Min, Max, or LRT + Variation) that drives Yamazumi, SWCT Gantt, PERT, and Mini-VSM.",
         "Tune the LRT bounds (tolerance %, tolerance s, minRepeats), Outlier filter (Tukey IQR or Grubbs), and Sample Adequacy (confidence %, error margin ±%).",
         "Configure Performance Rating (%) and PFD Allowance (%) defaults, then review the live KPI impact summary at the bottom before moving to Pillar 2.",
+        "Tune **Welch** twin-station drift thresholds (`α`, min drift `%`) and **DES Lite** `Waiting` Muda exclusion in Card 8 (prevents Effective Process Time double-counting — Hopp & Spearman, 2008).",
       ],
       formulas: [
         'manual_factor = (performanceRatingPct / 100) × (1 + pfdAllowancePct / 100)',
@@ -577,6 +579,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Dans la vue B — SWCT, basculez entre « 1st cycle (start) » (ligne vide : attentes PERT inter-pistes actives, tâches manuelles non masquées) et « 2nd+ cycle (steady) » (pipeline parallèle avec temps masqué machine actif).",
         "Repérez les segments Wait (attente devant un prédécesseur bloquant) et comparez le cycle standard le plus long au Takt.",
         "Activez le mode Simulation dans la barre supérieure pour comparer en direct les mouvements, splits et buffers WIP face à l’état mesuré.",
+        "Dans la vue **C · Man-Machine & DES** (`#card-des-man-machine`), inspectez les interférences opérateur/machine (`P_MI`), trajets A*, blocage/famine et la vérification de la Loi de Little en régime établi ; le mode **Bootstrap 30× (IC 95 %)** n’est activé que si `N ≥ 8` prises par opération (Law, 2015).",
       ],
       formulas: [
         'start(op) = max( dispo_ressource(op),  max_{p ∈ pred_non_découplés} end(p) )',
@@ -614,6 +617,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "In View B — SWCT, toggle between \"1st cycle (start)\" (cold-start empty line: inter-lane PERT waits active, no machine masking) and \"2nd+ cycle (steady)\" (parallel pipeline with active machine masking packed on separate sub-rows).",
         "Spot ochre Wait segments caused by blocking predecessors and compare the Longest Standard Cycle against Takt.",
         "Enable Simulation mode in the top bar to preview moves, splits, and decoupling WIP buffers against the measured baseline.",
+        "In **C · Man-Machine & DES** (`#card-des-man-machine`), inspect steady-state operator/machine interference (`P_MI`), A* walk segments, blocking/starvation, and Little’s Law self-check; **Bootstrap 30× (95% CI)** activates only when `N ≥ 8` takes per operation (Law, 2015).",
       ],
       formulas: [
         'start(op) = max( resource_ready(op),  max_{p ∈ coupled_preds} end(p) )',
@@ -978,6 +982,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Cliquez entre deux boîtes pour insérer ou éditer un Buffer WIP (nombre de pièces en attente) : le Lead Time (Loi de Little pondérée par la part de flux `α_b`) et le PCE (%) se mettent à jour instantanément.",
         "Repérez les tampons en dépassement (bordure rouge) et vérifiez quel buffer découple les postes dans le PERT.",
         "Activez Sim pour réduire les WIP ou fusionner des étapes, puis cliquez sur « Create PDCA » (vsmEffect) pour valoriser la réduction de Lead Time.",
+        "Cochez `DES & CONWIP` (`#chk-vsm-des`) pour afficher les jauges dynamiques (`% Blocage`, `% Famine`, `% Kitting`) et la courbe débit **CONWIP $\\text{TH}(W)$** face au WIP critique `W₀` (Spearman et al., 1990).",
       ],
       formulas: [
         'waitSec_j = WIP_eff_j × (P / α_b)   (Loi de Little pondérée par branche : Hopp & Spearman, 2008)',
@@ -1015,6 +1020,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Click between process boxes to add or edit a WIP Buffer (piece count): Lead Time (branch-weighted Little’s Law via `α_b`) and PCE (%) update immediately.",
         "Spot overflowing buffers (red border) and check which buffers decouple stations in PERT.",
         "Toggle Sim to trim WIP or merge steps, then click \"Create PDCA\" (vsmEffect) to capture Lead Time and working-capital gains.",
+        "Check `DES & CONWIP` (`#chk-vsm-des`) to inspect dynamic buffer gauges (`% Blocking`, `% Starvation`, `% Kitting`) and the **CONWIP $\\text{TH}(W)$** curve against critical WIP `W₀` (Spearman et al., 1990).",
       ],
       formulas: [
         'waitSec_j = WIP_eff_j × (P / α_b)   (Branch-weighted Little’s Law: Hopp & Spearman, 2008)',
