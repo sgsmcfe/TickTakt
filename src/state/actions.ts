@@ -1,10 +1,10 @@
-import type { Observation, Operation, Operator, Project, SimStep, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig } from '../types/domain';
+import type { Observation, Operation, Operator, Project, SimStep, Station, Location, WipBuffer, LayoutBlock, MudaTag, FrequencyConfig, PartQualityStatus } from '../types/domain';
 import { uid } from '../data/defaults';
 import { formatTakeCode, videoAnchorPrefix, safe, clamp, EPS } from '../engine/timeFormat';
 import { resolveObsMudaNote } from '../engine/statistics';
 import { resolveEffectiveBuffers } from '../engine/buffers';
 
-export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; }
+export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; qualityStatus?: PartQualityStatus; }
 
 export type CaptureScope = 'all' | 'time_study' | 'smed';
 export type LoopScope = 'cyclic' | 'smed' | 'cyclic_smed' | 'all';
@@ -228,8 +228,28 @@ export function finishCapture(p: Project, c: OpenCapture, endSec: number, videoI
     id: uid('obs'), videoId, operationId: c.operationId, operatorId: c.operatorId, stationId: c.stationId, locationId: c.locationId,
     startSec: start, endSec: end, batchMode: c.batchMode, batchSize: Math.max(1, c.batchSize), mudaTagIds: [...(op?.defaultMudaTagIds ?? [])],
     takeSeq: alloc.takeSeq, takeCode: alloc.takeCode,
+    ...(c.qualityStatus && c.qualityStatus !== 'ok' ? { qualityStatus: c.qualityStatus } : {}),
     kaizenNote: '', excluded: false, cycleIndex,
   };
+}
+
+/** Set qualityStatus across all observations in the same cycle (same videoId & cycleIndex), or just obsId if uncycled. */
+export function setCycleQualityStatus(p: Project, obsId: string, status: PartQualityStatus): { project: Project; count: number } {
+  const obs = p.observations.find(o => o.id === obsId);
+  if (!obs) return { project: p, count: 0 };
+  const targetStatus = status === 'ok' ? undefined : status;
+  let count = 0;
+  const observations = p.observations.map(o => {
+    const match = obs.cycleIndex !== undefined
+      ? (o.videoId === obs.videoId && o.cycleIndex === obs.cycleIndex)
+      : o.id === obs.id;
+    if (!match) return o;
+    count += 1;
+    if (targetStatus) return { ...o, qualityStatus: targetStatus };
+    const { qualityStatus: _removed, ...rest } = o;
+    return rest;
+  });
+  return { project: touch({ ...p, observations }), count };
 }
 
 export function addObservation(p: Project, o: Observation): Project {

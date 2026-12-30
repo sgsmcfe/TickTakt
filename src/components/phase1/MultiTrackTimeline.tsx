@@ -1266,9 +1266,11 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                     const fg = isSmed ? 'var(--bar-fg-nnva)' : readableFg(bg ?? '#64748b');
                     const sel = ui.selectedObsId === o.id || selectedSet.has(o.id);
                     const isMasked = !!(o.maskedOnce || o.maskedByMachineOpId || opx?.maskedByMachineOpId);
-                    const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
+                    const qStatus = o.qualityStatus;
+                    const qLabel = qStatus === 'scrap' ? (lang === 'fr' ? ' · REBUT' : ' · SCRAP') : qStatus === 'rework' ? ' · REWORK' : '';
+                    const tip = `${opx?.name ?? ''} · ${opr?.name ?? ''}${st ? ` @ ${st.name}` : ''} · ${timecode(o.startSec)} → ${timecode(o.endSec)} (${(o.endSec - o.startSec).toFixed(1)}s)${isSmed ? ` · SMED ${smedType}` : ''}${isMasked ? ' · Masked' : ''}${qLabel}${o.mudaTagIds.length ? ` · Muda (${o.mudaTagIds.length})` : ''}${o.kaizenNote ? ` · "${o.kaizenNote}"` : ''}`;
                     return (
-                      <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''} ${isSmed ? 'smed-bar' : ''}`} data-obs={o.id}
+                      <div key={o.id} className={`tl-bar ${sel ? 'sel' : ''} ${o.excluded ? 'excl' : ''} ${isMasked ? 'masked-bar' : ''} ${isSmed ? 'smed-bar' : ''} ${qStatus === 'rework' ? 'quality-rework' : qStatus === 'scrap' ? 'quality-scrap' : ''}`} data-obs={o.id}
                         style={{ left: o.startSec * zoom, width: Math.max(3, (o.endSec - o.startSec) * zoom), top: LANE_PAD + o.row * ROW_H, height: ROW_H - 4, background: bg, color: fg, lineHeight: `${ROW_H - 6}px` }}
                         data-tip={tip}
                         onPointerDown={e => startDrag(e, o, 'move', l.key)}
@@ -1278,7 +1280,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                           onSelectObs?.(o.id);
                           store.media.seek(o.startSec);
                         }}>
-                        {isSmed ? <><Icon name="bolt" size={9} />{' '}</> : null}{isMasked ? 'M ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}
+                        {qStatus === 'scrap' ? '✕ ' : qStatus === 'rework' ? '↺ ' : null}{isSmed ? <><Icon name="bolt" size={9} />{' '}</> : null}{isMasked ? 'M ' : null}{o.segmentGroupId ? <><Icon name="link" size={9} />{' '}</> : null}{o.mudaTagIds.length ? <><Icon name="alert" size={9} />{' '}</> : null}{(o.endSec - o.startSec).toFixed(1)}
                         {sel ? <><span className="handle" style={{ left: 0 }} onPointerDown={e => startDrag(e, o, 'start', l.key)} /><span className="handle" style={{ right: 0 }} onPointerDown={e => startDrag(e, o, 'end', l.key)} /></> : null}
                       </div>
                     );
@@ -1288,7 +1290,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
                     const invalid = m.time < oc.startSec;
                     return (
                       <div
-                        className={`tl-open${invalid ? ' invalid' : ''}`}
+                        className={`tl-open${invalid ? ' invalid' : ''}${oc.qualityStatus === 'rework' ? ' quality-rework' : oc.qualityStatus === 'scrap' ? ' quality-scrap' : ''}`}
                         style={{ left: Math.min(oc.startSec, m.time) * zoom, width: Math.max(4, Math.abs(m.time - oc.startSec) * zoom), top: LANE_PAD, height: ROW_H - 4 }}
                       >
                         {invalid ? <span>{tr(lang, 'p1.tl.beforeStart')}</span> : null}

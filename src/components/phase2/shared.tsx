@@ -536,10 +536,35 @@ export function PipVideoModal() {
 
         {activeObs ? (
           <div style={{ padding: 8, gap: 6 }} className="col">
-            <div className="row">
+            <div className="row wrap" style={{ gap: 4 }}>
               <span className="small muted grow">
                 {lang === 'fr' ? 'Déclaration Muda' : 'Muda declaration'} ({(activeObs.endSec - activeObs.startSec).toFixed(1)} s)
               </span>
+              <select
+                id="pip-quality"
+                aria-label="PiP part quality"
+                className={`lap-meta-select ${activeObs.qualityStatus === 'scrap' ? 'quality-scrap' : activeObs.qualityStatus === 'rework' ? 'quality-rework' : ''}`}
+                value={activeObs.qualityStatus ?? 'ok'}
+                onChange={e => {
+                  const v = e.target.value as 'ok' | 'rework' | 'scrap';
+                  store.editObs(activeObs.id, { qualityStatus: v === 'ok' ? undefined : v });
+                }}
+              >
+                <option value="ok">OK</option>
+                <option value="rework">↺ Rework</option>
+                <option value="scrap">{lang === 'fr' ? '✕ Rebut' : '✕ Scrap'}</option>
+              </select>
+              {activeObs.qualityStatus && activeObs.qualityStatus !== 'ok' && activeObs.cycleIndex !== undefined ? (
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  data-pip-mark-cycle-quality={activeObs.id}
+                  style={{ padding: '1px 6px', fontSize: '0.72rem', minHeight: 24 }}
+                  onClick={() => store.setCycleQualityStatus(activeObs.id, activeObs.qualityStatus!)}
+                >
+                  Cycle #{activeObs.cycleIndex + 1}
+                </button>
+              ) : null}
               {activeStat?.inLrtCluster ? <span className="badge good">★ Cluster LRT</span> : null}
             </div>
             <MudaEntryEditor

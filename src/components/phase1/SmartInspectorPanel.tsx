@@ -188,6 +188,7 @@ const LapCard = memo(function LapCard({
   onRemoveMudaEntry,
   onAddCustomMudaType,
   onEditObs,
+  onSetCycleQuality,
   onDockInspector,
   lang = 'fr',
 }: {
@@ -217,6 +218,7 @@ const LapCard = memo(function LapCard({
   onRemoveMudaEntry: (obsId: string, entryId: string) => void;
   onAddCustomMudaType: (name: string) => string | undefined;
   onEditObs: (obsId: string, patch: Partial<Observation>) => void;
+  onSetCycleQuality: (obsId: string, status: 'ok' | 'rework' | 'scrap') => void;
   onDockInspector: () => void;
   lang?: 'fr' | 'en';
 }) {
@@ -230,7 +232,7 @@ const LapCard = memo(function LapCard({
   return (
     <div
       data-live-lap={o.id}
-      className={`card lap-card${isSel ? ' sel' : ''}${o.mudaTagIds.length ? ' has-muda' : ''}`}
+      className={`card lap-card${isSel ? ' sel' : ''}${o.mudaTagIds.length ? ' has-muda' : ''}${o.qualityStatus === 'rework' ? ' quality-rework' : o.qualityStatus === 'scrap' ? ' quality-scrap' : ''}`}
       style={{ borderLeftColor: op ? CAT_COLOR[op.category] : 'var(--border-strong)', opacity: o.excluded ? 0.5 : 1 }}
     >
       {/* Line 1 (V1): [▶ XX.XX s] + inline-editable Operation title + [Details] + [⊘] + [✕] */}
@@ -393,6 +395,36 @@ const LapCard = memo(function LapCard({
           </select>
         ) : null}
 
+        <select
+          id={inlineActive ? 'obs-quality' : undefined}
+          aria-label="Part quality"
+          className={`lap-meta-select ${o.qualityStatus === 'scrap' ? 'quality-scrap' : o.qualityStatus === 'rework' ? 'quality-rework' : ''}`}
+          value={o.qualityStatus ?? 'ok'}
+          onChange={e => {
+            const v = e.target.value as 'ok' | 'rework' | 'scrap';
+            onEditObs(o.id, { qualityStatus: v === 'ok' ? undefined : v });
+          }}
+        >
+          <option value="ok">OK</option>
+          <option value="rework">↺ Rework</option>
+          <option value="scrap">{lang === 'fr' ? '✕ Rebut' : '✕ Scrap'}</option>
+        </select>
+
+        {o.qualityStatus && o.qualityStatus !== 'ok' && o.cycleIndex !== undefined ? (
+          <button
+            type="button"
+            className="btn sm ghost"
+            data-mark-cycle-quality={o.id}
+            style={{ padding: '1px 6px', fontSize: '0.74rem', minHeight: 24 }}
+            title={lang === 'fr'
+              ? `Appliquer ce statut qualité à toutes les opérations du cycle #${o.cycleIndex + 1}`
+              : `Apply this quality status to all operations in cycle #${o.cycleIndex + 1}`}
+            onClick={() => onSetCycleQuality(o.id, o.qualityStatus!)}
+          >
+            Cycle #{o.cycleIndex + 1}
+          </button>
+        ) : null}
+
         <span className="spacer" />
         <span className="mono">{timecode(o.startSec)} → {timecode(o.endSec)}</span>
       </div>
@@ -488,6 +520,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const handleRemoveMudaEntry = useCallback((obsId: string, entryId: string) => store.removeObsMudaEntry(obsId, entryId), [store]);
   const handleAddCustomMudaType = useCallback((name: string) => store.addCustomMudaType(name), [store]);
   const handleEditObs = useCallback((obsId: string, patch: Partial<Observation>) => store.editObs(obsId, patch), [store]);
+  const handleSetCycleQuality = useCallback((obsId: string, status: 'ok' | 'rework' | 'scrap') => store.setCycleQualityStatus(obsId, status), [store]);
   const handleDockInspector = useCallback(() => store.setUiFlag({ obsPopupOpen: false }), [store]);
 
   useEffect(() => {
@@ -607,6 +640,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
                 onRemoveMudaEntry={handleRemoveMudaEntry}
                 onAddCustomMudaType={handleAddCustomMudaType}
                 onEditObs={handleEditObs}
+                onSetCycleQuality={handleSetCycleQuality}
                 onDockInspector={handleDockInspector}
               />
             );
@@ -907,6 +941,22 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
                 onChange={b => store.editObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? machineOps[0]?.id) : undefined })}
                 label="Masked" />
             </div>
+            <label className="field">Quality
+              <select
+                id="obs-quality"
+                aria-label="Part quality"
+                className={o.qualityStatus === 'scrap' ? 'quality-scrap' : o.qualityStatus === 'rework' ? 'quality-rework' : undefined}
+                value={o.qualityStatus ?? 'ok'}
+                onChange={e => {
+                  const v = e.target.value as 'ok' | 'rework' | 'scrap';
+                  store.editObs(o.id, { qualityStatus: v === 'ok' ? undefined : v });
+                }}
+              >
+                <option value="ok">OK</option>
+                <option value="rework">↺ Rework</option>
+                <option value="scrap">{lang === 'fr' ? '✕ Rebut' : '✕ Scrap'}</option>
+              </select>
+            </label>
           </div>
           {(o.maskedOnce || o.maskedByMachineOpId) && machineOps.length ? (
             <select aria-label="Masked machine operation" style={{ maxWidth: 180 }} value={o.maskedByMachineOpId ?? ''} onChange={e => store.editObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}>

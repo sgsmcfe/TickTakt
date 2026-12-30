@@ -1492,5 +1492,59 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
     expect(Object.keys(store.state.ui.openCaptures)).toEqual([store.state.project.operations[0]!.id]);
     expect(tlEl.scrollTop).toBe(0);
   });
+
+  it('cycles #btn-capture-quality, tags captured takes, edits #obs-quality, and marks full cycle via [data-mark-cycle-quality]', () => {
+    const { store, container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    const qualityBtn = container.querySelector('#btn-capture-quality') as HTMLButtonElement;
+    expect(qualityBtn).toBeTruthy();
+    expect(store.state.ui.captureQuality).toBe('ok');
+
+    // Cycle OK -> Rework -> Scrap -> OK
+    fireEvent.click(qualityBtn);
+    expect(store.state.ui.captureQuality).toBe('rework');
+    fireEvent.click(qualityBtn);
+    expect(store.state.ui.captureQuality).toBe('scrap');
+    fireEvent.click(qualityBtn);
+    expect(store.state.ui.captureQuality).toBe('ok');
+
+    // Set captureQuality to 'rework' and record a take
+    fireEvent.click(qualityBtn);
+    expect(store.state.ui.captureQuality).toBe('rework');
+    const firstOp = store.state.project.operations[0]!;
+    const beforeCount = store.state.project.observations.length;
+    act(() => {
+      store.media.seek(20);
+      store.toggleCapture(firstOp.id, 20);
+    });
+    act(() => {
+      store.media.seek(24);
+      store.stopCapture(firstOp.id, 24);
+    });
+    expect(store.state.project.observations.length).toBe(beforeCount + 1);
+    const created = store.state.project.observations[store.state.project.observations.length - 1]!;
+    expect(created.qualityStatus).toBe('rework');
+
+    // Select the newly created take and change #obs-quality to 'scrap'
+    act(() => {
+      store.selectObservation(created.id);
+    });
+    const obsQualitySelect = container.querySelector('#obs-quality') as HTMLSelectElement;
+    expect(obsQualitySelect).toBeTruthy();
+    expect(obsQualitySelect.value).toBe('rework');
+    fireEvent.change(obsQualitySelect, { target: { value: 'scrap' } });
+    expect(store.state.project.observations.find(o => o.id === created.id)?.qualityStatus).toBe('scrap');
+
+    // Bulk mark all takes in the same videoId + cycleIndex via [data-mark-cycle-quality]
+    const cycleBtn = container.querySelector('[data-mark-cycle-quality]') as HTMLButtonElement;
+    expect(cycleBtn).toBeTruthy();
+    fireEvent.click(cycleBtn);
+    const sameCycle = store.state.project.observations.filter(
+      o => o.videoId === created.videoId && o.cycleIndex === created.cycleIndex,
+    );
+    expect(sameCycle.length).toBeGreaterThan(0);
+    expect(sameCycle.every(o => o.qualityStatus === 'scrap')).toBe(true);
+  });
 });
 

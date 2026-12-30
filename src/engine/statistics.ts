@@ -1,4 +1,4 @@
-import type { Category, LrtConfig, MethodologyConfig, MudaEntry, Observation, Operation, Project, FrequencyConfig } from '../types/domain';
+import type { Category, LrtConfig, MethodologyConfig, MudaEntry, Observation, Operation, PartQualityStatus, Project, FrequencyConfig } from '../types/domain';
 import { assignMissingTakeAnchors, clamp, EPS, parseBasicMost, safe } from './timeFormat';
 import { computeTakt } from './capacity';
 
@@ -268,6 +268,7 @@ export interface ObsStat {
   videoId: string;
   takeCode: string;
   maskedOnce?: boolean;
+  qualityStatus?: PartQualityStatus;
 }
 export interface OpStats {
   operationId: string; n: number; obsCount: number; pieceCount: number; refPieces: number; occurrenceRatio: number;
@@ -275,7 +276,42 @@ export interface OpStats {
   mean: number; median: number; min: number; max: number; std: number; cv: number; meanExcess: number; maxSpread: number;
   requiredN: number; achievedErrorPct: number; sampleSufficient: boolean; outlierIds: string[];
   maskedObsCount: number;
+  okCount?: number;
+  reworkCount?: number;
+  scrapCount?: number;
+  qualityLostSec?: number;
   obs: ObsStat[];
+}
+export interface StationQualityRow {
+  stationId: string;
+  okPieces: number;
+  reworkPieces: number;
+  scrapPieces: number;
+  totalPieces: number;
+  reworkRatePct: number;
+  scrapRatePct: number;
+  defectRatePct: number;
+  ftyPct: number;
+  reworkLostSec: number;
+  scrapLostSec: number;
+  totalQualityLostSec: number;
+}
+export interface QualitySummary {
+  okObs: number;
+  reworkObs: number;
+  scrapObs: number;
+  totalObs: number;
+  okPieces: number;
+  reworkPieces: number;
+  scrapPieces: number;
+  totalPieces: number;
+  ftyPct: number;
+  reworkRatePct: number;
+  scrapRatePct: number;
+  reworkLostSec: number;
+  scrapLostSec: number;
+  totalQualityLostSec: number;
+  byStation: Record<string, StationQualityRow>;
 }
 export interface OffCycleStats { operationId: string; rawSec: number; unitSec: number; source: 'manual' | 'video' | 'none'; n: number; occurrencesPerPiece: number; }
 export interface ParetoRow { key: string; name: string; lostSec: number; pct: number; cumPct: number; unexplained: boolean; }
@@ -310,6 +346,7 @@ export interface Analysis {
   smedOpStats?: Record<string, OpStats>;
   pareto: ParetoRow[]; totalLostSec: number; unexplainedLostSec: number; unexplainedCount: number; kaizen: KaizenRow[];
   mudaGroups: MudaNoteGroup[];
+  quality: QualitySummary;
   studyPieces: number; videoPieces: Record<string, number>;
 }
 
@@ -324,8 +361,23 @@ export function analyze(project: Project): Analysis {
   const smedOpStats: Record<string, OpStats> = {};
   const lossByTag = new Map<string, number>(); let unexplainedLost = 0; let unexplainedCount = 0; let totalLost = 0;
   const kaizen: KaizenRow[] = [];
-  const tagName = (id: string) => project.mudaTags.find(m => m.id === id)?.name ?? id;
+  const tagName = (id: string) => id === '__rework' ? 'Rework (Quality)' : id === '__scrap' ? 'Scrap (Quality)' : (project.mudaTags.find(m => m.id === id)?.name ?? id);
   const tagInfo = (id: string) => project.mudaTags.find(m => m.id === id);
+  let qOkObs = 0; let qReworkObs = 0; let qScrapObs = 0;
+  let qOkPieces = 0; let qReworkPieces = 0; let qScrapPieces = 0;
+  let qReworkLostSec = 0; let qScrapLostSec = 0;
+  const stationQualityAcc = new Map<string, { okPieces: number; reworkPieces: number; scrapPieces: number; reworkLostSec: number; scrapLostSec: number }>();
+  const bumpStationQuality = (stId: string | undefined, status: PartQualityStatus, pieces: number, lostSec: number) => {
+    const key = stId || '__unassigned';
+    let acc = stationQualityAcc.get(key);
+    if (!acc) {
+      acc = { okPieces: 0, reworkPieces: 0, scrapPieces: 0, reworkLostSec: 0, scrapLostSec: 0 };
+      stationQualityAcc.set(key, acc);
+    }
+    if (status === 'scrap') { acc.scrapPieces += pieces; acc.scrapLostSec += lostSec; }
+    else if (status === 'rework') { acc.reworkPieces += pieces; acc.reworkLostSec += lostSec; }
+    else acc.okPieces += pieces;
+  };
 
   const anchoredObs = assignMissingTakeAnchors(project.observations, project.videos, project.nextTakeSeq).observations;
   const anchoredById = new Map(anchoredObs.map(o => [o.id, o]));
@@ -380,6 +432,11 @@ export function analyze(project: Project): Analysis {
       const maskedByMachineOpId = segs.find(x => x.maskedByMachineOpId)?.maskedByMachineOpId;
       const hasEntries = segs.some(x => x.mudaEntries && x.mudaEntries.length > 0);
       const mergedEntries = hasEntries ? segs.flatMap(x => resolveObsMudaEntries(x)) : undefined;
+      const mergedQuality: PartQualityStatus | undefined = segs.some(x => x.qualityStatus === 'scrap')
+        ? 'scrap'
+        : segs.some(x => x.qualityStatus === 'rework')
+          ? 'rework'
+          : undefined;
       out.push({
         ...first,
         endSec: first.startSec + totalRaw,
@@ -390,6 +447,7 @@ export function analyze(project: Project): Analysis {
         ...(mudaNotes ? { mudaNotes } : {}),
         ...(maskedOnce ? { maskedOnce: true } : {}),
         ...(maskedByMachineOpId ? { maskedByMachineOpId } : {}),
+        ...(mergedQuality ? { qualityStatus: mergedQuality } : {}),
         kaizenNote: notes.join(' · '),
       });
     }
@@ -571,14 +629,18 @@ export function analyze(project: Project): Analysis {
     const refPieces = [...opVideoIds].reduce((s, vidKey) => s + (videoPieces[vidKey] ?? 0), 0);
 
     const rawUnitTimes = obs.map((o, i) => unitTime(rawDuration(o), obsBatches[i]!));
-    const rawTotalSec = obs.reduce((s, o) => s + rawDuration(o), 0);
-    const l = computeLrt(rawUnitTimes, project.lrt);
+    const okIndices = obs.map((o, i) => (o.qualityStatus !== 'rework' && o.qualityStatus !== 'scrap' ? i : -1)).filter(i => i >= 0);
+    const statUnitTimes = okIndices.length > 0 ? okIndices.map(i => rawUnitTimes[i]!) : rawUnitTimes;
+    const okTotalSec = okIndices.length > 0 ? okIndices.reduce((s, i) => s + rawDuration(obs[i]!), 0) : obs.reduce((s, o) => s + rawDuration(o), 0);
+    const okPieceCount = okIndices.length > 0 ? okIndices.reduce((s, i) => s + obsBatches[i]!, 0) : pieceCount;
+
+    const l = computeLrt(statUnitTimes, project.lrt);
     const override = op.manualLrtOverrideSec !== undefined && Number.isFinite(op.manualLrtOverrideSec) && op.manualLrtOverrideSec >= 0;
     const twinSrc = !op.mostCode && op.sameProcessAsOpId ? project.operations.find(x => x.id === op.sameProcessAsOpId) : undefined;
     const effectiveMostCode = op.mostCode || twinSrc?.mostCode;
-    const mostFallback = !override && rawUnitTimes.length === 0 && effectiveMostCode ? parseBasicMost(effectiveMostCode) : undefined;
+    const mostFallback = !override && statUnitTimes.length === 0 && effectiveMostCode ? parseBasicMost(effectiveMostCode) : undefined;
     const hasMostFallback = !!(mostFallback?.valid && mostFallback.sec > 0);
-    const hasSimFallback = !override && !hasMostFallback && rawUnitTimes.length === 0 && typeof op.simFallbackSec === 'number' && Number.isFinite(op.simFallbackSec) && op.simFallbackSec > 0;
+    const hasSimFallback = !override && !hasMostFallback && statUnitTimes.length === 0 && typeof op.simFallbackSec === 'number' && Number.isFinite(op.simFallbackSec) && op.simFallbackSec > 0;
     const rawLrt = override ? op.manualLrtOverrideSec! : hasMostFallback ? mostFallback!.sec : hasSimFallback ? op.simFallbackSec! : l.lrt;
     const effectiveOverride = override || hasMostFallback || hasSimFallback;
     const occurrenceRatio = amortize && !effectiveOverride && pieceCount > 0 && refPieces > 0
@@ -588,17 +650,26 @@ export function analyze(project: Project): Analysis {
 
     const lrtTol = Math.max(Math.max(0, safe(project.lrt.toleranceSec)), (l.anchor * Math.max(0, safe(project.lrt.tolerancePct))) / 100);
     const thr = rawLrt * (1 + Math.max(0, safe(project.lrt.variationThresholdPct)) / 100);
-    const outlierIdx = detectOutlierIndices(rawUnitTimes);
+    const okOutlierLocal = detectOutlierIndices(statUnitTimes);
+    const outlierIdx = new Set<number>();
+    const mapSourceIdx = okIndices.length > 0 ? okIndices : obs.map((_, i) => i);
+    for (const localIdx of okOutlierLocal) {
+      const origIdx = mapSourceIdx[localIdx];
+      if (origIdx !== undefined) outlierIdx.add(origIdx);
+    }
     const outlierIds: string[] = [];
     let weightedExcessSum = 0;
+    let opOkCount = 0; let opReworkCount = 0; let opScrapCount = 0; let opQualityLostSec = 0;
     const stats: ObsStat[] = obs.map((o, i) => {
       const u = rawUnitTimes[i]!;
+      const qStatus: PartQualityStatus = o.qualityStatus ?? 'ok';
+      const isQualityDefect = qStatus === 'rework' || qStatus === 'scrap';
       const rawDelta = Math.max(0, u - rawLrt);
-      const isOutlier = outlierIdx.has(i);
+      const isOutlier = !isQualityDefect && outlierIdx.has(i);
       if (isOutlier) outlierIds.push(o.id);
-      const inLrtCluster = !effectiveOverride && rawUnitTimes.length > 0 && u >= l.anchor - EPS && u <= l.anchor + lrtTol + EPS;
+      const inLrtCluster = !isQualityDefect && !effectiveOverride && statUnitTimes.length > 0 && u >= l.anchor - EPS && u <= l.anchor + lrtTol + EPS;
       const batch = obsBatches[i]!;
-      weightedExcessSum += batch * rawDelta;
+      if (!isQualityDefect) weightedExcessSum += batch * rawDelta;
       const raw = rawDuration(o);
       const entries = resolveObsMudaEntries(o);
       const explicitEntries: { entry: MudaEntry; sec: number; rawSec: number }[] = [];
@@ -613,17 +684,40 @@ export function analyze(project: Project): Analysis {
       const sumExplicit = explicitEntries.reduce((s, x) => s + x.sec, 0);
       const sumExpRaw = explicitEntries.reduce((s, x) => s + x.rawSec, 0);
       for (const x of explicitEntries) if (x.sec > 0) lossByTag.set(x.entry.tagId, (lossByTag.get(x.entry.tagId) ?? 0) + x.sec);
-      const remainingDelta = Math.max(0, rawDelta - sumExplicit);
-      const perAutoPareto = autoEntries.length > 0 ? remainingDelta / autoEntries.length : 0;
-      if (remainingDelta > 0) {
-        if (autoEntries.length > 0) {
-          for (const e of autoEntries) lossByTag.set(e.tagId, (lossByTag.get(e.tagId) ?? 0) + perAutoPareto);
+
+      const stId = o.stationId || op.defaultStationId;
+      let remainingDelta = 0;
+      if (isQualityDefect) {
+        const qKey = qStatus === 'scrap' ? '__scrap' : '__rework';
+        const qLostUnit = Math.max(0, u - sumExplicit);
+        if (qLostUnit > 0) lossByTag.set(qKey, (lossByTag.get(qKey) ?? 0) + qLostUnit);
+        totalLost += sumExplicit + qLostUnit;
+        opQualityLostSec += u;
+        if (qStatus === 'scrap') {
+          opScrapCount += 1; qScrapObs += 1; qScrapPieces += batch; qScrapLostSec += u;
         } else {
-          unexplainedLost += remainingDelta;
+          opReworkCount += 1; qReworkObs += 1; qReworkPieces += batch; qReworkLostSec += u;
         }
+        bumpStationQuality(stId, qStatus, batch, u);
+      } else {
+        opOkCount += 1; qOkObs += 1; qOkPieces += batch;
+        bumpStationQuality(stId, 'ok', batch, 0);
+        remainingDelta = Math.max(0, rawDelta - sumExplicit);
+        const perAutoPareto = autoEntries.length > 0 ? remainingDelta / autoEntries.length : 0;
+        if (remainingDelta > 0) {
+          if (autoEntries.length > 0) {
+            for (const e of autoEntries) lossByTag.set(e.tagId, (lossByTag.get(e.tagId) ?? 0) + perAutoPareto);
+          } else {
+            unexplainedLost += remainingDelta;
+          }
+        }
+        const attributed = sumExplicit + (autoEntries.length > 0 ? remainingDelta : 0);
+        totalLost += attributed + (autoEntries.length === 0 ? remainingDelta : 0);
       }
+
+      const perAutoPareto = !isQualityDefect && autoEntries.length > 0 ? remainingDelta / autoEntries.length : 0;
       const obsExcessRaw = batch * rawDelta;
-      const autoShare = autoEntries.length > 0 ? perAutoPareto : 0;
+      const autoShare = !isQualityDefect && autoEntries.length > 0 ? perAutoPareto : 0;
       for (const e of entries) {
         const exp = explicitEntries.find(x => x.entry.id === e.id);
         let occRawSec = 0;
@@ -653,11 +747,9 @@ export function analyze(project: Project): Analysis {
         recordGroupOccurrence(e.tagId, (e.note ?? '').trim(), op.id, o, occRawSec, embeddedRaw / denomPieces, spikeRaw / denomPieces, paretoPart);
       }
 
-      const attributed = sumExplicit + (autoEntries.length > 0 ? remainingDelta : 0);
-      totalLost += attributed + (autoEntries.length === 0 ? remainingDelta : 0);
-      const unexplained = u > thr + EPS && entries.length === 0 && rawDelta > EPS;
+      const unexplained = !isQualityDefect && u > thr + EPS && entries.length === 0 && rawDelta > EPS;
       if (unexplained) unexplainedCount++;
-      const obsLost = Math.max(rawDelta, sumExplicit);
+      const obsLost = isQualityDefect ? Math.max(u, sumExplicit) : Math.max(rawDelta, sumExplicit);
       const anchored = anchoredById.get(o.id);
       const takeCode = anchored?.takeCode ?? o.takeCode ?? o.id;
       const mergedTagNotes = [...new Set(entries.map(e => (e.note ?? '').trim()).filter(Boolean))];
@@ -682,18 +774,19 @@ export function analyze(project: Project): Analysis {
         videoId: o.videoId,
         takeCode,
         ...(o.maskedOnce || o.maskedByMachineOpId ? { maskedOnce: true } : {}),
+        ...(isQualityDefect ? { qualityStatus: qStatus } : {}),
       };
     });
 
-    const rawMean = pieceCount > 0 ? rawTotalSec / pieceCount : rawLrt;
-    const rawMeanExcess = pieceCount > 0 ? weightedExcessSum / pieceCount : 0;
+    const rawMean = okPieceCount > 0 ? okTotalSec / okPieceCount : rawLrt;
+    const rawMeanExcess = okPieceCount > 0 ? weightedExcessSum / okPieceCount : 0;
     const lrt = effectiveOverride ? rawLrt : rawLrt * occurrenceRatio;
-    const m = rawUnitTimes.length ? rawMean * occurrenceRatio : lrt;
-    const med = rawUnitTimes.length ? median(rawUnitTimes) * occurrenceRatio : lrt;
-    const minVal = rawUnitTimes.length ? Math.min(...rawUnitTimes) * occurrenceRatio : lrt;
-    const maxVal = rawUnitTimes.length ? Math.max(...rawUnitTimes) * occurrenceRatio : lrt;
-    const std = stdDev(rawUnitTimes) * occurrenceRatio;
-    const adeq = computeSampleAdequacy(rawUnitTimes, confPct, precPct);
+    const m = statUnitTimes.length ? rawMean * occurrenceRatio : lrt;
+    const med = statUnitTimes.length ? median(statUnitTimes) * occurrenceRatio : lrt;
+    const minVal = statUnitTimes.length ? Math.min(...statUnitTimes) * occurrenceRatio : lrt;
+    const maxVal = statUnitTimes.length ? Math.max(...statUnitTimes) * occurrenceRatio : lrt;
+    const std = stdDev(statUnitTimes) * occurrenceRatio;
+    const adeq = computeSampleAdequacy(statUnitTimes, confPct, precPct);
     ops[op.id] = {
       operationId: op.id,
       n: pieceCount,
@@ -711,14 +804,15 @@ export function analyze(project: Project): Analysis {
       min: minVal,
       max: maxVal,
       std,
-      cv: rawUnitTimes.length && m > 0 ? (std / m) * 100 : 0,
-      meanExcess: rawUnitTimes.length ? rawMeanExcess * occurrenceRatio : 0,
-      maxSpread: rawUnitTimes.length ? Math.max(0, maxVal - lrt) : 0,
+      cv: statUnitTimes.length && m > 0 ? (std / m) * 100 : 0,
+      meanExcess: statUnitTimes.length ? rawMeanExcess * occurrenceRatio : 0,
+      maxSpread: statUnitTimes.length ? Math.max(0, maxVal - lrt) : 0,
       requiredN: adeq.requiredN,
       achievedErrorPct: adeq.achievedErrorPct,
       sampleSufficient: adeq.sampleSufficient,
       outlierIds,
       maskedObsCount: stats.filter(s => s.maskedOnce).length,
+      ...(opReworkCount + opScrapCount > 0 ? { okCount: opOkCount, reworkCount: opReworkCount, scrapCount: opScrapCount, qualityLostSec: opQualityLostSec } : {}),
       obs: stats,
     };
     if (op.kaizenNote) kaizen.push({ operationId: op.id, note: op.kaizenNote, mudaNames: op.defaultMudaTagIds.map(tagName), lostSec: ops[op.id]!.meanExcess });
@@ -768,7 +862,47 @@ export function analyze(project: Project): Analysis {
     };
   }).sort((a, b) => b.impactPerPieceSec - a.impactPerPieceSec || b.totalLostSec - a.totalLostSec || b.occurrences - a.occurrences || a.tagName.localeCompare(b.tagName) || a.note.localeCompare(b.note));
 
-  return { taktSec, ops, offCycle, smedOpStats, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, mudaGroups, studyPieces, videoPieces };
+  const qTotalObs = qOkObs + qReworkObs + qScrapObs;
+  const qTotalPieces = qOkPieces + qReworkPieces + qScrapPieces;
+  const byStation: Record<string, StationQualityRow> = {};
+  for (const [stId, acc] of stationQualityAcc.entries()) {
+    const stTotal = acc.okPieces + acc.reworkPieces + acc.scrapPieces;
+    const rwPct = stTotal > 0 ? (acc.reworkPieces / stTotal) * 100 : 0;
+    const scPct = stTotal > 0 ? (acc.scrapPieces / stTotal) * 100 : 0;
+    byStation[stId] = {
+      stationId: stId,
+      okPieces: acc.okPieces,
+      reworkPieces: acc.reworkPieces,
+      scrapPieces: acc.scrapPieces,
+      totalPieces: stTotal,
+      reworkRatePct: rwPct,
+      scrapRatePct: scPct,
+      defectRatePct: rwPct + scPct,
+      ftyPct: stTotal > 0 ? (acc.okPieces / stTotal) * 100 : 100,
+      reworkLostSec: acc.reworkLostSec,
+      scrapLostSec: acc.scrapLostSec,
+      totalQualityLostSec: acc.reworkLostSec + acc.scrapLostSec,
+    };
+  }
+  const quality: QualitySummary = {
+    okObs: qOkObs,
+    reworkObs: qReworkObs,
+    scrapObs: qScrapObs,
+    totalObs: qTotalObs,
+    okPieces: qOkPieces,
+    reworkPieces: qReworkPieces,
+    scrapPieces: qScrapPieces,
+    totalPieces: qTotalPieces,
+    ftyPct: qTotalPieces > 0 ? (qOkPieces / qTotalPieces) * 100 : 100,
+    reworkRatePct: qTotalPieces > 0 ? (qReworkPieces / qTotalPieces) * 100 : 0,
+    scrapRatePct: qTotalPieces > 0 ? (qScrapPieces / qTotalPieces) * 100 : 0,
+    reworkLostSec: qReworkLostSec,
+    scrapLostSec: qScrapLostSec,
+    totalQualityLostSec: qReworkLostSec + qScrapLostSec,
+    byStation,
+  };
+
+  return { taktSec, ops, offCycle, smedOpStats, pareto, totalLostSec: totalLost, unexplainedLostSec: unexplainedLost, unexplainedCount, kaizen, mudaGroups, quality, studyPieces, videoPieces };
 }
 
 /** Build intra-study list of previously declared (Muda tag + note) causes grouped cleanly without splitting by duration. */

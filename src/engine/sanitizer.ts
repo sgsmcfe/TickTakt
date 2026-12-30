@@ -245,6 +245,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     const rawTakeCode = optStr(o.takeCode)?.trim();
     const segmentGroupId = optStr(o.segmentGroupId);
     const obsMaskOp = optStr(o.maskedByMachineOpId);
+    const qualityStatus = (o.qualityStatus === 'rework' || o.qualityStatus === 'scrap') ? o.qualityStatus : undefined;
     observations.push({
       id: o.id, videoId, operationId, operatorId, startSec: s, endSec: e,
       stationId: stationId && stationIds.has(stationId) ? stationId : undefined, locationId: locationId && locIds.has(locationId) ? locationId : undefined,
@@ -258,6 +259,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
       ...(segmentGroupId ? { segmentGroupId } : {}),
       ...(rawTakeSeq !== undefined ? { takeSeq: rawTakeSeq } : {}),
       ...(rawTakeCode ? { takeCode: rawTakeCode } : {}),
+      ...(qualityStatus ? { qualityStatus } : {}),
       kaizenNote: str(o.kaizenNote), excluded: o.excluded === true, cycleIndex: typeof o.cycleIndex === 'number' && Number.isFinite(o.cycleIndex) ? Math.floor(o.cycleIndex) : undefined,
     });
   });

@@ -79,6 +79,7 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['VA share (%)', r((sim ? yamFut : yamOp).kpis.vaPct)],
     ['Off-cycle share (%)', r((sim ? yamFut : yamOp).kpis.offCyclePct)],
     ['Total lost time vs LRT (s)', r(a.totalLostSec)], ['Unexplained lost time (s)', r(a.unexplainedLostSec)],
+    ['First Time Yield (FTY %)', r(a.quality.ftyPct)], ['Rework Rate (%)', r(a.quality.reworkRatePct)], ['Scrap Rate (%)', r(a.quality.scrapRatePct)], ['Quality Lost Time (s)', r(a.quality.totalQualityLostSec)],
     ['PERT critical path (s)', r(pert.projectDurationSec)],
     ['Observations', project.observations.length], ['Operations', project.operations.length],
     ['Operators', project.operators.length], ['Stations', project.stations.length],
@@ -91,10 +92,11 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
   ];
   XLSX.utils.book_append_sheet(wb, sheet(summary), SHEET_NAMES[0]);
 
-  const raw: Row[] = [['ID', 'Take Code', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle', 'Masked Once']];
+  const raw: Row[] = [['ID', 'Take Code', 'Video', 'Operation', 'Operator', 'Station', 'Location', 'Start (s)', 'End (s)', 'Raw (s)', 'Batch', 'Batch size', 'Unit time (s)', 'Muda', 'Note', 'Excluded', 'Cycle', 'Masked Once', 'Quality Status']];
   for (const o of anchoredObs) {
+    const qLbl = o.qualityStatus === 'scrap' ? 'Scrap' : o.qualityStatus === 'rework' ? 'Rework' : 'OK';
     raw.push([o.id, o.takeCode ?? '', project.videos.find(v => v.id === o.videoId)?.name ?? o.videoId, opName(o.operationId), operator(o.operatorId), station(o.stationId), location(o.locationId),
-      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations, o), o.kaizenNote, o.excluded, o.cycleIndex ?? '', Boolean(o.maskedOnce || o.maskedByMachineOpId)]);
+      r(o.startSec), r(o.endSec), r(rawDuration(o)), o.batchMode, o.batchSize, r(unitTime(rawDuration(o), o.batchSize)), muda(o.mudaTagIds, o.mudaDurations, o), o.kaizenNote, o.excluded, o.cycleIndex ?? '', Boolean(o.maskedOnce || o.maskedByMachineOpId), qLbl]);
   }
   XLSX.utils.book_append_sheet(wb, sheet(raw), SHEET_NAMES[1]);
 
