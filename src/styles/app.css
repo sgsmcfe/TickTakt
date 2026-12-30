@@ -603,6 +603,26 @@ svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .tl-smed-pill.internal { background: var(--nnva); color: var(--bar-fg-nnva); }
 .tl-smed-pill.external { background: transparent; color: var(--nnva); border: 1.5px solid var(--nnva); }
 .tl-smed-pill.offcycle { background: var(--panel-2); color: var(--text-2); border: 1px solid var(--border-strong); }
+.tl-st-pill {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  font-size: 0.68rem; font-weight: 700; line-height: 1.25;
+  padding: 1px 5px; border-radius: 4px; letter-spacing: 0.02em;
+}
+.tl-bar-st-override { font-weight: 700; opacity: 0.92; }
+.tl-station-hdr { background: var(--panel-2); }
+.tl-station-hdr-label {
+  background: var(--panel-2); border-right: 1px solid var(--border);
+  padding: 0 6px; display: flex; align-items: center; gap: 6px;
+  font-size: 0.8rem; font-weight: 700; overflow: hidden;
+}
+.tl-station-toggle-btn {
+  display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0;
+  background: transparent; border: 0; padding: 2px 0; color: var(--text);
+  font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+}
+.tl-station-toggle-btn:hover { color: var(--accent); }
+.tl-station-hdr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-station-filter-btn { flex-shrink: 0; padding: 2px 5px; min-height: 20px; }
 .tl-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); padding-left: 4px; padding-top: 3px; font-size: 10px; pointer-events: none; }
 .tl-bar { position: absolute; border-radius: 6px; border: 1px solid rgba(0, 0, 0, .18); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(0, 0, 0, .12); cursor: pointer; font-size: 0.821rem; font-weight: 600; color: #ffffff; overflow: hidden; white-space: nowrap; padding: 0 6px; transition: filter .1s ease, box-shadow .1s ease; }
 .tl-bar:hover { filter: brightness(1.06); }

@@ -1546,5 +1546,93 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
     expect(sameCycle.length).toBeGreaterThan(0);
     expect(sameCycle.every(o => o.qualityStatus === 'scrap')).toBe(true);
   });
+
+  it('displays station pills, groups by station with dynamic A-Z hotkeys, auto-unfolds on capture, isolates station, and marks @ST override on bars', () => {
+    const { store, container } = mountApp();
+    fireEvent.click(container.querySelector('#nav-phase1')!);
+
+    const stations = [...store.state.project.stations].sort((a, b) => a.order - b.order);
+    expect(stations.length).toBeGreaterThanOrEqual(2);
+    const stFirst = stations[0]!;
+    const stSecond = stations[1]!;
+
+    // Make an operation out of station order (op[0] -> stSecond, op[1] -> stFirst, op[2] -> unassigned)
+    const ops = [...store.state.project.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+    const op0 = ops[0]!;
+    const op1 = ops[1]!;
+    const op2 = ops[2]!;
+    act(() => {
+      store.commit(p => ({
+        ...p,
+        operations: p.operations.map(o =>
+          o.id === op0.id ? { ...o, defaultStationId: stSecond.id }
+            : o.id === op1.id ? { ...o, defaultStationId: stFirst.id }
+              : o.id === op2.id ? { ...o, defaultStationId: undefined }
+                : o,
+        ),
+      }), 'test:assign-stations');
+    });
+
+    // 1. Station pills render on lanes and #btn-next-step
+    expect(container.querySelector(`[id="lane-${op0.id}"] [data-lane-station="${stSecond.id}"]`)).not.toBeNull();
+    expect(container.querySelector(`[id="lane-${op1.id}"] [data-lane-station="${stFirst.id}"]`)).not.toBeNull();
+    expect(container.querySelector('#btn-next-step [data-next-station]')).not.toBeNull();
+
+    // 2. Toggle #btn-tl-group-station ON -> groups by station order, unassigned at bottom, A-Z remapped
+    const groupBtn = container.querySelector('#btn-tl-group-station') as HTMLButtonElement;
+    expect(groupBtn).toBeTruthy();
+    fireEvent.click(groupBtn);
+    expect(store.state.ui.tlGroupByStation).toBe(true);
+
+    const groupHeaders = Array.from(container.querySelectorAll('[data-station-group]')).map(el => el.getAttribute('data-station-group'));
+    expect(groupHeaders[0]).toBe(stFirst.id);
+    expect(groupHeaders[groupHeaders.length - 1]).toBe('__unassigned__');
+
+    // First visible op in grouped order is op1 (stFirst), so toggleByIndex(0) starts op1 and shows [data-active-station]
+    act(() => {
+      store.media.seek(12);
+      store.toggleByIndex(0);
+    });
+    expect(store.state.ui.openCaptures[op1.id]).toBeTruthy();
+    expect(container.querySelector(`#active-step-pill [data-active-station="${stFirst.id}"]`)).not.toBeNull();
+    act(() => {
+      store.stopCapture(op1.id, 14);
+    });
+
+    // 3. Collapse stSecond, verify its lane is hidden, then start capture on op0 -> auto-unfolds
+    const toggleSecond = container.querySelector(`[data-station-toggle="${stSecond.id}"]`) as HTMLButtonElement;
+    expect(toggleSecond).toBeTruthy();
+    fireEvent.click(toggleSecond);
+    expect(container.querySelector(`#lane-${op0.id}`)).toBeNull();
+
+    act(() => {
+      store.media.seek(15);
+      store.toggleCapture(op0.id, 15);
+    });
+    expect(container.querySelector(`#lane-${op0.id}`)).not.toBeNull();
+    act(() => {
+      store.stopCapture(op0.id, 17);
+    });
+
+    // 4. Quick station isolate filter
+    const filterBtn = container.querySelector(`[data-station-filter="${stFirst.id}"]`) as HTMLButtonElement;
+    expect(filterBtn).toBeTruthy();
+    fireEvent.click(filterBtn);
+    expect(store.state.ui.filterStationIds).toEqual([stFirst.id]);
+    expect(container.querySelector(`#lane-${op1.id}`)).not.toBeNull();
+    expect(container.querySelector(`#lane-${op0.id}`)).toBeNull();
+    fireEvent.click(container.querySelector(`[data-station-filter="${stFirst.id}"]`) as HTMLButtonElement);
+    expect(store.state.ui.filterStationIds).toEqual([]);
+
+    // 5. Station override on an observation renders [data-obs-st-override] on .tl-bar
+    const obsForOp1 = store.state.project.observations.find(
+      o => o.operationId === op1.id && o.videoId === store.state.ui.activeVideoId,
+    );
+    expect(obsForOp1).toBeTruthy();
+    act(() => {
+      store.editObs(obsForOp1!.id, { stationId: stSecond.id });
+    });
+    expect(container.querySelector(`[data-obs="${obsForOp1!.id}"] [data-obs-st-override="${stSecond.id}"]`)).not.toBeNull();
+  });
 });
 

@@ -88,7 +88,7 @@ export interface UiState {
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; loopScope: LoopScope; loopFollowFilters: boolean; loopOperatorIds: string[]; loopStationIds: string[]; videoLoop: boolean; cycleRegime: 'steady' | 'first';
-  nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number; tlAutoScale: boolean;
+  nextStepOverrideOpId?: string; tlLabelWidth: number; tlZoom: number; tlAutoScale: boolean; tlGroupByStation: boolean;
   welcomeOpen: boolean;
   pip: PipClip | null;
   videoUrls: Record<string, string>; projects: { id: string; name: string; updatedAt: number }[];
@@ -151,7 +151,7 @@ export class StudyStore {
       activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', captureQuality: 'ok', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, loopScope: 'cyclic', loopFollowFilters: false, loopOperatorIds: [], loopStationIds: [], videoLoop: false, cycleRegime: 'steady',
-      tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
+      tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, tlGroupByStation: false, welcomeOpen: false, pip: null,
       videoUrls: {}, projects: [], canUndo: false, canRedo: false, loaded: false, groupBy: 'operation',
       filterByOperator: false, filterByStation: false,
       filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [],
@@ -575,7 +575,7 @@ export class StudyStore {
         | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'captureQuality' | 'followPlayhead' | 'groupBy'
         | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'loopFollowFilters' | 'loopOperatorIds' | 'loopStationIds' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
-        | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
+        | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale' | 'tlGroupByStation'
       >
     >,
   ) {
@@ -1475,6 +1475,7 @@ export class StudyStore {
         stationIds: this.ui.filterStationIds,
         categories: this.ui.filterCategories,
         states: this.ui.filterStates,
+        groupByStation: this.ui.tlGroupByStation,
       },
     );
   }

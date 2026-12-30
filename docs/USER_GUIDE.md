@@ -85,6 +85,10 @@ TickTakt strictly separates shop-floor measurement from analytics and improvemen
 | `Delete` / `Ctrl+Z` / `Ctrl+Y` | Delete selected bar(s) (with Undo) / Undo / Redo |
 | `Esc` | Close menu/popup, exit Zone, or cancel open capture |
 
+### Station Identification & Grouping on the Timeline
+- **Station Pills & Color Borders**: Each timeline lane displays a station-colored left border and a compact station code pill (with full station name on hover), mirrored on `#active-step-pill` and `#btn-next-step` in the capture bar. Individual `.tl-bar` segments remain clean and display an `@ST` tag only when a take overrides the operation's default station.
+- **By station (`#btn-tl-group-station`)**: Toggle **By station** in the timeline toolbar to group lanes under collapsible station headers (with `A`–`Z` hotkeys dynamically remapped in visual top-to-bottom order, a quick **Isolate station** filter button, and automatic unfolding + centering when a capture starts or a take is selected).
+
 ### Masking, Parallel Topologies & Reusable Mudas (Downstream Integration)
 - **Masking (steady-state 2nd piece+)**: Tick **Masked** on a single observation in Lap Feed, or link an operation to a machine (`100%` or `1 every K cycles`) in the operation editor (`🔧` or **Operations & Steps**). In Yamazumi (Station & Operator views, Current & Future), masked ops appear superimposed inside the hatched machine height, remaining machine wait displays as **Machine Wait** (gray, counted in cycle time & KPIs), and any excess stacks above the machine.
 - **3-Lever Generalized Parallel Topologies**:
