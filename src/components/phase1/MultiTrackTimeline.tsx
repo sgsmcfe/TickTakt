@@ -721,6 +721,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const hoverLaneRef = useRef<string | null>(null);
   const suppressClick = useRef(false);
   const laneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const prevOpenCapturesRef = useRef<typeof ui.openCaptures>({});
+  const prevSelectedObsIdRef = useRef<string | undefined>(undefined);
 
   const video = project.videos.find(v => v.id === ui.activeVideoId);
   const duration = Math.max(m.duration, video?.durationSec ?? 0, video?.isLiveStopwatch ? m.time + 20 : 0, ...project.observations.filter(o => o.videoId === ui.activeVideoId).map(o => o.endSec), 10);
@@ -769,19 +771,67 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   }, [m.time, m.playing, ui.followPlayhead, video?.isLiveStopwatch, zoom, labelW]);
 
   useEffect(() => {
-    if (!ui.selectedObsId) return;
-    const obs = project.observations.find(o => o.id === ui.selectedObsId && o.videoId === ui.activeVideoId);
+    const prevOpen = prevOpenCapturesRef.current;
+    prevOpenCapturesRef.current = ui.openCaptures;
+    const prevSel = prevSelectedObsIdRef.current;
+    prevSelectedObsIdRef.current = ui.selectedObsId;
+
+    let startedOpId: string | undefined;
+    for (const [opId, cap] of Object.entries(ui.openCaptures)) {
+      if (prevOpen[opId] !== cap) {
+        startedOpId = opId;
+      }
+    }
+
     const el = scrollRef.current;
-    if (!obs || !el) return;
-    const viewW = el.clientWidth - labelW;
-    if (viewW > 0) {
-      el.scrollLeft = Math.max(0, obs.startSec * zoom - viewW * 0.35);
+    if (!el) return;
+
+    if (startedOpId) {
+      const cap = ui.openCaptures[startedOpId];
+      const laneEl = laneRefs.current.get(startedOpId);
+      if (laneEl) {
+        const rulerH = 24;
+        const scrollRect = el.getBoundingClientRect();
+        const laneRect = laneEl.getBoundingClientRect();
+        const viewH = el.clientHeight || scrollRect.height;
+        const availH = Math.max(0, viewH - rulerH);
+        const laneTop = (scrollRect.height > 0 && laneRect.height > 0)
+          ? (laneRect.top - scrollRect.top + el.scrollTop)
+          : laneEl.offsetTop;
+        const laneH = laneRect.height || laneEl.offsetHeight || (ROW_H + LANE_PAD * 2);
+        if (viewH > 0) {
+          const rawTargetTop = laneTop + laneH / 2 - (rulerH + availH / 2);
+          const maxTop = el.scrollHeight > viewH ? el.scrollHeight - viewH : Infinity;
+          el.scrollTop = Math.max(0, Math.min(maxTop, rawTargetTop));
+        } else if (typeof laneEl.scrollIntoView === 'function') {
+          laneEl.scrollIntoView({ block: 'center' });
+        }
+      }
+      if (cap && ui.followPlayhead) {
+        const trackViewW = (el.clientWidth || el.getBoundingClientRect().width) - labelW;
+        if (trackViewW > 0) {
+          const startPx = cap.startSec * zoom;
+          if (startPx < el.scrollLeft || startPx > el.scrollLeft + trackViewW * 0.85) {
+            el.scrollLeft = Math.max(0, startPx - trackViewW * 0.45);
+          }
+        }
+      }
+      return;
     }
-    const barEl = el.querySelector(`[data-obs="${obs.id}"]`) as HTMLElement | null;
-    if (barEl && typeof barEl.scrollIntoView === 'function') {
-      barEl.scrollIntoView({ block: 'nearest' });
+
+    if (ui.selectedObsId && ui.selectedObsId !== prevSel) {
+      const obs = project.observations.find(o => o.id === ui.selectedObsId && o.videoId === ui.activeVideoId);
+      if (!obs) return;
+      const viewW = el.clientWidth - labelW;
+      if (viewW > 0) {
+        el.scrollLeft = Math.max(0, obs.startSec * zoom - viewW * 0.35);
+      }
+      const barEl = el.querySelector(`[data-obs="${obs.id}"]`) as HTMLElement | null;
+      if (barEl && typeof barEl.scrollIntoView === 'function') {
+        barEl.scrollIntoView({ block: 'nearest' });
+      }
     }
-  }, [ui.selectedObsId, ui.activeVideoId, project.observations, zoom, labelW]);
+  }, [ui.openCaptures, ui.selectedObsId, ui.activeVideoId, ui.followPlayhead, project.observations, zoom, labelW]);
 
   const lanes: Lane[] = useMemo(() => {
     const vObs = project.observations.filter(o => o.videoId === ui.activeVideoId);
