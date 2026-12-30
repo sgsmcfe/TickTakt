@@ -127,6 +127,15 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     });
     expect(store.state.project.id).toBe('demo-edrive-800v');
     expect(store.state.project.kaizen.pdca?.length).toBeGreaterThanOrEqual(17);
+
+    // Switching to Demo D from the Multi-Topology Gallery opens overview in Simulation mode (T0 -> Sim)
+    fireEvent.click(container.querySelector('#btn-topbar-file')!);
+    await act(async () => {
+      fireEvent.click(container.querySelector('#btn-load-demo-d')!);
+    });
+    expect(store.state.project.id).toBe('demo-giga-d');
+    expect(store.state.project.operations.length).toBeGreaterThanOrEqual(50);
+    expect(store.state.project.kaizen.active).toBe(true);
   });
   it('activates Simulation mode cleanly on both Mini-VSM and Spaghetti without altering measured baselines', () => {
     const { store, container } = mountApp();

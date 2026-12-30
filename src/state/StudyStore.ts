@@ -1,7 +1,19 @@
 import { useSyncExternalStore } from 'react';
 import type { Category, KaizenMaskedOverride, MudaEntry, Observation, Project, Operation, PdcaAction, PartQualityStatus } from '../types/domain';
 import { defaultGovernance, defaultKaizen, emptyProject, uid } from '../data/defaults';
-import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
+import {
+  buildDemoEDrive,
+  buildDemoGigaD,
+  buildDemoGigaE,
+  buildDemoGigaF,
+  buildDemoGigaG,
+  buildDemoGigaH,
+  buildDemoProject,
+  buildDemoProjectB,
+  DEMO_A_PROJECT_ID,
+  DEMO_EDRIVE_PROJECT_ID,
+  DEMO_VIDEO_ID,
+} from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
 import { remapPdcaActionForTarget } from '../engine/studyDiff';
 import { analyze, resolveObsMudaEntries, resolveObsMudaNote, syncLegacyMudaFields, type MudaNoteGroup } from '../engine/statistics';
@@ -472,25 +484,46 @@ export class StudyStore {
     downloadProjectJson(this.project);
     this.toast(`Downloaded ${projectFileName(this.project)}`);
   }
-  async loadDemo(variant: 'a' | 'b' | 'c' | 'pro' = 'a') {
+  async loadDemo(variant: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'pro' = 'a') {
     const p = (variant === 'a' || variant === 'pro')
       ? buildDemoEDrive()
       : variant === 'c'
         ? buildDemoProjectB()
-        : buildDemoProject();
+        : variant === 'd'
+          ? buildDemoGigaD()
+          : variant === 'e'
+            ? buildDemoGigaE()
+            : variant === 'f'
+              ? buildDemoGigaF()
+              : variant === 'g'
+                ? buildDemoGigaG()
+                : variant === 'h'
+                  ? buildDemoGigaH()
+                  : buildDemoProject();
     await this.loadProjectObject(p);
-    this.setUi({ view: 'phase1' });
-    this.toast(
-      (variant === 'a' || variant === 'pro')
-        ? 'Loaded Demo A — E-Drive 800V Assembly Cell'
-        : variant === 'c'
-          ? 'Loaded Demo C — EV-Pack Module 400V'
-          : 'Loaded Demo B — Assembly Line',
-    );
+    const isGiga = variant === 'd' || variant === 'e' || variant === 'f' || variant === 'g' || variant === 'h';
+    this.setUi({ view: isGiga ? 'overview' : 'phase1' });
+    const toastLabels: Record<string, string> = {
+      a: 'Loaded Demo A — E-Drive 800V Assembly Cell',
+      pro: 'Loaded Demo A — E-Drive 800V Assembly Cell',
+      b: 'Loaded Demo B — Assembly Line',
+      c: 'Loaded Demo C — EV-Pack Module 400V',
+      d: 'Loaded Demo D — Atelier 1 Cellules & Thermique (T0 → Simulation)',
+      e: 'Loaded Demo E — Atelier 2 Modules & SiC (T0 → Simulation)',
+      f: 'Loaded Demo F — Atelier 3 Stator/Rotor/Carter (T0 → Simulation)',
+      g: 'Loaded Demo G — Atelier 4 Pack Final Multi-Variantes (T0 → Simulation)',
+      h: 'Loaded Demo H — Atelier 5 Remanufacturing & Recyclage (T0 → Simulation)',
+    };
+    this.toast(toastLabels[variant] ?? 'Loaded Demo');
   }
   async loadDemoA() { await this.loadDemo('a'); }
   async loadDemoB() { await this.loadDemo('b'); }
   async loadDemoC() { await this.loadDemo('c'); }
+  async loadDemoD() { await this.loadDemo('d'); }
+  async loadDemoE() { await this.loadDemo('e'); }
+  async loadDemoF() { await this.loadDemo('f'); }
+  async loadDemoG() { await this.loadDemo('g'); }
+  async loadDemoH() { await this.loadDemo('h'); }
   async loadDemoPro() { await this.loadDemo('a'); }
   async openProject(id: string) { const p = await this.persistence.loadProject(id); if (p) await this.loadProjectObject(p); }
   async deleteProject(id: string) {

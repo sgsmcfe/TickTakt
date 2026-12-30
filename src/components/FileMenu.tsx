@@ -5,6 +5,7 @@ import { Icon } from './Icons';
 import { downloadStudyWorkbook } from '../export/excelExport';
 import { printReport } from '../export/imageExport';
 import { tr } from '../utils/i18n';
+import { GIGAFACTORY_DEMOS } from '../data/demoProject';
 
 export function FileMenu() {
   const { project, ui, store } = useStudy();
@@ -309,6 +310,30 @@ export function FileMenu() {
             <span className="file-menu-ico"><Icon name="bolt" size={13} /></span>
             <span>{tr(lang, 'file.demoC')}</span>
           </button>
+
+          <div className="file-menu-divider" />
+          <div className="small muted" style={{ padding: '2px 8px' }}>{tr(lang, 'file.demosGallery')}</div>
+
+          {GIGAFACTORY_DEMOS.map(d => (
+            <button
+              key={d.id}
+              type="button"
+              role="menuitem"
+              id={`btn-load-demo-${d.variant}`}
+              className="btn sm ghost file-menu-item"
+              title={`${lang === 'fr' ? d.titleFr : d.titleEn} — T0: ${lang === 'fr' ? d.t0SummaryFr : d.t0SummaryEn} → Sim: ${lang === 'fr' ? d.simSummaryFr : d.simSummaryEn}`}
+              onClick={() => {
+                void store.loadDemo(d.variant);
+                setOpen(false);
+              }}
+            >
+              <span className="file-menu-ico"><Icon name="yamazumi" size={13} /></span>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {tr(lang, `file.demo${d.variant.toUpperCase()}` as 'file.demoD')}
+              </span>
+              <span className="badge accent mono" style={{ fontSize: 9.5, padding: '1px 5px', flexShrink: 0 }}>T0→Sim</span>
+            </button>
+          ))}
 
           <div className="file-menu-divider" />
 

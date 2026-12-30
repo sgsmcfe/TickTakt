@@ -329,7 +329,7 @@ Using TickTakt on a real line or Kaizen workshop? Your field feedback shapes the
 Open directly in **Google Chrome** or **Microsoft Edge**:
 - **https://sgsmcfe.github.io/TickTakt/**
 - Works offline after first load; local videos play directly from disk via browser object URLs, and **Autosave to a local folder** works natively over `https://` via the File System Access API.
-- **Built-in Demo Studies (`File ▾`)**: Opens on **Demo A · E-Drive 800V Assembly Cell** (full 16-module reference study), with **Demo B · Assembly Line (15 cycles)** and **Demo C · EV-Pack Module 400V** also included.
+- **Built-in Demo Studies (`File ▾`)**: Opens on **Demo A · E-Drive 800V Assembly Cell** (full 16-module reference study), with **Demo B · Assembly Line (15 cycles)**, **Demo C · EV-Pack Module 400V**, and the **Multi-Topology Gigafactory Gallery (`Demo D`–`Demo H`, 50+ ops each, `T0 → Simulation`)** covering all 15 production line families.
 
 ### Option 2 — One-Click Windows Launcher (`start-ticktakt.bat`)
 If you cloned or downloaded this repository on a Windows PC with Node.js (v18+):

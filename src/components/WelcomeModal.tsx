@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStudy } from '../state/StudyContext';
 import { isBraveBrowser, supportsFolderAutosave } from '../storage/persistence';
 import { BrandMark, BrandWordmark, Icon } from './Icons';
+import { GIGAFACTORY_DEMOS } from '../data/demoProject';
 
 type WelcomeTab = 'start' | 'guide';
 
@@ -233,6 +234,36 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
                   <button type="button" id="btn-welcome-demo-b" className="btn sm" onClick={() => finish(() => { void store.loadDemoB(); })}>{t.demoB}</button>
                   <button type="button" id="btn-welcome-demo-c" className="btn sm" onClick={() => finish(() => { void store.loadDemoC(); })}>{t.demoC}</button>
                 </div>
+              </div>
+            </div>
+
+            <div className="welcome-action" id="welcome-multi-topology-gallery" style={{ cursor: 'default', gap: 6 }}>
+              <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span className="wa-head">
+                  <Icon name="yamazumi" size={14} />{' '}
+                  {lang === 'fr' ? 'Galerie Multi-Topologies — Gigafactory (5 Démos · 50+ ops)' : 'Multi-Topology Gallery — Gigafactory (5 Demos · 50+ ops)'}
+                </span>
+                <span className="badge info mono">15/15 Topologies</span>
+              </div>
+              <div className="col" style={{ gap: 4 }}>
+                {GIGAFACTORY_DEMOS.map(d => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    id={`btn-welcome-demo-${d.variant}`}
+                    className="welcome-recent-row"
+                    style={{ border: '1px solid var(--border)', borderRadius: 6, padding: '6px 10px', minHeight: 34 }}
+                    onClick={() => finish(() => { void store.loadDemo(d.variant); })}
+                  >
+                    <div className="col" style={{ gap: 1, textAlign: 'left', minWidth: 0 }}>
+                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>{lang === 'fr' ? d.titleFr : d.titleEn}</span>
+                      <span className="small muted" style={{ fontSize: 11 }}>
+                        <b>T0:</b> {lang === 'fr' ? d.t0SummaryFr : d.t0SummaryEn} → <b>Sim:</b> {lang === 'fr' ? d.simSummaryFr : d.simSummaryEn}
+                      </span>
+                    </div>
+                    <span className="badge accent mono" style={{ flexShrink: 0 }}>T0 → Sim</span>
+                  </button>
+                ))}
               </div>
             </div>
 

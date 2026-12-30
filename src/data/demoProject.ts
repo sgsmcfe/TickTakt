@@ -20,6 +20,20 @@ export {
   DEMO_PRO_VIDEO_ID,
   DEMO_PRO_LIVE_ID,
 } from './demoEDrive';
+export {
+  buildDemoGigaD,
+  buildDemoGigaE,
+  buildDemoGigaF,
+  buildDemoGigaG,
+  buildDemoGigaH,
+  DEMO_GIGA_D_ID,
+  DEMO_GIGA_E_ID,
+  DEMO_GIGA_F_ID,
+  DEMO_GIGA_G_ID,
+  DEMO_GIGA_H_ID,
+  GIGAFACTORY_DEMOS,
+} from './demoGigafactory';
+export type { GigaDemoMeta } from './demoGigafactory';
 
 /** Deterministic PRNG so the demo (and its tests) are 100% reproducible. */
 export function mulberry32(seed: number) {
