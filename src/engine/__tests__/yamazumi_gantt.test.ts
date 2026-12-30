@@ -705,4 +705,70 @@ describe('Gantt', () => {
     expect(bRw.machine).toBeCloseTo(31.25, 6);
     expect(bRw.total).toBeCloseTo(31.25, 6);
   });
+
+  it('handles 2-station ping-pong parallel Operator M (Base pièce vs Cycle branche), LRT+Var KPI bottleneck & SWCT parallel order', () => {
+    const pPing = proj({
+      takt: { ...proj().takt, taktSeconds: 26.4 },
+      stations: [
+        { id: 'stL', name: 'TESTL', code: 'TL', color: '#000', order: 1 },
+        { id: 'stR', name: 'TESTR', code: 'TR', color: '#000', order: 2 },
+      ],
+      operators: [
+        { id: 'opM', name: 'Operator M', code: 'OM', color: '#000', role: 'line' },
+      ],
+      flowGroups: [
+        {
+          id: 'fg-or',
+          name: 'Split Test',
+          kind: 'or_parallel',
+          branches: [
+            { id: 'bL', name: 'Left', stationIds: ['stL'], flowShare: 0.5 },
+            { id: 'bR', name: 'Right', stationIds: ['stR'], flowShare: 0.5 },
+          ],
+        },
+      ],
+      operations: [
+        // Deliberately put op43 BEFORE op19 in sequenceOrder to test Union-Find order-independence in SWCT
+        op('op43', 1, { name: 'OP43', category: 'MACHINE', defaultStationId: 'stR', defaultOperatorId: 'opM', maskedByMachineOpId: 'op19' }),
+        op('unldR', 2, { name: 'Unload R', category: 'VA', defaultStationId: 'stR', defaultOperatorId: 'opM' }),
+        op('chkR', 3, { name: 'Check R', category: 'NNVA', defaultStationId: 'stR', defaultOperatorId: 'opM', maskedByMachineOpId: 'op19' }),
+        op('op19', 4, { name: 'OP19', category: 'MACHINE', defaultStationId: 'stL', defaultOperatorId: 'opM' }),
+        op('loadL', 5, { name: 'Load L', category: 'VA', defaultStationId: 'stL', defaultOperatorId: 'opM' }),
+        op('chkL', 6, { name: 'Check L', category: 'NNVA', defaultStationId: 'stL', defaultOperatorId: 'opM', maskedByMachineOpId: 'op43' }),
+      ],
+      observations: [
+        obs('o43-1', 'op43', 'opM', 0, 54.7, { stationId: 'stR' }),
+        obs('ouR-1', 'unldR', 'opM', 60, 73.48, { stationId: 'stR' }),
+        obs('ocR-1', 'chkR', 'opM', 80, 90, { stationId: 'stR' }),
+        obs('o19-1', 'op19', 'opM', 100, 156.0, { stationId: 'stL' }),
+        obs('olL-1', 'loadL', 'opM', 230, 241.96, { stationId: 'stL' }),
+        obs('olL-2', 'loadL', 'opM', 245, 256.96, { stationId: 'stL' }),
+        obs('olL-3', 'loadL', 'opM', 260, 280.0, { stationId: 'stL' }), // adds variation for LRT + Var test
+        obs('ocL-1', 'chkL', 'opM', 285, 295, { stationId: 'stL' }),
+      ],
+    });
+    const sp = sanitizeProject(pPing).project!;
+
+    // (a) Base pièce: envelope max(28.0+5.0, 27.35+5.0) = 33.0 s + unmasked (5.98+6.74) = 45.72 s, flowShare = 0.5
+    const rBase = computeYamazumi(sp, { view: 'operator', metric: 'lrt', includeOffCycle: false, branchBasis: 'piece' });
+    const bBase = rBase.bars.find(b => b.key === 'opM')!;
+    expect(bBase.machine).toBeCloseTo(33.0, 1);
+    expect(bBase.total).toBeCloseTo(45.72, 1);
+    expect(bBase.flowShare).toBeCloseTo(0.5, 4);
+
+    // Cycle branche: 91.44 s
+    const rLocal = computeYamazumi(sp, { view: 'operator', metric: 'lrt', includeOffCycle: false, branchBasis: 'local' });
+    const bLocal = rLocal.bars.find(b => b.key === 'opM')!;
+    expect(bLocal.total).toBeCloseTo(91.44, 1);
+    expect(bLocal.flowShare).toBeUndefined();
+
+    // (b) LRT + Var KPI bottleneckSec exceeds LRT bottleneck (not capped at LRT effectiveBottleneckSec)
+    const rVar = computeYamazumi(sp, { view: 'operator', metric: 'lrt_var', includeOffCycle: false, branchBasis: 'piece' });
+    expect(rVar.kpis.bottleneckSec).toBeGreaterThan(rBase.kpis.bottleneckSec);
+    expect(rVar.kpis.bottleneckSec).toBeCloseTo(rVar.bars.find(b => b.key === 'opM')!.total, 6);
+
+    // (c) standardGantt schedules OP43 // OP19 in parallel even when OP43 precedes OP19
+    const gStd = standardGantt(sp, 'operator');
+    expect(gStd.lanes.find(l => l.key === 'opM')!.totalSec).toBeLessThan(85);
+  });
 });

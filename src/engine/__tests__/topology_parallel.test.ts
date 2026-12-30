@@ -6,6 +6,7 @@ import { computeWelchHomogeneity, resolveEffectiveTopology, computeIntraStationM
 import { computeYamazumi } from '../yamazumi';
 import { computeVsm } from '../vsm';
 import { computeSpaghetti } from '../spaghetti';
+import { simulateLineDes } from '../desSimulator';
 import type { Observation, Project } from '../../types/domain';
 
 const clean = (p: Project): Project => sanitizeProject(p).project!;
@@ -268,5 +269,22 @@ describe('Generalized Parallel Topology Engine (Lot 2)', () => {
     expect(g.relDeltaPct).toBeGreaterThan(15);
     expect(g.slowestOpId).toBe('op-a1');
     expect(g.fastestOpId).toBe('op-a2');
+  });
+
+  it('matches VSM KPI waitSec to diagram buffer wait (WIP * pace / branchShare) on 50%/50% OU branches & uses human station names in DES buffers', () => {
+    const p = buildTLineProject();
+    // In buildTLineProject, buf-ab has wipAvg=5 on 50% branch (stA -> stB), pace = 20.32s => wait = 5 * (20.32 / 0.5) = 203.2s
+    const a = analyze(p);
+    const vsm = computeVsm(p, 'bottleneck', a);
+    const bufAB = vsm.buffers.find(b => b.buffer.id === 'buf-ab');
+    expect(bufAB?.waitSec).toBeCloseTo(203.2, 1);
+    expect(vsm.waitSec).toBeCloseTo(203.2, 1);
+
+    // DES auto-generated buffers use human station names rather than raw station IDs
+    const des = simulateLineDes(p, { horizonPieces: 40, seed: 1, future: false });
+    expect(des.buffers.length).toBeGreaterThan(0);
+    for (const buf of des.buffers) {
+      expect(buf.name.startsWith('st')).toBe(false);
+    }
   });
 });
