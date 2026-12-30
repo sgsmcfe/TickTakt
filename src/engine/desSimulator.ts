@@ -516,10 +516,14 @@ function runSingleDes(
   const orDeficit = new Map<string, number>();
   const pickOrTarget = (key: string, candidates: { id: string; share: number }[]): string => {
     if (candidates.length <= 1) return candidates[0]!.id;
+    const totalShare = candidates.reduce((s, c) => s + (Number.isFinite(c.share) && c.share > 0 ? c.share : 0), 0);
     let best = candidates[0]!;
     let bestScore = -Infinity;
     for (const c of candidates) {
-      const cur = (orDeficit.get(`${key}:${c.id}`) ?? 0) + c.share;
+      const w = totalShare > 1e-9
+        ? (Number.isFinite(c.share) && c.share > 0 ? c.share : 0) / totalShare
+        : 1 / candidates.length;
+      const cur = (orDeficit.get(`${key}:${c.id}`) ?? 0) + w;
       orDeficit.set(`${key}:${c.id}`, cur);
       if (cur > bestScore) { bestScore = cur; best = c; }
     }
@@ -527,11 +531,27 @@ function runSingleDes(
     return best.id;
   };
 
+  const isOrKind = (kind?: StationModel['branchKind']): boolean =>
+    kind === 'or_parallel' || kind === 'parallel_lines';
+
+  /**
+   * True only when a multi-input station is a genuine AND-assembly synchronization point
+   * (either marked and_assembly itself or fed by at least one and_assembly upstream branch).
+   * Stations where multiple or_parallel / parallel_lines branches merely merge return false.
+   */
+  const isAndJoin = (stId: string): boolean => {
+    const inB = inEdges.get(stId) ?? [];
+    if (inB.length <= 1) return false;
+    const st = stMap.get(stId);
+    if (isOrKind(st?.branchKind)) return false;
+    if (st?.branchKind === 'and_assembly') return true;
+    return inB.some(e => stMap.get(e.fromStationId)?.branchKind === 'and_assembly');
+  };
+
   const bufferCountForEdge = (e: EdgeBuffer): number => {
     const destRt = rtMap.get(e.toStationId);
     if (!destRt) return 0;
-    const isAnd = destRt.model.branchKind === 'and_assembly' || (inEdges.get(e.toStationId)?.length ?? 0) > 1 && destRt.model.branchKind !== 'or_parallel';
-    if (isAnd) return destRt.joinQueues.get(e.id)?.length ?? 0;
+    if (isAndJoin(e.toStationId)) return destRt.joinQueues.get(e.id)?.length ?? 0;
     return destRt.inputQueue.length;
   };
 
@@ -546,7 +566,7 @@ function runSingleDes(
     }
     for (const rt of rtMap.values()) {
       const inB = inEdges.get(rt.model.id) ?? [];
-      const isAnd = inB.length > 1 && rt.model.branchKind !== 'or_parallel';
+      const isAnd = isAndJoin(rt.model.id);
       for (const sv of rt.servers) {
         if (sv.phase === 'idle') {
           if (isAnd && inB.some(e => (rt.joinQueues.get(e.id)?.length ?? 0) > 0) && inB.some(e => (rt.joinQueues.get(e.id)?.length ?? 0) === 0)) {
@@ -591,7 +611,7 @@ function runSingleDes(
       inSystem += 1;
       const tok: PieceToken = { id: pid, enteredAt: now };
       const firstEntry = stMap.get(entry[0]!);
-      if (entry.length > 1 && firstEntry?.branchKind !== 'or_parallel') {
+      if (entry.length > 1 && !isOrKind(firstEntry?.branchKind)) {
         for (const eid of entry) rtMap.get(eid)!.inputQueue.push({ ...tok });
       } else if (entry.length > 1) {
         const chosen = pickOrTarget('entry', entry.map(eid => ({ id: eid, share: stMap.get(eid)?.flowShare ?? 1 / entry.length })));
@@ -605,7 +625,7 @@ function runSingleDes(
   const tryStartStationServers = (stId: string) => {
     const rt = rtMap.get(stId)!;
     const inB = inEdges.get(stId) ?? [];
-    const isAnd = inB.length > 1 && rt.model.branchKind !== 'or_parallel';
+    const isAnd = isAndJoin(stId);
     for (let si = 0; si < rt.servers.length; si++) {
       const sv = rt.servers[si]!;
       if (sv.phase !== 'idle') continue;
@@ -722,8 +742,7 @@ function runSingleDes(
     }
 
     // Route downstream
-    const destSt = stMap.get(outs[0]!.toStationId);
-    if (outs.length > 1 && destSt?.branchKind === 'or_parallel') {
+    if (outs.length > 1 && outs.every(e => isOrKind(stMap.get(e.toStationId)?.branchKind))) {
       const chosenEdgeId = pickOrTarget(
         stId,
         outs.map(e => ({ id: e.id, share: stMap.get(e.toStationId)?.flowShare ?? 1 / outs.length })),
@@ -752,8 +771,7 @@ function runSingleDes(
     }
     for (const e of outs) {
       const dRt = rtMap.get(e.toStationId)!;
-      const isAnd = (inEdges.get(e.toStationId)?.length ?? 0) > 1 && dRt.model.branchKind !== 'or_parallel';
-      if (isAnd) dRt.joinQueues.get(e.id)!.push({ ...tok });
+      if (isAndJoin(e.toStationId)) dRt.joinQueues.get(e.id)!.push({ ...tok });
       else dRt.inputQueue.push({ ...tok });
       tryStartStationServers(e.toStationId);
     }

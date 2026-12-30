@@ -2,6 +2,7 @@ import type { LayoutBlock, Location, Operator, Project, StaffingScenario, Statio
 import { defaultKaizen } from '../defaults';
 import {
   YOKOTEN_GROUPS,
+  buildBalancedScenarioMoves,
   buildOperationsFromSpecs,
   generateDeterministicObservations,
   makeGigaSopSvg,
@@ -63,7 +64,7 @@ export function buildDemoGigaD(): Project {
     { id: 'd-op-05', name: 'Cycle dégazage N2 & refroid. (10 pcs)', category: 'MACHINE', stationId: 'd-st2', operatorId: 'd-op1', durSec: 160, batchMode: 'batch', batchSize: 10 },
     { id: 'd-op-06', name: 'Contrôle point de rosée lot', category: 'NNVA', stationId: 'd-st2', operatorId: 'd-op1', locationId: 'd-loc-qc', durSec: 30, batchMode: 'batch', batchSize: 10, maskedByMachineOpId: 'd-op-05', maskedEveryK: 2, maskedFrequencyRatio: 0.5 },
     // ST3 Depiler -> Discrete 1-piece
-    { id: 'd-op-07', name: 'Dépiler cellule unitaire sur convoyeur', category: 'VA', stationId: 'd-st3', operatorId: 'd-op1', durSec: 5.5, predecessorIds: ['d-op-03'] },
+    { id: 'd-op-07', name: 'Dépiler cellule unitaire sur convoyeur', category: 'VA', stationId: 'd-st3', operatorId: 'd-op1', durSec: 5.5 },
     { id: 'd-op-08', name: 'Saisir fiche traçabilité lot', category: 'NNVA', stationId: 'd-st3', operatorId: 'd-op1', durSec: 4.8, mudaTagIds: ['muda-overprocessing'], mudaNote: 'Double saisie MES/papier' },
     { id: 'd-op-09', name: 'Aligner languettes pôle +/-', category: 'VA', stationId: 'd-st3', operatorId: 'd-op1', durSec: 4.2 },
     // ST4 Laser Tabbing (Chaku-Chaku)
@@ -184,9 +185,9 @@ export function buildDemoGigaD(): Project {
   ];
 
   const scenarios: StaffingScenario[] = [
-    { id: 'd-sc-5', name: 'Shojinka 5 opérateurs (Cadence réduite)', operatorCount: 5, taktSeconds: 34, moves: { 'd-off-01': 'd-ws1', 'd-off-03': 'd-ws1' } },
-    { id: 'd-sc-6', name: 'Shojinka 6 opérateurs (Nominal 28 s)', operatorCount: 6, taktSeconds: 28, moves: { 'd-off-01': 'd-ws1', 'd-off-03': 'd-ws1', 'd-op-28': 'd-ws1' } },
-    { id: 'd-sc-7', name: 'Shojinka 7 opérateurs (Pointe 24 s)', operatorCount: 7, taktSeconds: 24, moves: { 'd-off-01': 'd-ws1', 'd-off-03': 'd-ws1' } },
+    { id: 'd-sc-5', name: 'Shojinka 5 opérateurs (Cadence réduite)', operatorCount: 5, taktSeconds: 34, moves: buildBalancedScenarioMoves(specs, 5) },
+    { id: 'd-sc-6', name: 'Shojinka 6 opérateurs (Nominal 28 s)', operatorCount: 6, taktSeconds: 28, moves: buildBalancedScenarioMoves(specs, 6) },
+    { id: 'd-sc-7', name: 'Shojinka 7 opérateurs (Pointe 24 s)', operatorCount: 7, taktSeconds: 24, moves: buildBalancedScenarioMoves(specs, 7) },
   ];
 
   const pdca = [
@@ -273,7 +274,6 @@ export function buildDemoGigaD(): Project {
       layoutBlocks: simLayoutBlocks,
       mudaReductionPct: { 'muda-waiting': 80, 'muda-motion': 70 },
       scenarios,
-      activeScenarioId: 'd-sc-6',
       pdca,
     },
   });

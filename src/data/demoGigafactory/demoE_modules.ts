@@ -2,6 +2,7 @@ import type { FlowGroup, LayoutBlock, Location, Operator, Project, StaffingScena
 import { defaultKaizen } from '../defaults';
 import {
   YOKOTEN_GROUPS,
+  buildBalancedScenarioMoves,
   buildOperationsFromSpecs,
   generateDeterministicObservations,
   makeGigaSopSvg,
@@ -136,8 +137,8 @@ export function buildDemoGigaE(): Project {
       name: 'Ligne en T — Branches BMS A / B (OU)',
       kind: 'or_parallel',
       branches: [
-        { id: 'e-fb-a', name: 'Branche A (ST5-ST6)', stationIds: ['e-st5', 'e-st6'], flowShare: 0.25 },
-        { id: 'e-fb-b', name: 'Branche B (ST7-ST8)', stationIds: ['e-st7', 'e-st8'], flowShare: 0.25 },
+        { id: 'e-fb-a', name: 'Branche A (ST5-ST6)', stationIds: ['e-st5', 'e-st6'], flowShare: 0.5 },
+        { id: 'e-fb-b', name: 'Branche B (ST7-ST8)', stationIds: ['e-st7', 'e-st8'], flowShare: 0.5 },
       ],
     },
     {
@@ -145,8 +146,8 @@ export function buildDemoGigaE(): Project {
       name: 'Lignes Jumelles Onduleur SiC (PALBP)',
       kind: 'or_parallel',
       branches: [
-        { id: 'e-fb-tw1', name: 'Jumelle A (ST9)', stationIds: ['e-st9'], flowShare: 0.25 },
-        { id: 'e-fb-tw2', name: 'Jumelle B (ST10)', stationIds: ['e-st10'], flowShare: 0.25 },
+        { id: 'e-fb-tw1', name: 'Jumelle A (ST9)', stationIds: ['e-st9'], flowShare: 0.5 },
+        { id: 'e-fb-tw2', name: 'Jumelle B (ST10)', stationIds: ['e-st10'], flowShare: 0.5 },
       ],
     },
   ];
@@ -182,9 +183,9 @@ export function buildDemoGigaE(): Project {
   ];
 
   const scenarios: StaffingScenario[] = [
-    { id: 'e-sc-6', name: 'Shojinka 6 opérateurs', operatorCount: 6, taktSeconds: 38, moves: { 'e-op-22': 'e-op6', 'e-op-25': 'e-ws1' } },
-    { id: 'e-sc-7', name: 'Shojinka 7 opérateurs (Nominal 33 s)', operatorCount: 7, taktSeconds: 33, moves: { 'e-op-22': 'e-op6', 'e-op-25': 'e-ws1', 'e-off-01': 'e-ws1' } },
-    { id: 'e-sc-8', name: 'Shojinka 8 opérateurs (Pointe 29 s)', operatorCount: 8, taktSeconds: 29, moves: { 'e-op-22': 'e-op6' } },
+    { id: 'e-sc-6', name: 'Shojinka 6 opérateurs', operatorCount: 6, taktSeconds: 38, moves: buildBalancedScenarioMoves(specs, 6) },
+    { id: 'e-sc-7', name: 'Shojinka 7 opérateurs (Nominal 33 s)', operatorCount: 7, taktSeconds: 33, moves: buildBalancedScenarioMoves(specs, 7) },
+    { id: 'e-sc-8', name: 'Shojinka 8 opérateurs (Pointe 29 s)', operatorCount: 8, taktSeconds: 29, moves: buildBalancedScenarioMoves(specs, 8) },
   ];
 
   const pdca = [
@@ -276,7 +277,6 @@ export function buildDemoGigaE(): Project {
       reductionPct: { 'e-op-35': 80, 'e-op-28': 100, 'e-op-32': 100 },
       mudaReductionPct: { 'muda-waiting': 80, 'muda-motion': 75 },
       scenarios,
-      activeScenarioId: 'e-sc-7',
       pdca,
     },
   });

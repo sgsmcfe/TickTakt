@@ -131,7 +131,7 @@ export function buildOperationsFromSpecs(specs: OpSpec[]): Operation[] {
     if (scope === 'off_cycle') {
       op.frequencyConfig = {
         mode: isSmed ? 'per_changeover' : (sp.piecesInterval ? 'every_x_pieces' : 'per_time_interval'),
-        piecesInterval: sp.piecesInterval ?? (isSmed ? 1 : 40),
+        piecesInterval: sp.piecesInterval ?? (isSmed ? 200 : 40),
         timeIntervalSec: sp.timeIntervalSec ?? 28800,
         ...(sp.originStationId ? { originStationId: sp.originStationId } : {}),
       };
@@ -150,6 +150,32 @@ export function buildOperationsFromSpecs(specs: OpSpec[]): Operation[] {
     if (sp.sop) op.sop = sp.sop;
     return op;
   });
+}
+
+/**
+ * Partition cyclic operations in sequence order into balanced sc-op-1..N keys
+ * so Shojinka staffing scenarios display evenly distributed operator bars.
+ */
+export function buildBalancedScenarioMoves(specs: OpSpec[], operatorCount: number): Record<string, string> {
+  const n = Math.max(1, Math.floor(operatorCount));
+  const cyclic = specs.filter(s => (s.scope ?? 'cyclic') === 'cyclic');
+  const weights = cyclic.map(s => (s.batchMode === 'batch' && (s.batchSize ?? 1) > 1 ? s.durSec / (s.batchSize ?? 1) : s.durSec));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const target = total / n;
+  const moves: Record<string, string> = {};
+  let bucket = 1;
+  let acc = 0;
+  for (let i = 0; i < cyclic.length; i++) {
+    const sp = cyclic[i]!;
+    const w = weights[i]!;
+    if (bucket < n && acc > 0 && acc + w * 0.5 > target) {
+      bucket++;
+      acc = 0;
+    }
+    moves[sp.id] = `sc-op-${bucket}`;
+    acc += w;
+  }
+  return moves;
 }
 
 export function generateDeterministicObservations(
