@@ -333,6 +333,15 @@ export function VariationsMudasView() {
         <Kpi id="kpi-spikes" label="Unexplained spikes" value={a.unexplainedCount} tone={a.unexplainedCount ? 'bad' : 'good'} sub={`> ${project.lrt.variationThresholdPct}% above LRT, no Muda tag`} />
         <Kpi label="Low repeatability ops" value={lowRep} tone={lowRep ? 'warn' : 'good'} sub={`< ${project.lrt.minRepeats} repeats within tolerance`} />
         <Kpi id="kpi-sample-adequacy" label={`Sample adequacy (${confPct}% CI)`} value={`${suffOps} / ${cyclicStats.length}`} tone={cyclicStats.length && suffOps === cyclicStats.length ? 'good' : 'warn'} sub={`Target ±${precPct}% precision (Student-t)`} />
+        {(a.quality.reworkObs + a.quality.scrapObs) > 0 ? (
+          <Kpi
+            id="kpi-quality-fty"
+            label="First Time Yield (FTY)"
+            value={`${a.quality.ftyPct.toFixed(1)}%`}
+            tone={a.quality.ftyPct < 95 ? 'bad' : 'good'}
+            sub={`Rework ${a.quality.reworkRatePct.toFixed(1)}% · Scrap ${a.quality.scrapRatePct.toFixed(1)}% · ${fmt(a.quality.totalQualityLostSec)} lost`}
+          />
+        ) : null}
       </div>
       <div className="grid2">
         <Card title={sim && totalSimGain > 0 ? 'Muda Pareto (Simulation — after reductions)' : 'Muda Pareto (lost time vs LRT)'}><ChartFrame name="muda-pareto"><ParetoChart id="chart-pareto" rows={paretoChartRows} fmt={fmt} /></ChartFrame>
@@ -346,6 +355,61 @@ export function VariationsMudasView() {
           ) : <Empty>Every significant variation is explained by a Muda tag.</Empty>}
         </Card>
       </div>
+      {(a.quality.reworkObs + a.quality.scrapObs) > 0 ? (
+        <>
+          <div style={{ height: 14 }} />
+          <Card
+            title={`Quality Losses — Rework & Scrap (FTY ${a.quality.ftyPct.toFixed(1)}%)`}
+            id="quality-rework-panel"
+            actions={
+              <button
+                type="button"
+                className="btn sm primary"
+                id="btn-apply-quality-to-topology"
+                onClick={() => store.applyMeasuredQualityToTopology(a.quality.byStation)}
+                title="Push measured station Rework/Scrap rates into Topology & Capacity (Simulation when Sim is active)"
+              >
+                {sim ? 'Apply to Topology (Sim)' : 'Apply to Topology / Capacity'}
+              </button>
+            }
+            flush
+          >
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="t" id="table-quality-stations" data-sticky-cols="1">
+                <thead>
+                  <tr>
+                    <th>Station</th>
+                    <th className="num">OK (pcs)</th>
+                    <th className="num">Rework</th>
+                    <th className="num">Scrap</th>
+                    <th className="num">FTY %</th>
+                    <th className="num">Defect %</th>
+                    <th className="num">Lost Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.values(a.quality.byStation)
+                    .filter(r => r.reworkPieces + r.scrapPieces > 0 || r.stationId !== '__unassigned')
+                    .map(r => {
+                      const st = project.stations.find(x => x.id === r.stationId);
+                      return (
+                        <tr key={r.stationId} data-quality-station={r.stationId}>
+                          <td><strong>{st ? `${st.code ? `${st.code} · ` : ''}${st.name}` : 'Unassigned'}</strong></td>
+                          <td className="num mono">{r.okPieces}</td>
+                          <td className="num mono" style={{ color: r.reworkPieces > 0 ? 'var(--nnva-ink)' : undefined }}>{r.reworkPieces} ({r.reworkRatePct.toFixed(1)}%)</td>
+                          <td className="num mono" style={{ color: r.scrapPieces > 0 ? 'var(--muda-ink)' : undefined }}>{r.scrapPieces} ({r.scrapRatePct.toFixed(1)}%)</td>
+                          <td className="num mono">{r.ftyPct.toFixed(1)}%</td>
+                          <td className="num mono"><b>{r.defectRatePct.toFixed(1)}%</b></td>
+                          <td className="num mono">{fmt(r.totalQualityLostSec)}</td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      ) : null}
       {welchGroups.length > 0 ? (
         <>
           <div style={{ height: 14 }} />

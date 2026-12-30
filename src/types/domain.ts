@@ -125,6 +125,8 @@ export interface MudaEntry {
   durationSec?: number;
 }
 
+export type PartQualityStatus = 'ok' | 'rework' | 'scrap';
+
 export interface Observation {
   id: string; videoId: string; operationId: string;
   stationId?: string; locationId?: string; operatorId: string;
@@ -147,6 +149,8 @@ export interface Observation {
   takeSeq?: number;
   /** Human-readable unique take & video anchor ID (e.g. "LineA_1-T0014"), immutable across duration/timestamp edits. */
   takeCode?: string;
+  /** Part quality outcome for this observation ('ok' default, 'rework', or 'scrap'). */
+  qualityStatus?: PartQualityStatus;
   kaizenNote: string; excluded: boolean; cycleIndex?: number;
 }
 

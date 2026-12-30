@@ -90,6 +90,15 @@ export function ExecutiveOverview() {
           <Kpi label={sim ? 'SMED Downtime (Sim)' : 'SMED Downtime'} value={fmt(smed.internalDowntimeAfterSec)} tone={smed.downtimeSavedSec > 0 ? 'good' : undefined} sub={smed.downtimeSavedSec > 0 ? `-${smed.downtimeSavedPct.toFixed(0)}% vs baseline` : `${smed.tasks.length} steps`} />
         ) : null}
         <Kpi label={`Capacity ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/wk`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% utilization` : 'n/a'} />
+        {(a.quality.reworkObs + a.quality.scrapObs) > 0 ? (
+          <Kpi
+            id="kpi-overview-fty"
+            label="First Time Yield (FTY)"
+            value={`${a.quality.ftyPct.toFixed(1)}%`}
+            tone={a.quality.ftyPct < 95 ? 'bad' : 'good'}
+            sub={`Rework ${a.quality.reworkRatePct.toFixed(1)}% · Scrap ${a.quality.scrapRatePct.toFixed(1)}%`}
+          />
+        ) : null}
         {portfolio.totalAnnualSavings > 0 ? (
           <Kpi id="kpi-overview-roi" label="PDCA Consolidated ROI" value={`${fmtInt(portfolio.totalAnnualSavings)} ${portfolio.currency}/yr`} tone="good" sub={portfolio.paybackMonths > 0 ? `Payback ${portfolio.paybackMonths.toFixed(1)} mo` : `${portfolio.totalAnnualHoursSaved.toFixed(0)}h/yr saved`} />
         ) : null}

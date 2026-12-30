@@ -399,4 +399,49 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(screen.getByText('Single line')).not.toBeNull();
     expect(container.querySelector('#chart-vsm')).not.toBeNull();
   });
+
+  it('displays #kpi-quality-fty, #quality-rework-panel, #kpi-overview-fty and bridges defect rates to Topology without mutating Measured in Simulation mode', () => {
+    const { store, container } = mountApp();
+    const obs0 = store.state.project.observations[0]!;
+    const obs1 = store.state.project.observations[1]!;
+
+    act(() => {
+      store.editObs(obs0.id, { qualityStatus: 'rework' });
+      store.editObs(obs1.id, { qualityStatus: 'scrap' });
+    });
+
+    // ExecutiveOverview: #kpi-overview-fty renders when rework/scrap observations exist
+    fireEvent.click(container.querySelector('#nav-overview')!);
+    expect(container.querySelector('#kpi-overview-fty')).not.toBeNull();
+
+    // Variations & Mudas: #kpi-quality-fty, #quality-rework-panel, #table-quality-stations
+    fireEvent.click(container.querySelector('#nav-variations')!);
+    expect(container.querySelector('#kpi-quality-fty')).not.toBeNull();
+    expect(container.querySelector('#quality-rework-panel')).not.toBeNull();
+    expect(container.querySelector('#table-quality-stations')).not.toBeNull();
+
+    const op0 = store.state.project.operations.find(o => o.id === obs0.operationId);
+    const targetStationId = obs0.stationId ?? op0?.defaultStationId;
+    const stationBefore = store.state.project.stations.find(s => s.id === targetStationId)?.reworkRatePct ?? 0;
+
+    // 1. Simulation mode: #btn-apply-quality-to-topology updates kaizen.simReworkRatePct without mutating station.reworkRatePct
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+    const applyBtnSim = container.querySelector('#btn-apply-quality-to-topology') as HTMLButtonElement;
+    expect(applyBtnSim).not.toBeNull();
+    fireEvent.click(applyBtnSim);
+
+    expect(targetStationId).toBeTruthy();
+    if (targetStationId) {
+      expect(store.state.project.kaizen.simReworkRatePct?.[targetStationId]).toBeGreaterThan(0);
+      expect(store.state.project.stations.find(s => s.id === targetStationId)?.reworkRatePct ?? 0).toBe(stationBefore);
+    }
+
+    // 2. Measured mode: #btn-apply-quality-to-topology updates station.reworkRatePct
+    fireEvent.click(container.querySelector('#btn-mode-measured')!);
+    const applyBtnMeasured = container.querySelector('#btn-apply-quality-to-topology') as HTMLButtonElement;
+    fireEvent.click(applyBtnMeasured);
+    if (targetStationId) {
+      expect(store.state.project.stations.find(s => s.id === targetStationId)?.reworkRatePct).toBeGreaterThan(0);
+    }
+  });
 });

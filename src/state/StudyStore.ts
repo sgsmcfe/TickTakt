@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Category, KaizenMaskedOverride, MudaEntry, Observation, Project, Operation, PdcaAction } from '../types/domain';
+import type { Category, KaizenMaskedOverride, MudaEntry, Observation, Project, Operation, PdcaAction, PartQualityStatus } from '../types/domain';
 import { defaultGovernance, defaultKaizen, emptyProject, uid } from '../data/defaults';
 import { buildDemoEDrive, buildDemoProject, buildDemoProjectB, DEMO_A_PROJECT_ID, DEMO_EDRIVE_PROJECT_ID, DEMO_VIDEO_ID } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
@@ -15,7 +15,7 @@ import {
   isSmedOp, opMatchesLoopScope, captureOps, nextCaptureOp, loopOps, nextLoopOp,
   addObservation, finishCapture, cyclicOps, updateObservation, deleteObservation, touch, splitObservation,
   addOperation, updateOperation, addOperator, addStation, addLocation,
-  batchUpdateObservations, shiftObservations,
+  batchUpdateObservations, shiftObservations, setCycleQualityStatus,
 } from './actions';
 import { applyMatrixToProject, parseMatrixFile, type MatrixLayoutMode } from '../export/matrixImport';
 import {
@@ -84,7 +84,7 @@ export interface PipClip {
 export interface UiState {
   view: ViewId; prefs: Prefs; a3: boolean; drawerOpen: boolean;
   activeVideoId: string; activeOperatorId?: string; activeStationId?: string; activeLocationId?: string;
-  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureParallel: boolean; captureScope: CaptureScope; followPlayhead: boolean;
+  openCaptures: Record<string, OpenCapture>; autoChain: boolean; autoPause: boolean; captureParallel: boolean; captureScope: CaptureScope; captureQuality: PartQualityStatus; followPlayhead: boolean;
   selectedObsId?: string; selectedObsIds: string[]; obsPopupOpen: boolean; editingOpId?: string;
   sidePanelHidden: boolean; videoPopout: 'docked' | 'floating' | 'window'; timelinePopout: 'docked' | 'floating' | 'window'; feedPopout: 'docked' | 'floating' | 'window';
   loopOperatorOnly: boolean; loopScope: LoopScope; loopFollowFilters: boolean; loopOperatorIds: string[]; loopStationIds: string[]; videoLoop: boolean; cycleRegime: 'steady' | 'first';
@@ -148,7 +148,7 @@ export class StudyStore {
   private freshUi(): UiState {
     return {
       view: 'phase1', prefs: defaultPrefs(), a3: false, drawerOpen: false,
-      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', followPlayhead: true,
+      activeVideoId: '', activeOperatorId: undefined, openCaptures: {}, autoChain: false, autoPause: true, captureParallel: false, captureScope: 'all', captureQuality: 'ok', followPlayhead: true,
       selectedObsIds: [], obsPopupOpen: false, sidePanelHidden: false, videoPopout: 'docked', timelinePopout: 'docked', feedPopout: 'docked',
       loopOperatorOnly: false, loopScope: 'cyclic', loopFollowFilters: false, loopOperatorIds: [], loopStationIds: [], videoLoop: false, cycleRegime: 'steady',
       tlLabelWidth: 260, tlZoom: 8, tlAutoScale: false, welcomeOpen: false, pip: null,
@@ -572,7 +572,7 @@ export class StudyStore {
     patch: Partial<
       Pick<
         UiState,
-        | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'followPlayhead' | 'groupBy'
+        | 'a3' | 'drawerOpen' | 'autoChain' | 'autoPause' | 'captureScope' | 'captureQuality' | 'followPlayhead' | 'groupBy'
         | 'captureParallel' | 'selectedObsId' | 'selectedObsIds' | 'obsPopupOpen' | 'editingOpId'
         | 'filterByOperator' | 'filterByStation' | 'filterOperatorIds' | 'filterStationIds' | 'filterCategories' | 'filterStates' | 'loopOperatorOnly' | 'loopScope' | 'loopFollowFilters' | 'loopOperatorIds' | 'loopStationIds' | 'videoLoop' | 'cycleRegime' | 'jumpOpen' | 'inspectorTab'
         | 'sidePanelHidden' | 'videoPopout' | 'timelinePopout' | 'feedPopout' | 'nextStepOverrideOpId' | 'tlLabelWidth' | 'tlZoom' | 'tlAutoScale'
@@ -1199,6 +1199,7 @@ export class StudyStore {
       operationId: op.id, startSec: at, operatorId: operatorId ?? this.resolveOperatorId(op),
       stationId: u.activeStationId ?? op.defaultStationId, locationId: u.activeLocationId ?? op.defaultLocationId,
       batchMode: op.batchMode, batchSize: op.defaultBatchSize || 1,
+      ...(u.captureQuality !== 'ok' ? { qualityStatus: u.captureQuality } : {}),
     };
   }
   getActiveOperatorCapture(): OpenCapture | undefined {
@@ -1572,6 +1573,51 @@ export class StudyStore {
 
   editObs(id: string, patch: Partial<Observation>) { this.commit(p => updateObservation(p, id, patch), `obs:${id}:${Object.keys(patch).join(',')}`); }
   batchEditObs(ids: string[], patch: Partial<Observation>) { this.commit(p => batchUpdateObservations(p, ids, patch)); }
+  setCycleQualityStatus(obsId: string, status: PartQualityStatus) {
+    let updatedCount = 0;
+    this.commit(p => {
+      const res = setCycleQualityStatus(p, obsId, status);
+      updatedCount = res.count;
+      return res.project;
+    });
+    if (updatedCount > 0) {
+      const lbl = status === 'scrap' ? 'Scrap' : status === 'rework' ? 'Rework' : 'OK';
+      this.toast(`Updated ${updatedCount} take(s) in cycle to ${lbl}`, { label: 'Undo', onClick: () => this.undo() });
+    }
+  }
+  applyMeasuredQualityToTopology(byStation: Record<string, { defectRatePct: number }>): number {
+    const entries = Object.entries(byStation).filter(([stId]) => this.project.stations.some(s => s.id === stId));
+    if (entries.length === 0) return 0;
+    const sim = this.project.kaizen.active;
+    this.commit(p => {
+      if (sim) {
+        const nextSimRw = { ...(p.kaizen.simReworkRatePct ?? {}) };
+        for (const [stId, row] of entries) {
+          nextSimRw[stId] = +clamp(row.defectRatePct, 0, 50).toFixed(1);
+        }
+        return { ...p, kaizen: { ...p.kaizen, simReworkRatePct: nextSimRw } };
+      }
+      const nextById = new Map<string, number>();
+      for (const [stId, row] of entries) {
+        nextById.set(stId, +clamp(row.defectRatePct, 0, 50).toFixed(1));
+      }
+      return touch({
+        ...p,
+        stations: p.stations.map(s => {
+          if (!nextById.has(s.id)) return s;
+          const rw = nextById.get(s.id)!;
+          return { ...s, reworkRatePct: rw > 0 ? rw : undefined };
+        }),
+      });
+    });
+    this.toast(
+      sim
+        ? `Applied measured Rework/Scrap rates to ${entries.length} station(s) in Simulation`
+        : `Applied measured Rework/Scrap rates to ${entries.length} station(s) in Topology / Capacity`,
+      { label: 'Undo', onClick: () => this.undo() },
+    );
+    return entries.length;
+  }
   batchShiftObs(ids: string[], deltaSec: number) { this.commit(p => shiftObservations(p, ids, deltaSec)); }
   batchDeleteObs(ids: string[]) {
     if (!ids.length) return;

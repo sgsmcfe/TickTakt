@@ -1631,5 +1631,42 @@ dialog.tt-drawer {
   max-width: calc(100% - 76px);
 }
 
+/* ── Part Quality Mode (OK / Rework / Scrap) ──────────────────────────────── */
+.quality-rework {
+  background: var(--nnva-soft) !important;
+  color: var(--nnva-ink) !important;
+  border-color: var(--nnva) !important;
+  font-weight: 700;
+}
+.quality-scrap {
+  background: var(--muda-soft) !important;
+  color: var(--muda-ink) !important;
+  border-color: var(--muda) !important;
+  font-weight: 700;
+}
+.tl-bar.quality-rework {
+  outline: 2px dashed var(--nnva);
+  outline-offset: -2px;
+}
+.tl-bar.quality-scrap {
+  outline: 2px solid var(--muda);
+  outline-offset: -2px;
+  background-image: repeating-linear-gradient(-45deg, transparent 0 5px, rgba(0, 0, 0, 0.22) 5px 10px) !important;
+}
+.tl-open.quality-rework {
+  background: var(--nnva-soft);
+  border-color: var(--nnva);
+}
+.tl-open.quality-scrap {
+  background: var(--muda-soft);
+  border-color: var(--muda);
+}
+.lap-card.quality-rework:not(.sel) {
+  background: color-mix(in srgb, var(--nnva-soft) 26%, var(--panel));
+}
+.lap-card.quality-scrap:not(.sel) {
+  background: color-mix(in srgb, var(--muda-soft) 30%, var(--panel));
+}
+
 
 

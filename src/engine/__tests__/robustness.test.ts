@@ -21,6 +21,9 @@ import type { Project } from '../../types/domain';
 /** Runs every engine and returns every number produced, to assert none is NaN/Infinity. */
 export function runAllEngines(p: Project) {
   const a = analyze(p); const nums: number[] = [];
+  if (!Number.isFinite(a.quality.ftyPct) || a.quality.ftyPct < 0 || a.quality.ftyPct > 100) {
+    throw new Error(`Invalid quality.ftyPct: ${a.quality.ftyPct}`);
+  }
   const walk = (v: unknown) => { if (typeof v === 'number') nums.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v as object).forEach(walk); };
   walk(a);
   walk(resolveEffectiveTopology(p, false, a));

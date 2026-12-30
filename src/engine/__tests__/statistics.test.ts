@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeLrt, offCycleUnitSec, unitTime, analyze, rawDuration, mean, median, stdDev, getDeclaredMudaPresets, resolveObsMudaNote } from '../statistics';
-import { defaultLrt } from '../../data/defaults';
+import { defaultLrt, emptyProject } from '../../data/defaults';
 import { formatTime, round, secToCmin, cminToSec, safe, timecode, videoAnchorPrefix, formatTakeCode, assignMissingTakeAnchors } from '../timeFormat';
 import { sanitizeProject } from '../sanitizer';
 import { allocateTakeAnchor, deleteObservation, splitObservation, shiftObservations, updateObservation } from '../../state/actions';
@@ -552,4 +552,51 @@ describe('Unique Take Anchors, LRT Cluster Flags & Grouped (Muda + Note) Analyti
     expect(mgB.meanPerOccurrenceSec).toBeCloseTo(2, 6);
     expect(mgB.impactPerPieceSec).toBeCloseTo(0.5, 6);
   });
+
+  it('isolates LRT/mean/adequacy to OK takes and computes FTY, Scrap/Rework Pareto & station rates', () => {
+    const p = emptyProject('Quality');
+    p.stations.push({ id: 'st1', name: 'Station 1', code: 'S1', color: '#64748b', order: 0 });
+    p.operators.push({ id: 'optr1', name: 'Op 1', code: 'O1', color: '#2563eb', role: 'line' });
+    p.operations.push({
+      id: 'o1', name: 'Weld', code: 'OP1', category: 'VA', scope: 'cyclic',
+      sequenceOrder: 0, defaultOperatorId: 'optr1', defaultStationId: 'st1',
+      batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '',
+    });
+    p.observations = [
+      obs('1', 'o1', 'optr1', 0, 10, { stationId: 'st1' }),
+      obs('2', 'o1', 'optr1', 10, 10 + 10.2, { stationId: 'st1' }),
+      obs('3', 'o1', 'optr1', 21, 21 + 10.1, { stationId: 'st1' }),
+      obs('4', 'o1', 'optr1', 32, 32 + 25, { stationId: 'st1', qualityStatus: 'rework' }),
+      obs('5', 'o1', 'optr1', 57, 57 + 15, { stationId: 'st1', qualityStatus: 'scrap' }),
+    ];
+
+    const a = analyze(p);
+    const st = a.ops.o1!;
+    // LRT (10) and mean (10.1) are computed strictly on the 3 OK takes (10, 10.2, 10.1)
+    expect(st.lrt).toBeCloseTo(10, 6);
+    expect(st.mean).toBeCloseTo(10.1, 6);
+    expect(st.okCount).toBe(3);
+    expect(st.reworkCount).toBe(1);
+    expect(st.scrapCount).toBe(1);
+    expect(st.qualityLostSec).toBeCloseTo(40, 6);
+    // Rework/Scrap must NOT trigger unexplained spikes
+    expect(a.unexplainedCount).toBe(0);
+    // Quality summary & station breakdown: 3 OK / 5 total => FTY 60%, Rework 20%, Scrap 20%
+    expect(a.quality.ftyPct).toBeCloseTo(60, 6);
+    expect(a.quality.reworkRatePct).toBeCloseTo(20, 6);
+    expect(a.quality.scrapRatePct).toBeCloseTo(20, 6);
+    expect(a.quality.reworkLostSec).toBeCloseTo(25, 6);
+    expect(a.quality.scrapLostSec).toBeCloseTo(15, 6);
+    expect(a.quality.byStation.st1!.defectRatePct).toBeCloseTo(40, 6);
+    // Pareto contains __rework and __scrap rows
+    expect(a.pareto.find(r => r.key === '__rework')?.lostSec).toBeCloseTo(25, 6);
+    expect(a.pareto.find(r => r.key === '__scrap')?.lostSec).toBeCloseTo(15, 6);
+
+    // Fallback when an operation has ONLY scrap/rework takes: remains finite
+    p.observations = [obs('6', 'o1', 'optr1', 0, 12, { stationId: 'st1', qualityStatus: 'scrap' })];
+    const onlyDefect = analyze(p);
+    expect(Number.isFinite(onlyDefect.ops.o1!.lrt)).toBe(true);
+    expect(onlyDefect.quality.ftyPct).toBe(0);
+  });
 });
+

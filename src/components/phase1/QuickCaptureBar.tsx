@@ -68,6 +68,7 @@ export function CaptureControlsInline() {
             {curOpr ? <span className="badge mono">{curOpr.code}</span> : null}
             {curIdx >= 0 ? <span className="badge mono">{curIdx + 1}/{loopPool.length}</span> : null}
             {isSmedOp(curOp) ? <span className="badge nnva">SMED</span> : null}
+            {cur.qualityStatus === 'rework' ? <span className="badge quality-rework">↺ RW</span> : cur.qualityStatus === 'scrap' ? <span className="badge quality-scrap">✕ SCRAP</span> : null}
             <b className="qbar-step-name">{curOp.name}</b>
             <span className="mono">{elapsed.toFixed(1)}s</span>
           </span>
@@ -159,6 +160,26 @@ export function CaptureControlsInline() {
           data-tip="Auto-Pause: pause video playback automatically when a capture stops"
         >
           {ui.autoPause ? tr(lang, 'p1.cap.autoPauseOn') : tr(lang, 'p1.cap.autoPauseOff')}
+        </button>
+        <button
+          type="button"
+          className={`btn sm ${ui.captureQuality === 'scrap' ? 'quality-scrap' : ui.captureQuality === 'rework' ? 'quality-rework' : 'ghost'}`}
+          id="btn-capture-quality"
+          aria-label={lang === 'fr' ? `Qualité pièce des prochains chronos : ${ui.captureQuality === 'scrap' ? 'Rebut' : ui.captureQuality === 'rework' ? 'Rework' : 'OK'}` : `Part quality for next takes: ${ui.captureQuality}`}
+          style={{ flexShrink: 0 }}
+          onClick={() => {
+            const next = ui.captureQuality === 'ok' ? 'rework' : ui.captureQuality === 'rework' ? 'scrap' : 'ok';
+            store.setUiFlag({ captureQuality: next });
+          }}
+          data-tip={lang === 'fr'
+            ? 'Mode qualité pièce pour les prochains chronos (OK → ↺ Rework → ✕ Rebut)'
+            : 'Part quality mode for upcoming takes (OK → ↺ Rework → ✕ Scrap)'}
+        >
+          {ui.captureQuality === 'scrap'
+            ? (lang === 'fr' ? '✕ Rebut' : '✕ Scrap')
+            : ui.captureQuality === 'rework'
+              ? '↺ Rework'
+              : 'OK'}
         </button>
       </div>
       {ui.captureScope === 'smed' ? <span className="badge nnva" style={{ flexShrink: 0 }}>⚡ SMED</span> : null}
