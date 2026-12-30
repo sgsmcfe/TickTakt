@@ -398,12 +398,21 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     });
   };
 
+  const flowMultForOp = (op: Operation): number => {
+    if (sc) return 1;
+    const stId = primaryStation(project, op);
+    const stRework = stId ? (topo.stationReworkFactor[stId] ?? 1) : 1;
+    const opRoute = clamp(k?.simRoutingShare?.[op.id] ?? op.routingShare ?? 1, 0.01, 1);
+    return opts.branchBasis === 'local' ? stRework * opRoute : (topo.opFlowShare[op.id] ?? 1);
+  };
+
   // Pass 1: Index all cyclic MACHINE ops by barKey (works in station, operator, and scenario views)
   // Steady-state 2nd-piece model: ops before machine (next piece) and after machine (current piece) share the same machine window.
   interface MachineWindow {
     opId: string;
     barKey: string;
     sec: number;
+    rawSec: number;
     used: number;
     maskedVarUsed: number;
     maskedChildren: YamMaskedChild[];
@@ -412,51 +421,76 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     segRef?: YamSegment;
   }
   const machineTimeByOp = new Map<string, MachineWindow>();
-  for (const op of sorted) {
-    if (op.scope === 'cyclic' && op.category === 'MACHINE') {
-      const bKey = barKeyForOp(op);
-      const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
-      const par = parallelNForOp(op, bKey);
-      const sec = (prev.afterBase * variantMult(op.id)) / Math.max(1, par);
-      machineTimeByOp.set(op.id, { opId: op.id, barKey: bKey, sec, used: 0, maskedVarUsed: 0, maskedChildren: [], parallelMachines: [], overflowSegs: [] });
-    }
+  const machOpsSorted = sorted.filter(o => o.scope === 'cyclic' && o.category === 'MACHINE');
+  for (const op of machOpsSorted) {
+    const bKey = barKeyForOp(op);
+    const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
+    const par = parallelNForOp(op, bKey);
+    const fm = flowMultForOp(op);
+    const sec = (prev.afterBase * fm * variantMult(op.id)) / Math.max(1, par);
+    machineTimeByOp.set(op.id, { opId: op.id, barKey: bKey, sec, rawSec: sec, used: 0, maskedVarUsed: 0, maskedChildren: [], parallelMachines: [], overflowSegs: [] });
   }
-  // Pre-resolve parallel MACHINE // MACHINE relationships on the same bar (cycle-safe root host)
-  const parallelHostOf = new Map<string, { hostId: string; ratio: number; parPart: number; overflowSec: number; seqSec: number }>();
-  const overflowWindowByOp = new Map<string, MachineWindow>();
+  // Pre-resolve parallel MACHINE // MACHINE connected components on the same bar (Union-Find)
+  const parallelClusterHost = new Map<string, { hostId: string; parPart: number; seqSec: number }>();
+  const hostClusterMap = new Map<string, string[]>();
   const seqWindowByOp = new Map<string, MachineWindow>();
-  if (opts.cycleRegime !== 'first') {
-    for (const op of sorted) {
-      if (op.scope !== 'cyclic' || op.category !== 'MACHINE') continue;
+  if (opts.cycleRegime !== 'first' && machOpsSorted.length >= 2) {
+    const ufParent = new Map<string, string>(machOpsSorted.map(o => [o.id, o.id]));
+    const ufFind = (x: string): string => {
+      let r = x;
+      while (ufParent.get(r) !== r) r = ufParent.get(r)!;
+      let c = x;
+      while (c !== r) { const nxt = ufParent.get(c)!; ufParent.set(c, r); c = nxt; }
+      return r;
+    };
+    const ufUnion = (a: string, b: string) => {
+      const ra = ufFind(a); const rb = ufFind(b);
+      if (ra !== rb) ufParent.set(rb, ra);
+    };
+    const outRatioByMach = new Map<string, number>();
+    for (const op of machOpsSorted) {
       const myMw = machineTimeByOp.get(op.id);
       if (!myMw) continue;
       const mCfg = resolveOpMasking(project, op, !!k);
-      if (!mCfg) continue;
-      const firstSameBar = mCfg.machineOpIds.find(mid => machineTimeByOp.get(mid)?.barKey === myMw.barKey);
-      if (!firstSameBar) continue;
-      const seen = new Set<string>([op.id]);
-      let root = firstSameBar;
-      while (true) {
-        if (seen.has(root)) { root = ''; break; }
-        seen.add(root);
-        const rOp = sorted.find(x => x.id === root);
-        const rCfg = rOp ? resolveOpMasking(project, rOp, !!k) : undefined;
-        const next = rCfg?.machineOpIds.find(mid => machineTimeByOp.get(mid)?.barKey === myMw.barKey);
-        if (!next) break;
-        root = next;
+      if (!mCfg || mCfg.ratio <= EPS) continue;
+      const targets = mCfg.machineOpIds.filter(mid => machineTimeByOp.get(mid)?.barKey === myMw.barKey);
+      if (targets.length === 0) continue;
+      outRatioByMach.set(op.id, mCfg.ratio);
+      for (const tid of targets) ufUnion(op.id, tid);
+    }
+    const comps = new Map<string, Operation[]>();
+    for (const op of machOpsSorted) {
+      const r = ufFind(op.id);
+      const list = comps.get(r) ?? [];
+      list.push(op);
+      comps.set(r, list);
+    }
+    for (const comp of comps.values()) {
+      if (comp.length < 2) continue;
+      const host = comp.find(o => !outRatioByMach.has(o.id)) ?? comp[0]!;
+      const hostMw = machineTimeByOp.get(host.id)!;
+      let envelopeSec = 0;
+      const members: { operationId: string; sec: number; label: string }[] = [];
+      for (const m of comp) {
+        const mw = machineTimeByOp.get(m.id)!;
+        const ratio = m.id === host.id ? 1 : (outRatioByMach.get(m.id) ?? 1);
+        const parSpan = mw.rawSec * ratio;
+        if (parSpan > envelopeSec) envelopeSec = parSpan;
+        members.push({ operationId: m.id, sec: parSpan, label: m.name });
       }
-      const hostMw = root ? machineTimeByOp.get(root) : undefined;
-      if (!hostMw || hostMw.opId === op.id) continue;
-      const parAsk = myMw.sec * mCfg.ratio;
-      const parPart = Math.min(parAsk, hostMw.sec);
-      const overflowSec = Math.max(0, parAsk - hostMw.sec);
-      const seqSec = myMw.sec * (1 - mCfg.ratio);
-      parallelHostOf.set(op.id, { hostId: hostMw.opId, ratio: mCfg.ratio, parPart, overflowSec, seqSec });
-      if (overflowSec > EPS) {
-        overflowWindowByOp.set(op.id, { opId: op.id, barKey: myMw.barKey, sec: overflowSec, used: 0, maskedVarUsed: 0, maskedChildren: [], parallelMachines: [], overflowSegs: [] });
-      }
-      if (seqSec > EPS) {
-        seqWindowByOp.set(op.id, { opId: op.id, barKey: myMw.barKey, sec: seqSec, used: 0, maskedVarUsed: 0, maskedChildren: [], parallelMachines: [], overflowSegs: [] });
+      hostMw.sec = envelopeSec;
+      hostMw.parallelMachines = members;
+      hostClusterMap.set(host.id, comp.map(m => m.id));
+      for (const m of comp) {
+        if (m.id === host.id) continue;
+        const mw = machineTimeByOp.get(m.id)!;
+        const ratio = outRatioByMach.get(m.id) ?? 1;
+        const parPart = mw.rawSec * ratio;
+        const seqSec = mw.rawSec * (1 - ratio);
+        parallelClusterHost.set(m.id, { hostId: host.id, parPart, seqSec });
+        if (seqSec > EPS) {
+          seqWindowByOp.set(m.id, { opId: m.id, barKey: mw.barKey, sec: seqSec, rawSec: seqSec, used: 0, maskedVarUsed: 0, maskedChildren: [], parallelMachines: [], overflowSegs: [] });
+        }
       }
     }
   }
@@ -471,8 +505,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     for (const mid of mCfg.machineOpIds) {
       const mInfo = machineTimeByOp.get(mid);
       if (mInfo && mInfo.barKey === bKey) {
-        const par = parallelHostOf.get(mid);
-        machinesWithMasked.add(par ? par.hostId : mid);
+        const par = parallelClusterHost.get(mid);
+        const hostId = par ? par.hostId : mid;
+        machinesWithMasked.add(hostId);
+        for (const cid of hostClusterMap.get(hostId) ?? []) machinesWithMasked.add(cid);
       }
     }
   }
@@ -504,9 +540,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
 
     const prev = computeOpKaizen(project, op, opts.metric, analysis, !!k);
     const vm = variantMult(op.id);
-    const stRework = stId ? (topo.stationReworkFactor[stId] ?? 1) : 1;
-    const opRoute = clamp(k?.simRoutingShare?.[op.id] ?? op.routingShare ?? 1, 0.01, 1);
-    const flowMult = sc ? 1 : (opts.branchBasis === 'local' ? stRework * opRoute : (topo.opFlowShare[op.id] ?? 1));
+    const flowMult = flowMultForOp(op);
     if (!sc && opts.branchBasis === 'local' && !isOff) {
       const localMult = topo.opLocalTaktMult[op.id] ?? 1;
       if (Math.abs(localMult - 1) > EPS) {
@@ -522,13 +556,12 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
 
     // Steady-state 2nd-piece masking: disabled in 1st cycle ('first') cold-start mode
     const mCfg = opts.cycleRegime === 'first' ? undefined : resolveOpMasking(project, op, !!k);
-    const parMach = cat === 'MACHINE' ? parallelHostOf.get(op.id) : undefined;
+    const parMach = cat === 'MACHINE' ? parallelClusterHost.get(op.id) : undefined;
 
     if (cat === 'MACHINE' && parMach) {
       const hostMw = machineTimeByOp.get(parMach.hostId);
       if (hostMw && hostMw.barKey === key && isMachineShown(parMach.hostId)) {
         if (parMach.parPart > EPS) {
-          hostMw.parallelMachines.push({ operationId: op.id, sec: parMach.parPart, label: op.name });
           addToBar(bar, op.id, 'MACHINE', parMach.parPart, 0, `${op.name} (//)`, true, isShared, parMach.hostId);
         }
         if (parMach.seqSec > EPS) {
@@ -536,21 +569,8 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
           const sw = seqWindowByOp.get(op.id);
           if (sw) sw.segRef = seqSeg;
         }
-        if (parMach.overflowSec > EPS) {
-          const ovSeg: YamSegment = {
-            operationId: op.id,
-            category: 'MACHINE',
-            sec: parMach.overflowSec,
-            label: `${op.name} (dépassement //)`,
-            ...(isShared ? { shared: true } : {}),
-          };
-          hostMw.overflowSegs.push(ovSeg);
-          bar.machine += parMach.overflowSec;
-          const ow = overflowWindowByOp.get(op.id);
-          if (ow) ow.segRef = ovSeg;
-        }
         if (effVar > EPS) bar.variation += effVar;
-        addVariantLoad(key, op.id, (parMach.seqSec + parMach.overflowSec + effVar) / Math.max(EPS, vm || 1));
+        addVariantLoad(key, op.id, (parMach.seqSec + effVar) / Math.max(EPS, vm || 1));
         continue;
       }
     }
@@ -563,12 +583,11 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
       for (const mid of mCfg.machineOpIds) {
         const mw = machineTimeByOp.get(mid);
         if (!mw || mw.barKey !== key) continue;
-        const pHost = parallelHostOf.get(mid);
+        const pHost = parallelClusterHost.get(mid);
         if (pHost) {
           if (!isMachineShown(pHost.hostId)) continue;
           pushWin(machineTimeByOp.get(pHost.hostId));
           pushWin(seqWindowByOp.get(mid));
-          pushWin(overflowWindowByOp.get(mid));
         } else {
           if (!isMachineShown(mid)) continue;
           pushWin(mw);
@@ -633,12 +652,16 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
         else bar.offCycle += rem;
         addVariantLoad(key, op.id, rem / Math.max(EPS, vm || 1));
       }
+    } else if (cat === 'MACHINE') {
+      const mw = machineTimeByOp.get(op.id);
+      const isClusterHost = !!mw && mw.parallelMachines.length >= 2;
+      const hostBase = isClusterHost ? mw.sec : effBase;
+      const hostLabel = isClusterHost ? mw.parallelMachines.map(pm => pm.label).join(' // ') : undefined;
+      const seg = addToBar(bar, op.id, cat, hostBase, effVar, hostLabel, false, isShared);
+      if (mw) mw.segRef = seg;
+      addVariantLoad(key, op.id, (isClusterHost ? hostBase / Math.max(EPS, vm || 1) : rawBase) + rawVar);
     } else {
-      const seg = addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
-      if (cat === 'MACHINE') {
-        const mw = machineTimeByOp.get(op.id);
-        if (mw) mw.segRef = seg;
-      }
+      addToBar(bar, op.id, cat, effBase, effVar, undefined, false, isShared);
       addVariantLoad(key, op.id, rawBase + rawVar);
     }
   }
@@ -674,7 +697,6 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   const allWindows: MachineWindow[] = [
     ...machineTimeByOp.values(),
     ...seqWindowByOp.values(),
-    ...overflowWindowByOp.values(),
   ];
   const machinesByBar = new Map<string, MachineWindow[]>();
   for (const mw of allWindows) {
@@ -682,10 +704,10 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     const freeAfterLrt = Math.max(0, mw.sec - Math.min(mw.sec, mw.used));
     const maskedVarInWindow = Math.min(mw.maskedVarUsed, freeAfterLrt);
     const bar = bars.get(mw.barKey);
-    if (mw.parallelMachines.length > 0) {
+    if (mw.parallelMachines.length >= 2) {
       mw.segRef.parallelMachines = mw.parallelMachines;
     }
-    if (mw.maskedChildren.length > 0 || maskedVarInWindow > EPS || mw.parallelMachines.length > 0) {
+    if (mw.maskedChildren.length > 0 || maskedVarInWindow > EPS) {
       if (mw.maskedChildren.length > 0) mw.segRef.maskedChildren = mw.maskedChildren;
       if (maskedVarInWindow > EPS) mw.segRef.maskedVariationSec = maskedVarInWindow;
       const waitSec = Math.max(0, freeAfterLrt - maskedVarInWindow);

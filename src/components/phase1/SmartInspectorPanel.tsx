@@ -10,6 +10,7 @@ import { analyze, getDeclaredMudaPresets, resolveObsMudaNote, type DeclaredMudaP
 import { MudaEntryEditor } from './MudaEntryEditor';
 import { CAT_COLOR, Check, NumField } from '../common';
 import { Icon } from '../Icons';
+import { MachineMaskPicker } from '../MachineMaskPicker';
 import { parseBasicMost, timecode } from '../../engine/timeFormat';
 import { wouldCreateCycle } from '../../engine/pert';
 import { getOpMaskMachineIds, wouldCreateMachineMaskCycle } from '../../engine/topology';
@@ -1129,39 +1130,29 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
         });
         return (
           <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
-            <label className="field">{op.category === 'MACHINE' ? 'Parallel during machine (//)' : 'Masked during machine op (parallel work)'}
-              <select aria-label="Masked during machine op" data-op-masked={op.id} value={maskIds[0] ?? ''} onChange={e => {
-                const v = e.target.value;
-                if (!v) setMaskIds([]);
-                else setMaskIds([v, ...maskIds.filter(id => id !== v)]);
-              }}>
-                <option value="">— not masked (sequential) —</option>
-                {availMachines.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </label>
-            {op.category !== 'MACHINE' && maskIds.length >= 1 && availMachines.length > 1 ? (
-              <div className="row wrap" style={{ gap: 4 }}>
-                <span className="small faint">Cascade machines:</span>
-                {availMachines.map(m => {
-                  const active = maskIds.includes(m.id);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`chip ${active ? 'on' : ''}`}
-                      data-op-mask-extra={m.id}
-                      style={{ fontSize: 11, padding: '1px 6px' }}
-                      onClick={() => {
-                        const next = active ? maskIds.filter(id => id !== m.id) : [...maskIds, m.id];
-                        setMaskIds(next);
-                      }}
-                    >
-                      {m.code || m.name}
-                    </button>
-                  );
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="small">{op.category === 'MACHINE' ? 'Parallel during machine (//)' : 'Masked during machine op'}</span>
+              <MachineMaskPicker
+                opId={op.id}
+                opName={op.name}
+                isMachineOp={op.category === 'MACHINE'}
+                selectedIds={maskIds}
+                ratioPct={ratioPct}
+                triggerAttr={{ 'data-op-masked': op.id }}
+                options={availMachines.map(m => {
+                  const st = m.defaultStationId ? project.stations.find(s => s.id === m.defaultStationId) : undefined;
+                  return {
+                    id: m.id,
+                    code: m.code,
+                    name: m.name,
+                    stationLabel: st ? (st.code || st.name) : undefined,
+                    stationColor: st?.color,
+                    durationSec: m.manualLrtOverrideSec,
+                  };
                 })}
-              </div>
-            ) : null}
+                onChangeIds={setMaskIds}
+              />
+            </div>
             {maskIds.length > 0 ? (
               <div className="row wrap">
                 <label className="field">Masking frequency
