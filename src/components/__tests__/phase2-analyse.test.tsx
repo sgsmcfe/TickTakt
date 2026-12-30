@@ -444,4 +444,58 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
       expect(store.state.project.stations.find(s => s.id === targetStationId)?.reworkRatePct).toBeGreaterThan(0);
     }
   });
+
+  it('allows multi-select machine masking in one popover via MachineMaskPicker and clearing via [data-mask-clear]', () => {
+    const { store, container } = mountApp();
+    act(() => {
+      store.commit(p => ({
+        ...p,
+        operations: [
+          ...p.operations,
+          {
+            id: 'm-extra',
+            sequenceOrder: p.operations.length + 1,
+            name: 'Extra Machine',
+            code: 'M2',
+            scope: 'cyclic',
+            category: 'MACHINE',
+            batchMode: 'one_piece',
+            defaultBatchSize: 1,
+            defaultMudaTagIds: [],
+            kaizenNote: '',
+          },
+        ],
+      }), 'test:add-machine');
+    });
+    fireEvent.click(container.querySelector('#nav-yamazumi')!);
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
+
+    const firstManual = store.state.project.operations.find(o => o.scope === 'cyclic' && o.category !== 'MACHINE')!;
+    const machineOps = store.state.project.operations.filter(o => o.scope === 'cyclic' && o.category === 'MACHINE');
+    expect(machineOps.length).toBeGreaterThanOrEqual(2);
+
+    const trigger = container.querySelector(`[data-yam-mask-op="${firstManual.id}"]`) as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    fireEvent.click(trigger);
+
+    const popover = document.body.querySelector(`[data-mask-popover="${firstManual.id}"]`) as HTMLElement;
+    expect(popover).toBeTruthy();
+
+    const opt0 = popover.querySelector(`[data-mask-option="${machineOps[0]!.id}"]`) as HTMLInputElement;
+    const opt1 = popover.querySelector(`[data-mask-option="${machineOps[1]!.id}"]`) as HTMLInputElement;
+    fireEvent.click(opt0);
+    // Popover stays open for checking the second machine!
+    expect(document.body.querySelector(`[data-mask-popover="${firstManual.id}"]`)).toBeTruthy();
+    fireEvent.click(opt1);
+
+    expect(store.state.project.kaizen.maskedOverrides?.[firstManual.id]?.machineOpIds).toEqual([
+      machineOps[0]!.id,
+      machineOps[1]!.id,
+    ]);
+
+    const clearBtn = document.body.querySelector(`[data-mask-clear="${firstManual.id}"]`) as HTMLButtonElement;
+    fireEvent.click(clearBtn);
+    const ovAfter = store.state.project.kaizen.maskedOverrides?.[firstManual.id];
+    expect(!ovAfter || ovAfter.ratio === 0).toBe(true);
+  });
 });

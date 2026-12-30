@@ -647,4 +647,62 @@ describe('Gantt', () => {
     expect(rSim.bars.find(b => b.key === 's1')!.total).toBeCloseTo(40, 6); // M1(25)+M2(15)=40 sequential machines, 30s manual fully masked inside 40s
     expect(pSim.operations.find(o => o.id === 'op1')!.maskedByMachineOpId).toBeUndefined();
   });
+
+  it('unifies 3+ parallel machines into max(M1, M2, M3), avoids false machineWait, preserves Operator view, and scales with flowMult', () => {
+    // 1. M1=10s, M2=20s // M1, M3=25s // M1 (0 manual ops) -> machine=25s, total=25s, machineWait=0
+    const p3 = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+        op('m3', 3, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 10),
+        obs('m2-1', 'm2', 'o1', 0, 20),
+        obs('m3-1', 'm3', 'o1', 0, 25),
+      ],
+    });
+    const r3 = computeYamazumi(p3, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const b3 = r3.bars.find(b => b.key === 's1')!;
+    const host3 = b3.segments.find(s => s.operationId === 'm1' && !s.masked)!;
+    expect(b3.machine).toBeCloseTo(25, 6);
+    expect(b3.total).toBeCloseTo(25, 6);
+    expect(b3.machineWait).toBeCloseTo(0, 6);
+    expect(host3.machineWaitSec).toBeUndefined();
+    expect(host3.parallelMachines?.length).toBe(3);
+    expect(resolveStationParallelMachines(p3.operations, { m1: 10, m2: 20, m3: 25 }, p3, false).totalSec).toBeCloseTo(25, 6);
+
+    // 2. Operator view (showMachine omitted) keeps M2 // M1 visible when op1 masks behind M2
+    const pOpView = proj({
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0 }],
+      operators: [{ id: 'o1', name: 'O1', code: 'O1', color: '#000', role: 'line' }],
+      operations: [
+        op('m1', 1, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+        op('m2', 2, { category: 'MACHINE', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm1' }),
+        op('op1', 3, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1', maskedByMachineOpId: 'm2' }),
+      ],
+      observations: [
+        obs('m1-1', 'm1', 'o1', 0, 15),
+        obs('m2-1', 'm2', 'o1', 0, 25),
+        obs('op1-1', 'op1', 'o1', 0, 20),
+      ],
+    });
+    const rOp = computeYamazumi(pOpView, { view: 'operator', metric: 'lrt', includeOffCycle: false });
+    const bOp = rOp.bars.find(b => b.key === 'o1')!;
+    expect(bOp.machine).toBeCloseTo(25, 6);
+    expect(bOp.total).toBeCloseTo(25, 6);
+    expect(bOp.machineWait).toBeCloseTo(5, 6);
+
+    // 3. Station reworkRatePct = 20% (flowMult = 1.25) scales unified envelope 25 * 1.25 = 31.25s
+    const pRw = proj({
+      ...p3,
+      stations: [{ id: 's1', name: 'S1', code: 'S1', color: '#000', order: 0, reworkRatePct: 20 }],
+    });
+    const rRw = computeYamazumi(pRw, { view: 'station', metric: 'lrt', includeOffCycle: false });
+    const bRw = rRw.bars.find(b => b.key === 's1')!;
+    expect(bRw.machine).toBeCloseTo(31.25, 6);
+    expect(bRw.total).toBeCloseTo(31.25, 6);
+  });
 });

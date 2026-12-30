@@ -85,75 +85,70 @@ export function resolveStationParallelMachines(
   future: boolean,
 ): { machineSec: number; unmaskedManualSec: number; totalSec: number } {
   const stMachineIds = new Set(stOps.filter(o => o.category === 'MACHINE').map(o => o.id));
-  const stMachMap = new Map(stOps.filter(o => o.category === 'MACHINE').map(o => [o.id, o]));
+  const machOps = stOps.filter(o => o.category === 'MACHINE');
   const rawMachDur = new Map<string, number>();
-  for (const o of stOps) {
-    if (o.category === 'MACHINE') rawMachDur.set(o.id, Math.max(0, opDurById[o.id] ?? 0));
-  }
+  for (const o of machOps) rawMachDur.set(o.id, Math.max(0, opDurById[o.id] ?? 0));
 
-  // Resolve parallel MACHINE // MACHINE host root (cycle-safe)
-  const hostOf = new Map<string, { hostId: string; ratio: number }>();
-  for (const o of stOps) {
-    if (o.category !== 'MACHINE') continue;
+  // Union-Find over cyclic MACHINE ops on this station linked by resolveOpMasking
+  const ufParent = new Map<string, string>(machOps.map(o => [o.id, o.id]));
+  const ufFind = (x: string): string => {
+    let r = x;
+    while (ufParent.get(r) !== r) r = ufParent.get(r)!;
+    let c = x;
+    while (c !== r) { const nxt = ufParent.get(c)!; ufParent.set(c, r); c = nxt; }
+    return r;
+  };
+  const ufUnion = (a: string, b: string) => {
+    const ra = ufFind(a); const rb = ufFind(b);
+    if (ra !== rb) ufParent.set(rb, ra);
+  };
+  const outRatioByMach = new Map<string, number>();
+  for (const o of machOps) {
     const mCfg = resolveOpMasking(project, o, future);
-    if (!mCfg) continue;
-    const firstStMach = mCfg.machineOpIds.find(id => stMachineIds.has(id));
-    if (!firstStMach) continue;
-    const visited = new Set<string>([o.id]);
-    let root = firstStMach;
-    while (true) {
-      if (visited.has(root)) { root = ''; break; }
-      visited.add(root);
-      const rOp = stMachMap.get(root);
-      const rCfg = rOp ? resolveOpMasking(project, rOp, future) : undefined;
-      const next = rCfg?.machineOpIds.find(id => stMachineIds.has(id));
-      if (!next) break;
-      root = next;
-    }
-    if (root && stMachineIds.has(root)) {
-      hostOf.set(o.id, { hostId: root, ratio: mCfg.ratio });
-    }
+    if (!mCfg || mCfg.ratio <= EPS) continue;
+    const targets = mCfg.machineOpIds.filter(id => stMachineIds.has(id));
+    if (targets.length === 0) continue;
+    outRatioByMach.set(o.id, mCfg.ratio);
+    for (const tid of targets) ufUnion(o.id, tid);
+  }
+  const comps = new Map<string, Operation[]>();
+  for (const o of machOps) {
+    const r = ufFind(o.id);
+    const list = comps.get(r) ?? [];
+    list.push(o);
+    comps.set(r, list);
   }
 
-  // Physical real-time windows (host windows + overflow windows if parallel machine > host)
+  // Physical real-time windows: one unified envelope per connected component
   const winCap = new Map<string, number>();
   const winUsed = new Map<string, number>();
   const winListForMach = new Map<string, string[]>();
   let machineSec = 0;
 
-  for (const o of stOps) {
-    if (o.category !== 'MACHINE') continue;
-    const d = rawMachDur.get(o.id) ?? 0;
-    const par = hostOf.get(o.id);
-    if (!par) {
-      winCap.set(o.id, d);
-      winListForMach.set(o.id, [o.id]);
-      machineSec += d;
+  for (const comp of comps.values()) {
+    const host = comp.find(o => !outRatioByMach.has(o.id)) ?? comp[0]!;
+    let envelopeSec = 0;
+    for (const m of comp) {
+      const d = rawMachDur.get(m.id) ?? 0;
+      const ratio = m.id === host.id ? 1 : (outRatioByMach.get(m.id) ?? 1);
+      const parSpan = d * ratio;
+      if (parSpan > envelopeSec) envelopeSec = parSpan;
     }
-  }
-  for (const o of stOps) {
-    if (o.category !== 'MACHINE') continue;
-    const par = hostOf.get(o.id);
-    if (!par) continue;
-    const d = rawMachDur.get(o.id) ?? 0;
-    const hostCap = winCap.get(par.hostId) ?? 0;
-    const parAsk = d * par.ratio;
-    const seqPart = d * (1 - par.ratio);
-    const overflow = Math.max(0, parAsk - hostCap);
-    const list = [par.hostId];
-    if (seqPart > EPS) {
-      const seqKey = `${o.id}__seq`;
-      winCap.set(seqKey, seqPart);
-      list.push(seqKey);
-      machineSec += seqPart;
+    winCap.set(host.id, envelopeSec);
+    machineSec += envelopeSec;
+    for (const m of comp) {
+      const d = rawMachDur.get(m.id) ?? 0;
+      const ratio = m.id === host.id ? 1 : (outRatioByMach.get(m.id) ?? 1);
+      const seqPart = m.id === host.id ? 0 : d * (1 - ratio);
+      const list = [host.id];
+      if (seqPart > EPS) {
+        const seqKey = `${m.id}__seq`;
+        winCap.set(seqKey, seqPart);
+        list.push(seqKey);
+        machineSec += seqPart;
+      }
+      winListForMach.set(m.id, list);
     }
-    if (overflow > EPS) {
-      const ovKey = `${o.id}__ov`;
-      winCap.set(ovKey, overflow);
-      list.push(ovKey);
-      machineSec += overflow;
-    }
-    winListForMach.set(o.id, list);
   }
 
   let unmaskedManualSec = 0;
