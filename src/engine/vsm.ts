@@ -1,11 +1,11 @@
 import type { Category, Project, WipBuffer } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, referenceBaseSec, type Analysis } from './statistics';
+import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
 import { computeTakt } from './capacity';
-import { computeOpKaizen, resolveOpMasking } from './yamazumi';
+import { computeOpKaizen, effectiveStationParallel, effectiveVariantMult } from './effectiveDuration';
 import { clamp, EPS, safe } from './timeFormat';
 import { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry } from './buffers';
 import { effectivePredecessors } from './pert';
-import { resolveEffectiveTopology } from './topology';
+import { computeIntraStationMakespan, resolveEffectiveTopology, resolveStationParallelMachines } from './topology';
 
 export { normBufferWip, resolveEffectiveBuffers, type EffectiveBufferEntry };
 export type VsmPace = 'takt' | 'bottleneck';
@@ -35,6 +35,8 @@ export interface VsmBuffer {
   baselineWip: number;
   wip: number;
   waitSec: number;
+  /** Process-to-Discrete batch formation delay floor (B-1)*pace when transferBatchSize > 1 */
+  batchWaitSec?: number;
   branchShare?: number;
   overflow: boolean;
   isSim?: boolean;
@@ -76,6 +78,7 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
   const movesMap = future ? (activeSc ? activeSc.moves : project.kaizen.moves) : undefined;
   const splitsMap = future ? (activeSc ? activeSc.splits : project.kaizen.splits) : undefined;
   const stationIds = new Set(project.stations.map(s => s.id));
+  const stationById = new Map(project.stations.map(s => [s.id, s]));
   const operatorIds = new Set([...project.operators.map(o => o.id), ...(future ? project.kaizen.virtualBars.map(v => v.id) : [])]);
 
   const boxes: VsmBox[] = [];
@@ -96,8 +99,15 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
       else if (operatorIds.has(moved) || moved.startsWith('sc-op-')) oper = moved;
       else oper = moved;
     }
-    const key = `${st ?? ''}|${oper ?? ''}`;
-    const par = future && st ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[st] ?? 1)) : 1;
+    const stObj = st ? stationById.get(st) : undefined;
+    const isMultiOpStation = Boolean(
+      st && (
+        effTopo.stationWorkMode[st] === 'multi_manned' ||
+        (stObj?.sharedOperatorIds?.length ?? 0) >= 2
+      ),
+    );
+    const key = isMultiOpStation ? `${st}|__multi` : `${st ?? ''}|${oper ?? ''}`;
+    const par = effectiveStationParallel(project, st, future);
     if (!cur || key !== lastKey) {
       cur = { id: `box-${boxes.length}`, stationId: st, operatorId: oper, opIds: [], va: 0, nnva: 0, muda: 0, machine: 0, total: 0, ...(par > 1 ? { parallel: par } : {}) };
       curIdx = boxes.length;
@@ -105,7 +115,9 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
       boxOps.push([]);
       lastKey = key;
     }
-    const t = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
+    const rwFactor = st ? (effTopo.stationReworkFactor[st] ?? 1) : 1;
+    const rawSec = computeOpKaizen(project, op, 'lrt', analysis, future).afterSec * effectiveVariantMult(project, op.id, 'weighted');
+    const t = (rawSec * rwFactor) / par;
     cur.opIds.push(op.id);
     opBox.set(op.id, curIdx);
 
@@ -140,34 +152,32 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     addCatTime(targetBox, sp.cat, sp.sec);
   }
 
-  // Steady-state parallel masked machine absorption within each box (2nd piece onwards)
+  // Steady-state parallel machine masking (multi-machine + MACHINE//MACHINE) & Bi-Face CPM within each box
   for (let bi = 0; bi < boxes.length; bi++) {
     const box = boxes[bi]!;
     const items = boxOps[bi] ?? [];
-    const machineWin = new Map<string, { sec: number; used: number }>();
-    for (const item of items) {
-      if (item.op.category === 'MACHINE') {
-        const prev = machineWin.get(item.op.id);
-        machineWin.set(item.op.id, { sec: (prev?.sec ?? 0) + item.t, used: 0 });
+    if (!items.length) continue;
+    const durByOpId: Record<string, number> = {};
+    for (const item of items) durByOpId[item.op.id] = (durByOpId[item.op.id] ?? 0) + item.t;
+    const boxOpList = items.map(x => x.op);
+    const isMm = Boolean(box.stationId && effTopo.stationWorkMode[box.stationId] === 'multi_manned');
+    if (isMm) {
+      const cpm = computeIntraStationMakespan(boxOpList, durByOpId, future, project);
+      const rawSum = items.reduce((s, it) => s + it.t, 0);
+      const absorbed = Math.max(0, rawSum - cpm.makespanSec);
+      if (absorbed > EPS) {
+        box.maskedSec = absorbed;
+        box.total = Math.max(0, box.total - absorbed);
       }
+      continue;
     }
-    if (!machineWin.size) continue;
-    let absorbed = 0;
-    for (const item of items) {
-      if (!item.canMask || item.op.category === 'MACHINE' || item.t <= EPS) continue;
-      const mCfg = resolveOpMasking(project, item.op, future);
-      if (!mCfg || mCfg.ratio <= EPS) continue;
-      const win = machineWin.get(mCfg.machineOpId);
-      if (!win) continue;
-      const parallelAsk = item.t * clamp(mCfg.ratio, 0, 1);
-      const free = Math.max(0, win.sec - win.used);
-      const maskedPart = Math.min(parallelAsk, free);
-      win.used += parallelAsk;
-      absorbed += maskedPart;
-    }
+    if (box.machine <= EPS) continue;
+    const res = resolveStationParallelMachines(boxOpList, durByOpId, project, future);
+    const rawSum = items.reduce((s, it) => s + it.t, 0);
+    const absorbed = Math.max(0, rawSum - res.totalSec);
     if (absorbed > EPS) {
       box.maskedSec = absorbed;
-      box.total = Math.max(0, box.total - Math.min(box.machine, absorbed));
+      box.total = Math.max(0, box.total - absorbed);
     }
   }
 
@@ -247,12 +257,16 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
     const afterStId = afterOp ? (primaryStation(project, afterOp) || afterOp.defaultStationId) : b.fromStationId;
     const branchInfo = afterStId ? effTopo.stationBranchMap[afterStId] : undefined;
     const branchShare = branchInfo ? Math.max(0.05, branchInfo.share) : 1;
+    const tb = Math.max(1, Math.round(b.transferBatchSize || 1));
+    const batchWaitSec = tb > 1 ? (tb - 1) * (paceSec / branchShare) : 0;
+    const waitSec = Math.max(effWip * (paceSec / branchShare), batchWaitSec);
     placed.push({
       buffer: b,
       afterBoxIndex: idx,
       baselineWip,
       wip: effWip,
-      waitSec: effWip * (paceSec / branchShare),
+      waitSec,
+      ...(batchWaitSec > EPS ? { batchWaitSec } : {}),
       branchShare,
       overflow: b.maxCapacity > 0 && overflowCheckVal > b.maxCapacity,
       ...(entry.isSimAdded ? { isSim: true } : {}),

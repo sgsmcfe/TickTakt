@@ -214,7 +214,7 @@ export function computeSpaghetti(project: Project, opts: SpaghettiOptions, analy
   const stWeight = (stId?: string) => {
     if (!stId) return 1;
     const bInfo = topo.stationBranchMap[stId];
-    return bInfo && bInfo.kind === 'or_parallel' ? bInfo.share : 1;
+    return bInfo && (bInfo.kind === 'or_parallel' || bInfo.kind === 'parallel_lines') ? bInfo.share : 1;
   };
   const cyclicTrips = trips.filter(t => t.kind === 'cyclic');
   const cyclicMeters = cyclicTrips.reduce((s, t) => s + t.meters, 0);

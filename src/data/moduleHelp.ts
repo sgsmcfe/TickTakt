@@ -989,9 +989,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Cochez `DES & CONWIP` (`#chk-vsm-des`) pour afficher les jauges dynamiques (`% Blocage`, `% Famine`, `% Kitting`) et la courbe débit **CONWIP $\\text{TH}(W)$** face au WIP critique `W₀` (Spearman et al., 1990).",
       ],
       formulas: [
-        'waitSec_j = WIP_eff_j × (P / α_b)   (Loi de Little pondérée par branche : Hopp & Spearman, 2008)',
-        'LeadTime = max_{chemin π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
+        'waitSec_j = max( WIP_eff_j × (P / α_b), (B_transfer − 1) × (P / α_b) )   (Loi de Little pondérée + formation de lot : Hopp & Spearman, 2008)',
+        'LeadTime = max_{chemin π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )   (inclut masquage multi-machines, Bi-Face CPM, ×N T0 et retouche 1/(1−r))',
         'PCE (%) = min(100, (VA_chemin_critique / LeadTime) × 100)',
+        'DES Lite 15/15 : blocs topologiques séquentiels (OU / Jumelles // / ET Kitting / ET Désassemblage and_split à conservation stricte des packs), batching four B jetons et boucle retouche déficitaire r (Little Δ < 3 %)',
       ],
       workedExample: {
         title: 'Convergence de 2 lignes (S1 principale + S3 sous-ensemble → S2 assemblage)',
@@ -1027,9 +1028,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         "Check `DES & CONWIP` (`#chk-vsm-des`) to inspect dynamic buffer gauges (`% Blocking`, `% Starvation`, `% Kitting`) and the **CONWIP $\\text{TH}(W)$** curve against critical WIP `W₀` (Spearman et al., 1990).",
       ],
       formulas: [
-        'waitSec_j = WIP_eff_j × (P / α_b)   (Branch-weighted Little’s Law: Hopp & Spearman, 2008)',
-        'LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )',
+        'waitSec_j = max( WIP_eff_j × (P / α_b), (B_transfer − 1) × (P / α_b) )   (Branch-weighted Little’s Law + batch formation floor: Hopp & Spearman, 2008)',
+        'LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )   (incorporating multi-machine masking, Bi-Face CPM, T0 ×N, and 1/(1−r) rework)',
         'PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)',
+        'DES Lite 15/15: sequential topological blocks (OR / Twin // / AND Kitting / DLBP and_split with strict pack conservation), real batching B tokens, and deterministic deficit rework loop r (Little Δ < 3%)',
       ],
       workedExample: {
         title: 'Two converging streams (Main S1 + Sub-Assy S3 → Merge S2)',

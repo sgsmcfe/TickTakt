@@ -1,9 +1,10 @@
 import type { Analysis } from './statistics';
-import { analyze, primaryOperator, primaryStation, referenceBaseSec } from './statistics';
+import { analyze, primaryOperator, primaryStation } from './statistics';
+import { computeOpKaizen, effectiveVariantMult } from './effectiveDuration';
 import { resolveEffectiveTopology, computeIntraStationMakespan, resolveStationParallelMachines } from './topology';
 import { computeStationWalkMatrix } from './spaghetti';
 import { clamp } from './timeFormat';
-import type { Operation, Project, Station, WipBuffer } from '../types/domain';
+import type { FlowGroup, Operation, Project, Station, WipBuffer } from '../types/domain';
 
 export interface DesTimelineSegment {
   laneId: string;
@@ -91,7 +92,7 @@ export interface DesOptions {
   excludeWaitingMuda?: boolean;
 }
 
-const MAX_EVENTS = 20_000;
+const MAX_EVENTS = 80_000;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -150,10 +151,16 @@ interface StationModel {
   manualSec: number;
   machineSec: number;
   operatorId: string;
+  /** Eligible operator pool for multi-operator stations (Rabbit Chase / Bucket Brigades / dedicated Bi-Face team). */
+  operatorIds: string[];
   reworkFactor: number;
+  /** Rework probability r in [0, 0.5] simulated via deterministic deficit rework loop. */
+  reworkRate: number;
+  /** Batch size B >= 1 for Process-to-Discrete stations (e.g. ovens). */
+  batchSize: number;
   branchGroupId?: string;
   branchId?: string;
-  branchKind?: 'or_parallel' | 'and_assembly' | 'parallel_lines';
+  branchKind?: FlowGroup['kind'];
   flowShare: number;
 }
 
@@ -193,20 +200,15 @@ function buildDesTopology(
   const simSteps = future ? (k.simSteps ?? []) : [];
   const opDur = (op: Operation): number => {
     const st = analysis.ops[op.id];
-    let base = referenceBaseSec(st, op, project.methodology);
+    const kaizenPrev = computeOpKaizen(project, op, 'lrt', analysis, future);
+    const varMult = effectiveVariantMult(project, op.id, 'weighted');
+    let base = kaizenPrev.afterSec * varMult;
     if (rng && st && st.obs.length > 0) {
       const nonOut = st.obs.filter(x => !x.outlier);
       const pool = nonOut.length ? nonOut : st.obs;
       const pick = pool[Math.floor(rng() * pool.length)]!;
-      base = Math.max(0.05, pick.unitSec);
-    }
-    if (future) {
-      if (k.targetTimes[op.id] !== undefined) base = Math.max(0, k.targetTimes[op.id]!);
-      if (k.eliminateMuda && op.category === 'MUDA') base = 0;
-      const redPct = k.reductionPct?.[op.id] ?? 0;
-      if (redPct > 0 && (op.category === 'MUDA' || op.category === 'NNVA')) {
-        base = base * Math.max(0, 1 - redPct / 100);
-      }
+      const scale = kaizenPrev.beforeSec > 1e-6 ? kaizenPrev.afterSec / kaizenPrev.beforeSec : 1;
+      base = Math.max(0.05, pick.unitSec * scale * varMult);
     }
     if (excludeWaitingMuda && !(future && k.eliminateMuda)) {
       const waitSec = waitingMudaPerPieceSec(project, op, analysis);
@@ -246,13 +248,23 @@ function buildDesTopology(
   }
 
   const stations: StationModel[] = [];
+  const batchByStation = new Map<string, number>();
   for (const stId of activeStationIds) {
     const st = stationById.get(stId);
     const ops = opsByStation.get(stId) ?? [];
     const par = Math.max(1, topo.stationParallel[stId] ?? st?.parallelCount ?? 1);
     const rw = topo.stationReworkFactor[stId] ?? 1;
+    const rwPct = clamp((future ? k.simReworkRatePct?.[stId] : undefined) ?? st?.reworkRatePct ?? 0, 0, 50);
+    const reworkRate = rwPct / 100;
     const wm = topo.stationWorkMode[stId] ?? st?.workMode ?? 'single';
     const br = topo.stationBranchMap[stId];
+
+    // Detect Process-to-Discrete batch station (all cyclic ops on this station run as batch B > 1)
+    const batchOps = ops.filter(o => o.batchMode === 'batch' && (o.defaultBatchSize ?? 1) > 1);
+    const batchSize = batchOps.length > 0 && batchOps.length === ops.length
+      ? Math.max(1, Math.min(50, Math.round(batchOps[0]!.defaultBatchSize ?? 1)))
+      : 1;
+    batchByStation.set(stId, batchSize);
 
     let manualSec = 0;
     let machineSec = 0;
@@ -266,17 +278,31 @@ function buildDesTopology(
     }
     manualSec += simStepsByStation.get(stId) ?? 0;
 
-    // Scale by rework factor (divided by parallel count only when modeling capacity via multiple identical servers)
-    manualSec = manualSec * rw;
-    machineSec = machineSec * rw;
+    // For batch stations, each batch launch processes B pieces in B * unitSec
+    if (batchSize > 1) {
+      manualSec = manualSec * batchSize;
+      machineSec = machineSec * batchSize;
+    }
 
     const firstOp = ops[0];
     const moveOp = firstOp && future ? k.moves[firstOp.id] : undefined;
-    const oprId = (moveOp && !stationById.has(moveOp) ? moveOp : undefined)
+    const baseOprId = (moveOp && !stationById.has(moveOp) ? moveOp : undefined)
       || (firstOp ? primaryOperator(project, firstOp) : undefined)
       || simOpByStation.get(stId)
       || project.operators[0]?.id
       || `opr-${stId}`;
+
+    let oprId = baseOprId;
+    let operatorIds: string[] = [baseOprId];
+    if (wm === 'multi_manned') {
+      // Dedicated synchronized team resource for Bi-Face CPM station
+      oprId = `__mm:${stId}`;
+      operatorIds = [oprId];
+    } else if ((st?.sharedOperatorIds?.length ?? 0) >= 2) {
+      // Multi-operator pool for Bucket Brigades / Rabbit Chase
+      operatorIds = [...st!.sharedOperatorIds!];
+      oprId = operatorIds[0]!;
+    }
 
     stations.push({
       id: stId,
@@ -285,7 +311,10 @@ function buildDesTopology(
       manualSec: Math.max(0.05, manualSec),
       machineSec: Math.max(0, machineSec),
       operatorId: oprId,
+      operatorIds,
       reworkFactor: rw,
+      reworkRate,
+      batchSize,
       branchGroupId: br?.groupId,
       branchId: br?.branchId,
       branchKind: br?.kind,
@@ -293,17 +322,18 @@ function buildDesTopology(
     });
   }
 
-  // Build directed station graph from flowGroups + sequential order
+  // Build directed station graph from ordered topological blocks (single stations + FlowGroups in sequence order)
   const rawBuffers = resolveBuffersForDes(project, future);
   const findEdgeCapacity = (fromId: string, toId: string): number => {
     if (infiniteBuffers) return 9999;
+    const batchFloor = Math.max(batchByStation.get(fromId) ?? 1, batchByStation.get(toId) ?? 1);
     const match = rawBuffers.find(
       b =>
         (b.fromStationId === fromId && b.toStationId === toId) ||
         (b.afterOperationId && (opsByStation.get(fromId) ?? []).some(o => o.id === b.afterOperationId)),
     );
-    if (!match) return 1;
-    return Math.max(1, Math.round(match.maxCapacity || match.wipMax || match.wipAvg || 1));
+    if (!match) return Math.max(1, batchFloor);
+    return Math.max(batchFloor, Math.round(match.maxCapacity || match.wipMax || match.wipAvg || 1));
   };
 
   const edges: EdgeBuffer[] = [];
@@ -323,39 +353,52 @@ function buildDesTopology(
     });
   };
 
+  interface TopoBlock {
+    orderIdx: number;
+    heads: string[];
+    tails: string[];
+  }
+  const blocks: TopoBlock[] = [];
   const inGroupStations = new Set<string>();
+
   for (const fg of topo.flowGroups) {
+    const heads: string[] = [];
+    const tails: string[] = [];
+    let minIdx = Infinity;
     for (const br of fg.branches) {
       const brSts = br.stationIds.filter(id => activeStationIds.includes(id));
-      for (const id of brSts) inGroupStations.add(id);
+      if (!brSts.length) continue;
+      for (const id of brSts) {
+        inGroupStations.add(id);
+        const idx = activeStationIds.indexOf(id);
+        if (idx >= 0 && idx < minIdx) minIdx = idx;
+      }
       for (let i = 0; i < brSts.length - 1; i++) {
         addEdge(brSts[i]!, brSts[i + 1]!);
       }
+      heads.push(brSts[0]!);
+      tails.push(brSts[brSts.length - 1]!);
+    }
+    if (heads.length > 0) {
+      blocks.push({ orderIdx: minIdx, heads, tails });
     }
   }
 
-  // Connect pre-group -> branch heads, branch tails -> post-group, and remaining linear stations
-  const nonGroup = activeStationIds.filter(id => !inGroupStations.has(id));
-  if (topo.flowGroups.length > 0 && nonGroup.length > 0) {
-    // Use station order to link nonGroup before/after flowGroups
-    const firstGroupIdx = Math.min(...[...inGroupStations].map(id => activeStationIds.indexOf(id)));
-    const preGroup = nonGroup.filter(id => activeStationIds.indexOf(id) < firstGroupIdx);
-    const postGroup = nonGroup.filter(id => activeStationIds.indexOf(id) > firstGroupIdx);
-    for (let i = 0; i < preGroup.length - 1; i++) addEdge(preGroup[i]!, preGroup[i + 1]!);
-    for (let i = 0; i < postGroup.length - 1; i++) addEdge(postGroup[i]!, postGroup[i + 1]!);
-    const lastPre = preGroup[preGroup.length - 1];
-    const firstPost = postGroup[0];
-    for (const fg of topo.flowGroups) {
-      for (const br of fg.branches) {
-        const brSts = br.stationIds.filter(id => activeStationIds.includes(id));
-        if (!brSts.length) continue;
-        if (lastPre) addEdge(lastPre, brSts[0]!);
-        if (firstPost) addEdge(brSts[brSts.length - 1]!, firstPost);
-      }
+  for (let i = 0; i < activeStationIds.length; i++) {
+    const sid = activeStationIds[i]!;
+    if (!inGroupStations.has(sid)) {
+      blocks.push({ orderIdx: i, heads: [sid], tails: [sid] });
     }
-  } else if (topo.flowGroups.length === 0) {
-    for (let i = 0; i < activeStationIds.length - 1; i++) {
-      addEdge(activeStationIds[i]!, activeStationIds[i + 1]!);
+  }
+
+  blocks.sort((a, b) => a.orderIdx - b.orderIdx);
+  for (let i = 0; i < blocks.length - 1; i++) {
+    const cur = blocks[i]!;
+    const nxt = blocks[i + 1]!;
+    for (const t of cur.tails) {
+      for (const h of nxt.heads) {
+        addEdge(t, h);
+      }
     }
   }
 
@@ -416,6 +459,7 @@ function runSingleDes(
 
   interface PieceToken {
     id: number;
+    packId: number;
     enteredAt: number;
     completedAt?: number;
   }
@@ -425,6 +469,7 @@ function runSingleDes(
     busyUntil: number;
     phase: 'idle' | 'wait_op_start' | 'working_manual' | 'running_machine' | 'blocked';
     piece?: PieceToken;
+    batchPieces?: PieceToken[];
     phaseStart: number;
   }
   interface StationRuntime {
@@ -475,7 +520,7 @@ function runSingleDes(
     bufEmptyTime.set(e.id, 0);
   }
 
-  // Operator state
+  // Operator state (register all eligible operators, including multi-operator pools & Bi-Face teams)
   interface OpRuntime {
     id: string;
     label: string;
@@ -485,14 +530,16 @@ function runSingleDes(
   }
   const opMap = new Map<string, OpRuntime>();
   for (const s of built.stations) {
-    if (!opMap.has(s.operatorId)) {
-      const opObj = project.operators.find(o => o.id === s.operatorId);
-      opMap.set(s.operatorId, {
-        id: s.operatorId,
-        label: opObj ? (opObj.code || opObj.name) : s.operatorId,
-        busyUntil: 0,
-        queue: [],
-      });
+    for (const oid of s.operatorIds) {
+      if (!opMap.has(oid)) {
+        const opObj = project.operators.find(o => o.id === oid);
+        opMap.set(oid, {
+          id: oid,
+          label: opObj ? (opObj.code || opObj.name) : oid.startsWith('__mm:') ? `Bi-Face ${s.label}` : oid,
+          busyUntil: 0,
+          queue: [],
+        });
+      }
     }
   }
 
@@ -511,6 +558,11 @@ function runSingleDes(
   let events = 0;
   const completedTokens: PieceToken[] = [];
   const targetPieces = opts.horizonPieces;
+
+  // Exact pack-branch tracker for DLBP and_split conservation (packId -> active sub-stream count)
+  const packActiveBranches = new Map<number, number>();
+  // Deterministic deficit rework tracker per station (converges exact to 1/(1-r) visits/piece)
+  const reworkDeficit = new Map<string, number>();
 
   // Deterministic OR-routing deficit tracker per split station / entry
   const orDeficit = new Map<string, number>();
@@ -537,13 +589,13 @@ function runSingleDes(
   /**
    * True only when a multi-input station is a genuine AND-assembly synchronization point
    * (either marked and_assembly itself or fed by at least one and_assembly upstream branch).
-   * Stations where multiple or_parallel / parallel_lines branches merely merge return false.
+   * Stations where or_parallel / parallel_lines / and_split branches merely merge return false.
    */
   const isAndJoin = (stId: string): boolean => {
     const inB = inEdges.get(stId) ?? [];
     if (inB.length <= 1) return false;
     const st = stMap.get(stId);
-    if (isOrKind(st?.branchKind)) return false;
+    if (isOrKind(st?.branchKind) || st?.branchKind === 'and_split') return false;
     if (st?.branchKind === 'and_assembly') return true;
     return inB.some(e => stMap.get(e.fromStationId)?.branchKind === 'and_assembly');
   };
@@ -597,52 +649,84 @@ function runSingleDes(
     evQueue.sort((a, b) => a.at - b.at);
   };
 
+  const maxEntryBatch = Math.max(1, ...built.entryStationIds.map(eid => stMap.get(eid)?.batchSize ?? 1));
   const spawnPieceIfAllowed = () => {
     const entry = built.entryStationIds;
-    while (nextPieceId < targetPieces && (opts.conwipW <= 0 || inSystem < opts.conwipW)) {
-      if (opts.conwipW <= 0) {
+    const effectiveConwip = opts.conwipW > 0 ? Math.max(opts.conwipW, maxEntryBatch) : 0;
+    const maxInFlight = effectiveConwip > 0 ? effectiveConwip : Math.max(built.stations.length * 2, maxEntryBatch * 2, 8);
+    while (completedTotal < targetPieces && inSystem < maxInFlight) {
+      if (effectiveConwip <= 0) {
         const entryReady = entry.some(eid => {
           const r = rtMap.get(eid)!;
-          return r.inputQueue.length === 0 && r.servers.some(sv => sv.phase === 'idle');
+          const capNeed = Math.max(1, r.model.batchSize);
+          return r.inputQueue.length < capNeed && r.servers.some(sv => sv.phase === 'idle');
         });
         if (!entryReady) break;
       }
       const pid = nextPieceId++;
       inSystem += 1;
-      const tok: PieceToken = { id: pid, enteredAt: now };
+      const tok: PieceToken = { id: pid, packId: pid, enteredAt: now };
       const firstEntry = stMap.get(entry[0]!);
       if (entry.length > 1 && !isOrKind(firstEntry?.branchKind)) {
+        packActiveBranches.set(pid, entry.length);
         for (const eid of entry) rtMap.get(eid)!.inputQueue.push({ ...tok });
       } else if (entry.length > 1) {
+        packActiveBranches.set(pid, 1);
         const chosen = pickOrTarget('entry', entry.map(eid => ({ id: eid, share: stMap.get(eid)?.flowShare ?? 1 / entry.length })));
         rtMap.get(chosen)!.inputQueue.push(tok);
       } else {
+        packActiveBranches.set(pid, 1);
         rtMap.get(entry[0]!)!.inputQueue.push(tok);
       }
     }
+  };
+
+  const pickOperatorForStation = (rt: StationRuntime): OpRuntime => {
+    const pool = rt.model.operatorIds.map(id => opMap.get(id)!).filter(Boolean);
+    if (pool.length <= 1) return opMap.get(rt.model.operatorId)!;
+    // Bucket Brigades / Rabbit Chase: pick idle operator with shortest queue, preferring earliest free
+    let best = pool[0]!;
+    let bestScore = Infinity;
+    for (const op of pool) {
+      const score = Math.max(0, op.busyUntil - now) + op.queue.length * 1000;
+      if (score < bestScore) { bestScore = score; best = op; }
+    }
+    return best;
   };
 
   const tryStartStationServers = (stId: string) => {
     const rt = rtMap.get(stId)!;
     const inB = inEdges.get(stId) ?? [];
     const isAnd = isAndJoin(stId);
+    const batchNeed = Math.max(1, rt.model.batchSize);
     for (let si = 0; si < rt.servers.length; si++) {
       const sv = rt.servers[si]!;
       if (sv.phase !== 'idle') continue;
       let tok: PieceToken | undefined;
+      let batchList: PieceToken[] | undefined;
       if (isAnd) {
         const allReady = inB.every(e => (rt.joinQueues.get(e.id)?.length ?? 0) > 0);
         if (!allReady) break;
         const popped = inB.map(e => rt.joinQueues.get(e.id)!.shift()!);
         tok = popped.reduce((earliest, cur) => (cur.enteredAt < earliest.enteredAt ? cur : earliest), popped[0]!);
+        // Joining inB.length branches reduces active sub-streams of this pack by (inB.length - 1)
+        const curRem = packActiveBranches.get(tok.packId) ?? 1;
+        if (curRem > 1) packActiveBranches.set(tok.packId, Math.max(1, curRem - (inB.length - 1)));
+      } else if (batchNeed > 1) {
+        const canFlushTail = nextPieceId >= targetPieces && rt.inputQueue.length > 0 && rt.inputQueue.length < batchNeed;
+        if (rt.inputQueue.length < batchNeed && !canFlushTail) break;
+        const takeCount = Math.min(batchNeed, rt.inputQueue.length);
+        batchList = rt.inputQueue.splice(0, takeCount);
+        tok = batchList[0]!;
       } else {
         if (!rt.inputQueue.length) break;
         tok = rt.inputQueue.shift()!;
       }
       sv.phase = 'wait_op_start';
       sv.piece = tok;
+      sv.batchPieces = batchList;
       sv.phaseStart = now;
-      const op = opMap.get(rt.model.operatorId)!;
+      const op = pickOperatorForStation(rt);
       op.queue.push({ stationId: stId, serverIdx: si, piece: tok, requestedAt: now });
     }
   };
@@ -717,46 +801,79 @@ function runSingleDes(
     }
   };
 
+  const completeExitingToken = (tok: PieceToken) => {
+    const rem = (packActiveBranches.get(tok.packId) ?? 1) - 1;
+    if (rem > 0) {
+      packActiveBranches.set(tok.packId, rem);
+      return;
+    }
+    packActiveBranches.delete(tok.packId);
+    tok.completedAt = now;
+    inSystem = Math.max(0, inSystem - 1);
+    completedTotal += 1;
+    if (!warmupRecorded && completedTotal >= opts.warmupPieces) {
+      warmupRecorded = true;
+      warmupEndTime = now;
+    } else if (warmupRecorded) {
+      completedTokens.push(tok);
+    }
+  };
+
   const tryForwardServer = (stId: string, serverIdx: number) => {
     const rt = rtMap.get(stId)!;
     const sv = rt.servers[serverIdx]!;
     const tok = sv.piece;
     if (!tok) return;
+    const batchTokens = sv.batchPieces && sv.batchPieces.length > 0 ? sv.batchPieces : [tok];
+
+    // Deterministic deficit rework loop: r fraction of pieces loop back to this station's input queue
+    if (rt.model.reworkRate > 1e-6 && sv.phase !== 'blocked') {
+      const acc = (reworkDeficit.get(stId) ?? 0) + rt.model.reworkRate;
+      if (acc >= 1 - 1e-9) {
+        reworkDeficit.set(stId, acc - 1);
+        for (const bt of batchTokens) rt.inputQueue.unshift(bt);
+        sv.phase = 'idle';
+        sv.piece = undefined;
+        sv.batchPieces = undefined;
+        sv.phaseStart = now;
+        tryStartStationServers(stId);
+        return;
+      }
+      reworkDeficit.set(stId, acc);
+    }
+
     const outs = outEdges.get(stId) ?? [];
     if (!outs.length) {
-      // Exit station
-      tok.completedAt = now;
-      inSystem = Math.max(0, inSystem - 1);
-      completedTotal += 1;
-      rt.completedPieces += 1;
-      if (!warmupRecorded && completedTotal >= opts.warmupPieces) {
-        warmupRecorded = true;
-        warmupEndTime = now;
-      } else if (warmupRecorded) {
-        completedTokens.push(tok);
+      // Exit station (respects exact DLBP and_split pack conservation)
+      for (const bt of batchTokens) {
+        rt.completedPieces += 1;
+        completeExitingToken(bt);
       }
       sv.phase = 'idle';
       sv.piece = undefined;
+      sv.batchPieces = undefined;
       sv.phaseStart = now;
       return;
     }
 
-    // Route downstream
+    // Route downstream: OR-parallel / parallel_lines split
     if (outs.length > 1 && outs.every(e => isOrKind(stMap.get(e.toStationId)?.branchKind))) {
       const chosenEdgeId = pickOrTarget(
         stId,
         outs.map(e => ({ id: e.id, share: stMap.get(e.toStationId)?.flowShare ?? 1 / outs.length })),
       );
       const chosenEdge = outs.find(e => e.id === chosenEdgeId) ?? outs[0]!;
-      if (bufferCountForEdge(chosenEdge) >= chosenEdge.capacity) {
+      if (bufferCountForEdge(chosenEdge) + batchTokens.length > chosenEdge.capacity && bufferCountForEdge(chosenEdge) >= chosenEdge.capacity) {
         sv.phase = 'blocked';
         sv.phaseStart = now;
         return;
       }
-      rtMap.get(chosenEdge.toStationId)!.inputQueue.push(tok);
-      rt.completedPieces += 1;
+      const destRt = rtMap.get(chosenEdge.toStationId)!;
+      for (const bt of batchTokens) destRt.inputQueue.push(bt);
+      rt.completedPieces += batchTokens.length;
       sv.phase = 'idle';
       sv.piece = undefined;
+      sv.batchPieces = undefined;
       sv.phaseStart = now;
       tryStartStationServers(chosenEdge.toStationId);
       return;
@@ -769,15 +886,23 @@ function runSingleDes(
       sv.phaseStart = now;
       return;
     }
-    for (const e of outs) {
-      const dRt = rtMap.get(e.toStationId)!;
-      if (isAndJoin(e.toStationId)) dRt.joinQueues.get(e.id)!.push({ ...tok });
-      else dRt.inputQueue.push({ ...tok });
-      tryStartStationServers(e.toStationId);
+    for (const bt of batchTokens) {
+      // Fan-out across multiple non-OR outgoing edges (e.g. DLBP and_split): track extra active sub-streams per pack
+      if (outs.length > 1) {
+        const curRem = packActiveBranches.get(bt.packId) ?? 1;
+        packActiveBranches.set(bt.packId, curRem + (outs.length - 1));
+      }
+      for (const e of outs) {
+        const dRt = rtMap.get(e.toStationId)!;
+        if (isAndJoin(e.toStationId)) dRt.joinQueues.get(e.id)!.push({ ...bt });
+        else dRt.inputQueue.push({ ...bt });
+      }
     }
-    rt.completedPieces += 1;
+    for (const e of outs) tryStartStationServers(e.toStationId);
+    rt.completedPieces += batchTokens.length;
     sv.phase = 'idle';
     sv.piece = undefined;
+    sv.batchPieces = undefined;
     sv.phaseStart = now;
   };
 
@@ -868,8 +993,10 @@ function runSingleDes(
   const throughputPerHour = throughputPerSec * 3600;
   const effectiveCycleSec = steadyPieces > 0 ? steadyDuration / steadyPieces : 0;
 
-  const avgLeadTimeSec = completedTokens.length > 0
-    ? completedTokens.reduce((s, t) => s + ((t.completedAt ?? now) - t.enteredAt), 0) / completedTokens.length
+  const steadyEnteredTokens = completedTokens.filter(t => t.enteredAt >= warmupEndTime);
+  const ltPool = steadyEnteredTokens.length >= 5 ? steadyEnteredTokens : completedTokens;
+  const avgLeadTimeSec = ltPool.length > 0
+    ? ltPool.reduce((s, t) => s + ((t.completedAt ?? now) - t.enteredAt), 0) / ltPool.length
     : 0;
   const bufWipAvgSum = [...bufWipArea.values()].reduce((s, a) => s + a / steadyDuration, 0);
   const workingWipAvg = [...rtMap.values()].reduce(
@@ -961,8 +1088,21 @@ export function simulateLineDes(
   const bootstrapEligible = minSampleSize >= 8;
   const requestedMode = opts.mode ?? 'deterministic';
 
-  const warmupPieces = opts.warmupPieces ?? (requestedMode === 'bootstrap' && bootstrapEligible ? 20 : 6);
-  const horizonPieces = opts.horizonPieces ?? (warmupPieces + 24);
+  const maxBatch = Math.max(
+    1,
+    ...project.operations
+      .filter(o => o.scope === 'cyclic' && o.batchMode === 'batch')
+      .map(o => Math.min(50, Math.round(o.defaultBatchSize ?? 1))),
+  );
+  const stCount = Math.max(1, project.stations.length);
+  const defaultWarmup = requestedMode === 'bootstrap' && bootstrapEligible
+    ? Math.max(15, maxBatch * 2)
+    : Math.max(15, Math.min(40, Math.max(stCount * 2, conwipW * 2, maxBatch * 2)));
+  const defaultSteady = requestedMode === 'bootstrap' && bootstrapEligible
+    ? Math.max(40, maxBatch * 4)
+    : Math.max(80, Math.min(180, Math.max(conwipW * 6, maxBatch * 8)));
+  const warmupPieces = opts.warmupPieces ?? defaultWarmup;
+  const horizonPieces = opts.horizonPieces ?? (warmupPieces + defaultSteady);
 
   const det = runSingleDes(project, future, analysis, {
     horizonPieces,

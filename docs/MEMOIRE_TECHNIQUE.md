@@ -548,9 +548,10 @@ t_walk/piece (s) = d_total/piece / walkingSpeedMps
 
 **Key formulas:**
 ```text
-waitSec_j = WIP_eff_j × (P / α_b)   (Branch-weighted Little’s Law: Hopp & Spearman, 2008)
-LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )
+waitSec_j = max( WIP_eff_j × (P / α_b), (B_transfer − 1) × (P / α_b) )   (Branch-weighted Little’s Law + batch formation floor: Hopp & Spearman, 2008)
+LeadTime = max_{path π} ( Σ_{b ∈ π} b.total + Σ_{j ∈ π} waitSec_j )   (incorporating multi-machine masking, Bi-Face CPM, T0 ×N, and 1/(1−r) rework)
 PCE (%) = min(100, (VA_critical_path / LeadTime) × 100)
+DES Lite 15/15: sequential topological blocks (OR / Twin // / AND Kitting / DLBP and_split with strict pack conservation), real batching B tokens, and deterministic deficit rework loop r (Little Δ < 3%)
 ```
 
 **Worked example — Two converging streams (Main S1 + Sub-Assy S3 → Merge S2):**

@@ -130,7 +130,7 @@ export function buildDemoGigaH(): Project {
     {
       id: 'h-fg-dlbp',
       name: 'Arbre Désassemblage Divergent (DLBP 3 Flux)',
-      kind: 'and_assembly',
+      kind: 'and_split',
       branches: [
         { id: 'h-fb-mod', name: 'Flux 1 · Modules', stationIds: ['h-st4', 'h-st5'], qtyPerUnit: 1 },
         { id: 'h-fb-bms', name: 'Flux 2 · BMS', stationIds: ['h-st6', 'h-st7'], qtyPerUnit: 1 },
@@ -245,7 +245,6 @@ export function buildDemoGigaH(): Project {
       active: true,
       simWorkMode: { 'h-st2': 'multi_manned', 'h-st3': 'multi_manned' },
       simFlowGroups,
-      simRoutingShare: { 'h-op-27': 0.3, 'h-op-28': 0.3, 'h-op-29': 0.3 },
       maskedOverrides: {
         'h-op-03': { machineOpId: 'h-op-02', ratio: 1 },
         'h-op-04': { machineOpId: 'h-op-02', ratio: 1 },

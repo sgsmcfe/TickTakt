@@ -341,7 +341,7 @@ export interface FlowBranch {
 export interface FlowGroup {
   id: string;
   name: string;
-  kind: 'or_parallel' | 'and_assembly' | 'parallel_lines';
+  kind: 'or_parallel' | 'and_assembly' | 'and_split' | 'parallel_lines';
   branches: FlowBranch[];
   coupling?: 'async' | 'sync';
   includeWalkInSwct?: boolean;

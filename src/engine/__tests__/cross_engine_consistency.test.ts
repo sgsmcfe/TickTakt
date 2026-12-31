@@ -90,7 +90,7 @@ describe('Cross-Engine Consistency (Yamazumi, SWCT Gantt, PERT, VSM, PDCA)', () 
         }
       }
     }
-    const yamCur = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, variantMode: 'off' }, a);
+    const yamCur = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a);
     const yamStFut = computeYamazumi(p, { view: 'station', metric: 'lrt', includeOffCycle: true, future: true }, a);
     const pdca = evaluatePdcaPortfolio(p, a);
     expect(pdca.bottleneckBeforeSec).toBeCloseTo(yamCur.kpis.bottleneckSec, 4);
