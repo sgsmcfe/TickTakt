@@ -13,6 +13,7 @@ export function GanttView() {
   const [group, setGroup] = useState<GanttGroup>('operator');
   const [swGroup, setSwGroup] = useState<'operator' | 'station'>('operator');
   const [selectedVideoId, setVideoId] = useState('__all');
+  const [operatorFilter, setOperatorFilter] = useState('__all');
   const [showEmpty, setShowEmpty] = useState(true);
   const videoId = selectedVideoId === '__all' || project.videos.some(v => v.id === selectedVideoId)
     ? selectedVideoId
@@ -33,19 +34,22 @@ export function GanttView() {
   const maxT = Math.max(10, ...obsLanes.map(l => l.spanEnd));
   const from = isFull ? 0 : Math.min(win.from, Math.max(0, maxT - 5));
   const to = isFull ? maxT : Math.min(maxT, from + Math.max(5, win.len));
-  const lanesA: GLane[] = obsLanes.map(l => {
-    const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
-    return {
-      key: l.key, label: l.label, rows: l.rows, suffix: l.untimed ? '0 obs (untimed)' : `${util.toFixed(0)}% busy`,
-      bars: l.items.map(i => ({
-        id: i.id, start: i.start, end: i.end, row: i.row,
-        label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}`,
-        dashed: i.machine || i.masked,
-        color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
-        onClick: () => store.openOpClips(i.operationId, { filter: 'all', initialObsId: i.id }),
-      })),
-    };
-  });
+  const lanesA: GLane[] = obsLanes
+    .map(l => {
+      const items = operatorFilter === '__all' ? l.items : l.items.filter(i => i.operatorId === operatorFilter);
+      const util = l.spanEnd > l.spanStart ? (l.busySec / (l.spanEnd - l.spanStart)) * 100 : 0;
+      return {
+        key: l.key, label: l.label, rows: l.rows, suffix: l.untimed ? '0 obs (untimed)' : `${util.toFixed(0)}% busy`,
+        bars: items.map(i => ({
+          id: i.id, start: i.start, end: i.end, row: i.row,
+          label: `${opName(i.operationId)}${i.masked ? ' (masked)' : ''}`,
+          dashed: i.machine || i.masked,
+          color: group === 'station' ? opColor(i.operatorId) : CAT_COLOR[i.scope === 'off_cycle' ? 'OFFCYCLE' : i.category] ?? '#888',
+          onClick: () => store.openOpClips(i.operationId, { filter: 'all', initialObsId: i.id }),
+        })),
+      };
+    })
+    .filter(l => operatorFilter === '__all' || l.bars.length > 0);
   const lanesB: GLane[] = sw.lanes.map(l => {
     const rawBars: (GLane['bars'][number] & { row: number })[] = [
       ...l.items.flatMap(i => {
@@ -80,7 +84,11 @@ export function GanttView() {
   const swDelta = swCurMaxCycle - swMaxCycle;
   return (
     <div id="view-gantt">
-      {pageTitle(`Gantt & Standard Work Combination Table${sim ? ' (Simulation)' : ''}`, 'Observed real-time sequence (A) and standard cycle built from LRT with 1st/2nd cycle regime (B)', 'gantt')}
+      {pageTitle(
+        `${ui.prefs.lang === 'fr' ? 'Gantt & Table de Travail Standard (SWCT)' : 'Gantt & Standard Work Combination Table'}${sim ? ' (Simulation)' : ''}`,
+        ui.prefs.lang === 'fr' ? 'Séquence chronologique observée (A) et cycle standard reconstruit depuis le LRT avec régime 1er/2e+ cycle (B)' : 'Observed real-time sequence (A) and standard cycle built from LRT with 1st/2nd cycle regime (B)',
+        'gantt',
+      )}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(sw.taktSec)} />
         <Kpi label={sim ? 'Longest cycle (Simulation)' : 'Longest standard cycle'} value={fmt(swMaxCycle)} tone={swMaxCycle > sw.taktSec && sw.taktSec > 0 ? 'bad' : 'good'} sub={sim && Math.abs(swDelta) > 0.05 ? `Measured ${fmt(swCurMaxCycle)} (${swDelta > 0 ? '−' : '+'}${fmt(Math.abs(swDelta))})` : undefined} />
@@ -92,6 +100,12 @@ export function GanttView() {
           <option value="__all">All videos &amp; sessions ({project.videos.length})</option>
           {project.videos.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
         </select>
+        {project.operators.length > 0 ? (
+          <select id="sel-gantt-operator" aria-label={ui.prefs.lang === 'fr' ? 'Filtrer par opérateur' : 'Filter by operator'} value={operatorFilter} onChange={e => setOperatorFilter(e.target.value)}>
+            <option value="__all">{ui.prefs.lang === 'fr' ? 'Tous opérateurs' : 'All operators'} ({project.operators.length})</option>
+            {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
+          </select>
+        ) : null}
         <Seg label="Gantt grouping" value={group} onChange={setGroup} options={[{ v: 'operator', l: 'Operator' }, { v: 'station', l: 'Station' }, { v: 'operation', l: 'All Operations' }, { v: 'combined', l: 'Op@St' }]} />
         <Check id="chk-gantt-empty" checked={showEmpty} onChange={setShowEmpty} label="Untimed" />
         <NumField label="From" min={0} value={isFull ? 0 : win.from} onChange={v => { setIsFull(false); setWin(prev => ({ ...prev, from: v })); }} width={82} />

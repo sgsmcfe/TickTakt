@@ -24,6 +24,9 @@ export function FileMenu() {
   const wasOpen = useRef(false);
   const lang = ui.prefs.lang ?? 'en';
   const tplDialogRef = useNativeDialog(tplOpen, () => setTplOpen(false));
+  const [nameDialogMode, setNameDialogMode] = useState<'new' | 'dup' | null>(null);
+  const [nameDialogVal, setNameDialogVal] = useState('');
+  const nameDialogRef = useNativeDialog(nameDialogMode !== null, () => setNameDialogMode(null));
 
   useEffect(() => {
     if (open) {
@@ -130,8 +133,8 @@ export function FileMenu() {
             className="btn sm ghost file-menu-item"
             onClick={() => {
               setOpen(false);
-              const n = prompt(tr(lang, 'file.promptNew'), 'New Study');
-              if (n !== null) void store.newProject(n);
+              setNameDialogVal(lang === 'fr' ? 'Nouvelle étude' : 'New Study');
+              setNameDialogMode('new');
             }}
           >
             <span className="file-menu-ico"><Icon name="edit" size={13} /></span>
@@ -152,8 +155,13 @@ export function FileMenu() {
                 setOpen(false);
               }}
             >
-              {ui.projects.some(p => p.id === project.id) ? null : <option value={project.id}>{project.name}</option>}
-              {ui.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {ui.projects.some(p => p.id === project.id) ? null : <option value={project.id}>{project.id.startsWith('demo-') ? `[DEMO] ${project.name}` : project.name}</option>}
+              {ui.projects.filter(p => !p.id.startsWith('demo-')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {ui.projects.some(p => p.id.startsWith('demo-')) ? (
+                <optgroup label={lang === 'fr' ? 'Démos' : 'Demos'}>
+                  {ui.projects.filter(p => p.id.startsWith('demo-')).map(p => <option key={p.id} value={p.id}>[DEMO] {p.name}</option>)}
+                </optgroup>
+              ) : null}
             </select>
           </div>
 
@@ -175,8 +183,8 @@ export function FileMenu() {
             className="btn sm ghost file-menu-item"
             onClick={() => {
               setOpen(false);
-              const n = prompt(tr(lang, 'file.promptDup'), `${project.name} (Copie)`);
-              if (n !== null) void store.duplicateProject(n);
+              setNameDialogVal(`${project.name} (${lang === 'fr' ? 'Copie' : 'Copy'})`);
+              setNameDialogMode('dup');
             }}
           >
             <span className="file-menu-ico"><Icon name="box" size={13} /></span>
@@ -396,6 +404,45 @@ export function FileMenu() {
             </button>
           </div>
         </div>
+      </dialog>
+      <dialog ref={nameDialogRef} id="study-name-dialog" aria-label={nameDialogMode === 'dup' ? tr(lang, 'file.duplicate') : tr(lang, 'file.new')} style={{ maxWidth: 400, width: '92vw', padding: 16, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', background: 'var(--panel)', color: 'var(--text)' }}>
+        <form
+          className="col"
+          style={{ gap: 12 }}
+          onSubmit={e => {
+            e.preventDefault();
+            const mode = nameDialogMode;
+            const trimmed = nameDialogVal.trim();
+            setNameDialogMode(null);
+            if (!trimmed) return;
+            if (mode === 'dup') void store.duplicateProject(trimmed);
+            else if (mode === 'new') void store.newProject(trimmed);
+          }}
+        >
+          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>{nameDialogMode === 'dup' ? tr(lang, 'file.duplicate') : tr(lang, 'file.new')}</h3>
+            <button type="button" className="btn sm ghost" aria-label={lang === 'fr' ? 'Fermer' : 'Close'} onClick={() => setNameDialogMode(null)}>✕</button>
+          </div>
+          <label className="field">
+            {nameDialogMode === 'dup' ? tr(lang, 'file.promptDup') : tr(lang, 'file.promptNew')}
+            <input
+              id="in-study-name-dialog"
+              type="text"
+              autoFocus
+              aria-label={lang === 'fr' ? 'Nom de l’étude' : 'Study name'}
+              value={nameDialogVal}
+              onChange={e => setNameDialogVal(e.target.value)}
+            />
+          </label>
+          <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" id="btn-cancel-study-name" className="btn sm" onClick={() => setNameDialogMode(null)}>
+              {lang === 'fr' ? 'Annuler' : 'Cancel'}
+            </button>
+            <button type="submit" id="btn-confirm-study-name" className="btn sm primary">
+              {lang === 'fr' ? 'Valider' : 'Confirm'}
+            </button>
+          </div>
+        </form>
       </dialog>
     </div>
   );

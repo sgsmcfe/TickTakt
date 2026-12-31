@@ -11,7 +11,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
   it('runs Yamazumi Future State simulation with Water Spider, % reduction, 2-operator split, and interactive PDCA', () => {
     const { store, container } = mountApp();
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(screen.getByText('Kaizen Future State'));
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     expect(container.querySelector('#kaizen-panel')).not.toBeNull();
     expect(container.querySelector('#pdca-panel')).not.toBeNull();
 

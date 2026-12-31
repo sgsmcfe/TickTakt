@@ -305,7 +305,7 @@ export function SettingsDrawer({
                 {hasFolderApi ? (
                   <div className="col" style={{ gap: 6 }}>
                     <p className="small muted" style={{ margin: 0 }}>
-                      {tr(lang, 'set.folder')}: <b>{as.folder || tr(lang, 'set.none')}</b> (<span className="mono">{projectFileName(project)}</span>)
+                      {tr(lang, 'set.folder')} ({lang === 'fr' ? 'copie miroir facultative' : 'optional disk mirror'}): <b>{as.folder || tr(lang, 'set.none')}</b> (<span className="mono">{projectFileName(project)}</span>)
                     </p>
                     <div className="row wrap" style={{ gap: 6 }}>
                       <button type="button" className="btn sm" id="btn-choose-folder" onClick={() => void store.chooseAutosaveFolder()}>

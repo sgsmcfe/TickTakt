@@ -187,7 +187,13 @@ export function CaptureControlsInline() {
           aria-pressed={ui.autoPause}
           style={{ flexShrink: 0 }}
           onClick={() => store.setUiFlag({ autoPause: !ui.autoPause })}
-          data-tip="Auto-Pause: pause video playback automatically when a capture stops"
+          data-tip={isLive
+            ? (lang === 'fr'
+              ? 'Auto-Pause (Live) : met le chrono en pause à chaque ■ Stop. Désactivez pour enchaîner en continu.'
+              : 'Auto-Pause (Live): pauses the stopwatch on every ■ Stop. Turn off for continuous multi-cycle timing.')
+            : (lang === 'fr'
+              ? 'Auto-Pause : met la vidéo en pause automatiquement à chaque arrêt de prise'
+              : 'Auto-Pause: pause video playback automatically when a capture stops')}
         >
           {ui.autoPause ? tr(lang, 'p1.cap.autoPauseOn') : tr(lang, 'p1.cap.autoPauseOff')}
         </button>

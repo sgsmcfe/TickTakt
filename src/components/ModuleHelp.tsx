@@ -125,6 +125,14 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
               <div className="help-modal-body">
                 {tab === 'method' ? (
                   <div className="help-section-stack" id="panel-help-method" role="tabpanel" aria-labelledby="tab-help-method">
+                    <section className="help-block" style={{ background: 'var(--panel-2)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px' }}>
+                      <h3>{lang === 'fr' ? 'Pourquoi ce module ?' : 'Why this module?'}</h3>
+                      <div className="col" style={{ gap: 4, fontSize: 12.5 }}>
+                        <div><b>{lang === 'fr' ? 'À quoi ça sert :' : 'What it’s for:'}</b> {renderHelpInline(loc.why)}</div>
+                        <div><b>{lang === 'fr' ? 'Que lire :' : 'What to read:'}</b> {renderHelpInline(loc.dataFlow)}</div>
+                        <div><b>{lang === 'fr' ? 'Que faire ensuite :' : 'What to do next:'}</b> {renderHelpInline(loc.howToUse[0] ?? '')}</div>
+                      </div>
+                    </section>
                     <section className="help-block help-howto">
                       <h3>{lang === 'fr' ? 'Guide clic par clic' : 'How to use this module properly'}</h3>
                       <ol className="help-howto-steps" role="list">
@@ -149,18 +157,21 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                         </dl>
                       </section>
                     ) : null}
-                    <section className="help-block">
-                      <h3>{lang === 'fr' ? 'Pourquoi ce module ?' : 'Why this module?'}</h3>
-                      <p>{renderHelpInline(loc.why)}</p>
-                    </section>
-                    <section className="help-block">
-                      <h3>{lang === 'fr' ? 'Pourquoi ce choix méthodologique ?' : 'Why this methodological choice?'}</h3>
-                      <p>{renderHelpInline(loc.whyThisWay)}</p>
-                    </section>
-                    <section className="help-block help-dataflow">
-                      <h3>{lang === 'fr' ? 'Flux de données inter-modules' : 'Cross-module data flow'}</h3>
-                      <p>{renderHelpInline(loc.dataFlow)}</p>
-                    </section>
+                    <details className="help-block" style={{ paddingTop: 4 }}>
+                      <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+                        {lang === 'fr' ? 'Détails méthodologiques avancés & flux de données' : 'Advanced methodology & data flow details'}
+                      </summary>
+                      <div className="col" style={{ gap: 10, marginTop: 8 }}>
+                        <section className="help-block">
+                          <h3>{lang === 'fr' ? 'Pourquoi ce choix méthodologique ?' : 'Why this methodological choice?'}</h3>
+                          <p>{renderHelpInline(loc.whyThisWay)}</p>
+                        </section>
+                        <section className="help-block help-dataflow">
+                          <h3>{lang === 'fr' ? 'Flux de données inter-modules' : 'Cross-module data flow'}</h3>
+                          <p>{renderHelpInline(loc.dataFlow)}</p>
+                        </section>
+                      </div>
+                    </details>
                   </div>
                 ) : null}
 

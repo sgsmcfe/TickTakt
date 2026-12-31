@@ -248,4 +248,29 @@ describe('Master PDCA Engine, Off-Cycle Sec Fix & Cross-Module Attribution', () 
     // 4. Demo B Consolidated Financial ROI remains strictly invariant at 78,033 EUR/yr
     expect(Math.round(evaluatePdcaPortfolio(buildDemoProjectB()).totalAnnualSavings)).toBe(78033);
   });
+
+  it('C1: reports consistent machine-included bottleneck (4.7 s) while keeping operatorBottleneckSec (1.9 s) distinct', () => {
+    const base = proj();
+    const st = { id: 'st1', name: 'ST1', code: 'ST1', color: '#2563eb', order: 0 };
+    const opr = { id: 'op1', name: 'OP1', code: 'OP1', color: '#2563eb', role: 'line' as const, stationId: 'st1' };
+    const opVa = op('o1', 0, { name: 'Manual', code: 'O1', scope: 'cyclic', category: 'VA', defaultStationId: 'st1', defaultOperatorId: 'op1' });
+    const opMach = op('o2', 1, { name: 'Machine', code: 'O2', scope: 'cyclic', category: 'MACHINE', defaultStationId: 'st1', defaultOperatorId: 'op1' });
+    const p = {
+      ...base,
+      stations: [st],
+      operators: [opr],
+      operations: [opVa, opMach],
+      videos: [{ id: 'v1', name: 'Live', durationSec: 0, fileName: 'live-session', isSyntheticDemo: false, isLiveStopwatch: true }],
+      observations: [
+        obs('obs1', 'o1', 'op1', 0, 1.9, { stationId: 'st1', videoId: 'v1' }),
+        obs('obs2', 'o2', 'op1', 1.9, 4.7, { stationId: 'st1', videoId: 'v1' }),
+      ],
+    };
+    const yamMach = computeYamazumi(p, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true });
+    expect(yamMach.kpis.bottleneckSec).toBeCloseTo(4.7, 2);
+    expect(yamMach.kpis.operatorBottleneckSec).toBeCloseTo(1.9, 2);
+    const port = evaluatePdcaPortfolio(p);
+    expect(port.bottleneckWithMachineBeforeSec).toBeCloseTo(4.7, 2);
+    expect(port.bottleneckBeforeSec).toBeCloseTo(1.9, 2);
+  });
 });

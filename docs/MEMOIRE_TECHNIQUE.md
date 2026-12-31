@@ -413,16 +413,16 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 
 **Why this module?** A Yamazumi chart stacks work content (VA, NNVA, Muda, Machine, Off-cycle) by operator or station against Takt Time to expose bottlenecks, overburden (Muri), and unevenness (Mura) at a glance (Liker, 2004; Rother & Shook, 1999).
 
-**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks (`maskedByMachineOpIds`) cascade in order across selected machine windows (M1 then M2 before overflowing), and a `MACHINE` operation can run in parallel inside another `MACHINE` (`max(M1, M2)` physical clock, without doubling manual masking capacity) (Ohno, 1988; Monden, 2011): remaining machine time displays as **Attente machine**, and only manual excess stacks above. In **LRT + Variation** mode, variation from masked operations (proportional to masking ratio) is removed from the top-of-bar stack, grouped inside the machine window (absorbing idle machine wait first), and any surplus overflows as a hatched variation block right above that machine block. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
+**Why this methodological choice?** In steady state (2nd piece onwards), masked manual tasks cascade in order across selected machine windows (M1 then M2 before overflowing), and a machine operation can run in parallel inside another machine (`max(M1, M2)` physical clock, without doubling manual masking capacity) (Ohno, 1988; Monden, 2011): remaining machine time displays as machine wait, and only manual excess stacks above. In **LRT + Variation** mode, variation from masked operations (proportional to masking ratio) is removed from the top-of-bar stack, grouped inside the machine window (absorbing idle machine wait first), and any surplus overflows as a hatched variation block right above that machine block. Auto-balancing uses **Ranked Positional Weight (RPW)** (Helgeson & Birnie, 1961) honoring PERT precedences, fixed monuments, and existing **Water Spider** delegations.
 
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
 
 **How to use this module properly:**
 1. Select grouping (By Operator / By Station), cycle regime ("1st cycle" cold-start without masking vs "2nd+ steady" with active masking), and metric (LRT, LRT + Variation, Mean, Max).
-2. On OR-parallel lines, switch between `Base pièce` (piece-weighted load vs line Takt) and `Cycle branche` (local branch cycle vs stepped `Takt / flowShare` line). Multi-manned Bi-Face stations render side-by-side (`st::op`) bars with CPM sync wait.
-3. Enable Simulation mode (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in `#table-kaizen-moves` (frozen `#` and `Operation` columns), or run RPW Auto-Balance / Shared Baton Zones.
-4. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in `#table-ergo-ops`, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
-5. Route periodic/logistics tasks to a Water Spider (ws-*), then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
+2. On OR-parallel lines, switch between piece-weighted load vs line Takt and local branch cycle vs stepped Takt. Multi-manned Bi-Face stations render side-by-side operator bars with CPM sync wait.
+3. Enable Simulation mode in the header (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in the Kaizen table, or run RPW Auto-Balance / Shared Baton Zones.
+4. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in the Ergonomic Exposure table, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
+5. Route periodic/logistics tasks to a Water Spider, then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
 
 **Key formulas:**
 ```text

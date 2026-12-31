@@ -68,7 +68,7 @@ const BASIS_LABELS: Record<ReferenceTimeBasis, string> = {
 };
 
 export function MethodologySettingsView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis();
   const fmt = useFmt();
 
@@ -110,7 +110,7 @@ export function MethodologySettingsView() {
 
   // Live project previews across all engines
   const takt = useMemo(() => computeTakt(project.takt), [project.takt]);
-  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: project.kaizen.active }, a), [project, a]);
+  const yam = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true, cycleRegime: ui.cycleRegime, future: project.kaizen.active }, a), [project, ui.cycleRegime, a]);
   const cap = useMemo(() => computeCapacity(project.takt, yam.kpis.bottleneckSec, { meetsPct: m.capacityMeetsPct, nearPct: m.capacityNearPct }), [project.takt, yam, m]);
   const vsm = useMemo(() => computeVsm(project, m.vsmDefaultPace, a, { future: project.kaizen.active }), [project, m.vsmDefaultPace, a]);
   const spag = useMemo(() => computeSpaghetti(project, { route: 'astar', includeOffCycle: true, future: project.kaizen.active }, a), [project, a]);

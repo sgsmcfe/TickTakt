@@ -92,7 +92,7 @@ export function compareStudies(
   const baseFut = opts?.baseFuture ?? false;
   const tgtFut = opts?.targetFuture ?? target.kaizen.active;
   const includeOffCycle = opts?.includeOffCycle ?? true;
-  const showMachine = opts?.showMachine;
+  const showMachine = opts?.showMachine ?? true;
   const y0 = computeYamazumi(base, { view: 'operator', metric: 'lrt', includeOffCycle, showMachine, future: baseFut }, a0);
   const y1 = computeYamazumi(target, { view: 'operator', metric: 'lrt', includeOffCycle, showMachine, future: tgtFut }, a1);
   const sp0 = computeSpaghetti(base, { route: 'astar', includeOffCycle, future: baseFut }, a0);

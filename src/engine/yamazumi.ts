@@ -92,7 +92,7 @@ export interface YamBar {
   multiMannedStationId?: string;
 }
 export interface YamKpis {
-  bottleneckSec: number; bottleneckKey?: string; sumLoad: number; lbePct: number; headcountRaw: number; headcount: number;
+  bottleneckSec: number; operatorBottleneckSec?: number; bottleneckKey?: string; sumLoad: number; lbePct: number; headcountRaw: number; headcount: number;
   vaPct: number; offCyclePct: number; savingsSec: number; taktSec: number; barsOverTakt: number;
   effectiveBottleneckSec?: number; bottleneckLabel?: string; bottleneckKind?: BottleneckKind;
 }
@@ -720,6 +720,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
     && (topo.flowGroups.length > 0 || topo.conwipPallets !== undefined || multiMannedSplitStations.size > 0)
     && !(opts.view === 'station' && topo.bottleneckKind === 'shared_operator');
   const reportedBottleneck = useTopoBottleneck && topo.effectiveBottleneckSec > EPS ? Math.max(topo.effectiveBottleneckSec, bottleneck?.total ?? 0) : (bottleneck?.total ?? 0);
+  const operatorBottleneckSec = core.reduce((m, b) => Math.max(m, b.manual + b.variation + (b.maskedVariationOverflow ?? 0)), 0);
   const barsOver = taktSec > 0 ? core.filter(b => {
     const refTakt = opts.branchBasis === 'local' && b.localTaktSec ? b.localTaktSec : taktSec;
     return b.total > refTakt + EPS;
@@ -727,7 +728,7 @@ export function computeYamazumi(project: Project, opts: YamOptions, analysis: An
   return {
     bars: list,
     kpis: {
-      bottleneckSec: reportedBottleneck, bottleneckKey: bottleneck?.key, sumLoad, lbePct: Math.min(100, lbe),
+      bottleneckSec: reportedBottleneck, operatorBottleneckSec, bottleneckKey: bottleneck?.key, sumLoad, lbePct: Math.min(100, lbe),
       headcountRaw: headRaw, headcount: Math.max(0, Math.ceil(headRaw - 1e-9)),
       vaPct: baseAll > 0 ? (list.reduce((s, b) => s + b.va, 0) / baseAll) * 100 : 0,
       offCyclePct: baseAll > 0 ? (list.reduce((s, b) => s + b.offCycle, 0) / baseAll) * 100 : 0,

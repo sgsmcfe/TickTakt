@@ -191,9 +191,10 @@ try {
   // =========================================================================
   await runUseCase('UC01', 'Full Video Time Study (Real WebM Upload, Auto-Chain, Muda, Undo/Redo, Persist)', async ({ page, step, setPrompt }) => {
     await step(1, 'Create new clean study', async () => {
-      setPrompt('EV Cell Welding Study');
       await page.click('#btn-topbar-file');
       await page.click('#btn-new-project');
+      await page.fill('#in-study-name-dialog', 'EV Cell Welding Study');
+      await page.click('#btn-confirm-study-name');
       await page.waitForFunction(() => window.__timestudy.state.project.name === 'EV Cell Welding Study');
     });
 
@@ -355,9 +356,10 @@ try {
   // =========================================================================
   await runUseCase('UC02', 'Standalone Live Stopwatch (0 Videos) & Restored Live Multi-Track Gantt', async ({ page, step, setPrompt }) => {
     await step(1, 'Create clean empty study with 0 uploaded videos', async () => {
-      setPrompt('Gemba Live Study Zero Video');
       await page.click('#btn-topbar-file');
       await page.click('#btn-new-project');
+      await page.fill('#in-study-name-dialog', 'Gemba Live Study Zero Video');
+      await page.click('#btn-confirm-study-name');
       await page.waitForFunction(() => window.__timestudy.state.project.name === 'Gemba Live Study Zero Video');
       const vLen = await page.evaluate(() => window.__timestudy.state.project.videos.length);
       assert(vLen === 0, `Expected 0 videos initially, got ${vLen}`);
@@ -924,7 +926,7 @@ try {
     });
 
     await step(5, 'Toggle Kaizen Future State simulation workspace', async () => {
-      await page.getByText('Kaizen Future State').click();
+      await page.click('#btn-mode-simulation');
       await page.waitForSelector('#kaizen-panel');
     });
 

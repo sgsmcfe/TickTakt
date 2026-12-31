@@ -65,18 +65,18 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         tabGuide: '2. Parcours & Raccourcis',
         newStudy: 'Nouvelle étude vidéo',
         newStudyDesc: 'Importer une ou plusieurs vidéos et chronométrer au clavier (A–Z).',
-        live: 'Chrono Live (0-vidéo)',
-        liveDesc: 'Mesure directe sur le Gemba avec Gantt multi-pistes temps réel.',
+        live: 'Nouvelle étude — chrono sans vidéo',
+        liveDesc: 'Crée une étude vierge et lance le chrono Gemba avec Gantt temps réel.',
         openFile: 'Ouvrir .json / .xlsx',
         openFileDesc: 'Reprendre une étude sauvegardée ou une matrice d’opérations.',
         demos: 'Démos industrielles',
         demoA: 'Démo A · E-Drive 800V',
         demoB: 'Démo B · Assemblage',
         demoC: 'Démo C · EV-Pack 400V',
-        recent: 'Études récentes (navigateur)',
-        noRecent: 'Aucune étude enregistrée localement.',
-        folderTitle: 'Synchronisation dossier local',
-        folderReady: ui.autosave.folder ? `Dossier actif : ${ui.autosave.folder}` : 'Écriture automatique .ticktakt.json sur un dossier disque.',
+        recent: 'Études locales récentes (navigateur)',
+        noRecent: 'Aucune étude locale enregistrée.',
+        folderTitle: 'Synchronisation dossier local (miroir facultatif)',
+        folderReady: ui.autosave.folder ? `Dossier miroir actif : ${ui.autosave.folder}` : 'Votre étude est déjà enregistrée automatiquement dans ce navigateur. Optionnel : écrire aussi un miroir .ticktakt.json sur disque.',
         folderBtn: 'Choisir un dossier',
         opfsTitle: 'Autosave privé Firefox / navigateur (OPFS)',
         opfsDesc: ui.autosave.opfsActive
@@ -105,18 +105,18 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         tabGuide: '2. Workflow & Shortcuts',
         newStudy: 'New video study',
         newStudyDesc: 'Load one or more videos and time operations with A–Z hotkeys.',
-        live: 'Live stopwatch (0-video)',
-        liveDesc: 'Capture directly on the shop floor with a live multi-track Gantt.',
+        live: 'New study — 0-video stopwatch',
+        liveDesc: 'Create a blank study and capture on the shop floor with live Gantt.',
         openFile: 'Open .json / .xlsx',
         openFileDesc: 'Resume a saved study or import an operation matrix.',
         demos: 'Industrial demos',
         demoA: 'Demo A · E-Drive 800V',
         demoB: 'Demo B · Assembly Line',
         demoC: 'Demo C · EV-Pack 400V',
-        recent: 'Recent studies (browser)',
-        noRecent: 'No studies saved locally yet.',
-        folderTitle: 'Local folder autosave',
-        folderReady: ui.autosave.folder ? `Active folder: ${ui.autosave.folder}` : 'Automatically writes .ticktakt.json to a local disk folder.',
+        recent: 'Recent local studies (browser)',
+        noRecent: 'No local studies saved yet.',
+        folderTitle: 'Local folder autosave (optional mirror)',
+        folderReady: ui.autosave.folder ? `Active mirror folder: ${ui.autosave.folder}` : 'Your study is already auto-saved in this browser. Optional: also mirror .ticktakt.json to a disk folder.',
         folderBtn: 'Choose folder',
         opfsTitle: 'Private browser autosave (OPFS)',
         opfsDesc: ui.autosave.opfsActive
@@ -140,7 +140,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         close: 'Close welcome dialog',
       };
 
-  const recent = ui.projects.slice(0, 4);
+  const recent = ui.projects.filter(p => !p.id.startsWith('demo-')).slice(0, 4);
 
   return (
     <dialog
@@ -219,7 +219,7 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
                 <span className="wa-head"><Icon name="video" size={14} /> {t.newStudy}</span>
                 <span className="wa-desc">{t.newStudyDesc}</span>
               </button>
-              <button type="button" id="btn-welcome-live" className="welcome-action" onClick={() => finish(() => store.startLiveStopwatch())}>
+              <button type="button" id="btn-welcome-live" className="welcome-action" onClick={() => finish(() => { void store.newProject(lang === 'fr' ? 'Nouvelle étude (Live)' : 'New Study (Live)').then(() => store.startLiveStopwatch()); })}>
                 <span className="wa-head"><Icon name="stopwatch" size={14} /> {t.live}</span>
                 <span className="wa-desc">{t.liveDesc}</span>
               </button>

@@ -52,7 +52,7 @@ export function YamazumiView() {
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
   const hasOrFlow = (future && k.simFlowGroups !== undefined ? (k.simFlowGroups ?? []) : (project.flowGroups ?? [])).some(g => g.kind === 'or_parallel' || g.kind === 'parallel_lines');
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode, cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, variantMode, cycleRegime, branchBasis, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off', cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, cycleRegime, branchBasis, a]);
   const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode, cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, activeScenario, variantMode, cycleRegime, branchBasis, a]);
   const shown = future ? fut : cur;
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
@@ -167,9 +167,14 @@ export function YamazumiView() {
   const pdcaList = k.pdca ?? [];
   const phaseCounts = PHASES.map(ph => `${ph}:${pdcaList.filter(x => x.phase === ph).length}`).join(' · ');
 
+  const fr = ui.prefs.lang === 'fr';
   return (
     <div id="view-yamazumi">
-      {pageTitle('Yamazumi & Line Balance', 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation, flexible staffing scenarios & PDCA', 'yamazumi')}
+      {pageTitle(
+        fr ? 'Yamazumi & Équilibrage (Line Balance)' : 'Yamazumi & Line Balance',
+        fr ? 'Charge empilée par opérateur ou poste face au Takt — simulation isolée, scénarios Shojinka & PDCA' : 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation, flexible staffing scenarios & PDCA',
+        'yamazumi',
+      )}
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle' }, { v: 'steady', l: '2nd+ steady' }]} />
@@ -194,10 +199,28 @@ export function YamazumiView() {
           <Seg label="Branch basis" value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: 'Base pièce' }, { v: 'local', l: 'Cycle branche' }]} />
         ) : null}
         <span className="spacer" />
-        <Seg label="State" value={future ? 'future' : 'current'} onChange={v => setK(kz => ({ ...kz, active: v === 'future' }))} options={[{ v: 'current', l: 'Current State' }, { v: 'future', l: 'Kaizen Future State' }]} />
+        {future ? (
+          <span className="badge accent" id="badge-yam-sim-active" title={ui.prefs.lang === 'fr' ? 'Mode Simulation actif (bascule globale en haut)' : 'Simulation mode active (global toggle in header)'}>
+            Simulation
+          </span>
+        ) : null}
       </div>
       <div className="kpis kpis-6">
-        <KpiCompare label="Bottleneck" a={cur.kpis} b={fut.kpis} k="bottleneckSec" fmt={fmt} future={future} lowerBetter tone={shown.kpis.bottleneckSec > effectiveTakt && effectiveTakt > 0 ? 'bad' : 'good'} />
+        <KpiCompare
+          label="Bottleneck"
+          a={cur.kpis}
+          b={fut.kpis}
+          k="bottleneckSec"
+          fmt={fmt}
+          future={future}
+          lowerBetter
+          tone={shown.kpis.bottleneckSec > effectiveTakt && effectiveTakt > 0 ? 'bad' : 'good'}
+          subExtra={(() => {
+            const reg = `${cycleRegime === 'first' ? '1st cycle' : '2nd+ steady'} · ${showMachine ? 'machine incl.' : 'op. only'}`;
+            const opBn = shown.kpis.operatorBottleneckSec ?? shown.kpis.bottleneckSec;
+            return showMachine && opBn < shown.kpis.bottleneckSec - 0.05 ? `Op. only ${fmt(opBn)} · ${reg}` : reg;
+          })()}
+        />
         <KpiCompare label="Line balance eff." a={cur.kpis} b={fut.kpis} k="lbePct" fmt={v => `${v.toFixed(1)}%`} future={future} />
         <KpiCompare label="Headcount (theoretical)" a={cur.kpis} b={fut.kpis} k="headcountRaw" fmt={v => v.toFixed(2)} future={future} lowerBetter />
         <KpiCompare label="Value-added share" a={cur.kpis} b={fut.kpis} k="vaPct" fmt={v => `${v.toFixed(1)}%`} future={future} />
@@ -363,7 +386,7 @@ export function YamazumiView() {
                 </div>
                 <details open={project.stations.length * project.operators.length <= 24 || project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2)}>
                   <summary className="small muted" style={{ cursor: 'pointer', padding: '4px 8px', background: 'var(--panel-2)', borderRadius: 6 }}>
-                    <b>⇄ Shared Baton Zones ({project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).length} active)</b>
+                    <b title={fr ? 'Zone partagée (Baton Zone) : 2 opérateurs voisins s’entraident (ex. OP1 32 s + OP2 24 s avec Takt 28 s → OP2 absorbe 4 s, les deux passent à 28 s)' : 'Shared Baton Zone: adjacent operators flex-share tasks (e.g. OP1 32s + OP2 24s at Takt 28s → OP2 absorbs 4s, both hit 28s)'}>⇄ Shared Baton Zones ({project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).length} active)</b>
                   </summary>
                   <div className="row wrap" id="shared-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: '0 0 6px 6px', marginTop: 2 }}>
                     {project.stations.map(st => {
@@ -925,9 +948,10 @@ export function YamazumiView() {
   );
 }
 
-function KpiCompare({ label, a, b, k, fmt, future, lowerBetter, tone }: { label: string; a: YamKpis; b: YamKpis; k: keyof YamKpis; fmt: (v: number) => string; future: boolean; lowerBetter?: boolean; tone?: 'good' | 'warn' | 'bad' }) {
+function KpiCompare({ label, a, b, k, fmt, future, lowerBetter, tone, subExtra }: { label: string; a: YamKpis; b: YamKpis; k: keyof YamKpis; fmt: (v: number) => string; future: boolean; lowerBetter?: boolean; tone?: 'good' | 'warn' | 'bad'; subExtra?: string }) {
   const va = Number(a[k] ?? 0); const vb = Number(b[k] ?? 0);
-  if (!future) return <Kpi label={label} value={fmt(va)} tone={tone} />;
+  if (!future) return <Kpi label={label} value={fmt(va)} tone={tone} sub={subExtra} />;
   const d = vb - va; const better = lowerBetter ? d < 0 : d > 0;
-  return <Kpi label={label} value={fmt(vb)} tone={Math.abs(d) < 1e-9 ? undefined : better ? 'good' : 'bad'} sub={`current ${fmt(va)} · Δ ${d >= 0 ? '+' : ''}${fmt(d)}`} />;
+  const baseSub = `current ${fmt(va)} · Δ ${d >= 0 ? '+' : ''}${fmt(d)}`;
+  return <Kpi label={label} value={fmt(vb)} tone={Math.abs(d) < 1e-9 ? undefined : better ? 'good' : 'bad'} sub={subExtra ? `${baseSub} · ${subExtra}` : baseSub} />;
 }

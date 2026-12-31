@@ -31,18 +31,24 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
   const as = ui.autosave;
   const hasFolderApi = supportsFolderAutosave();
   const backupMin = ui.prefs.autoBackupMin ?? 0;
-  const asLabel = !hasFolderApi
-    ? (backupMin > 0
-      ? tr(lang, 'autosave.browserMin', { min: String(backupMin) })
-      : as.opfsActive ? (lang === 'fr' ? 'Autosave OPFS' : 'OPFS autosave') : tr(lang, 'autosave.browser'))
-    : as.status === 'saved' ? tr(lang, 'autosave.folder', { folder: as.folder })
-    : as.status === 'saving' ? tr(lang, 'autosave.saving')
-    : as.status === 'needs_permission' ? tr(lang, 'autosave.reconnect')
-    : as.status === 'error' ? tr(lang, 'autosave.error')
-    : tr(lang, 'autosave.choose');
-  const asTone = !hasFolderApi
-    ? 'var(--ok)'
-    : as.status === 'saved' ? 'var(--ok)' : as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--text-3)';
+  const browserSavedLabel = lang === 'fr' ? 'Enregistré (navigateur)' : 'Saved (browser)';
+  const asLabel = hasFolderApi && as.status === 'saved'
+    ? tr(lang, 'autosave.folder', { folder: as.folder })
+    : hasFolderApi && as.status === 'saving'
+      ? tr(lang, 'autosave.saving')
+      : hasFolderApi && as.status === 'needs_permission'
+        ? tr(lang, 'autosave.reconnect')
+        : hasFolderApi && as.status === 'error'
+          ? tr(lang, 'autosave.error')
+          : backupMin > 0
+            ? tr(lang, 'autosave.browserMin', { min: String(backupMin) })
+            : as.opfsActive
+              ? (lang === 'fr' ? 'Enregistré (nav. + OPFS)' : 'Saved (browser + OPFS)')
+              : browserSavedLabel;
+  const asTone = as.status === 'needs_permission' || as.status === 'error' ? 'var(--bad)' : 'var(--ok)';
+  const asTooltip = hasFolderApi && !as.folder
+    ? `${asLabel}${as.lastBrowserSavedAt ? ` · ${new Date(as.lastBrowserSavedAt).toLocaleTimeString()}` : ''} (${lang === 'fr' ? 'Dossier disque miroir facultatif — cliquez pour configurer' : 'Optional disk mirror folder — click to configure'})`
+    : asLabel;
 
   return (
     <aside className="sidebar" aria-label="Main navigation">
@@ -81,7 +87,7 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTa
           type="button"
           className="nav-item"
           id="btn-autosave"
-          title={asLabel}
+          title={asTooltip}
           style={{ width: '100%' }}
           onClick={() => onOpenSettings?.('storage')}
         >

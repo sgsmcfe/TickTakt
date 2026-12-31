@@ -284,7 +284,7 @@ try {
 
     // 2. Yamazumi Future State + Eliminate Muda + Water Spider + RPW Auto-balance + REBA Ergo PDCA + Split/Parallel
     await page.click('#nav-yamazumi');
-    await page.getByText('Kaizen Future State').click();
+    await page.click('#btn-mode-simulation');
     await page.click('#chk-eliminate-muda');
     await page.click('#btn-water-spider');
     await page.click('#btn-autobalance-rpw');

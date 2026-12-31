@@ -155,7 +155,7 @@ function MudaCausesBlock({
               value={val ?? ''}
               onChange={e => onChangeDur(o.id, mid, e.target.value === '' ? undefined : Number(e.target.value))} />
             <span className="muted">s</span>
-            <button type="button" className="btn sm ghost" data-tip={lang === 'fr' ? 'Appliquer la durée complète' : 'Set to full observation duration'} onClick={() => onChangeDur(o.id, mid, +dur.toFixed(2))}>100%</button>
+            <button type="button" className="btn sm ghost" title={lang === 'fr' ? 'Appliquer la durée complète' : 'Set to full observation duration'} onClick={() => onChangeDur(o.id, mid, +dur.toFixed(2))}>100%</button>
           </div>
         );
       })}
@@ -240,8 +240,17 @@ const LapCard = memo(function LapCard({
       {/* Line 1 (V1): [▶ XX.XX s] + inline-editable Operation title + [Details] + [⊘] + [✕] */}
       <div className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'center' }}>
         <button type="button" className="lap-play-pill" title={lang === 'fr' ? 'Aller au début' : 'Go to start'} aria-label={lang === 'fr' ? 'Aller au début' : 'Go to start'} onClick={() => onSeekStart(o.startSec)}>
-          ▶ {dur.toFixed(2)} s
+          ▶ {isSel ? '' : `${dur.toFixed(2)} s`}
         </button>
+        {isSel ? (
+          <NumField
+            ariaLabel={lang === 'fr' ? 'Durée de la prise (s)' : 'Observation duration (s)'}
+            value={+dur.toFixed(2)}
+            min={0.05}
+            width={56}
+            onChange={v => onEditObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })}
+          />
+        ) : null}
         <div className="grow" style={{ minWidth: 0, display: 'flex' }}>
           {editingField === 'op' ? (
             <select
@@ -488,10 +497,17 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   }, [store]);
 
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
-  const sessionObs = useMemo(
+  const allSessionObs = useMemo(
     () => project.observations.filter(o => activeSource && o.videoId === activeSource.id).slice().reverse(),
     [project.observations, activeSource],
   );
+  const hasFeedFilter = ui.filterOperatorIds.length > 0 || ui.filterStationIds.length > 0;
+  const sessionObs = useMemo(() => {
+    if (!hasFeedFilter) return allSessionObs;
+    const opSet = ui.filterOperatorIds.length > 0 ? new Set(ui.filterOperatorIds) : null;
+    const stSet = ui.filterStationIds.length > 0 ? new Set(ui.filterStationIds) : null;
+    return allSessionObs.filter(o => (!opSet || opSet.has(o.operatorId)) && (!stSet || (o.stationId && stSet.has(o.stationId))));
+  }, [allSessionObs, hasFeedFilter, ui.filterOperatorIds, ui.filterStationIds]);
   const declaredPresets = useMemo(() => getDeclaredMudaPresets(project), [project]);
   const opLrtByOpId = useMemo(() => {
     const a = analyze(project);
@@ -553,7 +569,7 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
   const panelContent = (
     <div id="inspector" style={isPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } : undefined}>
       <div className="row feed-header">
-        <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr(lang, 'p1.feed.header')} ({sessionObs.length})</b>
+        <b className="grow small" id="lap-feed-header" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr(lang, 'p1.feed.header')} ({hasFeedFilter ? `${sessionObs.length}/${allSessionObs.length}` : sessionObs.length})</b>
         {obsCount > 1 ? <span className="badge mono" style={{ flexShrink: 0 }}>{obsCount}</span> : null}
         {!inDrawer ? (
           isPopout ? (
@@ -587,6 +603,18 @@ export function SmartInspectorPanel({ inDrawer = false }: { inDrawer?: boolean }
               <BatchObservationInspector />
             </div>
           )
+        ) : null}
+
+        {hasFeedFilter ? (
+          <div className="row wrap" id="lap-feed-filter-banner" style={{ gap: 6, padding: '5px 8px', borderRadius: 6, background: 'var(--panel-2)', border: '1px solid var(--border)', alignItems: 'center' }}>
+            <span className="small muted">
+              {lang === 'fr' ? 'Filtre actif' : 'Active filter'}: {sessionObs.length}/{allSessionObs.length} {lang === 'fr' ? 'prises' : 'takes'}
+            </span>
+            <span className="spacer" />
+            <button type="button" className="btn sm ghost" id="btn-lap-feed-clear-filter" onClick={() => store.clearDisplayFilters()}>
+              {lang === 'fr' ? 'Tout afficher' : 'Show all'}
+            </button>
+          </div>
         ) : null}
 
         <div className="col" style={{ gap: 8 }} id="live-laps-feed">

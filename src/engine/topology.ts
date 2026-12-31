@@ -237,6 +237,10 @@ export interface TopologySuggestion {
   kind: 'multi_manned' | 'auto_masking' | 'branch_flow' | 'welch_drift';
   title: string;
   detail: string;
+  titleEn?: string;
+  detailEn?: string;
+  previewFr?: string;
+  previewEn?: string;
   targetId?: string;
   secondaryId?: string;
 }
@@ -825,6 +829,10 @@ export function detectTopologySuggestions(
           kind: 'multi_manned',
           title: `Bi-Face détecté sur ${st.name}`,
           detail: `${oprs.size} opérateurs affectés au même poste — compter max(ops) au lieu de la somme ?`,
+          titleEn: `Bi-Face detected on ${st.name}`,
+          detailEn: `${oprs.size} operators assigned to the same station — count max(ops) instead of sum?`,
+          previewFr: `Avant : somme des ${oprs.size} opérateurs · Après : max(opérateurs) côte à côte`,
+          previewEn: `Before: sum of ${oprs.size} operators · After: max(operators) side-by-side`,
           targetId: st.id,
         });
       }
@@ -850,6 +858,10 @@ export function detectTopologySuggestions(
           kind: 'auto_masking',
           title: `Chevauchement Parallel détecté (${mOp.code})`,
           detail: `Activer le masquage auto de "${mOp.name}" pendant "${mcOp.name}" ?`,
+          titleEn: `Parallel overlap detected (${mOp.code})`,
+          detailEn: `Enable auto-masking of "${mOp.name}" during "${mcOp.name}"?`,
+          previewFr: `Avant : "${mOp.code}" s'empile en plus de "${mcOp.code}" · Après : masqué pendant "${mcOp.code}"`,
+          previewEn: `Before: "${mOp.code}" stacks on top of "${mcOp.code}" · After: masked inside "${mcOp.code}"`,
           targetId: mo.operationId,
           secondaryId: overlap.operationId,
         });

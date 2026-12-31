@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import * as XLSX from 'xlsx';
 import { buildStudyWorkbook, workbookToBuffer, SHEET_NAMES, safeFileName } from '../excelExport';
-import { buildDemoAeroDrive, buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
+import { buildDemoAeroDrive, buildDemoEDrive, buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { emptyProject } from '../../data/defaults';
 import { MemoryKV, ProjectStore, FolderAutosaver, migrateLegacyKV, projectFileName, serializeProject, importProjectText } from '../../storage/persistence';
 import { StudyStore, parseStartupDeepLink } from '../../state/StudyStore';
@@ -103,9 +103,8 @@ describe('persistence', () => {
     store.setView('layout');
     await saving;
     expect(store.state.ui.view).toBe('layout');
-    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-edrive-800v');
-    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-line-a');
-    expect(store.state.ui.projects.map(p => p.id)).toContain('demo-ev-pack-400v');
+    expect(store.state.ui.projects.map(p => p.id)).toContain(store.state.project.id);
+    expect(store.state.ui.projects.some(p => p.id.startsWith('demo-'))).toBe(false);
   });
 
   it('migrates legacy timestudy-db KV entries non-destructively and writes .ticktakt.json while reading legacy JSON', async () => {
@@ -171,7 +170,7 @@ describe('persistence', () => {
     expect(parseStartupDeepLink('?view=__proto__&sim=invalid')).toEqual({});
     expect(parseStartupDeepLink('?view=nonexistent')).toEqual({});
 
-    const store = new StudyStore(new ProjectStore(new MemoryKV()));
+    const store = new StudyStore(new ProjectStore(new MemoryKV()), buildDemoEDrive());
     await store.init();
     const obsBefore = store.state.project.observations.length;
 
