@@ -21,6 +21,7 @@ export const MODULE_ORDER = [
   'spaghetti',
   'vsm',
   'capacity',
+  'studio',
   'pdca',
   'sop',
   'compare',

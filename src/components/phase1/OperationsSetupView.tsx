@@ -935,10 +935,10 @@ export function OperationsSetupView() {
               {bulkOpen ? (
                 <div className="col" style={{ gap: 4 }}>
                   <textarea
-                    rows={3}
+                    rows={4}
                     id="bulk-ops-textarea"
                     aria-label="Paste multiple operations"
-                    placeholder={'Paste one operation per line (optional | VA/NNVA/MUDA/MACHINE)\nPick housing | VA\nLoad fixture | NNVA'}
+                    placeholder={'Paste Excel/TSV or pipe-separated rows: Name | Scope(CYC/OFF/IED/OED) | Cat(VA/NNVA/MUDA/MACHINE) | StationCode | OperatorCode | Batch\nPick housing | CYC | VA | ST1 | OP1\nReload tray | OFF | NNVA | ST1 | WS1 | 10'}
                     value={bulkText}
                     onChange={e => setBulkText(e.target.value)}
                   />

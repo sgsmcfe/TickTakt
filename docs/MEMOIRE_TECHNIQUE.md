@@ -611,9 +611,48 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 **Best practices:**
 - Use per-shift scenario modulation to right-size reduced night shifts without compromising day-shift flow.
 
+<a id="mod-studio"></a>
+
+### 14. Flow & Scenario Studio (Multi-Lever) (`studio` — Pillar 3)
+
+**Why this module?** Comparing competing redesign options (low-CapEx Quick-Win vs full U-Cell / CONWIP / Bi-Face topology shift) without overwriting prior experiments is essential for disciplined Kaizen trade-offs (Hopp & Spearman, 2008; Monden, 2011).
+
+**Why this methodological choice?** The Studio bundles every simulation lever (`simFlowGroups`, `simConwipPallets`, `maskedOverrides`, `reassignments`, `eliminatedOps`, `targetTimes`, virtual stations/operators, and `simTaktSec`) into named scenarios (`kaizen.simScenarios`) evaluated side by side through a single mathematical source of truth (`effectiveDuration`, `topology`, `desSimulator`, `pdca`) with live cross-engine consistency checks (`computeMathConsistency`).
+
+**Cross-module data flow:** Reads: T0 measured study + `project.kaizen.simScenarios`. Writes: strictly `project.kaizen.*` (never mutates `project.observations`).
+
+**How to use this module properly:**
+1. Create or duplicate named scenarios (e.g. Scenario A "Quick-Win" vs Scenario B "Target 15/15") and switch in 1 click to update Yamazumi, Mini-VSM, DES, SWCT, and PDCA simultaneously.
+2. Apply 1-click Flow Presets (OR Routing, Twin PALBP Lines, AND Kitting, 1→N Disassembly Split, CONWIP Loop) directly onto your existing stations with zero manual ID wiring.
+3. Inspect the live SVG flow preview and the live "Math Consistency" badge (Little’s Law error, Yamazumi/VSM/DES alignment, zero gridlock).
+4. Open the side drawer via "Studio ⑂" in the Simulation banner from any view (Yamazumi, VSM, PERT) to tweak scenarios without leaving your chart.
+5. Toggle individual PDCA cards on/off to test their contribution to the active scenario ROI.
+
+**Key formulas:**
+```text
+TH_DES ≈ min(1 / CT_bottleneck_eff, W / T_0)   and   |WIP_DES − TH_DES × LT_DES| / WIP_DES ≤ 5% (Little’s Law, Little, 1961)
+LBE = (∑ CT_eff / (N_op × CT_bottleneck)) × 100%
+Payback = Scenario_CapEx / (Annual_Labor_SMED_Savings / 12) months   (Hopp & Spearman, 2008)
+```
+
+**Worked example — Comparing Scenario A (Quick-Win) vs Scenario B (Topology Redesign):**
+1. Scenario A (Quick-Win): eliminates 2 Mudas and masks 1 manual task on the bottleneck (CapEx 4 k€, bottleneck 42 s → 35 s, 1.2 mo payback).
+2. Scenario B (Target): introduces ×2 OR routing + CONWIP W = 6 loop (CapEx 28 k€, bottleneck 42 s → 24 s, Lead Time cut by 2.4×).
+3. The side-by-side comparator displays Bottleneck, LBE, DES Throughput, Lead Time, WIP, CapEx, and Annual Savings for management sign-off.
+
+**Glossary:**
+- **SimScenario**: Named, reversible snapshot of all Kaizen simulation levers (topology, CONWIP, reassignments, masking, targets, Takt).
+- **Math Consistency**: Automated cross-engine audit checking Yamazumi, Mini-VSM, and DES Lite agreement (Little’s Law, throughput delta, zero gridlock).
+
+**Model limits:**
+- Switching scenarios never alters T0 measured observations; use "Promote to T1" to lock a validated redesign as the new baseline.
+
+**Best practices:**
+- Give scenarios explicit names ("A · Quick-Win 0 CapEx", "B · Target U-Cell + CONWIP") before presenting in steering reviews.
+
 <a id="mod-pdca"></a>
 
-### 14. PDCA & Consolidated Kaizen ROI Hub (`pdca` — Pillar 3)
+### 15. PDCA & Consolidated Kaizen ROI Hub (`pdca` — Pillar 3)
 
 **Why this module?** Running isolated Kaizen sheets often leads to double-counting savings (adding a Muda saving + balancing gain + SMED gain on the same bottleneck) and distorts CapEx payback decisions (Liker, 2004; Rother & Shook, 1999).
 
@@ -653,7 +692,7 @@ Payback (months) = (Total_CapEx / Annual_savings) × 12
 
 <a id="mod-sop"></a>
 
-### 15. Standard Work & SOP (TWI / SWS / REBA) (`sop` — Pillar 3)
+### 16. Standard Work & SOP (TWI / SWS / REBA) (`sop` — Pillar 3)
 
 **Why this module?** Without visual standardization at the workstation (Standard Work & TWI Job Instruction), Kaizen gains gradually erode. Capturing Key Points, Reasons (Why), Safety, ergonomic posture, and the SWS floor route locks in the new standard (Liker, 2004; Hignett & McAtamney, 2000).
 
@@ -692,7 +731,7 @@ REBA risk bands: 1 negligible · 2–3 low · 4–7 medium · 8–10 high · 11�
 
 <a id="mod-compare"></a>
 
-### 16. Compare (T0 vs T1 / Realization) (`compare` — Pillar 3)
+### 17. Compare (T0 vs T1 / Realization) (`compare` — Pillar 3)
 
 **Why this module?** Closing the PDCA loop ("Check / Act") requires objectively comparing a post-Kaizen measured study (T1) against the initial baseline (T0) or the target simulation to verify real-world realization % (Liker, 2004; Rother & Shook, 1999).
 

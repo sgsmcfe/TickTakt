@@ -9,11 +9,11 @@ const ICONS: Record<ViewId, IconName> = {
   ops_setup: 'wrench', layout: 'map', phase1: 'video',
   settings: 'settings', overview: 'overview', variations: 'variations', gantt: 'gantt', pert: 'pert',
   yamazumi: 'yamazumi', smed: 'smed', spaghetti: 'spaghetti', vsm: 'vsm', capacity: 'capacity',
-  pdca: 'pdca', sop: 'sop', compare: 'scale',
+  studio: 'flask', pdca: 'pdca', sop: 'sop', compare: 'scale',
 };
 const MESURE: ViewId[] = ['layout', 'ops_setup', 'phase1'];
 const ANALYSE: ViewId[] = ['settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity'];
-const PDCA: ViewId[] = ['pdca', 'sop', 'compare'];
+const PDCA: ViewId[] = ['studio', 'pdca', 'sop', 'compare'];
 
 export function Sidebar({ onOpenSettings }: { onOpenSettings?: (tab?: SettingsTab) => void }) {
   const { ui, store } = useStudy();

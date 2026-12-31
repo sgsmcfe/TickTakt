@@ -1369,4 +1369,80 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       ],
     },
   },
+  studio: {
+    anchor: 'mod-studio',
+    pillar: 3,
+    fr: {
+      title: 'Studio Flux & Scénarios (Multi-Leviers)',
+      why: 'Comparer plusieurs alternatives d’aménagement (Quick-Win bas CapEx vs refonte de topologie U-Cell / CONWIP / Bi-Face) sans écraser les essais précédents est indispensable pour arbitrer rationnellement un chantier Kaizen (Hopp & Spearman, 2008 ; Monden, 2011).',
+      whyThisWay: 'Le Studio regroupe tous les leviers de simulation (topologie `simFlowGroups`, `simConwipPallets`, masquage `maskedOverrides`, réaffectations `reassignments`, éliminations `eliminatedOps`, cibles `targetTimes`, opérateurs/stations virtuels et `simTaktSec`) dans des scénarios nommés (`kaizen.simScenarios`) évalués en parallèle par la même source de vérité mathématique (`effectiveDuration`, `topology`, `desSimulator`, `pdca`) avec contrôle de cohérence inter-moteurs en temps réel (`computeMathConsistency`).',
+      dataFlow: 'Lit : Étude mesurée T0 + `project.kaizen.simScenarios`. Écrit : uniquement `project.kaizen.*` (zéro mutation de `project.observations`).',
+      howToUse: [
+        'Créez ou dupliquez un scénario (ex. Scénario A « Quick-Win » vs Scénario B « Cible 15/15 ») et basculez d’un clic pour mettre à jour instantanément Yamazumi, Mini-VSM, DES, SWCT et PDCA.',
+        'Utilisez les boutons « Preset 1-clic » (Routage OU, Lignes jumelles PALBP, Kitting ET, Désassemblage 1→N, Boucle CONWIP) qui appliquent automatiquement le modèle sur vos postes existants sans saisie manuelle d’IDs.',
+        'Vérifiez le schéma SVG de flux en direct et la pastille « Cohérence Math » (Loi de Little, écart Yamazumi/VSM/DES, non-gridlock).',
+        'Ouvrez le tiroir latéral « Studio ⑂ » depuis la bannière Simulation dans n’importe quelle vue (Yamazumi, VSM, PERT) pour ajuster un scénario sans quitter votre graphique.',
+        'Activez ou mettez en pause individuellement chaque carte PDCA pour tester son impact sur le ROI du scénario actif.',
+      ],
+      formulas: [
+        'TH_DES ≈ min(1 / CT_goulot_eff, W / T_0)   et   |WIP_DES − TH_DES × LT_DES| / WIP_DES ≤ 5 % (Loi de Little, Little, 1961)',
+        'Eff_op = (∑ CT_eff / (N_op × CT_goulot)) × 100 %   (LBE Yamazumi)',
+        'Payback = CapEx_scénario / (Gain_MO_SMED / 12) mois   (Hopp & Spearman, 2008)',
+      ],
+      workedExample: {
+        title: 'Arbitrage Scénario A (Quick-Win) vs Scénario B (Refonte Topologie)',
+        steps: [
+          'Scénario A (Quick-Win) : élimine 2 mudas et masque 1 tâche manuelle sur le goulot (CapEx 4 k€, goulot 42 s → 35 s, payback 1,2 mois).',
+          'Scénario B (Cible) : ajoute un routage OU ×2 + boucle CONWIP W = 6 (CapEx 28 k€, goulot 42 s → 24 s, Lead Time divisé par 2,4).',
+          'Le tableau comparateur côte à côte affiche Goulot, LBE, Débit DES, Lead Time, WIP, CapEx et Gains annuels pour décider en comité.',
+        ],
+      },
+      glossary: [
+        { term: 'SimScenario', def: 'Instantané nommé et réversible de tous les leviers de simulation Kaizen (topologie, CONWIP, réaffectations, masquage, cibles, Takt).' },
+        { term: 'Cohérence Math', def: 'Contrôle automatique croisant Yamazumi, Mini-VSM et DES Lite (Loi de Little, divergence débit, absence de gridlock).' },
+      ],
+      limits: [
+        'La bascule de scénario ne modifie jamais les observations terrain T0 ; pour figer un scénario comme nouvelle baseline, utilisez « Valider en T1 ».',
+      ],
+      tips: [
+        'Nommez explicitement vos scénarios (« A · Quick-Win 0 CapEx », « B · Cible U-Cell + CONWIP ») avant de présenter l’étude en revue de direction.',
+      ],
+    },
+    en: {
+      title: 'Flow & Scenario Studio (Multi-Lever)',
+      why: 'Comparing competing redesign options (low-CapEx Quick-Win vs full U-Cell / CONWIP / Bi-Face topology shift) without overwriting prior experiments is essential for disciplined Kaizen trade-offs (Hopp & Spearman, 2008; Monden, 2011).',
+      whyThisWay: 'The Studio bundles every simulation lever (`simFlowGroups`, `simConwipPallets`, `maskedOverrides`, `reassignments`, `eliminatedOps`, `targetTimes`, virtual stations/operators, and `simTaktSec`) into named scenarios (`kaizen.simScenarios`) evaluated side by side through a single mathematical source of truth (`effectiveDuration`, `topology`, `desSimulator`, `pdca`) with live cross-engine consistency checks (`computeMathConsistency`).',
+      dataFlow: 'Reads: T0 measured study + `project.kaizen.simScenarios`. Writes: strictly `project.kaizen.*` (never mutates `project.observations`).',
+      howToUse: [
+        'Create or duplicate named scenarios (e.g. Scenario A "Quick-Win" vs Scenario B "Target 15/15") and switch in 1 click to update Yamazumi, Mini-VSM, DES, SWCT, and PDCA simultaneously.',
+        'Apply 1-click Flow Presets (OR Routing, Twin PALBP Lines, AND Kitting, 1→N Disassembly Split, CONWIP Loop) directly onto your existing stations with zero manual ID wiring.',
+        'Inspect the live SVG flow preview and the live "Math Consistency" badge (Little’s Law error, Yamazumi/VSM/DES alignment, zero gridlock).',
+        'Open the side drawer via "Studio ⑂" in the Simulation banner from any view (Yamazumi, VSM, PERT) to tweak scenarios without leaving your chart.',
+        'Toggle individual PDCA cards on/off to test their contribution to the active scenario ROI.',
+      ],
+      formulas: [
+        'TH_DES ≈ min(1 / CT_bottleneck_eff, W / T_0)   and   |WIP_DES − TH_DES × LT_DES| / WIP_DES ≤ 5% (Little’s Law, Little, 1961)',
+        'LBE = (∑ CT_eff / (N_op × CT_bottleneck)) × 100%',
+        'Payback = Scenario_CapEx / (Annual_Labor_SMED_Savings / 12) months   (Hopp & Spearman, 2008)',
+      ],
+      workedExample: {
+        title: 'Comparing Scenario A (Quick-Win) vs Scenario B (Topology Redesign)',
+        steps: [
+          'Scenario A (Quick-Win): eliminates 2 Mudas and masks 1 manual task on the bottleneck (CapEx 4 k€, bottleneck 42 s → 35 s, 1.2 mo payback).',
+          'Scenario B (Target): introduces ×2 OR routing + CONWIP W = 6 loop (CapEx 28 k€, bottleneck 42 s → 24 s, Lead Time cut by 2.4×).',
+          'The side-by-side comparator displays Bottleneck, LBE, DES Throughput, Lead Time, WIP, CapEx, and Annual Savings for management sign-off.',
+        ],
+      },
+      glossary: [
+        { term: 'SimScenario', def: 'Named, reversible snapshot of all Kaizen simulation levers (topology, CONWIP, reassignments, masking, targets, Takt).' },
+        { term: 'Math Consistency', def: 'Automated cross-engine audit checking Yamazumi, Mini-VSM, and DES Lite agreement (Little’s Law, throughput delta, zero gridlock).' },
+      ],
+      limits: [
+        'Switching scenarios never alters T0 measured observations; use "Promote to T1" to lock a validated redesign as the new baseline.',
+      ],
+      tips: [
+        'Give scenarios explicit names ("A · Quick-Win 0 CapEx", "B · Target U-Cell + CONWIP") before presenting in steering reviews.',
+      ],
+    },
+  },
 };

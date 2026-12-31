@@ -255,7 +255,7 @@ export function buildDemoGigaF(): Project {
       ...defaultKaizen(),
       active: true,
       simWorkMode: { 'f-st8': 'multi_manned', 'f-st9': 'multi_manned' },
-      moves: { 'f-op-21': 'f-op4', 'f-op-23': 'f-op4', 'f-op-24': 'f-op5' },
+      moves: { 'f-op-21': 'f-op5', 'f-op-23': 'f-op5', 'f-op-24': 'f-op6' },
       simPredecessors: {
         'f-op-23': ['f-op-22'],
         'f-op-24': ['f-op-22'],

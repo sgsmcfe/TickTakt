@@ -1222,6 +1222,25 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
               );
             })}
           </div>
+          <label className="field" style={{ marginTop: 6 }}>
+            Same process / twin op (Welch homogeneity)
+            <select
+              value={op.sameProcessAsOpId ?? ''}
+              onChange={e => up({ sameProcessAsOpId: e.target.value || undefined })}
+            >
+              <option value="">— None —</option>
+              {project.operations
+                .filter(o => o.scope === 'cyclic' && o.id !== op.id)
+                .map(o => {
+                  const st = project.stations.find(s => s.id === o.defaultStationId);
+                  return (
+                    <option key={o.id} value={o.id}>
+                      {o.code || o.id} · {st ? `${st.code} · ` : ''}{o.name}
+                    </option>
+                  );
+                })}
+            </select>
+          </label>
         </div>
       ) : null}
       {op.scope === 'off_cycle' ? (
