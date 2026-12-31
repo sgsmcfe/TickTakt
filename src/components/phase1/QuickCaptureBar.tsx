@@ -131,7 +131,8 @@ export function CaptureControlsInline() {
           disabled={!activeSource}
           style={{ flexShrink: 0, minWidth: 28, minHeight: 24, justifyContent: 'center' }}
           data-tip={m.playing ? 'Pause video / stopwatch (Space)' : 'Resume / Play video or stopwatch (Space)'}
-          onClick={() => {
+          onClick={e => {
+            e.currentTarget.blur();
             if (isLive && !m.playing) {
               store.media.setRate(1);
               store.media.setLive(true);
@@ -141,12 +142,12 @@ export function CaptureControlsInline() {
         >
           <Icon name="pause" size={13} />
         </button>
-        <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={() => store.stopActiveOperatorCapture()}
+        <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={e => { e.currentTarget.blur(); store.stopActiveOperatorCapture(); }}
           data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
           {tr(lang, 'p1.cap.stop')} <span className="kbd">⇧↵</span>
         </button>
         {Object.keys(ui.openCaptures).length > 1 ? (
-          <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={() => store.stopAllCaptures()}
+          <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={e => { e.currentTarget.blur(); store.stopAllCaptures(); }}
             data-tip="Stop all running timers at playhead (Alt+Shift+S)">
             {tr(lang, 'p1.cap.all')} ({Object.keys(ui.openCaptures).length})
           </button>
@@ -158,13 +159,15 @@ export function CaptureControlsInline() {
           className={`btn sm ${ui.captureParallel ? 'on' : 'ghost'}`}
           id="btn-capture-parallel"
           aria-pressed={ui.captureParallel}
-          style={{ flexShrink: 0 }}
-          onClick={() => store.requestSingleMode()}
+          style={{ flexShrink: 0, gap: 4 }}
+          onClick={e => { e.currentTarget.blur(); store.requestSingleMode(); }}
           data-tip={ui.captureParallel
             ? 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)'
             : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)'}
         >
-          {ui.captureParallel ? tr(lang, 'p1.cap.parallel') : tr(lang, 'p1.cap.single')}
+          <span style={{ opacity: ui.captureParallel ? 0.5 : 1, fontWeight: ui.captureParallel ? 400 : 700 }}>{tr(lang, 'p1.cap.single')}</span>
+          <span style={{ opacity: 0.35 }}>|</span>
+          <span style={{ opacity: ui.captureParallel ? 1 : 0.5, fontWeight: ui.captureParallel ? 700 : 400 }}>{tr(lang, 'p1.cap.parallel')}</span>
         </button>
         <button
           type="button"

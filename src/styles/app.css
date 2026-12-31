@@ -149,8 +149,8 @@ h4 { font-size: 0.857rem; font-weight: 700; text-transform: uppercase; letter-sp
 .sim-banner {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   padding: 5px 14px;
   background: var(--nnva-soft);
   color: var(--nnva-ink);
@@ -159,6 +159,7 @@ h4 { font-size: 0.857rem; font-weight: 700; text-transform: uppercase; letter-sp
   min-width: 0;
 }
 .sim-banner label { white-space: nowrap; }
+.sim-banner button { flex-shrink: 0; }
 .content { flex: 1; min-height: 0; overflow: auto; padding: 18px 20px; }
 .content.flush { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .page-head {
@@ -404,9 +405,11 @@ table.t tbody tr.smed-row td {
 }
 table.t .sticky-col { position: sticky; z-index: 3; }
 table.t thead th.sticky-col { z-index: 6; background: var(--panel-2); }
+table.t tbody td.sticky-col { background: var(--panel); }
 table.t tbody tr:nth-child(even) td.sticky-col { background: var(--zebra); }
 table.t tbody tr.sel td.sticky-col { background: var(--accent-soft); }
 table.t tbody tr:hover td.sticky-col { background: var(--panel-2); }
+table.t input[type="date"] { min-width: 148px; }
 table.t .sticky-col-edge {
   border-right: 1px solid var(--border-strong);
   box-shadow: 3px 0 6px -4px rgba(20, 19, 17, 0.22);
@@ -445,20 +448,18 @@ svg.chart .axis { stroke: var(--border-strong); }
 svg.chart .grid { stroke: var(--border); stroke-dasharray: 2 3; }
 .chart-frame { position: relative; display: flex; flex-direction: column; gap: 4px; }
 .chart-frame .tools {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  z-index: 3;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  opacity: 0.86;
+  gap: 6px;
+  padding: 0 2px 2px;
+  opacity: 0.92;
 }
 .chart-frame .tools:hover, .chart-frame .tools:focus-within { opacity: 1; }
 .chart-frame .tools .btn.sm {
   min-height: 24px;
   padding: 2px 7px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  background: var(--panel);
 }
 
 /* ---- phase 1 ---- */

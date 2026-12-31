@@ -161,9 +161,12 @@ export const TableColumnResizer: React.FC = () => {
     };
     const observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true });
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    resizeObserver?.observe(document.body);
     window.addEventListener('resize', schedule);
     return () => {
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', schedule);
       if (raf) cancelAnimationFrame(raf);
     };
