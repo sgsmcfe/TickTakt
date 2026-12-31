@@ -204,13 +204,15 @@ export function ContextBar() {
   const hasCaptureOverride = !!(activeOperator || activeStation || activeLocation);
 
   const loopPool = store.getLoopPool();
-  const loopScopeShort = ui.loopScope === 'smed'
-    ? tr(lang, 'p1.ctx.loopSmed')
-    : ui.loopScope === 'cyclic_smed'
-      ? tr(lang, 'p1.ctx.loopCyclicSmed')
-      : ui.loopScope === 'all'
-        ? tr(lang, 'p1.ctx.loopAll')
-        : tr(lang, 'p1.ctx.loopCyclic');
+  const loopScopeShort = ui.loopScope === 'off_cycle'
+    ? (lang === 'fr' ? 'Hors-cycle' : 'Off-cycle')
+    : ui.loopScope === 'smed'
+      ? tr(lang, 'p1.ctx.loopSmed')
+      : ui.loopScope === 'cyclic_smed'
+        ? tr(lang, 'p1.ctx.loopCyclicSmed')
+        : ui.loopScope === 'all'
+          ? tr(lang, 'p1.ctx.loopAll')
+          : tr(lang, 'p1.ctx.loopCyclic');
   const loopParts: string[] = [loopScopeShort];
   if (ui.loopFollowFilters) {
     loopParts.push(tr(lang, 'p1.ctx.filters'));
@@ -474,7 +476,7 @@ export function ContextBar() {
             <div className="col" style={{ gap: 4 }}>
               <span className="small muted">{lang === 'fr' ? 'Type d’opérations' : 'Operation scope'}</span>
               <div className="ctx-popover-grid">
-                {(['cyclic', 'smed', 'cyclic_smed', 'all'] as const).map((sc: LoopScope) => (
+                {(['cyclic', 'off_cycle', 'smed', 'cyclic_smed', 'all'] as const).map((sc: LoopScope) => (
                   <button
                     key={sc}
                     type="button"
@@ -485,11 +487,13 @@ export function ContextBar() {
                   >
                     {sc === 'cyclic'
                       ? tr(lang, 'p1.ctx.loopCyclic')
-                      : sc === 'smed'
-                        ? tr(lang, 'p1.ctx.loopSmed')
-                        : sc === 'cyclic_smed'
-                          ? tr(lang, 'p1.ctx.loopCyclicSmed')
-                          : tr(lang, 'p1.ctx.loopAll')}
+                      : sc === 'off_cycle'
+                        ? (lang === 'fr' ? 'Hors-cycle' : 'Off-cycle')
+                        : sc === 'smed'
+                          ? tr(lang, 'p1.ctx.loopSmed')
+                          : sc === 'cyclic_smed'
+                            ? tr(lang, 'p1.ctx.loopCyclicSmed')
+                            : tr(lang, 'p1.ctx.loopAll')}
                   </button>
                 ))}
               </div>

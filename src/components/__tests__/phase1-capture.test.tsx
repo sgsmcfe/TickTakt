@@ -262,8 +262,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-add-station')!);
     expect(store.state.project.operators.length).toBe(opr0 + 1);
     expect(store.state.project.stations.length).toBe(st0 + 1);
-    expect(store.state.project.operators.at(-1)?.code).toBe('OPRT');
-    expect(store.state.project.stations.at(-1)?.code).toBe('ST5S');
+    expect(store.state.project.operators.at(-1)?.code).toBe('OP4');
+    expect(store.state.project.stations.at(-1)?.code).toBe('ST5');
   });
   it('loops Enter across all cyclic ops 1..N..1 (plus optional Op-only), stops with Shift+Enter / Alt+S, switches operators via Alt+0/Alt+1-9/Alt+O, jumps via /, reuses Mudas, and sets Muda duration', () => {
     const { store, container } = mountApp();
@@ -526,18 +526,24 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     const vis28 = store.visibleOps();
     expect(vis28.length).toBeGreaterThanOrEqual(28);
 
-    // Lanes A..Z render letter badges and 27+ render #27, #28
+    // Lanes A..Z render letter badges and 27..52 render ⇧A..⇧Z
     expect(container.querySelector(`#lane-${vis28[0]!.id} .badge`)?.textContent).toBe('A');
     expect(container.querySelector(`#lane-${vis28[25]!.id} .badge`)?.textContent).toBe('Z');
-    expect(container.querySelector(`#lane-${vis28[26]!.id} .badge`)?.textContent).toBe('#27');
+    expect(container.querySelector(`#lane-${vis28[26]!.id} .badge`)?.textContent).toBe('⇧A');
 
-    // Keys 'a' and 'z' (plus Shift+Z) toggle operations #1 and #26 dynamically
+    // Keys 'z' toggles #26 and Shift+A toggles #27 dynamically
     act(() => store.media.seek(40));
     expect(key('z')).toBe(true);
     expect(store.state.ui.openCaptures[vis28[25]!.id]).toBeDefined();
     act(() => store.media.seek(42));
-    expect(key('Z', { shiftKey: true })).toBe(true);
+    expect(key('z')).toBe(true);
     expect(store.state.ui.openCaptures[vis28[25]!.id]).toBeUndefined();
+    act(() => store.media.seek(43));
+    expect(key('A', { shiftKey: true })).toBe(true);
+    expect(store.state.ui.openCaptures[vis28[26]!.id]).toBeDefined();
+    act(() => store.media.seek(45));
+    expect(key('A', { shiftKey: true })).toBe(true);
+    expect(store.state.ui.openCaptures[vis28[26]!.id]).toBeUndefined();
 
     // 3. Operator Auto follows each op.defaultOperatorId on direct A-Z capture AND across Enter Auto-Chain
     const opForOp1 = vis28.find(o => o.defaultOperatorId === 'op1' && o.scope === 'cyclic')!;
@@ -610,7 +616,6 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     // Alt+0 resets Capture Context back to Auto without losing display filters; Tout effacer clears display filters
     expect(key('0', { altKey: true })).toBe(true);
     expect(store.state.ui.activeOperatorId).toBeUndefined();
-    fireEvent.click(container.querySelector('#btn-ctx-filters-clear')!);
     expect(store.state.ui.filterOperatorIds).toEqual([]);
     expect(store.visibleOps().length).toBeGreaterThanOrEqual(28);
   }, 15000);
@@ -865,8 +870,8 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-add-station')!);
     fireEvent.change(container.querySelector('#new-location')!, { target: { value: 'Rack Vis' } });
     fireEvent.click(container.querySelector('#btn-add-location')!);
-    expect(store.state.project.operators.at(-1)?.code).toBe('ALC');
-    expect(store.state.project.stations.at(-1)?.code).toBe('CLPR');
+    expect(store.state.project.operators.at(-1)?.code).toBe('OP2');
+    expect(store.state.project.stations.at(-1)?.code).toBe('ST2');
     expect(store.state.project.locations.at(-1)?.code).toBe('RCKV');
 
     // Unified Time Study (Live mode): timeline wrench button opens #op-editor-popup without starting capture

@@ -7,7 +7,7 @@ import { resolveEffectiveBuffers } from '../engine/buffers';
 export interface OpenCapture { operationId: string; startSec: number; operatorId: string; stationId?: string; locationId?: string; batchMode: Observation['batchMode']; batchSize: number; qualityStatus?: PartQualityStatus; }
 
 export type CaptureScope = 'all' | 'time_study' | 'smed';
-export type LoopScope = 'cyclic' | 'smed' | 'cyclic_smed' | 'all';
+export type LoopScope = 'cyclic' | 'off_cycle' | 'smed' | 'cyclic_smed' | 'all';
 
 export type OperationKind = 'cyclic' | 'off_cycle' | 'smed';
 
@@ -19,6 +19,7 @@ export const getOperationKind = (o: Operation): OperationKind =>
 
 export const opMatchesLoopScope = (o: Operation, loopScope: LoopScope): boolean =>
   loopScope === 'all' ? true
+    : loopScope === 'off_cycle' ? (o.scope === 'off_cycle' && !isSmedOp(o))
     : loopScope === 'smed' ? isSmedOp(o)
     : loopScope === 'cyclic_smed' ? (o.scope === 'cyclic' || isSmedOp(o))
     : o.scope === 'cyclic';
@@ -28,9 +29,16 @@ export const touch = (p: Project): Project => ({ ...p, updatedAt: Date.now() });
 export const cyclicOps = (p: Project) => p.operations.filter(o => o.scope === 'cyclic').sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 export const sortedOps = (p: Project) => [...p.operations].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 export const opHotkeyLetter = (index: number): string | undefined =>
-  index >= 0 && index < 26 ? String.fromCharCode(65 + index) : undefined;
-export const opIndexFromKey = (key: string): number =>
-  /^[a-zA-Z]$/.test(key) ? key.toUpperCase().charCodeAt(0) - 65 : -1;
+  index >= 0 && index < 26
+    ? String.fromCharCode(65 + index)
+    : index >= 26 && index < 52
+      ? `⇧${String.fromCharCode(65 + (index - 26))}`
+      : undefined;
+export const opIndexFromKey = (key: string, shiftKey = false): number => {
+  if (!/^[a-zA-Z]$/.test(key)) return -1;
+  const base = key.toUpperCase().charCodeAt(0) - 65;
+  return shiftKey ? 26 + base : base;
+};
 export const opBadgeLabel = (index: number): string => opHotkeyLetter(index) ?? `#${index + 1}`;
 
 /** Cyclic operations assigned to a given operator (falls back to all cyclic ops if none are explicitly assigned). */
@@ -566,15 +574,23 @@ export function makeConsonantCode(
   return `${base}${suffix}`;
 }
 
+function makeSequentialCode(prefix: string, existingCodes: string[]): string {
+  const used = new Set(existingCodes.map(c => c.toUpperCase()));
+  let idx = 1;
+  while (used.has(`${prefix}${idx}`)) idx += 1;
+  return `${prefix}${idx}`;
+}
+
 export function addOperator(p: Project, name: string, role: Operator['role'] = 'line'): { project: Project; item: Operator } {
   const finalName = name.trim() || `Operator ${p.operators.length + 1}`;
-  const code = makeConsonantCode(finalName, 'OPR', p.operators.map(o => o.code));
+  const prefix = role === 'support' ? 'WS' : 'OP';
+  const code = makeSequentialCode(prefix, p.operators.map(o => o.code));
   const item: Operator = { id: uid('opr'), name: finalName, code, color: pickColor(p.operators.length), role };
   return { project: touch({ ...p, operators: [...p.operators, item] }), item };
 }
 export function addStation(p: Project, name: string): { project: Project; item: Station } {
   const finalName = name.trim() || `Station ${p.stations.length + 1}`;
-  const code = makeConsonantCode(finalName, 'ST', p.stations.map(s => s.code));
+  const code = makeSequentialCode('ST', p.stations.map(s => s.code));
   const item: Station = { id: uid('st'), name: finalName, code, color: pickColor(p.stations.length + 3), order: p.stations.length + 1 };
   return { project: touch({ ...p, stations: [...p.stations, item] }), item };
 }

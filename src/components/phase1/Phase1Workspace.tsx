@@ -41,7 +41,22 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { if (e.shiftKey) store.redo(); else store.undo(); return true; }
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { store.redo(); return true; }
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
-    if (k === '0' || e.code === 'Digit0' || e.code === 'Numpad0') { store.selectOperatorByIndex(-1); return true; }
+    if (k === '0' || e.code === 'Digit0' || e.code === 'Numpad0') {
+      store.selectOperatorByIndex(-1);
+      store.setUiFlag({
+        filterByOperator: false,
+        filterByStation: false,
+        filterOperatorIds: [],
+        filterStationIds: [],
+        filterCategories: [],
+        filterStates: [],
+        loopScope: 'cyclic',
+        loopStationIds: [],
+        loopOperatorIds: [],
+        loopFollowFilters: false,
+      });
+      return true;
+    }
     if (/^[1-9]$/.test(k)) { store.selectOperatorByIndex(Number(k) - 1); return true; }
     const dm = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
     if (dm) { store.selectOperatorByIndex(Number(dm[1]) - 1); return true; }
@@ -101,7 +116,7 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
     if (e.shiftKey) store.media.skip(5); else store.media.step(1);
     return true;
   }
-  const letterIdx = opIndexFromKey(k);
+  const letterIdx = opIndexFromKey(k, e.shiftKey);
   if (letterIdx >= 0) { store.toggleByIndex(letterIdx); return true; }
   if (k === 'Escape') {
     if (typeof document !== 'undefined' && document.querySelector('[data-zoom-zone-active="true"]')) {

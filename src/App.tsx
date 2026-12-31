@@ -320,7 +320,7 @@ export function App() {
               id="btn-exit-archive-preview"
               onClick={() => store.setPreviewArchive(null)}
             >
-              Revenir à la phase active
+              {lang === 'fr' ? 'Revenir à la phase active' : 'Return to active phase'}
             </button>
           </div>
         ) : null}
@@ -329,14 +329,14 @@ export function App() {
             <span className="row" style={{ gap: 6, minWidth: 0 }}><Icon name="flask" size={14} /> <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><b>{tr(lang, 'sim.bannerTitle')}</b> — {tr(lang, 'sim.bannerDesc')}</span></span>
             {targetConflicts > 0 ? (
               <span className="badge warn row" id="chip-sim-target-sync" style={{ gap: 4 }}>
-                <span>Cibles simu fixes ({targetConflicts})</span>
+                <span>{lang === 'fr' ? `Cibles simu fixes (${targetConflicts})` : `Fixed sim targets (${targetConflicts})`}</span>
                 <button
                   type="button"
                   className="btn sm ghost"
                   style={{ padding: '0 4px', minHeight: 20 }}
                   onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, targetTimes: {} } }))}
                 >
-                  Réaligner sur LRT
+                  {lang === 'fr' ? 'Réaligner sur LRT' : 'Realign to LRT'}
                 </button>
               </span>
             ) : null}
@@ -347,7 +347,7 @@ export function App() {
               className={`btn sm ${studioDrawerOpen ? 'primary' : ''}`}
               onClick={() => { setStudioDrawerOpen(o => !o); setTransformerOpen(false); setPromoteOpen(false); }}
             >
-              {lang === 'fr' ? 'Studio ⑂' : 'Studio ⑂'}
+              Studio ⑂
             </button>
             <div style={{ position: 'relative' }}>
               <button
@@ -356,7 +356,7 @@ export function App() {
                 className={`btn sm ${transformerOpen ? 'primary' : ''}`}
                 onClick={() => { setTransformerOpen(o => !o); setPromoteOpen(false); setStudioDrawerOpen(false); }}
               >
-                Transformer la ligne ▾
+                {lang === 'fr' ? 'Transformer la ligne ▾' : 'Transform line ▾'}
               </button>
               {transformerOpen ? (
                 <div
@@ -365,13 +365,13 @@ export function App() {
                   style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 80, width: 340, padding: 12, boxShadow: '0 12px 32px rgba(0,0,0,0.25)' }}
                 >
                   <div className="row" style={{ marginBottom: 8 }}>
-                    <b style={{ fontSize: 12 }}>Transformer la ligne (Simulation)</b>
+                    <b style={{ fontSize: 12 }}>{lang === 'fr' ? 'Transformer la ligne (Simulation)' : 'Transform line (Simulation)'}</b>
                     <span className="spacer" />
                     <button type="button" className="btn sm ghost" onClick={() => setTransformerOpen(false)}>×</button>
                   </div>
                   <div className="col" style={{ gap: 8 }}>
                     <label className="row small" style={{ justifyContent: 'space-between' }}>
-                      <span>Palettes CONWIP (W)</span>
+                      <span>{lang === 'fr' ? 'Palettes CONWIP (W)' : 'CONWIP pallets (W)'}</span>
                       <input
                         id="in-sim-conwip"
                         type="number"

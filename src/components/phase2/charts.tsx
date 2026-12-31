@@ -15,7 +15,8 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
   bars: YamBar[]; taktSec: number; targetSec?: number; maxSec?: number; fmt: (s: number) => string;
   onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; ergoColors?: Record<string, string>; id?: string;
 }) {
-  const W = 900; const H = 420; const m = { l: 56, r: 20, t: 24, b: 70 };
+  const denseBars = bars.length > 8;
+  const W = 900; const H = denseBars ? 450 : 420; const m = { l: 56, r: 20, t: 24, b: denseBars ? 98 : 70 };
   const max = niceMax(Math.max(maxSec ?? 0, taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0, b.localTaktSec ?? 0)), 1) * 1.1);
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const bw = bars.length ? Math.min(90, (iw / bars.length) * 0.62) : 40;
@@ -163,8 +164,22 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                 <title>{`Takt local branche : ${fmt(b.localTaktSec)}`}</title>
               </g>
             ) : null}
-            <text x={cx} y={H - m.b + 16} textAnchor="middle">{trunc(b.label, 18)}</text>
-            {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 31} textAnchor="middle" style={{ fontSize: 12 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
+            {denseBars ? (
+              <text
+                x={cx}
+                y={H - m.b + 14}
+                textAnchor="end"
+                transform={`rotate(-28 ${cx} ${H - m.b + 14})`}
+                style={{ fontSize: 10.5 }}
+              >
+                {trunc(b.label, 18)}
+              </text>
+            ) : (
+              <>
+                <text x={cx} y={H - m.b + 16} textAnchor="middle">{trunc(b.label, 18)}</text>
+                {b.kind !== 'normal' ? <text x={cx} y={H - m.b + 31} textAnchor="middle" style={{ fontSize: 12 }}>{b.kind === 'virtual' ? '(future)' : '(support)'}</text> : null}
+              </>
+            )}
           </g>
         );
       })}
