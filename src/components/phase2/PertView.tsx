@@ -9,12 +9,14 @@ import { primaryOperator, primaryStation } from '../../engine/statistics';
 const WIN_SIZE = 5;
 
 export function PertView() {
-  const { project, store } = useStudy();
+  const { project, store, ui } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const a = useAnalysis();
   const fmt = useFmt();
   const sim = project.kaizen.active;
   const [respectBuffers, setRespectBuffers] = useState<'logical' | 'buffered'>('buffered');
   const [respectContention, setRespectContention] = useState(false);
+  const [pertZoom, setPertZoom] = useState<'fit' | '75' | '100'>('100');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selOps, setSelOps] = useState<string[]>([]);
   const [winOffset, setWinOffset] = useState<Record<string, number>>({});
@@ -261,7 +263,17 @@ export function PertView() {
               id="chk-pert-rcpsp"
               checked={respectContention}
               onChange={setRespectContention}
-              label="Contention opérateur (RCPSP)"
+              label={lang === 'fr' ? 'Contention opérateur (RCPSP)' : 'Operator contention (RCPSP)'}
+            />
+            <Seg
+              label="Zoom"
+              value={pertZoom}
+              onChange={setPertZoom}
+              options={[
+                { v: 'fit', l: 'Fit' },
+                { v: '75', l: '75%' },
+                { v: '100', l: '100%' },
+              ]}
             />
             <button type="button" className="btn sm" id="btn-pert-autochain" onClick={autoChainFromSequence}><Icon name="link" size={13} /> Auto-chain sequence</button>
             <button type="button" className="btn sm" id="btn-pert-clear" onClick={clearAllLinks}>Clear links</button>
@@ -298,7 +310,13 @@ export function PertView() {
                 className="chart"
                 id="chart-pert"
                 viewBox={`0 0 ${pos.W} ${pos.H}`}
-                style={{ width: Math.max(pos.W, 720), height: pos.H, maxWidth: 'none', display: 'block', userSelect: dragLink ? 'none' : undefined }}
+                style={{
+                  width: pertZoom === 'fit' ? '100%' : pertZoom === '75' ? Math.max(Math.round(pos.W * 0.75), 540) : Math.max(pos.W, 720),
+                  height: pertZoom === 'fit' ? 'auto' : pertZoom === '75' ? Math.round(pos.H * 0.75) : pos.H,
+                  maxWidth: pertZoom === 'fit' ? '100%' : 'none',
+                  display: 'block',
+                  userSelect: dragLink ? 'none' : undefined,
+                }}
                 onPointerMove={e => {
                   if (!dragLink) return;
                   const pt = toSvgPt(e.clientX, e.clientY);

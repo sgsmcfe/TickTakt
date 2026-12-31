@@ -496,7 +496,7 @@ export function App() {
                 className="btn sm primary"
                 onClick={() => { setPromoteOpen(o => !o); setTransformerOpen(false); }}
               >
-                ✓ Valider en {nextPhaseLabel(project.phaseLabel)}
+                {lang === 'fr' ? `✓ Valider en ${nextPhaseLabel(project.phaseLabel)}` : `✓ Promote to ${nextPhaseLabel(project.phaseLabel)}`}
               </button>
               {promoteOpen ? (
                 <div
@@ -505,31 +505,33 @@ export function App() {
                   style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 80, width: 320, padding: 12, boxShadow: '0 12px 32px rgba(0,0,0,0.25)' }}
                 >
                   <div className="row" style={{ marginBottom: 8 }}>
-                    <b style={{ fontSize: 12 }}>Valider la ligne en {nextPhaseLabel(project.phaseLabel)}</b>
+                    <b style={{ fontSize: 12 }}>{lang === 'fr' ? `Valider la ligne en ${nextPhaseLabel(project.phaseLabel)}` : `Promote line to ${nextPhaseLabel(project.phaseLabel)}`}</b>
                     <span className="spacer" />
                     <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>×</button>
                   </div>
                   <p className="small muted" style={{ margin: '0 0 8px' }}>
-                    Archive {project.phaseLabel ?? 'T0'} en lecture seule et applique la topologie simulée comme nouvelle référence mesurée.
+                    {lang === 'fr'
+                      ? `Archive ${project.phaseLabel ?? 'T0'} en lecture seule et applique la topologie simulée comme nouvelle référence mesurée.`
+                      : `Archive ${project.phaseLabel ?? 'T0'} as read-only and apply the simulated topology as the new measured baseline.`}
                   </p>
                   <div className="col" style={{ gap: 6, marginBottom: 8 }}>
                     <label className="row small" style={{ gap: 6 }}>
                       <input type="radio" name="promote-obs-mode" checked={!promoteResetObs} onChange={() => setPromoteResetObs(false)} />
-                      <span>Conserver chronos inchangés (Hérité {project.phaseLabel ?? 'T0'})</span>
+                      <span>{lang === 'fr' ? `Conserver chronos inchangés (Hérité ${project.phaseLabel ?? 'T0'})` : `Keep unchanged takes (Inherited ${project.phaseLabel ?? 'T0'})`}</span>
                     </label>
                     <label className="row small" style={{ gap: 6 }}>
                       <input type="radio" name="promote-obs-mode" checked={promoteResetObs} onChange={() => setPromoteResetObs(true)} />
-                      <span>Remettre tous les chronos à zéro</span>
+                      <span>{lang === 'fr' ? 'Remettre tous les chronos à zéro' : 'Reset all observations to zero'}</span>
                     </label>
                     <input
                       type="text"
-                      placeholder="Note de version (optionnel)"
+                      placeholder={lang === 'fr' ? 'Note de version (optionnel)' : 'Version note (optional)'}
                       value={promoteNote}
                       onChange={e => setPromoteNote(e.target.value)}
                     />
                   </div>
                   <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                    <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>Annuler</button>
+                    <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
                     <button
                       type="button"
                       id="btn-confirm-promote-phase"
@@ -540,7 +542,7 @@ export function App() {
                         setPromoteNote('');
                       }}
                     >
-                      ✓ Confirmer la bascule
+                      {lang === 'fr' ? '✓ Confirmer la bascule' : '✓ Confirm promotion'}
                     </button>
                   </div>
                 </div>

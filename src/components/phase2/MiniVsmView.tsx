@@ -205,6 +205,29 @@ export function MiniVsmView() {
                 🔄 CONWIP {v.conwipPallets} pal.
               </span>
             ) : null}
+            <label className="row small" style={{ gap: 4, whiteSpace: 'nowrap' }} title="CONWIP pallet/card limit W (empty = open flow)">
+              <span>CONWIP W</span>
+              <input
+                id="in-vsm-conwip"
+                type="number"
+                min={0}
+                max={999}
+                style={{ width: 58, padding: '2px 5px' }}
+                placeholder="∞"
+                value={sim
+                  ? (project.kaizen.simConwipPallets === null ? '' : (project.kaizen.simConwipPallets ?? project.conwipPallets ?? ''))
+                  : (project.conwipPallets ?? '')}
+                onChange={e => {
+                  const raw = e.target.value.trim();
+                  const val = raw === '' ? (sim ? null : undefined) : Math.max(1, Math.floor(Number(raw)));
+                  if (sim) {
+                    store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, simConwipPallets: val ?? null } }), 'vsm:conwip');
+                  } else {
+                    store.commit(p => ({ ...p, conwipPallets: typeof val === 'number' ? val : undefined, updatedAt: Date.now() }), 'vsm:conwip:t0');
+                  }
+                }}
+              />
+            </label>
             {showDes ? <MathConsistencyBadge future={sim} /> : null}
             <Check id="chk-vsm-des" checked={showDes} onChange={setShowDes} label="DES & CONWIP" />
             <Seg
