@@ -3,6 +3,7 @@ import { SCHEMA_VERSION } from '../types/domain';
 import { BUILTIN_MUDA, defaultKaizen, defaultLayout, defaultLrt, defaultMethodology, defaultTakt, DEFAULT_REGIMES } from '../data/defaults';
 import { assignMissingTakeAnchors, clamp, safe } from './timeFormat';
 import { normalizeBlock } from './spaghetti';
+import { upcastProjectSchema, type SupportedSchemaVersion } from './schemaUpcaster';
 
 export interface SanitizeResult { project: Project | null; warnings: string[]; }
 type R = Record<string, unknown>;
@@ -20,9 +21,10 @@ const optStr = (x: unknown) => (typeof x === 'string' && x.length ? x : undefine
 export function sanitizeProject(input: unknown): SanitizeResult {
   const warnings: string[] = [];
   if (!isObj(input)) return { project: null, warnings: ['File is not a valid TickTakt project (expected a JSON object).'] };
-  const raw = input;
+  const upcasted = upcastProjectSchema(input, SCHEMA_VERSION as SupportedSchemaVersion);
+  const raw = upcasted.data;
   const w = (m: string) => { if (warnings.length < 200) warnings.push(m); };
-  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion > SCHEMA_VERSION) w(`Project was saved with a newer schema (v${raw.schemaVersion}); unknown fields were ignored.`);
+  for (const uw of upcasted.warnings) w(uw);
 
   const dedupe = <T extends { id: string }>(list: T[], label: string): T[] => {
     const seen = new Set<string>(); const out: T[] = [];

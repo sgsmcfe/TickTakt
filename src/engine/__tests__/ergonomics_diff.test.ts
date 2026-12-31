@@ -6,6 +6,11 @@ import { obs, op, proj } from './helpers';
 
 describe('Ergonomics REBA / RULA & Yamazumi exposure', () => {
   it('scores neutral postures low and strained postures high with REBA/RULA', () => {
+    const unassessed = computeReba(undefined);
+    expect(unassessed.assessed).toBe(false);
+    expect(unassessed.finalScore).toBe(0);
+    expect(unassessed.level).toBe('negligible');
+
     const neutral = defaultErgoAssessment();
     const rebaLow = computeReba(neutral);
     const rulaLow = computeRula(neutral);

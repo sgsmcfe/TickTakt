@@ -1,6 +1,7 @@
 import type { LayoutBlock, Observation, Operation, Project } from '../types/domain';
 import { BUILTIN_MUDA, defaultKaizen, defaultLrt, defaultTakt } from './defaults';
 import { SCHEMA_VERSION } from '../types/domain';
+import { assignMissingTakeAnchors } from '../engine/timeFormat';
 
 export const DEMO_A_PROJECT_ID = 'demo-line-a';
 export const DEMO_VIDEO_ID = 'demo-video';
@@ -77,7 +78,7 @@ export function buildDemoProject(): Project {
     mk('position', 4, 'Position housing', 'VA', 'st2', 'op2'),
     mk('torque', 5, 'Torque 4 housing bolts', 'VA', 'st2', 'op2', { kaizenNote: 'Shadow board for the torque wrench at St 2 (operators lose 3-5 s searching).' }),
     mk('leak', 6, 'Automatic leak test', 'MACHINE', 'st2', 'op2'),
-    mk('reload', 7, 'Reload fastener tray', 'NNVA', 'st2', 'op2'),
+    mk('reload', 7, 'Reload fastener tray', 'NNVA', 'st2', 'op2', { maskedByMachineOpId: 'leak' }),
     mk('inspect', 8, 'Visual inspection', 'NNVA', 'st3', 'op3', { defaultLocationId: 'loc-qc' }),
     mk('functional', 9, 'Functional test', 'VA', 'st3', 'op3'),
     mk('retighten', 10, 'Re-tighten loose cover', 'MUDA', 'st3', 'op3', { defaultMudaTagIds: ['muda-defects'], kaizenNote: 'Root-cause the cover fit with supplier (poka-yoke on clip).' }),
@@ -106,6 +107,8 @@ export function buildDemoProject(): Project {
     const spike = SPIKES.find(s => s.op === op && s.cycle === k);
     return { d: LRT[op]! * (1 + (rnd() - 0.5) * 0.06) + (spike?.extra ?? 0), muda: spike?.muda ? [spike.muda] : [] };
   };
+  let op2Cursor = 0;
+  let op3Cursor = 0;
   for (let k = 0; k < DEMO_CYCLES; k++) {
     const base = k * DEMO_CYCLE_SEC + 1;
     let t = base;
@@ -113,16 +116,20 @@ export function buildDemoProject(): Project {
       const { d, muda } = dur(opId, k); t = add(opId, 'op1', st, loc, k, t, d, { mudaTagIds: muda }) + 0.2;
     }
     if (k === 5 || k === 12) add('swap', 'op1', 'st1', 'loc-tools', k, base + 24, 11 + (rnd() - 0.5) * 0.3);
-    t = base;
+    t = Math.max(base, op2Cursor);
     { const { d, muda } = dur('position', k); t = add('position', 'op2', 'st2', undefined, k, t, d, { mudaTagIds: muda }) + 0.2; }
     { const { d, muda } = dur('torque', k); t = add('torque', 'op2', 'st2', undefined, k, t, d, { mudaTagIds: muda }); }
-    { const { d } = dur('leak', k); add('leak', 'op2', 'st2', undefined, k, t, d); }
-    { const { d, muda } = dur('reload', k); add('reload', 'op2', 'st2', undefined, k, t + 0.2, d, { mudaTagIds: muda }); }
-    t = base;
+    let leakEnd = t;
+    let reloadEnd = t;
+    { const { d } = dur('leak', k); leakEnd = add('leak', 'op2', 'st2', undefined, k, t, d); }
+    { const { d, muda } = dur('reload', k); reloadEnd = add('reload', 'op2', 'st2', undefined, k, t + 0.2, d, { mudaTagIds: muda }); }
+    op2Cursor = Math.max(leakEnd, reloadEnd) + 0.2;
+    t = Math.max(base, op3Cursor);
     for (const [opId, st, loc] of [['inspect', 'st3', 'loc-qc'], ['functional', 'st3', undefined], ['retighten', 'st3', undefined]] as const) {
       const { d, muda } = dur(opId, k); t = add(opId, 'op3', st, loc, k, t, d, { mudaTagIds: opId === 'retighten' ? ['muda-defects'] : muda }) + 0.2;
     }
-    if ((k + 1) % 4 === 0) { const { d } = dur('pack', k); add('pack', 'op3', 'st4', undefined, k, t, d, { batchMode: 'batch', batchSize: 4 }); }
+    if ((k + 1) % 4 === 0) { const { d } = dur('pack', k); t = add('pack', 'op3', 'st4', undefined, k, t, d, { batchMode: 'batch', batchSize: 4 }) + 0.2; }
+    op3Cursor = t;
   }
   const blk = (id: string, type: LayoutBlock['type'], refId: string | undefined, label: string, x: number, y: number, width: number, height: number, accessSide: LayoutBlock['accessSide'], color: string): LayoutBlock => ({ id, type, refId, label, x, y, width, height, accessSide, color });
   const blocks: LayoutBlock[] = [
@@ -132,11 +139,14 @@ export function buildDemoProject(): Project {
     blk('b-rack', 'location', 'loc-rack', 'Rack A', 4, 28, 8, 4, 'top', '#b45309'), blk('b-tools', 'location', 'loc-tools', 'Tool Board', 18, 28, 8, 4, 'top', '#4d7c0f'),
     blk('b-qc', 'location', 'loc-qc', 'QC Table', 32, 28, 8, 4, 'top', '#be185d'), blk('b-super', 'location', 'loc-super', 'Supermarket', 48, 28, 10, 4, 'top', '#6d28d9'),
   ];
+  const maxObsEnd = observations.reduce((m, o) => Math.max(m, o.endSec), 0);
+  const videos = [{ id: DEMO_VIDEO_ID, name: 'Line A — synthetic demo video', durationSec: Math.max(DEMO_DURATION_SEC, Math.ceil(maxObsEnd + 10)), fileName: 'synthetic-demo', isSyntheticDemo: true }];
+  const anchored = assignMissingTakeAnchors(observations, videos);
   return {
     id: DEMO_A_PROJECT_ID, name: 'Demo B · Assembly Line', description: 'Compact 15-cycle reference study: 3 operators, 4 stations, batch + off-cycle tasks, Muda spikes (2 intentionally untagged), WIP buffers and a 25 cm grid layout.',
     schemaVersion: SCHEMA_VERSION,
-    videos: [{ id: DEMO_VIDEO_ID, name: 'Line A — synthetic demo video', durationSec: DEMO_DURATION_SEC, fileName: 'synthetic-demo', isSyntheticDemo: true }],
-    stations, locations, operators, operations, observations,
+    videos,
+    stations, locations, operators, operations, observations: anchored.observations, nextTakeSeq: anchored.nextTakeSeq,
     buffers: [
       { id: 'buf1', name: 'Buffer St1→St2', afterOperationId: 'seal', fromStationId: 'st1', toStationId: 'st2', wipMin: 4, wipAvg: 8, wipMax: 12, maxCapacity: 12, transferBatchSize: 1, note: 'Frames on roller lane' },
       { id: 'buf2', name: 'Buffer St2→St3', afterOperationId: 'reload', fromStationId: 'st2', toStationId: 'st3', wipMin: 2, wipAvg: 6, wipMax: 14, maxCapacity: 12, transferBatchSize: 1, note: 'Overflows at peaks' },
@@ -144,6 +154,6 @@ export function buildDemoProject(): Project {
     ],
     mudaTags: BUILTIN_MUDA.map(m => ({ ...m })),
     layout: { unitSystem: 'metric_25cm', gridCols: 60, gridRows: 36, blocks },
-    takt: { ...defaultTakt(), mode: 'direct', taktSeconds: 25, customerDemand: 12000, demandPeriod: 'week' }, lrt: defaultLrt(), timeUnit: 'sec', kaizen: defaultKaizen(), updatedAt: Date.now(),
+    takt: { ...defaultTakt(), mode: 'calculated', taktSeconds: 25, customerDemand: 16200, demandPeriod: 'week' }, lrt: defaultLrt(), timeUnit: 'sec', kaizen: defaultKaizen(), updatedAt: Date.now(),
   };
 }

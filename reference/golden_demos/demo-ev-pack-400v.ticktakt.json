@@ -1,0 +1,2214 @@
+{
+  "id": "demo-ev-pack-400v",
+  "name": "Demo C · EV-Pack Module 400V",
+  "description": "Industrial automotive battery-module line (Lyon-Vénissieux, 2×8, Takt 192.9 s): 3 stations (Cell Prep, Class-4 Laser Busbar Welding monument, HV/Helium Test), 3 operators, 19 operations (12 cyclic incl. masked time & PERT, 2 periodic logistics, 5 Video/Live/Estimate SMED tasks), 60/82 kWh Mixed-Model variants, TGBT A* obstacle, WIP buffers, REBA 22 kg posture, TWI SOPs & 11-card PDCA portfolio (78,033 EUR/yr ROI).",
+  "schemaVersion": 1,
+  "videos": [
+    {
+      "id": "ev-vid1",
+      "name": "Ligne EV Cellule Caméra 1.mp4",
+      "durationSec": 3600,
+      "fileName": "ev-lyon-cam1.mp4",
+      "isSyntheticDemo": true
+    },
+    {
+      "id": "ev-live1",
+      "name": "Chrono Live SMED Lyon 2x8",
+      "durationSec": 350,
+      "fileName": "live-session",
+      "isSyntheticDemo": false,
+      "isLiveStopwatch": true
+    }
+  ],
+  "stations": [
+    {
+      "id": "ev-st1",
+      "name": "ST1 Pré-assemblage Cellules",
+      "code": "ST1",
+      "color": "#1746a2",
+      "order": 1
+    },
+    {
+      "id": "ev-st2",
+      "name": "ST2 Soudage Laser Busbar",
+      "code": "ST2",
+      "color": "#0369a1",
+      "order": 2
+    },
+    {
+      "id": "ev-st3",
+      "name": "ST3 Test HV & Étanchéité",
+      "code": "ST3",
+      "color": "#6d28d9",
+      "order": 3
+    }
+  ],
+  "locations": [
+    {
+      "id": "ev-l1",
+      "name": "Rack Cellules A1",
+      "code": "RK-A",
+      "kind": "rack",
+      "isOffProcess": false,
+      "color": "#0d7f4d"
+    },
+    {
+      "id": "ev-l2",
+      "name": "Magasin Busbars",
+      "code": "MAG-B",
+      "kind": "supermarket",
+      "isOffProcess": true,
+      "color": "#b45309"
+    }
+  ],
+  "operators": [
+    {
+      "id": "ev-op1",
+      "name": "M. Laurent",
+      "code": "OP1",
+      "color": "#1746a2",
+      "role": "line",
+      "defaultStationId": "ev-st1"
+    },
+    {
+      "id": "ev-op2",
+      "name": "S. Benali",
+      "code": "OP2",
+      "color": "#c81e1e",
+      "role": "line",
+      "defaultStationId": "ev-st2"
+    },
+    {
+      "id": "ev-op3",
+      "name": "C. Moreau",
+      "code": "OP3",
+      "color": "#0d7f4d",
+      "role": "line",
+      "defaultStationId": "ev-st3"
+    }
+  ],
+  "operations": [
+    {
+      "id": "o1",
+      "sequenceOrder": 1,
+      "name": "Chargement Module 400V (22 kg)",
+      "code": "OP01",
+      "scope": "cyclic",
+      "category": "NNVA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st1",
+      "defaultOperatorId": "ev-op1",
+      "defaultLocationId": "ev-l1",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Charge 22 kg (REBA élevé) — manipulable à 2 opérateurs ou potence",
+      "ergo": {
+        "trunk": 4,
+        "neck": 2,
+        "legs": 2,
+        "force": 3,
+        "upperArm": 3,
+        "lowerArm": 2,
+        "wrist": 2,
+        "coupling": 2,
+        "activity": 1,
+        "note": "Prise bac 22 kg — installer manipulateur zéro-gravité"
+      },
+      "sop": {
+        "keyPoints": "Saisir le bac cellules par les 2 poignées latérales, poser sur les pions d’indexage ST1.",
+        "reasons": "Éviter tout pincement des faisceaux NTC et limiter la flexion lombaire.",
+        "safetyNotes": "Gants diélectriques classe 00 + chaussures S3 obligatoires (charge 22 kg).",
+        "qualityCheck": "Vérifier planéité du bac sur les 4 appuis (< 0,5 mm).",
+        "toolsAndParts": "Bac cellules 400V, berceau d’indexage ST1"
+      }
+    },
+    {
+      "id": "o2",
+      "sequenceOrder": 2,
+      "name": "Insertion séparateurs diélectriques",
+      "code": "OP02",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st1",
+      "defaultOperatorId": "ev-op1",
+      "defaultMudaTagIds": [],
+      "kaizenNote": ""
+    },
+    {
+      "id": "o3",
+      "sequenceOrder": 3,
+      "name": "Compression pack & goupillage",
+      "code": "OP03",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st1",
+      "defaultOperatorId": "ev-op1",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o1",
+        "o2"
+      ],
+      "ergo": {
+        "trunk": 1,
+        "neck": 1,
+        "legs": 1,
+        "force": 0,
+        "upperArm": 2,
+        "lowerArm": 1,
+        "wrist": 1,
+        "coupling": 0,
+        "activity": 0,
+        "note": "Posture neutre dans la zone de confort"
+      },
+      "sop": {
+        "keyPoints": "Mettre en butée la presse pneumatique et verrouiller les 2 goupilles ¼ de tour.",
+        "reasons": "Maintenir la précontrainte nominale des cellules pendant le soudage laser.",
+        "safetyNotes": "Commande bimanuelle anti-écrasement active.",
+        "qualityCheck": "Contrôle visuel affleurement goupilles (repère vert visible).",
+        "toolsAndParts": "Presse ST1, goupilles acier trempé (x2)"
+      }
+    },
+    {
+      "id": "o4",
+      "sequenceOrder": 4,
+      "name": "Ébavurage manuel brides",
+      "code": "OP04",
+      "scope": "cyclic",
+      "category": "MUDA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st1",
+      "defaultOperatorId": "ev-op1",
+      "defaultMudaTagIds": [
+        "muda-defects"
+      ],
+      "kaizenNote": "Bavure moulage carter — action qualité fournisseur"
+    },
+    {
+      "id": "o5",
+      "sequenceOrder": 5,
+      "name": "Positionnement collecteur Busbar",
+      "code": "OP05",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultLocationId": "ev-l2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o3"
+      ],
+      "ergo": {
+        "trunk": 2,
+        "neck": 2,
+        "legs": 1,
+        "force": 1,
+        "upperArm": 2,
+        "lowerArm": 1,
+        "wrist": 2,
+        "coupling": 1,
+        "activity": 0,
+        "note": "Posture debout avec extension avant modérée"
+      },
+      "sop": {
+        "keyPoints": "Prélever le collecteur cuivre/alu depuis MAG-B et engager les 24 plots sur les bornes.",
+        "reasons": "Garantir un jeu nul avant soudage laser Busbar.",
+        "safetyNotes": "Port des lunettes laser OD7+ dans le périmètre ST2.",
+        "qualityCheck": "Jeu plot/borne <= 0,1 mm vérifié par jauge passe/ne-passe-pas.",
+        "toolsAndParts": "Collecteur Busbar (60 ou 82 kWh), jauge 0,1 mm"
+      }
+    },
+    {
+      "id": "o6",
+      "sequenceOrder": 6,
+      "name": "Aller-retour outil serrage & recherche gabarit",
+      "code": "OP06",
+      "scope": "cyclic",
+      "category": "MUDA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultLocationId": "ev-l2",
+      "defaultMudaTagIds": [
+        "muda-motion"
+      ],
+      "kaizenNote": "Marche vers servante et contournement armoire TGBT"
+    },
+    {
+      "id": "o7",
+      "sequenceOrder": 7,
+      "name": "Soudage Laser 24 points Busbar",
+      "code": "OP07",
+      "scope": "cyclic",
+      "category": "MACHINE",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Monument fixe cellule laser classe 4",
+      "fixedStation": true,
+      "predecessorIds": [
+        "o5"
+      ],
+      "sop": {
+        "keyPoints": "Fermer l’enceinte classe 4, sélectionner recette P60/P82 et lancer cycle automatique.",
+        "reasons": "Cycle laser masqué pendant la préparation BDU.",
+        "safetyNotes": "Interlock porte enceinte contrôlé avant départ cycle.",
+        "qualityCheck": "Traçabilité puissance/énergie validée OK sur écran IHM.",
+        "toolsAndParts": "Cellule Soudage Laser 4 kW"
+      }
+    },
+    {
+      "id": "o8",
+      "sequenceOrder": 8,
+      "name": "Serrage couple BDU & capteur NTC",
+      "code": "OP08",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Réalisé en temps masqué pendant le cycle laser OP07",
+      "maskedByMachineOpId": "o7",
+      "sop": {
+        "keyPoints": "Visser les 4 bornes BDU à la visseuse asservie (12 N·m) et clipser la sonde NTC.",
+        "reasons": "Éviter tout échauffement de jonction HV en usage véhicule.",
+        "safetyNotes": "Visseuse isolée 1000 V (IEC 60900).",
+        "qualityCheck": "Validation couple + angle OK par automate (LED verte).",
+        "toolsAndParts": "Visseuse asservie 12 N·m, carte BDU, capteur NTC"
+      }
+    },
+    {
+      "id": "o9",
+      "sequenceOrder": 9,
+      "name": "Nettoyage optique & soufflage scories",
+      "code": "OP09",
+      "scope": "cyclic",
+      "category": "NNVA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o7"
+      ]
+    },
+    {
+      "id": "o10",
+      "sequenceOrder": 10,
+      "name": "Pose couvercle & joint EPDM",
+      "code": "OP10",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st3",
+      "defaultOperatorId": "ev-op3",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o9"
+      ],
+      "ergo": {
+        "trunk": 1,
+        "neck": 1,
+        "legs": 1,
+        "force": 0,
+        "upperArm": 2,
+        "lowerArm": 1,
+        "wrist": 1,
+        "coupling": 0,
+        "activity": 0,
+        "note": "Posture neutre dans la zone de confort"
+      }
+    },
+    {
+      "id": "o11",
+      "sequenceOrder": 11,
+      "name": "Test Diélectrique HV & Hélium",
+      "code": "OP11",
+      "scope": "cyclic",
+      "category": "VA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st3",
+      "defaultOperatorId": "ev-op3",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o10"
+      ],
+      "sop": {
+        "keyPoints": "Connecter les pointes HV et la cloche d’étanchéité Hélium, lancer la séquence auto.",
+        "reasons": "Certifier l’isolement 2,5 kV DC et l’étanchéité IP67 avant expédition.",
+        "safetyNotes": "Zone balisée Haute Tension : ne jamais franchir la barrière immatérielle.",
+        "qualityCheck": "Résistance isolement >= 500 MOhm ; fuite He <= 1e-4 mbar·L/s.",
+        "toolsAndParts": "Banc test diélectrique 2,5 kV + spectromètre Hélium"
+      }
+    },
+    {
+      "id": "o12",
+      "sequenceOrder": 12,
+      "name": "Étiquetage traçabilité MES & palettisation",
+      "code": "OP12",
+      "scope": "cyclic",
+      "category": "NNVA",
+      "batchMode": "one_piece",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st3",
+      "defaultOperatorId": "ev-op3",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "",
+      "predecessorIds": [
+        "o11"
+      ]
+    },
+    {
+      "id": "off1",
+      "sequenceOrder": 13,
+      "name": "Réapprovisionnement Bacs Cellules",
+      "code": "OFF1",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultLocationId": "ev-l1",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Déplacer vers Water Spider (tournée petit train)",
+      "frequencyConfig": {
+        "mode": "every_x_pieces",
+        "piecesInterval": 20,
+        "timeIntervalSec": 3600,
+        "manualDurationSec": 260,
+        "originStationId": "ev-st2"
+      }
+    },
+    {
+      "id": "off2",
+      "sequenceOrder": 14,
+      "name": "Évacuation Emballages & Contrôle 1ère pièce",
+      "code": "OFF2",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Déplacer vers Water Spider",
+      "frequencyConfig": {
+        "mode": "every_x_pieces",
+        "piecesInterval": 25,
+        "timeIntervalSec": 3600,
+        "manualDurationSec": 175,
+        "originStationId": "ev-st2"
+      }
+    },
+    {
+      "id": "sm1",
+      "sequenceOrder": 15,
+      "name": "Déverrouillage gabarit Laser 60→82 kWh",
+      "code": "SM1",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Remplacer vis CHc par brides ¼ de tour (Pit-Crew Crew 2)",
+      "smedType": "internal",
+      "smedCrewIndex": 1,
+      "frequencyConfig": {
+        "mode": "per_changeover",
+        "piecesInterval": 140,
+        "timeIntervalSec": 7200
+      }
+    },
+    {
+      "id": "sm2",
+      "sequenceOrder": 16,
+      "name": "Changement nez buse & gaz Argon",
+      "code": "SM2",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Raccord rapide Staübli sans outil (Pit-Crew Crew 2)",
+      "smedType": "internal",
+      "smedCrewIndex": 1,
+      "frequencyConfig": {
+        "mode": "per_changeover",
+        "piecesInterval": 140,
+        "timeIntervalSec": 7200
+      }
+    },
+    {
+      "id": "sm3",
+      "sequenceOrder": 17,
+      "name": "Calibration Z zéro optique Laser",
+      "code": "SM3",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st2",
+      "defaultOperatorId": "ev-op2",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Preset programme IHM & butées fixes (−30 %)",
+      "smedType": "internal",
+      "smedCrewIndex": 1,
+      "frequencyConfig": {
+        "mode": "per_changeover",
+        "piecesInterval": 140,
+        "timeIntervalSec": 7200
+      }
+    },
+    {
+      "id": "sm4",
+      "sequenceOrder": 18,
+      "name": "Préchauffage & kit outillage 82 kWh",
+      "code": "SM4",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st1",
+      "defaultOperatorId": "ev-op1",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Externaliser sur chariot chauffant en temps masqué (IED → OED)",
+      "smedType": "internal",
+      "smedCrewIndex": 1,
+      "frequencyConfig": {
+        "mode": "per_changeover",
+        "piecesInterval": 140,
+        "timeIntervalSec": 7200,
+        "manualDurationSec": 210
+      }
+    },
+    {
+      "id": "sm5",
+      "sequenceOrder": 19,
+      "name": "Contrôle dimensionnel 1er module série",
+      "code": "SM5",
+      "scope": "off_cycle",
+      "category": "NNVA",
+      "batchMode": "periodic",
+      "defaultBatchSize": 1,
+      "defaultStationId": "ev-st3",
+      "defaultOperatorId": "ev-op3",
+      "defaultMudaTagIds": [],
+      "kaizenNote": "Poka-Yoke gabarit go/no-go",
+      "smedType": "internal",
+      "smedCrewIndex": 1,
+      "frequencyConfig": {
+        "mode": "per_changeover",
+        "piecesInterval": 140,
+        "timeIntervalSec": 7200,
+        "manualDurationSec": 170
+      }
+    }
+  ],
+  "observations": [
+    {
+      "id": "obs-o1-0",
+      "videoId": "ev-vid1",
+      "operationId": "o1",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "locationId": "ev-l1",
+      "startSec": 5,
+      "endSec": 58.2,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 1,
+      "takeCode": "LigneEVCellu_1-T0001"
+    },
+    {
+      "id": "obs-o2-0",
+      "videoId": "ev-vid1",
+      "operationId": "o2",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 58.7,
+      "endSec": 117.9,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 2,
+      "takeCode": "LigneEVCellu_1-T0002"
+    },
+    {
+      "id": "obs-o3-0",
+      "videoId": "ev-vid1",
+      "operationId": "o3",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 118.4,
+      "endSec": 165.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 3,
+      "takeCode": "LigneEVCellu_1-T0003"
+    },
+    {
+      "id": "obs-o4-0",
+      "videoId": "ev-vid1",
+      "operationId": "o4",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 166.1,
+      "endSec": 191.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-defects"
+      ],
+      "mudaDurations": {
+        "muda-defects": 20.16
+      },
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 4,
+      "takeCode": "LigneEVCellu_1-T0004"
+    },
+    {
+      "id": "obs-o5-0",
+      "videoId": "ev-vid1",
+      "operationId": "o5",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 191.8,
+      "endSec": 255,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 5,
+      "takeCode": "LigneEVCellu_1-T0005"
+    },
+    {
+      "id": "obs-o6-0",
+      "videoId": "ev-vid1",
+      "operationId": "o6",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 255.5,
+      "endSec": 290.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-motion"
+      ],
+      "mudaDurations": {
+        "muda-motion": 24.64
+      },
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 6,
+      "takeCode": "LigneEVCellu_1-T0006"
+    },
+    {
+      "id": "obs-o7-0",
+      "videoId": "ev-vid1",
+      "operationId": "o7",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 291.2,
+      "endSec": 336.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 7,
+      "takeCode": "LigneEVCellu_1-T0007"
+    },
+    {
+      "id": "obs-o8-0",
+      "videoId": "ev-vid1",
+      "operationId": "o8",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 292.2,
+      "endSec": 333.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 8,
+      "takeCode": "LigneEVCellu_1-T0008"
+    },
+    {
+      "id": "obs-o9-0",
+      "videoId": "ev-vid1",
+      "operationId": "o9",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 336.9,
+      "endSec": 376.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 9,
+      "takeCode": "LigneEVCellu_1-T0009"
+    },
+    {
+      "id": "obs-o10-0",
+      "videoId": "ev-vid1",
+      "operationId": "o10",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 376.6,
+      "endSec": 431.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 10,
+      "takeCode": "LigneEVCellu_1-T0010"
+    },
+    {
+      "id": "obs-o11-0",
+      "videoId": "ev-vid1",
+      "operationId": "o11",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 432.3,
+      "endSec": 493.5,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 11,
+      "takeCode": "LigneEVCellu_1-T0011"
+    },
+    {
+      "id": "obs-o12-0",
+      "videoId": "ev-vid1",
+      "operationId": "o12",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 494,
+      "endSec": 533.2,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 0,
+      "kaizenNote": "",
+      "takeSeq": 12,
+      "takeCode": "LigneEVCellu_1-T0012"
+    },
+    {
+      "id": "obs-o1-1",
+      "videoId": "ev-vid1",
+      "operationId": "o1",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "locationId": "ev-l1",
+      "startSec": 533.7,
+      "endSec": 584.9,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 13,
+      "takeCode": "LigneEVCellu_1-T0013"
+    },
+    {
+      "id": "obs-o2-1",
+      "videoId": "ev-vid1",
+      "operationId": "o2",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 585.4,
+      "endSec": 642.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 14,
+      "takeCode": "LigneEVCellu_1-T0014"
+    },
+    {
+      "id": "obs-o3-1",
+      "videoId": "ev-vid1",
+      "operationId": "o3",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 643.1,
+      "endSec": 688.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 15,
+      "takeCode": "LigneEVCellu_1-T0015"
+    },
+    {
+      "id": "obs-o4-1",
+      "videoId": "ev-vid1",
+      "operationId": "o4",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 688.8,
+      "endSec": 712,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-defects"
+      ],
+      "mudaDurations": {
+        "muda-defects": 18.56
+      },
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 16,
+      "takeCode": "LigneEVCellu_1-T0016"
+    },
+    {
+      "id": "obs-o5-1",
+      "videoId": "ev-vid1",
+      "operationId": "o5",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 712.5,
+      "endSec": 773.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 17,
+      "takeCode": "LigneEVCellu_1-T0017"
+    },
+    {
+      "id": "obs-o6-1",
+      "videoId": "ev-vid1",
+      "operationId": "o6",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 774.2,
+      "endSec": 807.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-motion"
+      ],
+      "mudaDurations": {
+        "muda-motion": 23.24
+      },
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 18,
+      "takeCode": "LigneEVCellu_1-T0018"
+    },
+    {
+      "id": "obs-o7-1",
+      "videoId": "ev-vid1",
+      "operationId": "o7",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 807.9,
+      "endSec": 851.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 19,
+      "takeCode": "LigneEVCellu_1-T0019"
+    },
+    {
+      "id": "obs-o8-1",
+      "videoId": "ev-vid1",
+      "operationId": "o8",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 808.9,
+      "endSec": 848.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 20,
+      "takeCode": "LigneEVCellu_1-T0020"
+    },
+    {
+      "id": "obs-o9-1",
+      "videoId": "ev-vid1",
+      "operationId": "o9",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 851.6,
+      "endSec": 888.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 21,
+      "takeCode": "LigneEVCellu_1-T0021"
+    },
+    {
+      "id": "obs-o10-1",
+      "videoId": "ev-vid1",
+      "operationId": "o10",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 889.3,
+      "endSec": 942.5,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 22,
+      "takeCode": "LigneEVCellu_1-T0022"
+    },
+    {
+      "id": "obs-o11-1",
+      "videoId": "ev-vid1",
+      "operationId": "o11",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 943,
+      "endSec": 1002.2,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 23,
+      "takeCode": "LigneEVCellu_1-T0023"
+    },
+    {
+      "id": "obs-o12-1",
+      "videoId": "ev-vid1",
+      "operationId": "o12",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1002.7,
+      "endSec": 1039.9,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 1,
+      "kaizenNote": "",
+      "takeSeq": 24,
+      "takeCode": "LigneEVCellu_1-T0024"
+    },
+    {
+      "id": "obs-o1-2",
+      "videoId": "ev-vid1",
+      "operationId": "o1",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "locationId": "ev-l1",
+      "startSec": 1040.4,
+      "endSec": 1093.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 25,
+      "takeCode": "LigneEVCellu_1-T0025"
+    },
+    {
+      "id": "obs-o2-2",
+      "videoId": "ev-vid1",
+      "operationId": "o2",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1094.1,
+      "endSec": 1153.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 26,
+      "takeCode": "LigneEVCellu_1-T0026"
+    },
+    {
+      "id": "obs-o3-2",
+      "videoId": "ev-vid1",
+      "operationId": "o3",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1153.8,
+      "endSec": 1201,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 27,
+      "takeCode": "LigneEVCellu_1-T0027"
+    },
+    {
+      "id": "obs-o4-2",
+      "videoId": "ev-vid1",
+      "operationId": "o4",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1201.5,
+      "endSec": 1226.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-defects"
+      ],
+      "mudaDurations": {
+        "muda-defects": 20.16
+      },
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 28,
+      "takeCode": "LigneEVCellu_1-T0028"
+    },
+    {
+      "id": "obs-o5-2",
+      "videoId": "ev-vid1",
+      "operationId": "o5",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 1227.2,
+      "endSec": 1290.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 29,
+      "takeCode": "LigneEVCellu_1-T0029"
+    },
+    {
+      "id": "obs-o6-2",
+      "videoId": "ev-vid1",
+      "operationId": "o6",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 1290.9,
+      "endSec": 1326.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-motion"
+      ],
+      "mudaDurations": {
+        "muda-motion": 24.64
+      },
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 30,
+      "takeCode": "LigneEVCellu_1-T0030"
+    },
+    {
+      "id": "obs-o7-2",
+      "videoId": "ev-vid1",
+      "operationId": "o7",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1326.6,
+      "endSec": 1371.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 31,
+      "takeCode": "LigneEVCellu_1-T0031"
+    },
+    {
+      "id": "obs-o8-2",
+      "videoId": "ev-vid1",
+      "operationId": "o8",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1327.6,
+      "endSec": 1368.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 32,
+      "takeCode": "LigneEVCellu_1-T0032"
+    },
+    {
+      "id": "obs-o9-2",
+      "videoId": "ev-vid1",
+      "operationId": "o9",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1372.3,
+      "endSec": 1411.5,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 33,
+      "takeCode": "LigneEVCellu_1-T0033"
+    },
+    {
+      "id": "obs-o10-2",
+      "videoId": "ev-vid1",
+      "operationId": "o10",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1412,
+      "endSec": 1467.2,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 34,
+      "takeCode": "LigneEVCellu_1-T0034"
+    },
+    {
+      "id": "obs-o11-2",
+      "videoId": "ev-vid1",
+      "operationId": "o11",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1467.7,
+      "endSec": 1528.9,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 35,
+      "takeCode": "LigneEVCellu_1-T0035"
+    },
+    {
+      "id": "obs-o12-2",
+      "videoId": "ev-vid1",
+      "operationId": "o12",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1529.4,
+      "endSec": 1568.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 2,
+      "kaizenNote": "",
+      "takeSeq": 36,
+      "takeCode": "LigneEVCellu_1-T0036"
+    },
+    {
+      "id": "obs-o1-3",
+      "videoId": "ev-vid1",
+      "operationId": "o1",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "locationId": "ev-l1",
+      "startSec": 1569.1,
+      "endSec": 1620.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 37,
+      "takeCode": "LigneEVCellu_1-T0037"
+    },
+    {
+      "id": "obs-o2-3",
+      "videoId": "ev-vid1",
+      "operationId": "o2",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1620.8,
+      "endSec": 1678,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 38,
+      "takeCode": "LigneEVCellu_1-T0038"
+    },
+    {
+      "id": "obs-o3-3",
+      "videoId": "ev-vid1",
+      "operationId": "o3",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1678.5,
+      "endSec": 1723.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 39,
+      "takeCode": "LigneEVCellu_1-T0039"
+    },
+    {
+      "id": "obs-o4-3",
+      "videoId": "ev-vid1",
+      "operationId": "o4",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 1724.2,
+      "endSec": 1747.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-defects"
+      ],
+      "mudaDurations": {
+        "muda-defects": 18.56
+      },
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 40,
+      "takeCode": "LigneEVCellu_1-T0040"
+    },
+    {
+      "id": "obs-o5-3",
+      "videoId": "ev-vid1",
+      "operationId": "o5",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 1747.9,
+      "endSec": 1809.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 41,
+      "takeCode": "LigneEVCellu_1-T0041"
+    },
+    {
+      "id": "obs-o6-3",
+      "videoId": "ev-vid1",
+      "operationId": "o6",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 1809.6,
+      "endSec": 1857.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-motion"
+      ],
+      "mudaDurations": {
+        "muda-motion": 33.6
+      },
+      "cycleIndex": 3,
+      "kaizenNote": "Déplacement bloqué par chariot TGBT",
+      "takeSeq": 42,
+      "takeCode": "LigneEVCellu_1-T0042"
+    },
+    {
+      "id": "obs-o7-3",
+      "videoId": "ev-vid1",
+      "operationId": "o7",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1858.1,
+      "endSec": 1901.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 43,
+      "takeCode": "LigneEVCellu_1-T0043"
+    },
+    {
+      "id": "obs-o8-3",
+      "videoId": "ev-vid1",
+      "operationId": "o8",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1859.1,
+      "endSec": 1898.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 44,
+      "takeCode": "LigneEVCellu_1-T0044"
+    },
+    {
+      "id": "obs-o9-3",
+      "videoId": "ev-vid1",
+      "operationId": "o9",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 1901.8,
+      "endSec": 1939,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 45,
+      "takeCode": "LigneEVCellu_1-T0045"
+    },
+    {
+      "id": "obs-o10-3",
+      "videoId": "ev-vid1",
+      "operationId": "o10",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1939.5,
+      "endSec": 1992.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 46,
+      "takeCode": "LigneEVCellu_1-T0046"
+    },
+    {
+      "id": "obs-o11-3",
+      "videoId": "ev-vid1",
+      "operationId": "o11",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 1993.2,
+      "endSec": 2052.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 47,
+      "takeCode": "LigneEVCellu_1-T0047"
+    },
+    {
+      "id": "obs-o12-3",
+      "videoId": "ev-vid1",
+      "operationId": "o12",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 2052.9,
+      "endSec": 2090.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 3,
+      "kaizenNote": "",
+      "takeSeq": 48,
+      "takeCode": "LigneEVCellu_1-T0048"
+    },
+    {
+      "id": "obs-o1-4",
+      "videoId": "ev-vid1",
+      "operationId": "o1",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "locationId": "ev-l1",
+      "startSec": 2090.6,
+      "endSec": 2143.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 49,
+      "takeCode": "LigneEVCellu_1-T0049"
+    },
+    {
+      "id": "obs-o2-4",
+      "videoId": "ev-vid1",
+      "operationId": "o2",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 2144.3,
+      "endSec": 2203.5,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 50,
+      "takeCode": "LigneEVCellu_1-T0050"
+    },
+    {
+      "id": "obs-o3-4",
+      "videoId": "ev-vid1",
+      "operationId": "o3",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 2204,
+      "endSec": 2251.2,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 51,
+      "takeCode": "LigneEVCellu_1-T0051"
+    },
+    {
+      "id": "obs-o4-4",
+      "videoId": "ev-vid1",
+      "operationId": "o4",
+      "operatorId": "ev-op1",
+      "stationId": "ev-st1",
+      "startSec": 2251.7,
+      "endSec": 2276.9,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-defects"
+      ],
+      "mudaDurations": {
+        "muda-defects": 20.16
+      },
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 52,
+      "takeCode": "LigneEVCellu_1-T0052"
+    },
+    {
+      "id": "obs-o5-4",
+      "videoId": "ev-vid1",
+      "operationId": "o5",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 2277.4,
+      "endSec": 2340.6,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 53,
+      "takeCode": "LigneEVCellu_1-T0053"
+    },
+    {
+      "id": "obs-o6-4",
+      "videoId": "ev-vid1",
+      "operationId": "o6",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "locationId": "ev-l2",
+      "startSec": 2341.1,
+      "endSec": 2376.3,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [
+        "muda-motion"
+      ],
+      "mudaDurations": {
+        "muda-motion": 24.64
+      },
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 54,
+      "takeCode": "LigneEVCellu_1-T0054"
+    },
+    {
+      "id": "obs-o7-4",
+      "videoId": "ev-vid1",
+      "operationId": "o7",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 2376.8,
+      "endSec": 2422,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 55,
+      "takeCode": "LigneEVCellu_1-T0055"
+    },
+    {
+      "id": "obs-o8-4",
+      "videoId": "ev-vid1",
+      "operationId": "o8",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 2377.8,
+      "endSec": 2419,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 56,
+      "takeCode": "LigneEVCellu_1-T0056"
+    },
+    {
+      "id": "obs-o9-4",
+      "videoId": "ev-vid1",
+      "operationId": "o9",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 2422.5,
+      "endSec": 2461.7,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 57,
+      "takeCode": "LigneEVCellu_1-T0057"
+    },
+    {
+      "id": "obs-o10-4",
+      "videoId": "ev-vid1",
+      "operationId": "o10",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 2462.2,
+      "endSec": 2517.4,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 58,
+      "takeCode": "LigneEVCellu_1-T0058"
+    },
+    {
+      "id": "obs-o11-4",
+      "videoId": "ev-vid1",
+      "operationId": "o11",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 2517.9,
+      "endSec": 2579.1,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 59,
+      "takeCode": "LigneEVCellu_1-T0059"
+    },
+    {
+      "id": "obs-o12-4",
+      "videoId": "ev-vid1",
+      "operationId": "o12",
+      "operatorId": "ev-op3",
+      "stationId": "ev-st3",
+      "startSec": 2579.6,
+      "endSec": 2618.8,
+      "batchMode": "one_piece",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "cycleIndex": 4,
+      "kaizenNote": "",
+      "takeSeq": 60,
+      "takeCode": "LigneEVCellu_1-T0060"
+    },
+    {
+      "id": "obs-sm1-1",
+      "videoId": "ev-vid1",
+      "operationId": "sm1",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 3200,
+      "endSec": 3420,
+      "batchMode": "periodic",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "kaizenNote": "Vidéo changement bridage",
+      "takeSeq": 61,
+      "takeCode": "LigneEVCellu_1-T0061"
+    },
+    {
+      "id": "obs-sm2-1",
+      "videoId": "ev-live1",
+      "operationId": "sm2",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 10,
+      "endSec": 195,
+      "batchMode": "periodic",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "kaizenNote": "Chrono live terrain",
+      "takeSeq": 62,
+      "takeCode": "ChronoLive_2x8-T0062"
+    },
+    {
+      "id": "obs-sm3-1",
+      "videoId": "ev-live1",
+      "operationId": "sm3",
+      "operatorId": "ev-op2",
+      "stationId": "ev-st2",
+      "startSec": 205,
+      "endSec": 340,
+      "batchMode": "periodic",
+      "batchSize": 1,
+      "excluded": false,
+      "mudaTagIds": [],
+      "kaizenNote": "Chrono live calibration",
+      "takeSeq": 63,
+      "takeCode": "ChronoLive_2x8-T0063"
+    }
+  ],
+  "nextTakeSeq": 64,
+  "buffers": [
+    {
+      "id": "buf1",
+      "name": "Tampon Cellules ST1→ST2",
+      "fromStationId": "ev-st1",
+      "toStationId": "ev-st2",
+      "wipMin": 20,
+      "wipAvg": 42,
+      "wipMax": 60,
+      "maxCapacity": 20,
+      "transferBatchSize": 5,
+      "note": "Saturation chariot — réduire au cap Kanban 20 pcs"
+    },
+    {
+      "id": "buf2",
+      "name": "Tampon Busbar ST2→ST3",
+      "fromStationId": "ev-st2",
+      "toStationId": "ev-st3",
+      "wipMin": 8,
+      "wipAvg": 12,
+      "wipMax": 16,
+      "maxCapacity": 18,
+      "transferBatchSize": 2,
+      "note": "Flux normal"
+    }
+  ],
+  "mudaTags": [
+    {
+      "id": "muda-transport",
+      "name": "Transport",
+      "color": "#0369a1",
+      "builtin": true
+    },
+    {
+      "id": "muda-inventory",
+      "name": "Inventory",
+      "color": "#b45309",
+      "builtin": true
+    },
+    {
+      "id": "muda-motion",
+      "name": "Motion",
+      "color": "#cf221c",
+      "builtin": true
+    },
+    {
+      "id": "muda-waiting",
+      "name": "Waiting",
+      "color": "#6d28d9",
+      "builtin": true
+    },
+    {
+      "id": "muda-overproduction",
+      "name": "Overproduction",
+      "color": "#0f766e",
+      "builtin": true
+    },
+    {
+      "id": "muda-overprocessing",
+      "name": "Over-processing",
+      "color": "#4d7c0f",
+      "builtin": true
+    },
+    {
+      "id": "muda-defects",
+      "name": "Defects / Rework",
+      "color": "#b91c1c",
+      "builtin": true
+    },
+    {
+      "id": "muda-talent",
+      "name": "Non-Utilized Talent / Search",
+      "color": "#475569",
+      "builtin": true
+    }
+  ],
+  "layout": {
+    "unitSystem": "metric_25cm",
+    "gridCols": 48,
+    "gridRows": 28,
+    "blocks": [
+      {
+        "id": "blk-st1",
+        "type": "station",
+        "refId": "ev-st1",
+        "label": "ST1 Pré-ass.",
+        "x": 4,
+        "y": 4,
+        "width": 8,
+        "height": 6,
+        "color": "#1746a2",
+        "accessSide": "bottom"
+      },
+      {
+        "id": "blk-st2",
+        "type": "station",
+        "refId": "ev-st2",
+        "label": "ST2 Laser",
+        "x": 34,
+        "y": 4,
+        "width": 8,
+        "height": 6,
+        "color": "#0369a1",
+        "accessSide": "bottom"
+      },
+      {
+        "id": "blk-st3",
+        "type": "station",
+        "refId": "ev-st3",
+        "label": "ST3 Test HV",
+        "x": 34,
+        "y": 18,
+        "width": 8,
+        "height": 6,
+        "color": "#6d28d9",
+        "accessSide": "top"
+      },
+      {
+        "id": "blk-lk",
+        "type": "location",
+        "refId": "ev-l1",
+        "label": "Rack Cellules",
+        "x": 4,
+        "y": 18,
+        "width": 8,
+        "height": 6,
+        "color": "#0d7f4d",
+        "accessSide": "top"
+      },
+      {
+        "id": "blk-lb",
+        "type": "location",
+        "refId": "ev-l2",
+        "label": "Magasin Busbar",
+        "x": 22,
+        "y": 20,
+        "width": 8,
+        "height": 4,
+        "color": "#b45309",
+        "accessSide": "top"
+      },
+      {
+        "id": "blk-obs",
+        "type": "obstacle",
+        "label": "Pilier + Armoire TGBT",
+        "x": 18,
+        "y": 8,
+        "width": 10,
+        "height": 10,
+        "color": "#57534e",
+        "accessSide": "bottom"
+      }
+    ]
+  },
+  "takt": {
+    "mode": "calculated",
+    "taktSeconds": 25,
+    "shiftGrossMin": 480,
+    "plannedBreaksMin": 30,
+    "oeePct": 88,
+    "demandPeriod": "week",
+    "customerDemand": 1400,
+    "activeRegime": "2x8",
+    "workingWeeksPerYear": 47,
+    "regimes": [
+      {
+        "id": "1x8",
+        "label": "1×8 (5d)",
+        "shiftsPerWeek": 5,
+        "daysPerWeek": 5
+      },
+      {
+        "id": "2x8",
+        "label": "2×8 (5d)",
+        "shiftsPerWeek": 10,
+        "daysPerWeek": 5
+      },
+      {
+        "id": "3x8_5d",
+        "label": "3×8 (5d)",
+        "shiftsPerWeek": 15,
+        "daysPerWeek": 5
+      },
+      {
+        "id": "4x8",
+        "label": "4×8 (6d)",
+        "shiftsPerWeek": 18,
+        "daysPerWeek": 6
+      },
+      {
+        "id": "5x8",
+        "label": "5×8 (7d 24/7)",
+        "shiftsPerWeek": 21,
+        "daysPerWeek": 7
+      }
+    ],
+    "targetCyclePct": 95
+  },
+  "lrt": {
+    "tolerancePct": 5,
+    "toleranceSec": 0.3,
+    "minRepeats": 2,
+    "variationThresholdPct": 15
+  },
+  "methodology": {
+    "referenceBasis": "lrt",
+    "performanceRatingPct": 100,
+    "pfdAllowancePct": 0,
+    "capacityMeetsPct": 90,
+    "capacityNearPct": 100,
+    "cvWarningPct": 15,
+    "walkingSpeedMps": 1.2,
+    "vsmDefaultPace": "takt",
+    "confidenceLevelPct": 95,
+    "targetPrecisionPct": 5,
+    "amortizeByStudyPieces": false,
+    "welchAlpha": 0.05,
+    "welchMinDeltaPct": 5,
+    "desExcludeWaitingMuda": true
+  },
+  "governance": {
+    "status": "reviewed",
+    "version": "1.2",
+    "author": "L. Garnier — Ingénieur Méthodes",
+    "reviewer": "M. Bernard — Resp. UAP Batterie",
+    "effectiveDate": "2026-06-01"
+  },
+  "costing": {
+    "currency": "EUR",
+    "laborRatePerHour": 42,
+    "machineDowntimeRatePerHour": 280,
+    "changeoversPerWeek": 5
+  },
+  "variants": [
+    {
+      "id": "var-60",
+      "name": "Pack 60 kWh Standard",
+      "code": "P60",
+      "mixPct": 65,
+      "opMultipliers": {
+        "o2": 0.93,
+        "o5": 0.93
+      }
+    },
+    {
+      "id": "var-82",
+      "name": "Pack 82 kWh Long Range",
+      "code": "P82",
+      "mixPct": 35,
+      "opMultipliers": {
+        "o2": 1.13,
+        "o5": 1.13
+      }
+    }
+  ],
+  "timeUnit": "sec",
+  "kaizen": {
+    "active": false,
+    "moves": {
+      "off1": "ws-1",
+      "off2": "ws-1",
+      "o9": "ev-op1",
+      "o2": "ev-op1",
+      "o1": "ev-op1",
+      "o10": "ev-op2",
+      "o3": "ev-op2",
+      "o11": "ev-op2",
+      "o5": "ev-op3",
+      "o12": "ev-op3",
+      "o8": "ev-op1",
+      "sm1": "ev-op3",
+      "sm2": "ev-op3",
+      "sm3": "ev-op3",
+      "sm4": "ev-op3",
+      "sm5": "ev-op3"
+    },
+    "virtualBars": [
+      {
+        "id": "ws-1",
+        "name": "Water Spider"
+      }
+    ],
+    "eliminateMuda": true,
+    "eliminateVariation": false,
+    "targetTimes": {},
+    "pdca": [
+      {
+        "id": "ev-pdca-spaghetti",
+        "title": "Reduce walking Magasin Busbars ↔ ST2 Soudage Laser Busbar (-5.9s/pc)",
+        "phase": "C",
+        "source": "spaghetti",
+        "owner": "L. Garnier",
+        "dueDate": "2026-06-15",
+        "operationIds": [
+          "o5",
+          "o6",
+          "o7",
+          "o8",
+          "o9",
+          "off1",
+          "off2",
+          "sm1",
+          "sm2",
+          "sm3"
+        ],
+        "mudaTagId": "muda-motion",
+        "reductionMode": "sec",
+        "reductionValue": 5.9,
+        "enabled": true,
+        "simLink": {
+          "kind": "walking",
+          "meta": "7.1 m/pc · -5.9s"
+        },
+        "note": "Rapprocher Magasin Busbars hors contournement pilier TGBT (35.4 m total sur 9 trajets @ 1.20 m/s)"
+      },
+      {
+        "id": "ev-pdca-muda",
+        "title": "Reduce Motion waste",
+        "phase": "D",
+        "source": "muda",
+        "owner": "S. Benali",
+        "dueDate": "2026-06-20",
+        "operationIds": [],
+        "mudaTagId": "muda-motion",
+        "reductionMode": "pct",
+        "reductionValue": 70,
+        "enabled": true,
+        "simLink": {
+          "kind": "muda_pct",
+          "refId": "muda-motion",
+          "meta": "-70% Motion"
+        },
+        "note": "Servante point-d’usage & standardisation gabarit serrage"
+      },
+      {
+        "id": "ev-pdca-ergo",
+        "title": "Improve ergonomics on \"Chargement Module 400V (22 kg)\" (REBA 12)",
+        "phase": "D",
+        "source": "ergo",
+        "owner": "M. Laurent / HSE",
+        "dueDate": "2026-07-01",
+        "operationIds": [
+          "o1"
+        ],
+        "reductionMode": "pct",
+        "reductionValue": 10,
+        "enabled": true,
+        "simLink": {
+          "kind": "ergo",
+          "refId": "o1",
+          "meta": "REBA 12 · -10%"
+        },
+        "note": "Potence manipulateur zéro-gravité pour bacs cellules 22 kg"
+      },
+      {
+        "id": "ev-pdca-split",
+        "title": "Split \"Chargement Module 400V (22 kg)\" → \"Chargement Module 400V (22 kg) — Part 1\" + \"Chargement Module 400V (22 kg) — Part 2\" (50% → S. Benali)",
+        "phase": "P",
+        "source": "yamazumi",
+        "owner": "L. Garnier",
+        "dueDate": "2026-07-10",
+        "operationIds": [
+          "o1"
+        ],
+        "reductionMode": "sec",
+        "reductionValue": 0,
+        "enabled": true,
+        "simLink": {
+          "kind": "op_split",
+          "refId": "o1",
+          "meta": "Split 50% → S. Benali"
+        },
+        "note": "Rebalance 50% to S. Benali"
+      },
+      {
+        "id": "ev-pdca-smed-ext",
+        "title": "SMED Externalize (IED→OED): Préchauffage & kit outillage 82 kWh",
+        "phase": "D",
+        "source": "smed",
+        "owner": "M. Laurent",
+        "dueDate": "2026-06-18",
+        "operationIds": [
+          "sm4"
+        ],
+        "reductionMode": "sec",
+        "reductionValue": 0,
+        "enabled": true,
+        "smedEffect": {
+          "kind": "externalize"
+        },
+        "simLink": {
+          "kind": "smed",
+          "refId": "sm4",
+          "meta": "IED→OED"
+        },
+        "note": "Préparation externe sur chariot chauffant avant arrêt machine"
+      },
+      {
+        "id": "ev-pdca-smed-crew1",
+        "title": "SMED Pit-Crew (Crew 2): Déverrouillage gabarit Laser 60→82 kWh",
+        "phase": "P",
+        "source": "smed",
+        "owner": "S. Benali",
+        "dueDate": "2026-06-22",
+        "operationIds": [
+          "sm1"
+        ],
+        "reductionMode": "sec",
+        "reductionValue": 0,
+        "enabled": true,
+        "smedEffect": {
+          "kind": "parallelize",
+          "targetCrewIndex": 2
+        },
+        "simLink": {
+          "kind": "smed",
+          "refId": "sm1",
+          "meta": "Crew 2"
+        },
+        "note": "Intervention simultanée opérateur ST1 + ST2 avec brides ¼ tour"
+      },
+      {
+        "id": "ev-pdca-smed-crew2",
+        "title": "SMED Pit-Crew (Crew 2): Changement nez buse & gaz Argon",
+        "phase": "P",
+        "source": "smed",
+        "owner": "S. Benali",
+        "dueDate": "2026-06-22",
+        "operationIds": [
+          "sm2"
+        ],
+        "reductionMode": "sec",
+        "reductionValue": 0,
+        "enabled": true,
+        "smedEffect": {
+          "kind": "parallelize",
+          "targetCrewIndex": 2
+        },
+        "simLink": {
+          "kind": "smed",
+          "refId": "sm2",
+          "meta": "Crew 2"
+        },
+        "note": "Raccord rapide Argon en parallèle du débridage gabarit"
+      },
+      {
+        "id": "ev-pdca-smed-str3",
+        "title": "SMED Streamline (−30%): Calibration Z zéro optique Laser",
+        "phase": "P",
+        "source": "smed",
+        "owner": "S. Benali",
+        "dueDate": "2026-06-28",
+        "operationIds": [
+          "sm3"
+        ],
+        "reductionMode": "pct",
+        "reductionValue": 30,
+        "enabled": true,
+        "smedEffect": {
+          "kind": "streamline"
+        },
+        "simLink": {
+          "kind": "smed",
+          "refId": "sm3",
+          "meta": "-30%"
+        },
+        "note": "Preset programme HMI & butées fixes"
+      },
+      {
+        "id": "ev-pdca-vsm",
+        "title": "Reduce WIP at \"Tampon Cellules ST1→ST2\" (42 → 20 pcs)",
+        "phase": "C",
+        "source": "vsm",
+        "owner": "N. Dupuis",
+        "dueDate": "2026-06-25",
+        "operationIds": [],
+        "mudaTagId": "muda-inventory",
+        "reductionMode": "sec",
+        "reductionValue": 0,
+        "enabled": true,
+        "vsmEffect": {
+          "bufferId": "buf1",
+          "targetWipAvg": 20
+        },
+        "simLink": {
+          "kind": "vsm_wip",
+          "refId": "buf1",
+          "meta": "WIP 42→20"
+        },
+        "note": "Kanban / FIFO lane cap <= 20 pcs (capacity 20)"
+      },
+      {
+        "id": "ev-pdca-pert",
+        "title": "Reduce PERT critical path (149.6 s)",
+        "phase": "P",
+        "source": "pert",
+        "owner": "S. Benali",
+        "dueDate": "2026-07-15",
+        "operationIds": [
+          "o10",
+          "o11",
+          "o12"
+        ],
+        "reductionMode": "pct",
+        "reductionValue": 15,
+        "enabled": true,
+        "simLink": {
+          "kind": "op_reduction",
+          "meta": "Critical Path -15% (3 ops)"
+        },
+        "note": "Serrage synchrone & séquence critique optimisée"
+      },
+      {
+        "id": "ev-pdca-capacity",
+        "title": "Close capacity gap on 1×8 (5d) (212% util.)",
+        "phase": "P",
+        "source": "capacity",
+        "owner": "M. Bernard",
+        "dueDate": "2026-07-20",
+        "operationIds": [
+          "o5",
+          "o6"
+        ],
+        "reductionMode": "sec",
+        "reductionValue": 1,
+        "enabled": true,
+        "simLink": {
+          "kind": "capacity",
+          "refId": "1x8",
+          "meta": "1×8 (5d) · -1s"
+        },
+        "note": "Régime nominal 2×8 conforme Takt ; 1×8 conservé en veille capacité"
+      }
+    ],
+    "mudaReductionPct": {
+      "muda-motion": 70
+    },
+    "splits": {
+      "o1": {
+        "part1Name": "Chargement Module 400V (22 kg) — Part 1",
+        "part2Name": "Chargement Module 400V (22 kg) — Part 2",
+        "targetBar": "ev-op2",
+        "secondPct": 50
+      }
+    }
+  },
+  "updatedAt": 1798675200000
+}

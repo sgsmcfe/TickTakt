@@ -194,14 +194,37 @@ export function generateDeterministicObservations(
   const periodicSpecs = specs.filter(s => s.scope === 'off_cycle' && !s.smedType);
   const smedSpecs = specs.filter(s => Boolean(s.smedType));
 
+  const opCursor = new Map<string, number>();
+
   for (let k = 0; k < cycles; k++) {
-    let t = k * 140 + 2;
+    const cycleMachineWindow = new Map<string, { startSec: number; endSec: number }>();
+    const maskedOpCursor = new Map<string, number>();
     for (const sp of cyclicSpecs) {
       const jitter = sp.category === 'MACHINE' ? (rnd() - 0.5) * 0.01 : (rnd() - 0.5) * 0.06;
       const spike = sp.spikeCycle === k ? (sp.spikeExtraSec ?? 0) : 0;
       const dur = Math.max(0.8, +(sp.durSec * (1 + jitter) + spike).toFixed(2));
-      const startSec = +t.toFixed(2);
-      const endSec = +(startSec + dur).toFixed(2);
+      const opId = sp.operatorId ?? 'op1';
+      let startSec: number;
+      let endSec: number;
+      if (sp.maskedByMachineOpId && cycleMachineWindow.has(sp.maskedByMachineOpId)) {
+        const m = cycleMachineWindow.get(sp.maskedByMachineOpId)!;
+        const mKey = `${sp.maskedByMachineOpId}::${opId}`;
+        const prevMaskedEnd = maskedOpCursor.get(mKey);
+        const rawStart = prevMaskedEnd !== undefined ? prevMaskedEnd : m.startSec + 0.5;
+        startSec = +Math.max(m.startSec, Math.min(Math.max(m.startSec, m.endSec - 0.5), rawStart)).toFixed(2);
+        endSec = +(startSec + dur).toFixed(2);
+        maskedOpCursor.set(mKey, endSec + 0.3);
+        if (endSec + 0.3 > (opCursor.get(opId) ?? 2)) {
+          opCursor.set(opId, endSec + 0.3);
+        }
+      } else {
+        startSec = +(opCursor.get(opId) ?? 2).toFixed(2);
+        endSec = +(startSec + dur).toFixed(2);
+        opCursor.set(opId, endSec + 0.3);
+        if (sp.category === 'MACHINE') {
+          cycleMachineWindow.set(sp.id, { startSec, endSec });
+        }
+      }
       const tagIds = sp.mudaTagIds ? [...sp.mudaTagIds] : [];
       const mudaNotes: Record<string, string> = {};
       const mudaDurations: Record<string, number> = {};
@@ -224,7 +247,7 @@ export function generateDeterministicObservations(
         operationId: sp.id,
         stationId: sp.stationId,
         locationId: sp.locationId,
-        operatorId: sp.operatorId ?? 'op1',
+        operatorId: opId,
         startSec,
         endSec,
         batchMode: sp.batchMode ?? 'one_piece',
@@ -240,12 +263,11 @@ export function generateDeterministicObservations(
         takeCode: `${prefix.toUpperCase()}-T${String(seq).padStart(4, '0')}`,
       });
       seq++;
-      t = endSec + 0.3;
     }
   }
 
-  // Periodic off-cycle observations (2 takes each)
-  let pt = 20;
+  // Periodic off-cycle observations (2 takes each, placed after all cyclic observations to avoid overlaps)
+  let pt = Math.max(20, ...observations.map(o => o.endSec)) + 10;
   for (const sp of periodicSpecs) {
     for (let k = 0; k < 2; k++) {
       const dur = Math.max(2, +(sp.durSec * (1 + (rnd() - 0.5) * 0.08)).toFixed(2));
@@ -276,9 +298,9 @@ export function generateDeterministicObservations(
     }
   }
 
-  // SMED live changeover observations (2 changeovers)
+  // SMED live changeover observations (2 sequential changeovers, zero overlap)
+  let st = 5;
   for (let k = 0; k < 2; k++) {
-    let st = k * 380 + 5;
     for (const sp of smedSpecs) {
       const dur = Math.max(2, +(sp.durSec * (1 + (rnd() - 0.5) * 0.07)).toFixed(2));
       const startSec = +st.toFixed(2);
@@ -304,6 +326,7 @@ export function generateDeterministicObservations(
       seq++;
       st = endSec + 0.5;
     }
+    st += 20;
   }
 
   return { observations, nextTakeSeq: seq };
@@ -407,12 +430,22 @@ export function mkGigaBaseProject(params: {
     mergedKaizen.simScenarios = [scenA, scenB];
     mergedKaizen.activeSimScenarioId = scenB.id;
   }
+  const maxEndByVideo = new Map<string, number>();
+  for (const obs of params.observations) {
+    maxEndByVideo.set(obs.videoId, Math.max(maxEndByVideo.get(obs.videoId) ?? 0, obs.endSec));
+  }
+  const sizedVideos = params.videos.map(v => ({
+    ...v,
+    durationSec: Math.max(v.durationSec, Math.ceil((maxEndByVideo.get(v.id) ?? 0) + 20)),
+  }));
+  const alignedDemand = Math.max(1, Math.round(27000 / Math.max(1, params.taktSeconds)));
+  const alignedTaktSec = +(27000 / alignedDemand).toFixed(2);
   return {
     id: params.id,
     name: params.name,
     description: params.description,
     schemaVersion: SCHEMA_VERSION,
-    videos: params.videos,
+    videos: sizedVideos,
     stations: params.stations,
     locations: params.locations,
     operators: params.operators,
@@ -428,13 +461,13 @@ export function mkGigaBaseProject(params: {
     },
     takt: {
       ...defaultTakt(),
-      mode: 'direct',
-      taktSeconds: params.taktSeconds,
+      mode: 'calculated',
+      taktSeconds: alignedTaktSec,
       shiftGrossMin: 480,
       plannedBreaksMin: 30,
       oeePct: 88,
       demandPeriod: 'shift',
-      customerDemand: params.customerDemand,
+      customerDemand: alignedDemand,
     },
     lrt: defaultLrt(),
     methodology: {

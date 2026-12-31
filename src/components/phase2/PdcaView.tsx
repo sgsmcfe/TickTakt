@@ -96,10 +96,10 @@ export function PdcaView() {
             : portfolio.bottleneckSavedSec > 0.05
               ? `-${portfolio.bottleneckSavedSec.toFixed(1)} s/pc bottleneck balanced`
               : 'No cycle gain yet'} />
-        <Kpi id="kpi-pdca-smed" label="SMED downtime saved" value={`${fmt(portfolio.smedBeforeSec)} → ${fmt(portfolio.smedAfterSec)}`}
+        <Kpi id="kpi-pdca-smed" label="SMED downtime (Brut → Simulé)" value={`${fmt(portfolio.smedBeforeSec)} → ${fmt(portfolio.smedAfterSec)}`}
           tone={portfolio.smedSavedSecPerChangeover > 0 ? 'good' : undefined}
           sub={portfolio.smedSavedSecPerChangeover > 0 ? `-${fmt(portfolio.smedSavedSecPerChangeover)}/chg (-${portfolio.smedSavedPct.toFixed(0)}%)` : 'No SMED changeovers saved'} />
-        <Kpi id="kpi-pdca-vsm" label="VSM lead time / WIP" value={`${fmt(portfolio.vsmLeadBeforeSec)} → ${fmt(portfolio.vsmLeadAfterSec)}`}
+        <Kpi id="kpi-pdca-vsm" label="VSM lead time / WIP (Brut → Simulé)" value={`${fmt(portfolio.vsmLeadBeforeSec)} → ${fmt(portfolio.vsmLeadAfterSec)}`}
           tone={portfolio.vsmLeadSavedSec > 0 ? 'good' : undefined}
           sub={portfolio.vsmWipSavedPcs > 0 ? `-${portfolio.vsmWipSavedPcs.toFixed(1)} pcs WIP (-${fmt(portfolio.vsmLeadSavedSec)})` : 'No WIP reduction yet'} />
         <Kpi id="kpi-pdca-roi-annual" label="Consolidated Annual ROI" value={`${fmtMoney(portfolio.totalAnnualSavings)}/yr`}
@@ -310,10 +310,18 @@ export function PdcaView() {
                       </div>
                     ) : null}
                     {act.vsmEffect ? (
-                      <label className="row small muted">Target WIP (pcs)
-                        <input type="number" min={0} step={1} style={{ width: 64 }} aria-label="Target WIP pcs" value={act.vsmEffect.targetWipAvg}
-                          onChange={e => store.updatePdcaAction(act.id, { vsmEffect: { ...act.vsmEffect!, targetWipAvg: Math.max(0, Number(e.target.value) || 0) } })} />
-                      </label>
+                      <>
+                        <label className="row small muted">Target WIP (pcs)
+                          <input type="number" min={0} step={1} style={{ width: 64 }} aria-label="Target WIP pcs" value={act.vsmEffect.targetWipAvg}
+                            onChange={e => store.updatePdcaAction(act.id, { vsmEffect: { ...act.vsmEffect!, targetWipAvg: Math.max(0, Number(e.target.value) || 0) } })} />
+                        </label>
+                        {(() => {
+                          const baseBuf = project.buffers.find(b => b.id === act.vsmEffect!.bufferId);
+                          return baseBuf ? (
+                            <span className="badge good mono">Brut {baseBuf.wipAvg} → Simulé {act.vsmEffect.targetWipAvg}</span>
+                          ) : null;
+                        })()}
+                      </>
                     ) : null}
                     {!act.smedEffect || act.smedEffect.kind === 'streamline' ? (
                       <>

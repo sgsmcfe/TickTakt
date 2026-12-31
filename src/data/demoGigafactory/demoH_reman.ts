@@ -91,7 +91,7 @@ export function buildDemoGigaH(): Project {
     { id: 'h-op-30', name: 'Saisir fiche défauts cellule L/U', category: 'MUDA', stationId: 'h-st10', operatorId: 'h-op6', durSec: 14.0, mudaTagIds: ['muda-overprocessing'], mudaNote: '100% modules envoyés en test profond', spikeCycle: 4, spikeExtraSec: 15.0 },
     { id: 'h-op-31', name: 'Attente libération banc cyclage ST10', category: 'MUDA', stationId: 'h-st9', operatorId: 'h-op6', durSec: 18.0, mudaTagIds: ['muda-waiting'], mudaNote: 'Goulot cyclage 100% des modules' },
     { id: 'h-op-32', name: 'Nettoyer gorges étanchéité bac réemployable', category: 'VA', stationId: 'h-st8', operatorId: 'h-op5', durSec: 16.0 },
-    { id: 'h-op-33', name: 'Contrôle isolement module 500V (1/3 masqué)', category: 'NNVA', stationId: 'h-st9', operatorId: 'h-op6', durSec: 15.0, maskedByMachineOpId: 'h-op-25', maskedEveryK: 3, maskedFrequencyRatio: 0.33 },
+    { id: 'h-op-33', name: 'Contrôle isolement module 500V (1/3 masqué)', category: 'NNVA', stationId: 'h-st9', operatorId: 'h-op6', durSec: 15.0, maskedByMachineOpId: 'h-op-25', maskedEveryK: 3, maskedFrequencyRatio: 1 / 3 },
     { id: 'h-op-34', name: 'Emballer carte BMS validée ESD', category: 'VA', stationId: 'h-st7', operatorId: 'h-op4', durSec: 9.5 },
     { id: 'h-op-35', name: 'Peser lot cuivre pur récupéré', category: 'NNVA', stationId: 'h-st8', operatorId: 'h-op5', locationId: 'h-loc-scrap', durSec: 8.0 },
     { id: 'h-op-36', name: 'Vérifier température cellules post-extraction', category: 'NNVA', stationId: 'h-st4', operatorId: 'h-op3', durSec: 7.5 },
