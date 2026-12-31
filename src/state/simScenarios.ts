@@ -168,7 +168,7 @@ export function evaluateSimScenarioSummary(
   const effectiveProject: Project = isActive
     ? project
     : { ...project, kaizen: hydrateKaizenFromScenario(project.kaizen, scenario) };
-  const yam = computeYamazumi(effectiveProject, { view: 'operator', metric: 'lrt', includeOffCycle: false, future: true }, analysis);
+  const yam = computeYamazumi(effectiveProject, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true, future: true }, analysis);
   const vsm = computeVsm(effectiveProject, project.methodology?.vsmDefaultPace ?? 'takt', analysis, { future: true });
   const des = simulateLineDes(effectiveProject, { future: true }, analysis);
   const pdca = evaluatePdcaPortfolio(effectiveProject, analysis);

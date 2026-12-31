@@ -170,10 +170,11 @@ export function LayoutEditorView() {
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, code: e.target.value } : x)) }), `ocd:${o.id}`)} />
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Operator name" value={o.name}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
-                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 58, flexShrink: 0 }} aria-label="Role"
+                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 72, flexShrink: 0 }} aria-label="Role"
+                    title="Line = opérateur ligne · Sup = Water Spider / support hors-cycle"
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}>
                     <option value="line">Line</option>
-                    <option value="support">Sup</option>
+                    <option value="support">Sup (WS)</option>
                   </select>
                   <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 84, flexShrink: 0 }} aria-label={`Home station for ${o.name}`}
                     title="Home station"
@@ -298,9 +299,8 @@ export function LayoutEditorView() {
                         </label>
                       </div>
                     ) : null}
-                    {!sim ? (
                       <div className="row wrap" style={{ gap: 3, paddingLeft: 2 }}>
-                        <span className="small faint" style={{ fontSize: 10 }}>{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
+                        <span className="small faint" style={{ fontSize: 10 }} title="Zone partagée (Baton Zone) : opérateurs voisins pouvant s'entraider sur ce poste">{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
                         {project.operators.map(o => {
                           const on = shared.includes(o.id);
                           return (
@@ -319,7 +319,6 @@ export function LayoutEditorView() {
                           );
                         })}
                       </div>
-                    ) : null}
                   </div>
                 );
               })}

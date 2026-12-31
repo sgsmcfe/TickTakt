@@ -228,8 +228,15 @@ export function YamazumiView() {
         <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
       </div>
       <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
-        actions={(hasOrFlow || activeScenario || totalMachineWait > 0.01 || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
+        actions={(() => {
+          const supportHasCyclic = project.operators.some(o => o.role === 'support' && shown.bars.some(b => b.key === o.id && (b.va + b.nnva + b.muda) > 0.05));
+          return (hasOrFlow || activeScenario || totalMachineWait > 0.01 || supportHasCyclic || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
           <div className="row wrap" style={{ gap: 6 }}>
+            {supportHasCyclic ? (
+              <span className="badge warn" id="badge-yam-support-cyclic" title={fr ? 'Un opérateur Sup (Water Spider) conserve du travail cyclique : réaffectez ses opérations cycliques ou passez-le en Line.' : 'A Sup (Water Spider) operator still has cyclic work assigned: reassign cyclic ops or switch role to Line.'}>
+                ⚠ {fr ? 'Sup chargé en cyclique' : 'Support op has cyclic work'}
+              </span>
+            ) : null}
             {hasOrFlow ? (
               <span
                 className={`badge ${branchBasis === 'piece' ? 'warn' : 'info'}`}
@@ -247,7 +254,8 @@ export function YamazumiView() {
             {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">Machine wait: {fmt(totalMachineWait)}</span> : null}
             {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}
           </div>
-        ) : undefined}>
+          ) : undefined;
+        })()}>
         <ChartFrame name={`yamazumi-${view}-${future ? (activeScenario?.id ?? 'future') : 'current'}`}>
           <YamazumiChart id="chart-yamazumi" bars={shown.bars} taktSec={effectiveTakt} targetSec={effectiveTarget} fmt={fmt} opName={opName} highlightKey={shown.kpis.bottleneckKey} ergoColors={ergoColors}
             onDropOp={future ? (opId, bar) => (activeScenario ? assignOp(opId, bar) : setK(kz => moveOperation(kz, opId, bar))) : undefined}

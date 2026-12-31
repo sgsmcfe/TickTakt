@@ -233,4 +233,44 @@ describe('Universal DES Lite Engine (Lot 4)', () => {
     const mergeSt = res.stations.find(s => s.stationId === 'st4');
     expect(mergeSt?.kittingWaitPct).toBe(0);
   });
+
+  it('V3-C1: never crashes with inputQueue undefined when 3 incompatible flowGroups overlap on the same stations', () => {
+    const p = emptyProject('Stacked Presets');
+    p.stations = [
+      { id: 'st1', name: 'ST1', code: 'ST1', color: '#2563eb', order: 0 },
+      { id: 'st2', name: 'ST2', code: 'ST2', color: '#0ea5e9', order: 1 },
+      { id: 'st3', name: 'ST3', code: 'ST3', color: '#8b5cf6', order: 2 },
+      { id: 'st4', name: 'ST4', code: 'ST4', color: '#10b981', order: 3 },
+    ];
+    p.operators = [
+      { id: 'op1', name: 'OP1', code: 'OP1', color: '#2563eb', role: 'line' },
+      { id: 'op2', name: 'OP2', code: 'OP2', color: '#0ea5e9', role: 'line' },
+    ];
+    p.operations = [
+      { id: 'o1', sequenceOrder: 0, name: 'Op1', code: 'O1', scope: 'cyclic', category: 'VA', defaultStationId: 'st1', defaultOperatorId: 'op1', batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '' },
+      { id: 'o2', sequenceOrder: 1, name: 'Op2', code: 'O2', scope: 'cyclic', category: 'VA', defaultStationId: 'st2', defaultOperatorId: 'op1', batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '' },
+      { id: 'o3', sequenceOrder: 2, name: 'Op3', code: 'O3', scope: 'cyclic', category: 'VA', defaultStationId: 'st3', defaultOperatorId: 'op2', batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '' },
+      { id: 'o4', sequenceOrder: 3, name: 'Op4', code: 'O4', scope: 'cyclic', category: 'VA', defaultStationId: 'st4', defaultOperatorId: 'op2', batchMode: 'one_piece', defaultBatchSize: 1, defaultMudaTagIds: [], kaizenNote: '' },
+    ];
+    p.observations = [
+      makeObs('m1', 'o1', 'st1', 'op1', 5, 0),
+      makeObs('m2', 'o2', 'st2', 'op1', 5, 5),
+      makeObs('m3', 'o3', 'st3', 'op2', 5, 10),
+      makeObs('m4', 'o4', 'st4', 'op2', 5, 15),
+    ];
+    p.flowGroups = [
+      { id: 'fg1', name: 'T-Line', kind: 'or_parallel', branches: [{ id: 'b1', name: 'A', flowShare: 0.5, stationIds: ['st2'] }, { id: 'b2', name: 'B', flowShare: 0.5, stationIds: ['st3'] }] },
+      { id: 'fg2', name: 'Twin', kind: 'parallel_lines', branches: [{ id: 'b3', name: 'A', flowShare: 0.5, stationIds: ['st2'] }, { id: 'b4', name: 'B', flowShare: 0.5, stationIds: ['st3'] }] },
+      { id: 'fg3', name: 'Y-Line', kind: 'and_assembly', branches: [{ id: 'b5', name: 'A', qtyPerUnit: 1, stationIds: ['st2'] }, { id: 'b6', name: 'B', qtyPerUnit: 1, stationIds: ['st3'] }] },
+    ];
+    // Even without sanitizer (raw stacked groups)
+    const rawRes = simulateLineDes(p, { horizonPieces: 20, warmupPieces: 5 });
+    expect(Number.isFinite(rawRes.throughputPerHour)).toBe(true);
+    // With sanitizer: deduplicates to last winning group
+    const sanitized = clean(p);
+    expect(sanitized.flowGroups).toHaveLength(1);
+    expect(sanitized.flowGroups![0]!.id).toBe('fg3');
+    const cleanRes = simulateLineDes(sanitized, { horizonPieces: 20, warmupPieces: 5 });
+    expect(Number.isFinite(cleanRes.throughputPerHour)).toBe(true);
+  });
 });

@@ -5,7 +5,8 @@ import { Sidebar } from './components/Sidebar';
 import { Phase1Workspace } from './components/phase1/Phase1Workspace';
 import { addSimStep, setSimTakt } from './state/actions';
 import { nextPhaseLabel } from './state/phaseLifecycle';
-import { analyze } from './engine/statistics';
+import { analyze, primaryOperator } from './engine/statistics';
+import { checkPrecedenceViolations } from './engine/pert';
 import { OperationsSetupView } from './components/phase1/OperationsSetupView';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
@@ -105,7 +106,19 @@ export function App() {
   const [transformerOpen, setTransformerOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [promoteResetObs, setPromoteResetObs] = useState(false);
+  const [promoteForcePert, setPromoteForcePert] = useState(false);
   const [promoteNote, setPromoteNote] = useState('');
+  const simPertViolations = useMemo(() => {
+    if (!sim || !promoteOpen) return [];
+    const barRank: Record<string, number> = {};
+    project.operators.forEach((o, i) => { barRank[o.id] = i; });
+    const opToBar: Record<string, string> = {};
+    for (const op of project.operations) {
+      if (op.scope !== 'cyclic') continue;
+      opToBar[op.id] = project.kaizen.moves[op.id] || primaryOperator(project, op) || '';
+    }
+    return checkPrecedenceViolations(project, opToBar, barRank, k => project.operators.find(o => o.id === k)?.name ?? k, true);
+  }, [sim, promoteOpen, project]);
   const targetConflicts = useMemo(() => {
     if (!sim || isCapture || isArchivePreview) return 0;
     const entries = Object.entries(project.kaizen.targetTimes);
@@ -435,8 +448,9 @@ export function App() {
                               type="number"
                               min={0}
                               max={50}
-                              style={{ width: 48 }}
-                              title="Retouche %"
+                              style={{ width: 46 }}
+                              aria-label={`${st.code} ${lang === 'fr' ? 'Retouche %' : 'Rework %'}`}
+                              title={lang === 'fr' ? 'Taux de retouche (%)' : 'Rework rate (%)'}
                               value={rw}
                               onChange={e => {
                                 const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
@@ -446,6 +460,7 @@ export function App() {
                                 }));
                               }}
                             />
+                            <span className="small muted" title={lang === 'fr' ? 'Retouche %' : 'Rework %'}>%</span>
                           </div>
                         );
                       })}
@@ -530,20 +545,34 @@ export function App() {
                     </label>
                     <input
                       type="text"
+                      aria-label={lang === 'fr' ? 'Note de version' : 'Version note'}
                       placeholder={lang === 'fr' ? 'Note de version (optionnel)' : 'Version note (optional)'}
                       value={promoteNote}
                       onChange={e => setPromoteNote(e.target.value)}
                     />
+                    {simPertViolations.length > 0 ? (
+                      <div className="col" style={{ gap: 4, padding: '6px 8px', borderRadius: 6, background: 'var(--muda-soft)', border: '1px solid var(--muda)' }}>
+                        <span className="small" style={{ color: 'var(--muda-ink)', fontWeight: 600 }}>
+                          ⚠ {simPertViolations.length} {lang === 'fr' ? 'violation(s) PERT active(s)' : 'active PERT violation(s)'} ({simPertViolations[0]!.toName} &lt; {simPertViolations[0]!.fromName})
+                        </span>
+                        <label className="row small" style={{ gap: 6 }}>
+                          <input type="checkbox" id="chk-promote-force-pert" checked={promoteForcePert} onChange={e => setPromoteForcePert(e.target.checked)} />
+                          <span>{lang === 'fr' ? 'Forcer malgré la violation PERT' : 'Force despite PERT violation'}</span>
+                        </label>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                    <button type="button" className="btn sm ghost" onClick={() => setPromoteOpen(false)}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
+                    <button type="button" className="btn sm ghost" onClick={() => { setPromoteOpen(false); setPromoteForcePert(false); }}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
                     <button
                       type="button"
                       id="btn-confirm-promote-phase"
                       className="btn sm primary"
+                      disabled={simPertViolations.length > 0 && !promoteForcePert}
                       onClick={() => {
                         store.promoteSimulationToNextPhase({ resetAllObservations: promoteResetObs, note: promoteNote });
                         setPromoteOpen(false);
+                        setPromoteForcePert(false);
                         setPromoteNote('');
                       }}
                     >
