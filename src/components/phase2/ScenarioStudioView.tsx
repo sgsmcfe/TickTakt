@@ -131,6 +131,13 @@ export function MathConsistencyBadge({ future }: { future: boolean }) {
           {expanded ? (lang === 'fr' ? 'Masquer détails' : 'Hide details') : (lang === 'fr' ? 'Détails oracles' : 'Oracle details')}
         </button>
       </div>
+      {report.desInfVsAnalyticalErrPct > 5 && !expanded ? (
+        <div className="small muted" style={{ marginTop: 4 }}>
+          {lang === 'fr'
+            ? 'Écart DES vs Analytique dû à la contention opérateur/machine ou au blocage inter-postes — cliquez « Détails oracles ».'
+            : 'DES vs Analytical gap caused by operator/machine contention or inter-station blocking — click "Oracle details".'}
+        </div>
+      ) : null}
       {expanded ? (
         <div className="small muted" style={{ marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
           <div><b>{lang === 'fr' ? 'Débit analytique (3600/CT_bn)' : 'Analytical throughput'}</b>: {report.analyticalThroughputPerHour.toFixed(1)} pcs/h</div>
@@ -235,6 +242,10 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
   const applyPreset = (preset: 'or' | 'twin' | 'and_join' | 'and_split' | 'conwip') => {
     const stIds = allStations.map(s => s.id);
     if (preset === 'conwip') {
+      if (activeConwip && activeConwip > 0) {
+        store.toast(fr ? `Boucle CONWIP W=${activeConwip} déjà active (conservée).` : `CONWIP loop W=${activeConwip} already active (preserved).`);
+        return;
+      }
       const targetW = Math.max(4, Math.min(20, allStations.length + 2));
       commitConwip(targetW);
       store.toast(fr ? `Boucle CONWIP W=${targetW} activée.` : `CONWIP loop W=${targetW} enabled.`);
@@ -252,10 +263,15 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
     }[preset];
     // Use middle stations if >=4 stations exist so upstream/downstream stations remain clear
     const slice = stIds.length >= 4 ? stIds.slice(1, stIds.length - 1) : stIds;
+    const sliceSet = new Set(slice);
     const fg = buildFlowGroupPresetFromStations(slice, kindMap.kind, kindMap.name);
     if (!fg) return;
-    commitFlowGroups([...activeFlowGroups, fg]);
-    store.toast(fr ? `Preset « ${kindMap.name} » appliqué sur postes existants.` : `Preset "${kindMap.name}" applied on existing stations.`);
+    const nonOverlapping = activeFlowGroups.filter(g => !g.branches.some(b => b.stationIds.some(sid => sliceSet.has(sid))));
+    const replaced = nonOverlapping.length < activeFlowGroups.length;
+    commitFlowGroups([...nonOverlapping, fg]);
+    store.toast(fr
+      ? `Preset « ${kindMap.name} » appliqué${replaced ? ' (remplace le groupe précédent sur ces postes)' : ' sur postes existants'}.`
+      : `Preset "${kindMap.name}" applied${replaced ? ' (replaced overlapping group on these stations)' : ' on existing stations'}.`);
   };
 
   const toggleStationInBranch = (bi: number, stId: string) => {
@@ -282,8 +298,8 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
       <MathConsistencyBadge future={sim} />
 
       <div className="kpi-grid">
-        <Kpi label={fr ? 'Mode d’édition' : 'Editing Mode'} value={sim ? 'Simulation' : (fr ? 'Mesuré T0' : 'Measured T0')} tone={sim ? 'good' : undefined} />
-        <Kpi label={fr ? 'Goulot effectif' : 'Effective Bottleneck'} value={fmt(topo.effectiveBottleneckSec)} sub={topo.bottleneckLabel} />
+        <Kpi label={fr ? 'Mode d’édition' : 'Editing Mode'} value={sim ? 'Simulation' : (fr ? `Mesuré ${project.phaseLabel ?? 'T0'}` : `Measured ${project.phaseLabel ?? 'T0'}`)} tone={sim ? 'good' : undefined} />
+        <Kpi label={fr ? 'Goulot Poste / Topologie' : 'Effective Station Bottleneck'} value={fmt(topo.effectiveBottleneckSec)} sub={topo.bottleneckLabel} />
         <Kpi label={fr ? 'Groupes de flux' : 'Flow Groups'} value={String(activeFlowGroups.length)} sub={activeConwip ? `CONWIP W=${activeConwip}` : (fr ? 'Flux ouvert' : 'Open flow')} />
         <Kpi label={fr ? 'Scénarios nommés' : 'Named Scenarios'} value={String(k.simScenarios?.length ?? 0)} />
       </div>
@@ -334,13 +350,13 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
             <thead>
               <tr>
                 <th>{fr ? 'Scénario' : 'Scenario'}</th>
-                <th className="num">{fr ? 'Goulot' : 'Bottleneck'}</th>
+                <th className="num">{fr ? 'Goulot Op. (mach. incl.)' : 'Op. Bottleneck (mach. incl.)'}</th>
                 <th className="num">LBE %</th>
                 <th className="num">Lead Time</th>
                 <th className="num">DES (pcs/h)</th>
                 <th className="num">CapEx</th>
                 <th className="num">ROI / an</th>
-                <th className="num">{fr ? 'Oracles' : 'Oracles'}</th>
+                <th className="num">{fr ? 'Loi de Little' : "Little's Law"}</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -367,9 +383,19 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
                       ) : null}
                     </td>
                     <td className="num">
-                      <span className={`badge ${s.consistency.overallStatus === 'certified' ? 'good' : s.consistency.overallStatus === 'warning' ? 'warn' : 'bad'} mono`} style={{ fontSize: 10 }}>
-                        Little {s.consistency.littleRelErrorPct.toFixed(1)}%
-                      </span>
+                      {(() => {
+                        const lErr = s.consistency.littleRelErrorPct;
+                        const lTone = lErr < 3 ? 'good' : lErr < 10 ? 'warn' : 'bad';
+                        return (
+                          <span
+                            className={`badge ${lTone} mono`}
+                            style={{ fontSize: 10 }}
+                            title={fr ? 'Loi de Little : WIP = Débit × Lead Time · écart < 3 % = certifié' : "Little's Law: WIP = Throughput × Lead Time · gap < 3% = certified"}
+                          >
+                            Little {lErr.toFixed(1)}%
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td>
                       <div className="row" style={{ gap: 4 }}>
@@ -419,7 +445,7 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
       {/* Section 2: Topology Builder over Existing Stations (T0 & Sim) */}
       <Card
         id="studio-topology-card"
-        title={fr ? `2. Constructeur de Topologies & Flux sur Postes Existants (${sim ? 'Simulation' : 'Mesuré T0'})` : `2. Topology & Flow Builder over Existing Stations (${sim ? 'Simulation' : 'Measured T0'})`}
+        title={fr ? `2. Constructeur de Topologies & Flux sur Postes Existants (${sim ? 'Simulation' : `Mesuré ${project.phaseLabel ?? 'T0'}`})` : `2. Topology & Flow Builder over Existing Stations (${sim ? 'Simulation' : `Measured ${project.phaseLabel ?? 'T0'}`})`}
         actions={
           <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
             <label className="row" style={{ gap: 4, alignItems: 'center', fontSize: 12 }}>
@@ -429,7 +455,7 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
                 type="number"
                 min={0}
                 max={200}
-                style={{ width: 64 }}
+                style={{ width: 92 }}
                 value={activeConwip ?? ''}
                 placeholder={fr ? 'Ouvert' : 'Open'}
                 onChange={e => {

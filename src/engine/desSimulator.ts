@@ -428,7 +428,7 @@ function runSingleDes(
   const walkMatrix = computeStationWalkMatrix(project, future);
   const built = buildDesTopology(project, future, analysis, opts.excludeWaitingMuda, opts.infiniteBuffers, opts.rng);
 
-  if (!built.stations.length) {
+  if (!built.stations.length || !built.entryStationIds.length) {
     return {
       horizonPieces: opts.horizonPieces,
       warmupPieces: opts.warmupPieces,
@@ -651,13 +651,15 @@ function runSingleDes(
 
   const maxEntryBatch = Math.max(1, ...built.entryStationIds.map(eid => stMap.get(eid)?.batchSize ?? 1));
   const spawnPieceIfAllowed = () => {
-    const entry = built.entryStationIds;
+    const entry = built.entryStationIds.filter(eid => rtMap.has(eid));
+    if (!entry.length) return;
     const effectiveConwip = opts.conwipW > 0 ? Math.max(opts.conwipW, maxEntryBatch) : 0;
     const maxInFlight = effectiveConwip > 0 ? effectiveConwip : Math.max(built.stations.length * 2, maxEntryBatch * 2, 8);
     while (completedTotal < targetPieces && inSystem < maxInFlight) {
       if (effectiveConwip <= 0) {
         const entryReady = entry.some(eid => {
-          const r = rtMap.get(eid)!;
+          const r = rtMap.get(eid);
+          if (!r) return false;
           const capNeed = Math.max(1, r.model.batchSize);
           return r.inputQueue.length < capNeed && r.servers.some(sv => sv.phase === 'idle');
         });
@@ -669,14 +671,15 @@ function runSingleDes(
       const firstEntry = stMap.get(entry[0]!);
       if (entry.length > 1 && !isOrKind(firstEntry?.branchKind)) {
         packActiveBranches.set(pid, entry.length);
-        for (const eid of entry) rtMap.get(eid)!.inputQueue.push({ ...tok });
+        for (const eid of entry) rtMap.get(eid)?.inputQueue.push({ ...tok });
       } else if (entry.length > 1) {
         packActiveBranches.set(pid, 1);
         const chosen = pickOrTarget('entry', entry.map(eid => ({ id: eid, share: stMap.get(eid)?.flowShare ?? 1 / entry.length })));
-        rtMap.get(chosen)!.inputQueue.push(tok);
+        const chosenRt = rtMap.get(chosen) ?? rtMap.get(entry[0]!);
+        chosenRt?.inputQueue.push(tok);
       } else {
         packActiveBranches.set(pid, 1);
-        rtMap.get(entry[0]!)!.inputQueue.push(tok);
+        rtMap.get(entry[0]!)?.inputQueue.push(tok);
       }
     }
   };
@@ -868,8 +871,10 @@ function runSingleDes(
         sv.phaseStart = now;
         return;
       }
-      const destRt = rtMap.get(chosenEdge.toStationId)!;
-      for (const bt of batchTokens) destRt.inputQueue.push(bt);
+      const destRt = rtMap.get(chosenEdge.toStationId);
+      if (destRt) {
+        for (const bt of batchTokens) destRt.inputQueue.push(bt);
+      }
       rt.completedPieces += batchTokens.length;
       sv.phase = 'idle';
       sv.piece = undefined;
@@ -893,8 +898,9 @@ function runSingleDes(
         packActiveBranches.set(bt.packId, curRem + (outs.length - 1));
       }
       for (const e of outs) {
-        const dRt = rtMap.get(e.toStationId)!;
-        if (isAndJoin(e.toStationId)) dRt.joinQueues.get(e.id)!.push({ ...bt });
+        const dRt = rtMap.get(e.toStationId);
+        if (!dRt) continue;
+        if (isAndJoin(e.toStationId)) dRt.joinQueues.get(e.id)?.push({ ...bt });
         else dRt.inputQueue.push({ ...bt });
       }
     }

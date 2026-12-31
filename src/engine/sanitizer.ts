@@ -547,14 +547,16 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const simStationIds = new Set(simStations.map(s => s.id));
   const allStationIds = new Set([...stationIds, ...simStationIds]);
   const cleanFlowGroups = (rawGroups: unknown, validStIds: Set<string>): import('../types/domain').FlowGroup[] => {
-    const out: import('../types/domain').FlowGroup[] = [];
-    for (let gi = 0; gi < arr(rawGroups).length; gi++) {
-      const g = arr(rawGroups)[gi]!;
+    const claimedStations = new Set<string>();
+    const rawList = arr(rawGroups);
+    const revOut: import('../types/domain').FlowGroup[] = [];
+    for (let gi = rawList.length - 1; gi >= 0; gi--) {
+      const g = rawList[gi]!;
       const kind = oneOf(g.kind, ['or_parallel', 'and_assembly', 'and_split', 'parallel_lines'] as const, 'or_parallel');
       const isOrLike = kind === 'or_parallel' || kind === 'parallel_lines';
       const isAndLike = kind === 'and_assembly' || kind === 'and_split';
       const branches = dedupe(arr(g.branches).map((b, bi) => {
-        const stIds = [...new Set((Array.isArray(b.stationIds) ? b.stationIds : []).filter((id): id is string => typeof id === 'string' && validStIds.has(id)))];
+        const stIds = [...new Set((Array.isArray(b.stationIds) ? b.stationIds : []).filter((id): id is string => typeof id === 'string' && validStIds.has(id) && !claimedStations.has(id)))];
         const flowShare = typeof b.flowShare === 'number' && Number.isFinite(b.flowShare) && b.flowShare > 0 ? clamp(b.flowShare, 0.001, 1) : undefined;
         const qtyPerUnit = typeof b.qtyPerUnit === 'number' && Number.isFinite(b.qtyPerUnit) && b.qtyPerUnit > 0 ? clamp(b.qtyPerUnit, 0.01, 1000) : undefined;
         return {
@@ -566,13 +568,14 @@ export function sanitizeProject(input: unknown): SanitizeResult {
         };
       }), 'flowBranch').filter(b => b.stationIds.length > 0);
       if (branches.length < 2) continue;
+      for (const b of branches) for (const sid of b.stationIds) claimedStations.add(sid);
       if (isOrLike) {
         const sumShare = branches.reduce((s, b) => s + (b.flowShare ?? (1 / branches.length)), 0);
         if (sumShare > 0) {
           for (const b of branches) b.flowShare = +((b.flowShare ?? (1 / branches.length)) / sumShare).toFixed(6);
         }
       }
-      out.push({
+      revOut.push({
         id: str(g.id) || `fg-${gi}`,
         name: str(g.name, `Flow Group ${gi + 1}`),
         kind,
@@ -581,7 +584,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
         ...(g.includeWalkInSwct === true ? { includeWalkInSwct: true } : {}),
       });
     }
-    return dedupe(out, 'flowGroup');
+    return dedupe(revOut.reverse(), 'flowGroup');
   };
 
   const simWorkMode: Record<string, 'single' | 'multi_manned'> = {};
