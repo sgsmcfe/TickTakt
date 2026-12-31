@@ -95,7 +95,7 @@ export function buildDemoGigaE(): Project {
     { id: 'e-op-31', name: 'Cycle Burn-In puissance & ICT (Auto)', category: 'MACHINE', stationId: 'e-st12', operatorId: 'e-op7', durSec: 21.0 },
     { id: 'e-op-32', name: 'Préparer plateau expédition (à masquer)', category: 'NNVA', stationId: 'e-st12', operatorId: 'e-op7', durSec: 6.2, kaizenNote: 'Masquer derrière Burn-In ST12' },
     { id: 'e-op-33', name: 'Scanner sortie & validation MES', category: 'NNVA', stationId: 'e-st12', operatorId: 'e-op7', durSec: 4.0 },
-    { id: 'e-op-34', name: 'Contrôle couple borne HV (1/3)', category: 'NNVA', stationId: 'e-st12', operatorId: 'e-op7', locationId: 'e-loc-qc', durSec: 6.9, maskedByMachineOpId: 'e-op-31', maskedEveryK: 3, maskedFrequencyRatio: 0.33 },
+    { id: 'e-op-34', name: 'Contrôle couple borne HV (1/3)', category: 'NNVA', stationId: 'e-st12', operatorId: 'e-op7', locationId: 'e-loc-qc', durSec: 6.9, maskedByMachineOpId: 'e-op-31', maskedEveryK: 3, maskedFrequencyRatio: 1 / 3 },
     { id: 'e-op-35', name: 'Purger défaut mineur connecteur', category: 'MUDA', stationId: 'e-st11', operatorId: 'e-op7', locationId: 'e-loc-qc', durSec: 4.5, mudaTagIds: ['muda-defects'], mudaNote: 'Pin tordue branche B' },
     { id: 'e-op-36', name: 'Tri bac cartes BMS vides', category: 'NNVA', stationId: 'e-st5', operatorId: 'e-op3', locationId: 'e-loc-rack', durSec: 3.9 },
     { id: 'e-op-37', name: 'Vérifier niveau pâte thermique', category: 'NNVA', stationId: 'e-st9', operatorId: 'e-op5', durSec: 3.4 },

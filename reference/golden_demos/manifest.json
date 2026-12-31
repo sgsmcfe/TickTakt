@@ -1,0 +1,266 @@
+{
+  "frozenAt": "2026-12-31",
+  "schemaVersion": 1,
+  "invariantsCovered": [
+    "INV-01",
+    "INV-02",
+    "INV-03",
+    "INV-04",
+    "INV-05",
+    "INV-06",
+    "INV-07",
+    "INV-08",
+    "INV-09",
+    "INV-10",
+    "M01",
+    "M02",
+    "M03",
+    "M04",
+    "M05",
+    "M06",
+    "M07",
+    "M08",
+    "M09",
+    "M10",
+    "M11",
+    "M12",
+    "M13",
+    "M14",
+    "M15",
+    "M16"
+  ],
+  "demos": [
+    {
+      "key": "Demo A",
+      "id": "demo-edrive-800v",
+      "name": "E-Drive 800V Assembly Cell",
+      "source": "src/data/demoEDrive.ts",
+      "file": "demo-edrive-800v.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 166845,
+      "sha256": "720683a61d1a07aa7c2ed3ab22643db9ebf42fda1168ef044aead72ca176ff4e",
+      "counts": {
+        "stations": 6,
+        "operators": 6,
+        "operations": 42,
+        "observations": 210,
+        "buffers": 3,
+        "pdca": 17
+      },
+      "baselineKpis": {
+        "taktSec": 140.625,
+        "topoBnT0": 143.6942,
+        "topoBnT1": 133.854,
+        "vsmLeadT0": 5587.2978,
+        "vsmPceT0": 4.9706,
+        "vsmPceT1": 7.0155,
+        "desTputT0": 24.9532,
+        "desTputT1": 26.2906,
+        "pdcaSavings": 137297.24
+      }
+    },
+    {
+      "key": "Demo B",
+      "id": "demo-line-a",
+      "name": "Demo B · Assembly Line",
+      "source": "src/data/demoProject.ts",
+      "file": "demo-line-a.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 80103,
+      "sha256": "731be976900638502c4127f3b63bba40f8e62b958735e474aec84ae99610a510",
+      "counts": {
+        "stations": 4,
+        "operators": 3,
+        "operations": 14,
+        "observations": 155,
+        "buffers": 3,
+        "pdca": 0
+      },
+      "baselineKpis": {
+        "taktSec": 25,
+        "topoBnT0": 30.75,
+        "topoBnT1": 30.75,
+        "vsmLeadT0": 496.3825,
+        "vsmPceT0": 10.1681,
+        "vsmPceT1": 10.1681,
+        "desTputT0": 113.17,
+        "desTputT1": 113.17,
+        "pdcaSavings": 0
+      }
+    },
+    {
+      "key": "Demo C",
+      "id": "demo-ev-pack-400v",
+      "name": "Demo C · EV-Pack Module 400V",
+      "source": "src/data/demoEvPack.ts",
+      "file": "demo-ev-pack-400v.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 56778,
+      "sha256": "351eee4a5ee629491450c815548c496b51fc08491c28454cc8f5895b4a9ed308",
+      "counts": {
+        "stations": 3,
+        "operators": 3,
+        "operations": 19,
+        "observations": 63,
+        "buffers": 2,
+        "pdca": 11
+      },
+      "baselineKpis": {
+        "taktSec": 192.8571,
+        "topoBnT0": 176.8,
+        "topoBnT1": 167.88,
+        "vsmLeadT0": 10917.4857,
+        "vsmPceT0": 2.8871,
+        "vsmPceT1": 3.085,
+        "desTputT0": 20.362,
+        "desTputT1": 24.2457,
+        "pdcaSavings": 78032.99
+      }
+    },
+    {
+      "key": "Demo D",
+      "id": "demo-giga-d",
+      "name": "Demo D · Atelier 1 — Cellules & Traitement Thermique",
+      "source": "src/data/demoGigafactory/demoD_cells.ts",
+      "file": "demo-giga-d.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 267076,
+      "sha256": "29c477556c524eb94399dbca26f1f6b3d4895bd7d29af4f0d3686faa6dafc01b",
+      "counts": {
+        "stations": 11,
+        "operators": 7,
+        "operations": 54,
+        "observations": 412,
+        "buffers": 5,
+        "pdca": 4
+      },
+      "baselineKpis": {
+        "taktSec": 28.0083,
+        "topoBnT0": 50.2623,
+        "topoBnT1": 33.91,
+        "vsmLeadT0": 1315.6269,
+        "vsmPceT0": 6.4692,
+        "vsmPceT1": 7.232,
+        "desTputT0": 34.769,
+        "desTputT1": 40.032,
+        "pdcaSavings": 143894.1
+      }
+    },
+    {
+      "key": "Demo E",
+      "id": "demo-giga-e",
+      "name": "Demo E · Atelier 2 — Modules & Onduleur SiC",
+      "source": "src/data/demoGigafactory/demoE_modules.ts",
+      "file": "demo-giga-e.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 247518,
+      "sha256": "fa171a3858fa42179020bad38444736d7f77eb81ea88d5eb50978057312482fa",
+      "counts": {
+        "stations": 12,
+        "operators": 8,
+        "operations": 55,
+        "observations": 414,
+        "buffers": 6,
+        "pdca": 4
+      },
+      "baselineKpis": {
+        "taktSec": 33.0073,
+        "topoBnT0": 42.85,
+        "topoBnT1": 33.9733,
+        "vsmLeadT0": 1037.04,
+        "vsmPceT0": 21.759,
+        "vsmPceT1": 20.6393,
+        "desTputT0": 59.2983,
+        "desTputT1": 78.5512,
+        "pdcaSavings": 179726.01
+      }
+    },
+    {
+      "key": "Demo F",
+      "id": "demo-giga-f",
+      "name": "Demo F · Atelier 3 — Stator Hairpin, Rotor & Carter",
+      "source": "src/data/demoGigafactory/demoF_stator.ts",
+      "file": "demo-giga-f.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 236454,
+      "sha256": "90dccdcd884d35739dd6dd74753336b7226b7c27d43075d9648282f2678f4b03",
+      "counts": {
+        "stations": 11,
+        "operators": 7,
+        "operations": 54,
+        "observations": 404,
+        "buffers": 5,
+        "pdca": 4
+      },
+      "baselineKpis": {
+        "taktSec": 66.0147,
+        "topoBnT0": 120.38,
+        "topoBnT1": 78.2267,
+        "vsmLeadT0": 1134.8412,
+        "vsmPceT0": 18.251,
+        "vsmPceT1": 12.1272,
+        "desTputT0": 28.5877,
+        "desTputT1": 43.6178,
+        "pdcaSavings": 181324.58
+      }
+    },
+    {
+      "key": "Demo G",
+      "id": "demo-giga-g",
+      "name": "Demo G · Atelier 4 — Ligne Finale Pack Multi-Variantes",
+      "source": "src/data/demoGigafactory/demoG_pack.ts",
+      "file": "demo-giga-g.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 242936,
+      "sha256": "7e8be7e1501b9a7353d847b84df84067e17e3d0cd6f01c1e842b889155fce2b8",
+      "counts": {
+        "stations": 11,
+        "operators": 8,
+        "operations": 56,
+        "observations": 416,
+        "buffers": 5,
+        "pdca": 4
+      },
+      "baselineKpis": {
+        "taktSec": 66.0147,
+        "topoBnT0": 90.2223,
+        "topoBnT1": 80.9317,
+        "vsmLeadT0": 480.654,
+        "vsmPceT0": 12.1902,
+        "vsmPceT1": 13.9961,
+        "desTputT0": 35.4151,
+        "desTputT1": 50.5027,
+        "pdcaSavings": 161943.87
+      }
+    },
+    {
+      "key": "Demo H",
+      "id": "demo-giga-h",
+      "name": "Demo H · Atelier 5 — Remanufacturing & Recyclage Batterie",
+      "source": "src/data/demoGigafactory/demoH_reman.ts",
+      "file": "demo-giga-h.ticktakt.json",
+      "schemaVersion": 1,
+      "bytes": 239050,
+      "sha256": "8854370f8bfcc866d1ce1fd7c42e2ecf072d5af19753650ac3719a12e28dd90c",
+      "counts": {
+        "stations": 10,
+        "operators": 7,
+        "operations": 53,
+        "observations": 402,
+        "buffers": 4,
+        "pdca": 3
+      },
+      "baselineKpis": {
+        "taktSec": 90,
+        "topoBnT0": 107.66,
+        "topoBnT1": 90.93,
+        "vsmLeadT0": 887.92,
+        "vsmPceT0": 8.3025,
+        "vsmPceT1": 7.5808,
+        "desTputT0": 9.417,
+        "desTputT1": 28.7356,
+        "pdcaSavings": 232689.15
+      }
+    }
+  ]
+}

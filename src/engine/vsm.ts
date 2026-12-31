@@ -309,6 +309,22 @@ export function computeVsm(project: Project, pace: VsmPace = 'takt', analysis: A
         if (step.insertAfterOpId) tryAddEdge(opBox.get(step.insertAfterOpId), opBox.get(step.id));
       }
     }
+    for (const pb of placed) {
+      if (pb.buffer.toStationId) {
+        const targetIdx = boxes.findIndex((b, idx) => idx > pb.afterBoxIndex && b.stationId === pb.buffer.toStationId);
+        if (targetIdx !== -1) tryAddEdge(pb.afterBoxIndex, targetIdx);
+      }
+    }
+    const hasIn = new Array<boolean>(nBoxes).fill(false);
+    for (let u = 0; u < nBoxes; u++) {
+      for (const v of adj[u]!) hasIn[v] = true;
+    }
+    for (let u = 0; u < nBoxes; u++) {
+      if (adj[u]!.size === 0 && !hasIn[u]) {
+        if (u > 0) tryAddEdge(u - 1, u);
+        if (u < nBoxes - 1) tryAddEdge(u, u + 1);
+      }
+    }
   }
 
   let edgeCount = adj.reduce((s, set) => s + set.size, 0);

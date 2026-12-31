@@ -15,6 +15,7 @@ import {
   DEMO_VIDEO_ID,
 } from '../data/demoProject';
 import { sanitizeProject } from '../engine/sanitizer';
+import { evaluateStudyHealth, type StudyHealthReport } from '../engine/studyHealth';
 import { remapPdcaActionForTarget } from '../engine/studyDiff';
 import { analyze, resolveObsMudaEntries, resolveObsMudaNote, syncLegacyMudaFields, type MudaNoteGroup } from '../engine/statistics';
 import { isMudaNotePdca } from '../engine/yamazumi';
@@ -115,6 +116,7 @@ export interface UiState {
   autosave: { status: string; folder: string; lastSavedAt: number; lastBrowserSavedAt: number; opfsActive: boolean; opfsLastSavedAt: number; opfsCount: number };
   videoRelink: { folder: string; status: VideoFolderStatus; pendingPermissionCount: number; lastAutoRelinkedCount: number };
   previewArchiveId?: string | null;
+  importHealth?: StudyHealthReport | null;
 }
 export interface Snapshot { project: Project; ui: UiState; }
 
@@ -168,6 +170,7 @@ export class StudyStore {
       filterByOperator: false, filterByStation: false,
       filterOperatorIds: [], filterStationIds: [], filterCategories: [], filterStates: [],
       jumpOpen: false,
+      importHealth: null,
       autosave: {
         status: this.autosaver.status, folder: '', lastSavedAt: 0, lastBrowserSavedAt: 0,
         opfsActive: this.opfsAutosaver.active, opfsLastSavedAt: 0, opfsCount: 0,
@@ -502,7 +505,7 @@ export class StudyStore {
                   : buildDemoProject();
     await this.loadProjectObject(p);
     const isGiga = variant === 'd' || variant === 'e' || variant === 'f' || variant === 'g' || variant === 'h';
-    this.setUi({ view: isGiga ? 'overview' : 'phase1' });
+    this.setUi({ view: isGiga ? 'overview' : 'phase1', importHealth: null });
     const toastLabels: Record<string, string> = {
       a: 'Loaded Demo A — E-Drive 800V Assembly Cell',
       pro: 'Loaded Demo A — E-Drive 800V Assembly Cell',
@@ -539,12 +542,17 @@ export class StudyStore {
   async importText(text: string): Promise<boolean> {
     const r = importProjectText(text);
     if (!r.project) { this.toast(`Import failed: ${r.warnings[0] ?? 'invalid file'}`); return false; }
+    let rawObj: unknown;
+    try { rawObj = JSON.parse(text); } catch { rawObj = undefined; }
     const existing = (await this.persistence.listProjects()).some(x => x.id === r.project!.id);
     const p = existing ? { ...r.project, id: uid('proj') } : r.project;
+    const health = evaluateStudyHealth(rawObj, p, r.warnings);
     await this.loadProjectObject(p);
-    this.toast(r.warnings.length ? `Imported with ${r.warnings.length} repaired item(s)` : 'Project imported');
+    this.setUi({ importHealth: health.issues.length > 0 ? health : null });
+    this.toast(health.issues.length ? `Imported with ${health.issues.length} health issue(s)` : 'Project imported');
     return true;
   }
+  dismissImportHealth() { this.setUi({ importHealth: null }); }
   rename(name: string) { this.commit(p => ({ ...p, name: name.trim() || p.name })); }
 
   /* ---------- ui ---------- */

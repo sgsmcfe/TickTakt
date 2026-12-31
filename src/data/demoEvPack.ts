@@ -22,6 +22,7 @@ import { computeSpaghetti } from '../engine/spaghetti';
 import { addWaterSpider, autoBalanceRpw, computeSimulatedPareto, computeYamazumi } from '../engine/yamazumi';
 import { computeReba } from '../engine/ergonomics';
 import { computePert } from '../engine/pert';
+import { assignMissingTakeAnchors } from '../engine/timeFormat';
 
 export const DEMO_B_PROJECT_ID = 'demo-ev-pack-400v';
 export const DEMO_B_VIDEO_ID = 'ev-vid1';
@@ -469,10 +470,15 @@ export function buildDemoProjectB(opts: { withKaizen?: boolean } = {}): Project 
   const observations: Observation[] = [];
   let t = 5;
   for (let cyc = 0; cyc < 5; cyc++) {
+    let o7Start: number | undefined;
     for (const op of operations.slice(0, 12)) {
       const base = durations[op.id]!;
       const jitter = cyc === 3 && op.id === 'o6' ? 14 : (cyc % 2 === 0 ? 1.2 : -0.8);
       const d = +(base + jitter).toFixed(1);
+      const isMaskedO8 = op.id === 'o8' && o7Start !== undefined;
+      const obsStart = isMaskedO8 ? +(o7Start! + 1.0).toFixed(1) : +t.toFixed(1);
+      const obsEnd = +(obsStart + d).toFixed(1);
+      if (op.id === 'o7') o7Start = obsStart;
       observations.push({
         id: `obs-${op.id}-${cyc}`,
         videoId: DEMO_B_VIDEO_ID,
@@ -480,8 +486,8 @@ export function buildDemoProjectB(opts: { withKaizen?: boolean } = {}): Project 
         operatorId: op.defaultOperatorId!,
         stationId: op.defaultStationId,
         locationId: op.defaultLocationId,
-        startSec: +t.toFixed(1),
-        endSec: +(t + d).toFixed(1),
+        startSec: obsStart,
+        endSec: obsEnd,
         batchMode: 'one_piece',
         batchSize: 1,
         excluded: false,
@@ -494,7 +500,7 @@ export function buildDemoProjectB(opts: { withKaizen?: boolean } = {}): Project 
         cycleIndex: cyc,
         kaizenNote: cyc === 3 && op.id === 'o6' ? 'Déplacement bloqué par chariot TGBT' : '',
       });
-      t = +(t + d + 0.5).toFixed(1);
+      if (!isMaskedO8) t = +(obsEnd + 0.5).toFixed(1);
     }
   }
 
@@ -580,21 +586,25 @@ export function buildDemoProjectB(opts: { withKaizen?: boolean } = {}): Project 
     { id: 'blk-obs', type: 'obstacle', label: 'Pilier + Armoire TGBT', x: 18, y: 8, width: 10, height: 10, color: '#57534e', accessSide: 'bottom' },
   ];
 
+  const videos = [
+    { id: DEMO_B_VIDEO_ID, name: 'Ligne EV Cellule Caméra 1.mp4', durationSec: 3600, fileName: 'ev-lyon-cam1.mp4', isSyntheticDemo: true },
+    { id: DEMO_B_LIVE_ID, name: 'Chrono Live SMED Lyon 2x8', durationSec: 350, fileName: 'live-session', isSyntheticDemo: false, isLiveStopwatch: true },
+  ];
+  const anchored = assignMissingTakeAnchors(observations, videos);
+
   const baseProject: Project = {
     id: DEMO_B_PROJECT_ID,
     name: 'Demo C · EV-Pack Module 400V',
     description:
       'Industrial automotive battery-module line (Lyon-Vénissieux, 2×8, Takt 192.9 s): 3 stations (Cell Prep, Class-4 Laser Busbar Welding monument, HV/Helium Test), 3 operators, 19 operations (12 cyclic incl. masked time & PERT, 2 periodic logistics, 5 Video/Live/Estimate SMED tasks), 60/82 kWh Mixed-Model variants, TGBT A* obstacle, WIP buffers, REBA 22 kg posture, TWI SOPs & 11-card PDCA portfolio (78,033 EUR/yr ROI).',
     schemaVersion: SCHEMA_VERSION,
-    videos: [
-      { id: DEMO_B_VIDEO_ID, name: 'Ligne EV Cellule Caméra 1.mp4', durationSec: 3600, fileName: 'ev-lyon-cam1.mp4', isSyntheticDemo: true },
-      { id: DEMO_B_LIVE_ID, name: 'Chrono Live SMED Lyon 2x8', durationSec: 350, fileName: 'live-session', isSyntheticDemo: false, isLiveStopwatch: true },
-    ],
+    videos,
     stations,
     locations,
     operators,
     operations,
-    observations,
+    observations: anchored.observations,
+    nextTakeSeq: anchored.nextTakeSeq,
     buffers,
     mudaTags: BUILTIN_MUDA.map(m => ({ ...m })),
     layout: {

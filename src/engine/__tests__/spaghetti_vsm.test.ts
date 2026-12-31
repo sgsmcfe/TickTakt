@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { astar, buildGrid, accessCell, computeSpaghetti, directPath, cellMeters, normalizeBlock, CELL_M } from '../spaghetti';
 import { computeVsm } from '../vsm';
 import { addSimBuffer, updateSimMeasuredBuffer, removeSimMeasuredBuffer, applySimVsmHalfWip, applySimVsmOnePiece } from '../../state/actions';
-import { buildDemoProject } from '../../data/demoProject';
+import { buildDemoProject, buildDemoProjectB } from '../../data/demoProject';
 import { block, obs, op, proj } from './helpers';
 import type { Project } from '../../types/domain';
 
@@ -399,5 +399,53 @@ describe('Mini-VSM / WIP', () => {
     expect(v.whatIf.halfWip.leadSec).toBeCloseTo(50, 6);
     // One-piece (WIP = 1 -> 10s wait): S3 (10 + 10 = 20s) + S2 (20s) = 40s
     expect(v.whatIf.onePiece.leadSec).toBeCloseTo(40, 6);
+  });
+
+  it('computes PCE strictly from VA time (not processSec) and scales buffer wait by branchShare (kills M07/M08)', () => {
+    const p = proj();
+    p.takt = { ...p.takt, mode: 'direct', taktSeconds: 20 };
+    p.stations = [
+      { id: 's1', name: 'Branch A', code: 'A', color: '', order: 1 },
+      { id: 's2', name: 'Branch B', code: 'B', color: '', order: 2 },
+    ];
+    p.operators = [
+      { id: 'o1', name: 'O1', code: 'O1', color: '', role: 'line' },
+      { id: 'o2', name: 'O2', code: 'O2', color: '', role: 'line' },
+    ];
+    p.flowGroups = [{
+      id: 'fg1', name: 'OR split', kind: 'or_parallel',
+      branches: [
+        { id: 'ba', name: 'A', stationIds: ['s1'], flowShare: 0.5 },
+        { id: 'bb', name: 'B', stationIds: ['s2'], flowShare: 0.5 },
+      ],
+    }];
+    p.operations = [
+      op('va1', 1, { category: 'VA', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('nnva1', 2, { category: 'NNVA', defaultStationId: 's1', defaultOperatorId: 'o1' }),
+      op('va2', 3, { category: 'VA', defaultStationId: 's2', defaultOperatorId: 'o2' }),
+    ];
+    p.observations = [
+      obs('o_va1', 'va1', 'o1', 0, 10, { stationId: 's1' }),
+      obs('o_nnva1', 'nnva1', 'o1', 10, 20, { stationId: 's1' }),
+      obs('o_va2', 'va2', 'o2', 0, 10, { stationId: 's2' }),
+    ];
+    // Sequential s1 (20s: VA 10 + NNVA 10) -> s2 (10s: VA 10) with buffer on s1 (flowShare=0.5): wait = 80s; process = 30s; va = 20s; lead = 110s; PCE = 20/110*100
+    p.buffers = [
+      { id: 'b1', name: 'WIP A', afterOperationId: 'nnva1', fromStationId: 's1', wipMin: 1, wipAvg: 2, wipMax: 3, maxCapacity: 5, transferBatchSize: 1, note: '' },
+    ];
+    const v = computeVsm(p, 'takt');
+    expect(v.waitSec).toBeCloseTo(80, 6);
+    expect(v.processSec).toBeCloseTo(30, 6);
+    expect(v.vaSec).toBeCloseTo(20, 6);
+    expect(v.leadSec).toBeCloseTo(110, 6);
+    expect(v.pcePct).toBeCloseTo((20 / 110) * 100, 6);
+  });
+
+  it('keeps Demo C (EV-Pack 400V) VSM T1 PCE > 0 when eliminated 0s MUDA op carries a buffer', () => {
+    const demoC = buildDemoProjectB();
+    const vT1 = computeVsm(demoC, 'takt', undefined, { future: true });
+    expect(vT1.processSec).toBeGreaterThan(0);
+    expect(vT1.vaSec).toBeGreaterThan(0);
+    expect(vT1.pcePct).toBeGreaterThan(1);
   });
 });

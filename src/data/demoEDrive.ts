@@ -19,6 +19,7 @@ import {
   defaultTakt,
 } from './defaults';
 import { mulberry32 } from './demoProject';
+import { assignMissingTakeAnchors } from '../engine/timeFormat';
 
 export const DEMO_EDRIVE_PROJECT_ID = 'demo-edrive-800v';
 export const DEMO_EDRIVE_VIDEO_1_ID = 'ed-vid1';
@@ -379,6 +380,7 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
   for (let cyc = 0; cyc < TOTAL_VIDEO_CYCLES; cyc++) {
     const isVid2 = cyc >= VIDEO1_CYCLES;
     const vidId = isVid2 ? DEMO_EDRIVE_VIDEO_2_ID : DEMO_EDRIVE_VIDEO_1_ID;
+    const machWin: Record<string, { start: number; end: number }> = {};
 
     for (const op of cyclicOps) {
       if (op.id === 'ed-o14') continue; // N=0 Basic MOST fallback
@@ -490,6 +492,22 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
         continue;
       }
 
+      let obsStart = +curT.toFixed(1);
+      let obsEnd = +(curT + dur).toFixed(1);
+      let advanceCursor = true;
+      if (op.id === 'ed-o9' && machWin['ed-o8']) {
+        obsStart = +(machWin['ed-o8'].start + 1.0).toFixed(1);
+        obsEnd = +(obsStart + dur).toFixed(1);
+        advanceCursor = false;
+      } else if (op.id === 'ed-o12' && machWin['ed-o11']) {
+        obsStart = +(machWin['ed-o11'].start + 1.0).toFixed(1);
+        obsEnd = +(obsStart + dur).toFixed(1);
+        advanceCursor = false;
+      }
+      if (op.id === 'ed-o8' || op.id === 'ed-o11') {
+        machWin[op.id] = { start: obsStart, end: obsEnd };
+      }
+
       observations.push({
         id: `ed-obs-${op.id}-${cyc}`,
         videoId: vidId,
@@ -497,8 +515,8 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
         operatorId: op.defaultOperatorId!,
         stationId: op.defaultStationId,
         locationId: op.defaultLocationId,
-        startSec: +curT.toFixed(1),
-        endSec: +(curT + dur).toFixed(1),
+        startSec: obsStart,
+        endSec: obsEnd,
         batchMode: op.batchMode,
         batchSize: op.defaultBatchSize,
         mudaTagIds,
@@ -509,8 +527,10 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
         excluded,
         cycleIndex: cyc,
       });
-      if (isVid2) video2T = curT + dur + 0.5;
-      else video1T = curT + dur + 0.5;
+      if (advanceCursor) {
+        if (isVid2) video2T = obsEnd + 0.5;
+        else video1T = obsEnd + 0.5;
+      }
     }
   }
 
@@ -730,7 +750,7 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
       source: 'smed', phase: 'C', owner: 'Maintenance', dueDate: '2026-06-25',
       operationIds: ['ed-sm2', 'ed-sm5', 'ed-sm6', 'ed-sm7', 'ed-sm8'],
       reductionMode: 'pct', reductionValue: 100, enabled: true, capexCost: 2800,
-      smedEffect: { kind: 'parallelize', targetCrewIndex: 2 }, simLink: { kind: 'smed', refId: 'crew2' },
+      smedEffect: { kind: 'parallelize', targetCrewIndex: 2 }, simLink: { kind: 'smed', refId: 'ed-sm2', meta: 'Crew 2' },
       note: 'Dedicated Crew 2 runs ST1/ST2 swaps in parallel with ST3 press.',
     },
     {
@@ -738,7 +758,7 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
       source: 'smed', phase: 'C', owner: 'Test Eng.', dueDate: '2026-06-25',
       operationIds: ['ed-sm14', 'ed-sm15', 'ed-sm16', 'ed-sm17', 'ed-sm18', 'ed-sm24'],
       reductionMode: 'pct', reductionValue: 100, enabled: true, capexCost: 2400,
-      smedEffect: { kind: 'parallelize', targetCrewIndex: 3 }, simLink: { kind: 'smed', refId: 'crew3' },
+      smedEffect: { kind: 'parallelize', targetCrewIndex: 3 }, simLink: { kind: 'smed', refId: 'ed-sm14', meta: 'Crew 3' },
       note: 'Crew 3 prepares Dyno/HV test benches simultaneously.',
     },
     {
@@ -746,7 +766,7 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
       source: 'smed', phase: 'P', owner: 'Methods', dueDate: '2026-07-10',
       operationIds: ['ed-sm10', 'ed-sm11', 'ed-sm12', 'ed-sm13', 'ed-sm23'],
       reductionMode: 'pct', reductionValue: 40, enabled: true, capexCost: 5500,
-      smedEffect: { kind: 'streamline' }, simLink: { kind: 'smed', refId: 'streamline' },
+      smedEffect: { kind: 'streamline' }, simLink: { kind: 'smed', refId: 'ed-sm10', meta: '-40%' },
       note: 'Cuts remaining critical-path press setup by 40%.',
     },
     {
@@ -799,22 +819,26 @@ export function buildDemoEDrive(opts: { withKaizen?: boolean } = {}): Project {
 
   const baseKaizen = defaultKaizen();
 
+  const videos = [
+    { id: DEMO_EDRIVE_VIDEO_1_ID, name: 'E-Drive 800V — Main Study & SMED Video', durationSec: Math.ceil(smedVidT + 15), fileName: 'edrive-800v-main', isSyntheticDemo: true },
+    { id: DEMO_EDRIVE_VIDEO_2_ID, name: 'E-Drive 800V — Shift 2 Verification Clip', durationSec: Math.ceil(video2T + 10), fileName: 'edrive-800v-shift2', isSyntheticDemo: true },
+    { id: DEMO_EDRIVE_LIVE_ID, name: 'E-Drive 800V — Live Gemba Session', durationSec: Math.ceil(smedLiveT + 15), fileName: 'edrive-800v-live', isSyntheticDemo: false, isLiveStopwatch: true },
+  ];
+  const anchored = assignMissingTakeAnchors(observations, videos);
+
   return {
     id: DEMO_EDRIVE_PROJECT_ID,
     name: 'E-Drive 800V Assembly Cell',
-    description: 'Complete 16-module reference study: 6 stations (converging PERT branches, Fixed press monument, Baton Zone, x2 Dyno, Batch x4), 6 operators (incl. Water Spider), 5 location kinds, 3 A* obstacles + Sim relayout, 2 videos + Live Gemba session, 6 Mixed-Model variants, ~215 obs (interrupted segments, Basic MOST N=0, Rating/PFD overrides, 1/3 periodic & once masking, 3 outliers + 1 excluded, 2 unexplained spikes, 3 recurring Muda+Note groups), 24 SMED Pit-Crew steps, 3 Shojinka scenarios, illustrated privacy-blurred TWI SOPs, and 17 Master PDCA actions across all 9 Lean sources.',
+    description: 'Complete 16-module reference study: 6 stations (converging PERT branches, Fixed press monument, Baton Zone, x2 Dyno, Batch x4), 6 operators (incl. Water Spider), 5 location kinds, 3 A* obstacles + Sim relayout, 2 videos + Live Gemba session, 6 Mixed-Model variants, 210 obs (interrupted segments, Basic MOST N=0, Rating/PFD overrides, 1/3 periodic & once masking, 5 outliers + 1 excluded, 2 unexplained spikes, 4 recurring Muda+Note groups), 24 SMED Pit-Crew steps, 3 Shojinka scenarios, illustrated privacy-blurred TWI SOPs, and 17 Master PDCA actions across all 9 Lean sources.',
     schemaVersion: SCHEMA_VERSION,
     timeUnit: 'sec',
-    videos: [
-      { id: DEMO_EDRIVE_VIDEO_1_ID, name: 'E-Drive 800V — Main Study & SMED Video', durationSec: Math.ceil(smedVidT + 15), fileName: 'edrive-800v-main', isSyntheticDemo: true },
-      { id: DEMO_EDRIVE_VIDEO_2_ID, name: 'E-Drive 800V — Shift 2 Verification Clip', durationSec: Math.ceil(video2T + 10), fileName: 'edrive-800v-shift2', isSyntheticDemo: true },
-      { id: DEMO_EDRIVE_LIVE_ID, name: 'E-Drive 800V — Live Gemba Session', durationSec: Math.ceil(smedLiveT + 15), fileName: 'edrive-800v-live', isSyntheticDemo: false, isLiveStopwatch: true },
-    ],
+    videos,
     stations,
     locations,
     operators,
     operations,
-    observations,
+    observations: anchored.observations,
+    nextTakeSeq: anchored.nextTakeSeq,
     buffers,
     mudaTags: [...BUILTIN_MUDA.map(m => ({ ...m })), customMudaTag],
     layout: { unitSystem: 'metric_25cm', gridCols: 76, gridRows: 40, blocks },

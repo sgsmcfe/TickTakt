@@ -473,7 +473,19 @@ export function MiniVsmView() {
                           onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) up(b.id, { [k]: n }); }} />
                       </td>
                     ))}
-                    <td>{!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">ok</span>}</td>
+                    <td>
+                      <div className="row wrap" style={{ gap: 4 }}>
+                        {!r ? <span className="badge warn">not placed</span> : r.overflow ? <span className="badge bad">overflow</span> : <span className="badge good">ok</span>}
+                        {(() => {
+                          const ov = bufOverrides[b.id];
+                          if (ov === null) return <span className="badge good mono">Brut {b.wipAvg} → Simulé 0</span>;
+                          if (ov && typeof ov.wipAvg === 'number' && Math.abs(ov.wipAvg - b.wipAvg) > 1e-6) {
+                            return <span className="badge good mono">Brut {b.wipAvg} → Simulé {ov.wipAvg}</span>;
+                          }
+                          return null;
+                        })()}
+                      </div>
+                    </td>
                     <td>
                       <div className="row" style={{ gap: 4 }}>
                         <button type="button" className="btn sm ghost" data-buffer-pdca={b.id} title="Create PDCA action to reduce WIP" onClick={() => {
@@ -635,7 +647,12 @@ export function MiniVsmView() {
                       <div className="col" style={{ gap: 2, alignItems: 'flex-end' }}>
                         <input type="number" min={0} step="0.5" style={{ width: 68 }} data-vsm-sim-wip={b.id} aria-label={`Sim WIP ${b.name}`} value={entry.effectiveWipAvg}
                           onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= 0) upSimMeasured(b.id, { wipAvg: n }); }} />
-                        {avgChanged ? <span className="small muted">Meas: {base.wipAvg}</span> : null}
+                        {avgChanged ? (
+                          <>
+                            <span className="small muted">Meas: {base.wipAvg}</span>
+                            <span className="badge good mono">Brut {base.wipAvg} → Simulé {entry.effectiveWipAvg}</span>
+                          </>
+                        ) : null}
                       </div>
                     </td>
                     <td className="num">

@@ -551,6 +551,47 @@ export function App() {
             <button type="button" className="btn sm" onClick={() => store.setSimulationMode(false)}>{tr(lang, 'topbar.simReturn')}</button>
           </div>
         ) : null}
+        {ui.importHealth && ui.importHealth.issues.length > 0 && !presentationMode ? (
+          <div
+            data-testid="study-health-banner"
+            className="health-banner study-health no-print"
+            role="alert"
+            style={{
+              margin: '8px 16px 0',
+              padding: '10px 14px',
+              borderRadius: 8,
+              border: `1px solid ${ui.importHealth.status === 'error' ? '#b91c1c' : '#b45309'}`,
+              background: ui.importHealth.status === 'error' ? 'rgba(185, 28, 28, 0.08)' : 'rgba(180, 83, 9, 0.08)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <strong style={{ fontSize: 13 }}>
+                {lang === 'fr'
+                  ? `Santé du relevé : ${ui.importHealth.issues.length} anomalie(s) détectée(s) à l'import`
+                  : `Study Health: ${ui.importHealth.issues.length} issue(s) detected on import`}
+              </strong>
+              <button
+                type="button"
+                className="btn sm ghost"
+                aria-label={lang === 'fr' ? 'Fermer le bandeau santé' : 'Dismiss health banner'}
+                onClick={() => store.dismissImportHealth()}
+              >
+                ✕
+              </button>
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {ui.importHealth.issues.map((iss, idx) => (
+                <li key={`${iss.code}-${idx}`}>
+                  <span className="mono" style={{ fontWeight: 600 }}>[{iss.code}]</span>{' '}
+                  <strong>{lang === 'fr' ? iss.titleFr : iss.titleEn}</strong> — {iss.detail}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className={`content ${isCapture ? 'flush' : ''}`}>
           <div className="print-only print-header">
             <div className="print-header-brand">
