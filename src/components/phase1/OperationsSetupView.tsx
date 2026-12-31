@@ -156,12 +156,18 @@ export function OperationsSetupView() {
       || op.predecessorIds?.length || op.mostCode || op.ergo || op.sop?.snapshotDataUrl
       || op.ratingPctOverride !== undefined || op.pfdPctOverride !== undefined || op.fixedStation || op.kaizenNote.trim());
 
+  const fr = (ui.prefs.lang ?? 'en') === 'fr';
   return (
     <div className="col" id="view-ops_setup" style={{ gap: 12 }}>
-      {pageTitle('Operations & Steps', 'Cyclic & SMED operations, precedence, MOST codes & ergonomic risk setup', 'ops_setup', true)}
+      {pageTitle(
+        fr ? 'Opérations & Gamme' : 'Operations & Steps',
+        fr ? 'Opérations cycliques & SMED, précédences, codes MOST & risque ergonomique' : 'Cyclic & SMED operations, precedence, MOST codes & ergonomic risk setup',
+        'ops_setup',
+        true,
+      )}
       <div className="card">
         <header>
-          <b>Operations ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
+          <b>{fr ? 'Opérations' : 'Operations'} ({ops.length}{simSteps.length > 0 ? ` + ${simSteps.length} Sim` : ''})</b>
           {sim ? <span className="badge warn" style={{ marginLeft: 8 }}><Icon name="flask" size={11} /> Simulation ({simSteps.length})</span> : null}
           <span className="spacer" />
           <label className="row small" style={{ gap: 4, whiteSpace: 'nowrap' }}>
@@ -187,17 +193,17 @@ export function OperationsSetupView() {
           </label>
           {!sim && hasActiveFilters ? (
             <>
-              <span className="badge mono">{filteredOps.length} / {ops.length} shown</span>
+              <span className="badge mono">{filteredOps.length} / {ops.length} {fr ? 'affichées' : 'shown'}</span>
               <button type="button" className="btn sm" id="btn-reset-op-filters" onClick={() => setFilters(EMPTY_FILTERS)}>
-                ✕ Reset filters
+                ✕ {fr ? 'Réinitialiser filtres' : 'Reset filters'}
               </button>
             </>
           ) : null}
           <button type="button" className={`btn sm ${flowOpen || activeFlowGroups.length > 0 || activeConwip ? 'primary' : ''}`} id="btn-flow-structure" onClick={() => setFlowOpen(o => !o)}>
-            ⑂ {ui.prefs.lang === 'fr' ? 'Flux parallèle / Cloner' : 'Parallel Flow / Clone'}{activeFlowGroups.length ? ` (${activeFlowGroups.length})` : ''}
+            ⑂ {fr ? 'Flux parallèle / Cloner' : 'Parallel Flow / Clone'}{activeFlowGroups.length ? ` (${activeFlowGroups.length})` : ''}
           </button>
           <button type="button" className="btn sm" id="btn-ops-open-layout" onClick={() => store.setView('layout')}>
-            <Icon name="map" size={13} /> Shopfloor &amp; Line Setup →
+            <Icon name="map" size={13} /> {fr ? 'Plan d’atelier & Ligne →' : 'Shopfloor & Line Setup →'}
           </button>
         </header>
 
@@ -206,7 +212,7 @@ export function OperationsSetupView() {
             {suggestions.length > 2 ? (
               <div className="row wrap" style={{ width: '100%', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
                 <span className="small">
-                  💡 <b>{suggestions.length}</b> {(ui.prefs.lang ?? 'en') === 'fr' ? 'suggestions topologiques détectées' : 'topology suggestions detected'}
+                  💡 <b>{suggestions.length}</b> {fr ? 'suggestions topologiques détectées' : 'topology suggestions detected'}
                 </span>
                 <button
                   type="button"
@@ -215,14 +221,21 @@ export function OperationsSetupView() {
                   onClick={() => setSuggestionsOpen(o => !o)}
                 >
                   {suggestionsOpen
-                    ? ((ui.prefs.lang ?? 'en') === 'fr' ? 'Masquer ▴' : 'Hide ▴')
-                    : ((ui.prefs.lang ?? 'en') === 'fr' ? 'Afficher ▾' : 'Show ▾')}
+                    ? (fr ? 'Masquer ▴' : 'Hide ▴')
+                    : (fr ? 'Afficher ▾' : 'Show ▾')}
                 </button>
               </div>
             ) : null}
-            {(suggestions.length <= 2 || suggestionsOpen) ? suggestions.map(sug => (
-              <div key={sug.id} className="row" style={{ gap: 6, padding: '3px 8px', borderRadius: 999, border: '1px solid var(--warn)', background: 'var(--panel)' }}>
-                <span className="small">💡 <b>{sug.title}</b> — {sug.detail}</span>
+            {(suggestions.length <= 2 || suggestionsOpen) ? suggestions.map(sug => {
+              const sTitle = fr ? sug.title : (sug.titleEn ?? sug.title);
+              const sDetail = fr ? sug.detail : (sug.detailEn ?? sug.detail);
+              const sPreview = fr ? sug.previewFr : sug.previewEn;
+              return (
+              <div key={sug.id} className="row wrap" style={{ gap: 6, padding: '4px 10px', borderRadius: 12, border: '1px solid var(--warn)', background: 'var(--panel)' }}>
+                <div className="col" style={{ gap: 1 }}>
+                  <span className="small">💡 <b>{sTitle}</b> — {sDetail}</span>
+                  {sPreview ? <span className="small faint" style={{ fontSize: 11 }}>{sPreview}</span> : null}
+                </div>
                 <button
                   type="button"
                   className="btn sm primary"
@@ -236,7 +249,7 @@ export function OperationsSetupView() {
                       setFlowOpen(true);
                     } else if (sug.kind === 'welch_drift' && sug.targetId) {
                       store.addPdcaAction({
-                        title: sug.title,
+                        title: sTitle,
                         source: 'yamazumi',
                         operationIds: [sug.targetId],
                         reductionMode: 'pct',
@@ -245,7 +258,7 @@ export function OperationsSetupView() {
                     }
                   }}
                 >
-                  {(ui.prefs.lang ?? 'en') === 'fr' ? '✓ Appliquer' : '✓ Apply'}
+                  {fr ? '✓ Appliquer' : '✓ Apply'}
                 </button>
                 <button
                   type="button"
@@ -257,7 +270,8 @@ export function OperationsSetupView() {
                   ×
                 </button>
               </div>
-            )) : null}
+              );
+            }) : null}
           </div>
         ) : null}
 

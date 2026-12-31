@@ -399,15 +399,18 @@ export function MudaEntryEditor({
         })}
       </div>
 
-      {/* Permanent Note-First Combobox */}
-      <div className="muda-a2-combo">
+      {/* Permanent Note-First Combobox (disabled while editing a specific Muda row so Enter confirms instead of creating a 2nd Muda) */}
+      <div className="muda-a2-combo" style={editingRowId !== null ? { opacity: 0.55 } : undefined}>
         <input
           ref={searchRef}
           type="text"
           id={prefix ? `${prefix}-muda-search` : undefined}
           className="muda-a2-combo-input"
+          disabled={editingRowId !== null}
           aria-label={lang === 'fr' ? 'Saisir une cause ou rechercher un Muda' : 'Type a cause or search Muda'}
-          placeholder={lang === 'fr' ? '＋ Saisir une cause / chercher un Muda…' : '＋ Type a cause / search Muda…'}
+          placeholder={editingRowId !== null
+            ? (lang === 'fr' ? 'Saisissez la cause dans la ligne ci-dessus (Entrée / OK)…' : 'Edit cause in the row above (Enter / OK)…')
+            : (lang === 'fr' ? '＋ Saisir une cause / chercher un Muda…' : '＋ Type a cause / search Muda…')}
           value={query}
           onFocus={() => setPickerOpen(true)}
           onChange={e => { setQuery(e.target.value); setPickerOpen(true); }}

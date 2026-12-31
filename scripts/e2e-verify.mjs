@@ -60,16 +60,22 @@ try {
 
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForSelector('#phase1');
-  await page.waitForSelector('#synthetic-stage');
   await page.waitForFunction(() => window.__timestudy?.state?.ui?.loaded === true);
-  // 0. Native Welcome dialog check & dismiss
+  // 0. Native Welcome dialog check & cold-start empty study verification -> load Demo A
+  const coldOps = await page.evaluate(() => window.__timestudy.state.project.operations.length);
+  if (coldOps !== 0) throw new Error(`Expected cold-start empty study (0 ops), got ${coldOps}`);
   const welcomeOpen = await page.locator('#welcome-dialog[open]').count();
   if (welcomeOpen > 0) {
     await page.click('#tab-welcome-guide');
     await page.click('#tab-welcome-start');
     await page.check('#chk-welcome-dont-show');
-    await page.click('#btn-welcome-continue');
+    await page.click('#btn-welcome-demo-a');
+    await page.click('#nav-phase1');
+  } else {
+    await page.click('#btn-topbar-file');
+    await page.click('#btn-load-demo-a');
   }
+  await page.waitForSelector('#synthetic-stage');
 
   // 1. Phase 1 screenshot & layouts
   await page.screenshot({ path: path.join(SHOTS, '01-phase1.png') });
@@ -202,7 +208,7 @@ try {
   // 5. Yamazumi Future State + Water Spider + A3 + RPW + REBA + Mixed-Model Variants
   await page.click('#nav-yamazumi');
   await page.waitForSelector('#view-yamazumi');
-  await page.getByText('Kaizen Future State').click();
+  await page.click('#btn-mode-simulation');
   await page.waitForSelector('#kaizen-panel');
   await page.click('#btn-water-spider');
   await page.screenshot({ path: path.join(SHOTS, '05-yamazumi-future.png') });

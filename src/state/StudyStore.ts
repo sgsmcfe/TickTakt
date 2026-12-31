@@ -153,7 +153,7 @@ export class StudyStore {
     this.autosaver = new FolderAutosaver(this.persistence, () => this.refreshAutosave());
     this.opfsAutosaver = new OpfsAutosaver(() => this.refreshAutosave());
     this.videoRelinker = new VideoRelinkManager(this.persistence.kv, () => this.refreshVideoRelink());
-    this.project = this.withTakeAnchors(initial ?? buildDemoEDrive());
+    this.project = this.withTakeAnchors(initial ?? emptyProject(defaultPrefs().lang === 'fr' ? 'Nouvelle étude' : 'New Study'));
     this.ui = this.freshUi();
     this.snap = { project: this.project, ui: this.ui };
     this.applyProjectToUi();
@@ -279,17 +279,6 @@ export class StudyStore {
       else {
         p = this.project;
         await this.persistence.saveProject(p);
-        if (p.id === DEMO_EDRIVE_PROJECT_ID) {
-          const demoB = this.withTakeAnchors({ ...buildDemoProject(), updatedAt: p.updatedAt - 500 });
-          const demoC = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
-          await this.persistence.saveProject(demoB);
-          await this.persistence.saveProject(demoC);
-        } else if (p.id === DEMO_A_PROJECT_ID) {
-          const demoA = this.withTakeAnchors({ ...buildDemoEDrive(), updatedAt: p.updatedAt - 500 });
-          const demoC = this.withTakeAnchors({ ...buildDemoProjectB(), updatedAt: p.updatedAt - 1000 });
-          await this.persistence.saveProject(demoA);
-          await this.persistence.saveProject(demoC);
-        }
         await this.persistence.setActiveId(p.id);
       }
       await this.autosaver.restore();
@@ -549,7 +538,11 @@ export class StudyStore {
     const health = evaluateStudyHealth(rawObj, p, r.warnings);
     await this.loadProjectObject(p);
     this.setUi({ importHealth: health.issues.length > 0 ? health : null });
-    this.toast(health.issues.length ? `Imported with ${health.issues.length} health issue(s)` : 'Project imported');
+    const fr = this.ui.prefs.lang === 'fr';
+    const simNote = p.kaizen.active
+      ? (fr ? ' · Ouvert en mode Simulation (cliquez « Mesuré » en haut pour la baseline)' : ' · Opened in Simulation mode (switch to "Measured" in header for baseline)')
+      : '';
+    this.toast((health.issues.length ? `Imported with ${health.issues.length} health issue(s)` : (fr ? 'Étude importée' : 'Project imported')) + simNote);
     return true;
   }
   dismissImportHealth() { this.setUi({ importHealth: null }); }

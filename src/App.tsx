@@ -193,6 +193,11 @@ export function App() {
               <span className="study-label">{project.name}</span> <span className="faint" aria-hidden="true">✎</span>
             </button>
           )}
+          {project.id.startsWith('demo-') ? (
+            <span className="badge warn mono" id="badge-demo-study" style={{ flexShrink: 0 }} title={lang === 'fr' ? 'Étude de démonstration préchargée' : 'Preloaded demonstration study'}>
+              {lang === 'fr' ? 'DÉMO' : 'DEMO'}
+            </span>
+          ) : null}
           {(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? (
             <span className="badge info mono" id="topbar-phase-badge" style={{ flexShrink: 0 }} title="Phase active de l'étude">{project.phaseLabel ?? 'T0'}</span>
           ) : null}

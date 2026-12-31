@@ -38,4 +38,15 @@ describe('evaluateStudyHealth', () => {
     expect(codes.has('INVALID_MOST')).toBe(true);
     expect(codes.has('BUFFER_OVERFLOW')).toBe(true);
   });
+
+  it('does not trigger OBS_VIDEO_BOUNDS on 0-video Live Stopwatch sessions (durationSec = 0)', () => {
+    const p = buildDemoProject();
+    p.videos = [{ id: 'v-live', name: 'Live Stopwatch', durationSec: 0, fileName: 'live-session', isSyntheticDemo: false, isLiveStopwatch: true }];
+    p.observations = p.observations.slice(0, 3).map((o, i) => ({ ...o, videoId: 'v-live', startSec: i * 5, endSec: i * 5 + 3.2 }));
+    const raw = JSON.parse(JSON.stringify(p));
+    const { project, warnings } = sanitizeProject(raw);
+    expect(project).not.toBeNull();
+    const report = evaluateStudyHealth(raw, project!, warnings);
+    expect(report.issues.some(i => i.code === 'OBS_VIDEO_BOUNDS')).toBe(false);
+  });
 });

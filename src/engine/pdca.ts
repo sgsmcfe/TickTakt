@@ -56,6 +56,8 @@ export interface PdcaPortfolioResult {
   bottleneckBeforeSec: number;
   bottleneckAfterSec: number;
   bottleneckSavedSec: number;
+  bottleneckWithMachineBeforeSec: number;
+  bottleneckWithMachineAfterSec: number;
   smedBeforeSec: number;
   smedAfterSec: number;
   smedSavedSecPerChangeover: number;
@@ -292,6 +294,8 @@ export function evaluatePdcaPortfolio(
 
   const yamCur = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: false }, analysis);
   const yamFut = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
+  const yamCurMach = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, showMachine: true, future: false }, analysis);
+  const yamFutMach = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, showMachine: true, future: true }, analysis);
   const hasPar = hasParallelStations(project);
   const laborProj = hasPar ? { ...project, kaizen: { ...project.kaizen, stationParallel: {} } } : project;
   const yamLaborFut = hasPar ? computeYamazumi(laborProj, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis) : yamFut;
@@ -302,6 +306,8 @@ export function evaluatePdcaPortfolio(
   const bottleneckBeforeSec = yamCur.kpis.bottleneckSec;
   const bottleneckAfterSec = yamFut.kpis.bottleneckSec;
   const bottleneckSavedSec = Math.max(0, bottleneckBeforeSec - bottleneckAfterSec);
+  const bottleneckWithMachineBeforeSec = yamCurMach.kpis.bottleneckSec;
+  const bottleneckWithMachineAfterSec = yamFutMach.kpis.bottleneckSec;
 
   const smedCur = computeSmed(project, analysis, { future: false });
   const smedFut = computeSmed(project, analysis, { future: true });
@@ -442,6 +448,8 @@ export function evaluatePdcaPortfolio(
     bottleneckBeforeSec,
     bottleneckAfterSec,
     bottleneckSavedSec,
+    bottleneckWithMachineBeforeSec,
+    bottleneckWithMachineAfterSec,
     smedBeforeSec,
     smedAfterSec,
     smedSavedSecPerChangeover,

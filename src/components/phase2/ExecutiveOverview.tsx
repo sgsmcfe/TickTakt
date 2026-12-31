@@ -67,7 +67,11 @@ export function ExecutiveOverview() {
     : '';
   return (
     <div id="view-overview">
-      {pageTitle(`Executive Overview — ${project.name}${sim ? ' (Simulation)' : ''}`, `${(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? `Phase ${project.phaseLabel ?? 'T0'} · ` : ''}${project.observations.length} observations · ${project.operations.length} operations · ${project.operators.length} operators · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA action(s)${methNote}`, 'overview')}
+      {pageTitle(
+        `${ui.prefs.lang === 'fr' ? 'Synthèse Exécutive' : 'Executive Overview'} — ${project.name}${sim ? ' (Simulation)' : ''}`,
+        `${(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? `Phase ${project.phaseLabel ?? 'T0'} · ` : ''}${project.observations.length} ${ui.prefs.lang === 'fr' ? 'prises' : 'observations'} · ${project.operations.length} ${ui.prefs.lang === 'fr' ? 'opérations' : 'operations'} · ${project.operators.length} ${ui.prefs.lang === 'fr' ? 'opérateurs' : 'operators'} · ${project.stations.length} stations · ${(project.kaizen.pdca ?? []).length} PDCA${methNote}`,
+        'overview',
+      )}
       {pertViolations.length > 0 ? (
         <div className="card" style={{ borderColor: 'var(--muda)', background: 'var(--muda-soft)', marginBottom: 12 }}>
           <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12 }}>
@@ -80,7 +84,19 @@ export function ExecutiveOverview() {
       ) : null}
       <div className="kpis">
         <Kpi label="Takt" value={fmt(takt.taktSec)} />
-        <Kpi id="kpi-bottleneck" label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'} value={fmt(yam.kpis.bottleneckSec)} tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'} sub={yam.kpis.bottleneckKind && yam.kpis.bottleneckKind !== 'serial' ? yam.kpis.bottleneckLabel : undefined} />
+        <Kpi
+          id="kpi-bottleneck"
+          label={sim ? 'Bottleneck (Sim)' : 'Bottleneck'}
+          value={fmt(yam.kpis.bottleneckSec)}
+          tone={takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'}
+          sub={(() => {
+            const reg = `${ui.cycleRegime === 'first' ? '1st cycle' : '2nd+ steady'} · machine incl.`;
+            const opBn = yam.kpis.operatorBottleneckSec ?? yam.kpis.bottleneckSec;
+            if (yam.kpis.bottleneckKind && yam.kpis.bottleneckKind !== 'serial' && yam.kpis.bottleneckLabel) return `${yam.kpis.bottleneckLabel} · ${reg}`;
+            if (opBn < yam.kpis.bottleneckSec - 0.05) return `Op. only ${fmt(opBn)} · ${reg}`;
+            return reg;
+          })()}
+        />
         <Kpi label="Line balance" value={`${yam.kpis.lbePct.toFixed(0)}%`} tone={yam.kpis.lbePct < 75 ? 'warn' : 'good'} />
         <Kpi label="Headcount" value={`${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}`} />
         <Kpi label={sim ? 'Lost time vs LRT (Sim)' : 'Lost time vs LRT'} value={fmt(displayedLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={`${a.unexplainedCount} unexplained spike(s)`} />

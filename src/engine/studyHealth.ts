@@ -65,16 +65,18 @@ export function evaluateStudyHealth(
   const rawObs = raw && Array.isArray(raw.observations) ? raw.observations : [];
   let badBoundsCount = 0;
   let firstBadBounds = '';
+  const hasVideoBounds = (vid: { durationSec: number; isLiveStopwatch?: boolean } | undefined): boolean =>
+    Boolean(vid && !vid.isLiveStopwatch && vid.durationSec > 0);
   const checkObsBounds = (o: Record<string, unknown>) => {
     const s = typeof o.startSec === 'number' ? o.startSec : NaN;
     const e = typeof o.endSec === 'number' ? o.endSec : NaN;
     const vidId = typeof o.videoId === 'string' ? o.videoId : '';
     const vid = videoMap.get(vidId);
-    const outOfRange = !Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || (vid ? e > vid.durationSec + 1e-6 : false);
+    const outOfRange = !Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || (hasVideoBounds(vid) ? e > vid!.durationSec + 1e-6 : false);
     if (outOfRange) {
       badBoundsCount++;
       if (!firstBadBounds) {
-        firstBadBounds = `${String(o.id ?? '?')} [${s}..${e}]${vid ? ` > ${vid.durationSec}s` : ''}`;
+        firstBadBounds = `${String(o.id ?? '?')} [${s}..${e}]${hasVideoBounds(vid) ? ` > ${vid!.durationSec}s` : ''}`;
       }
     }
   };
@@ -83,7 +85,7 @@ export function evaluateStudyHealth(
   } else {
     for (const o of sanitized.observations) {
       const vid = videoMap.get(o.videoId);
-      if (o.startSec < 0 || o.endSec <= o.startSec || (vid && o.endSec > vid.durationSec + 1e-6)) {
+      if (o.startSec < 0 || o.endSec <= o.startSec || (hasVideoBounds(vid) && o.endSec > vid!.durationSec + 1e-6)) {
         badBoundsCount++;
         if (!firstBadBounds) firstBadBounds = `${o.id} [${o.startSec}..${o.endSec}]`;
       }

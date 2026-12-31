@@ -25,6 +25,7 @@ const DEFAULT_GOVERNANCE: StudyGovernance = {
 
 export function StandardWorkSopView() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
   const a = useAnalysis();
   const fmt = useFmt();
   const [docMode, setDocMode] = useState<'sop' | 'sws'>('sop');
@@ -195,7 +196,10 @@ export function StandardWorkSopView() {
       <Card title="Filter & Export" id="sop-governance" actions={
         <div className="row wrap no-print">
           <Seg<'sop' | 'sws'> label="Document type" value={docMode} onChange={setDocMode}
-            options={[{ v: 'sop', l: <><Icon name="sop" size={13} /> TWI SOP / WES</> }, { v: 'sws', l: <><Icon name="map" size={13} /> Standardized Work Sheet (SWS)</> }]} />
+            options={[
+              { v: 'sop', l: <span title={lang === 'fr' ? 'TWI SOP / WES : fiche opératoire illustrée étape par étape (ex. points clés, sécurité, contrôle qualité)' : 'TWI SOP / WES: step-by-step illustrated operator sheet (key points, safety, quality checks)'}><Icon name="sop" size={13} /> TWI SOP / WES</span> },
+              { v: 'sws', l: <span title={lang === 'fr' ? 'SWS (Standardized Work Sheet) : plan de poste avec cheminement opérateur, stock en-cours (WIP) et points de contrôle' : 'SWS (Standardized Work Sheet): floor layout with walking path, standard WIP, and quality/safety checks'}><Icon name="map" size={13} /> {lang === 'fr' ? 'Fiche de Travail Standard (SWS)' : 'Standardized Work Sheet (SWS)'}</span> },
+            ]} />
           <button type="button" className="btn sm primary" id="btn-print-sop" onClick={() => printReport()}><Icon name="printer" size={13} /> Print / Save PDF</button>
         </div>
       }>

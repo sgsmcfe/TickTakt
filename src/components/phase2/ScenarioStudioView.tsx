@@ -14,7 +14,7 @@ import { computeMathConsistency } from '../../engine/consistency';
 import { resolveEffectiveTopology } from '../../engine/topology';
 import { uid } from '../../data/defaults';
 import { useAnalysis, useFmt } from './shared';
-import { Card, Kpi, Seg } from '../common';
+import { Card, Kpi, Seg, pageTitle } from '../common';
 
 const fmtCurrency = (v: number, currency = 'EUR') => `${Math.round(v).toLocaleString()} ${currency === 'EUR' ? '€' : currency}`;
 
@@ -271,17 +271,12 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="col" id="view-scenario-studio" style={{ gap: compact ? 10 : 14 }}>
-      {!compact ? (
-        <div className="view-head">
-          <div className="col" style={{ gap: 2 }}>
-            <h1>{fr ? 'Studio Flux & Scénarios Multi-Leviers' : 'Flow & Multi-Lever Scenario Studio'}</h1>
-            <p className="muted small">
-              {fr
-                ? 'Construisez vos 15 topologies sur postes existants (T0 & Simulation), comparez vos scénarios A/B/C côte à côte et vérifiez la cohérence mathématique en direct.'
-                : 'Build all 15 line topologies over existing stations (T0 & Simulation), compare Scenario A/B/C side-by-side, and verify mathematical consistency live.'}
-            </p>
-          </div>
-        </div>
+      {!compact ? pageTitle(
+        fr ? 'Studio Flux & Scénarios Multi-Leviers' : 'Flow & Multi-Lever Scenario Studio',
+        fr
+          ? 'Construisez vos 15 topologies sur postes existants (T0 & Simulation), comparez vos scénarios A/B/C côte à côte et vérifiez la cohérence mathématique en direct.'
+          : 'Build all 15 line topologies over existing stations (T0 & Simulation), compare Scenario A/B/C side-by-side, and verify mathematical consistency live.',
+        'studio',
       ) : null}
 
       <MathConsistencyBadge future={sim} />

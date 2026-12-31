@@ -226,7 +226,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     fireEvent.click(container.querySelector('#chk-yam-ergo')!);
     expect(container.querySelector('#table-ergo-exposure')).not.toBeNull();
     expect(container.querySelector('#variants-panel')).toBeNull();
-    fireEvent.click(screen.getByText('Kaizen Future State'));
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     fireEvent.click(container.querySelector('#btn-add-variant')!);
     expect(container.querySelector('#sel-variant-mode')).not.toBeNull();
     fireEvent.click(container.querySelector('#btn-autobalance-rpw')!);
@@ -287,7 +287,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     const { store, container } = mountApp();
 
     const sideBtn = container.querySelector('#btn-autosave')!;
-    expect(sideBtn.textContent).toContain('Autosaved · Browser');
+    expect(sideBtn.textContent).toContain('Saved (browser)');
     fireEvent.click(sideBtn);
     expect(container.querySelector('#settings-drawer')).not.toBeNull();
     expect(container.querySelector('#opfs-status-box')).not.toBeNull();
@@ -314,15 +314,13 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
     expect(container.querySelector('#btn-file-export-xlsx')).not.toBeNull();
 
     const origId = store.state.project.id;
-    const origPrompt = window.prompt;
-    window.prompt = () => 'Line A Copy';
-    try {
-      await act(async () => {
-        fireEvent.click(container.querySelector('#btn-duplicate-project')!);
-      });
-    } finally {
-      window.prompt = origPrompt;
-    }
+    fireEvent.click(container.querySelector('#btn-duplicate-project')!);
+    const nameInput = container.querySelector('#in-study-name-dialog') as HTMLInputElement;
+    expect(nameInput).not.toBeNull();
+    fireEvent.change(nameInput, { target: { value: 'Line A Copy' } });
+    await act(async () => {
+      fireEvent.click(container.querySelector('#btn-confirm-study-name')!);
+    });
     expect(store.state.project.id).not.toBe(origId);
     expect(store.state.project.name).toBe('Line A Copy');
 
@@ -373,7 +371,7 @@ describe('Phase 2 — Analyse, Diagnostics, Exports & Storage workflows', () => 
 
     // Yamazumi: #chk-yam-piece-basis defaults OFF, lists N (pcs) per op in Kaizen Future State (pack = 12 pcs), and toggles methodology flag
     fireEvent.click(container.querySelector('#nav-yamazumi')!);
-    fireEvent.click(screen.getByText('Kaizen Future State'));
+    fireEvent.click(container.querySelector('#btn-mode-simulation')!);
     const yamChk = container.querySelector('#chk-yam-piece-basis') as HTMLInputElement;
     expect(yamChk.checked).toBe(false);
     expect(container.querySelector('[data-yam-op-pcs="pack"]')!.textContent).toBe('12 pcs');

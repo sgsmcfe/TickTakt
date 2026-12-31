@@ -150,11 +150,23 @@ export function ContextBar() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loopOpen, setLoopOpen] = useState(false);
+  const [filtersPos, setFiltersPos] = useState<React.CSSProperties>({ top: '100%', marginTop: 4, maxHeight: '70vh' });
+  const [loopPos, setLoopPos] = useState<React.CSSProperties>({ top: '100%', marginTop: 4, maxHeight: '70vh' });
   const [menuOpen, setMenuOpen] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const loopRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const computePopoverPos = (el: HTMLElement | null): React.CSSProperties => {
+    if (!el || typeof window === 'undefined') return { top: '100%', marginTop: 4, maxHeight: '70vh' };
+    const r = el.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - r.bottom - 12;
+    const spaceAbove = r.top - 12;
+    if (spaceBelow < 320 && spaceAbove > spaceBelow) {
+      return { bottom: '100%', top: 'auto', marginBottom: 4, maxHeight: Math.max(180, Math.min(420, spaceAbove)) };
+    }
+    return { top: '100%', bottom: 'auto', marginTop: 4, maxHeight: Math.max(180, Math.min(420, spaceBelow)) };
+  };
   const activeOperator = project.operators.find(o => o.id === ui.activeOperatorId);
   const activeStation = project.stations.find(s => s.id === ui.activeStationId);
   const activeLocation = project.locations.find(l => l.id === ui.activeLocationId);
@@ -362,7 +374,13 @@ export function ContextBar() {
           id="btn-ctx-filters"
           className={`btn sm ${chips.length > 0 || filtersOpen ? 'primary' : ''}`}
           aria-expanded={filtersOpen}
-          onClick={() => { setFiltersOpen(o => !o); setCaptureOpen(false); setLoopOpen(false); setMenuOpen(false); }}
+          onClick={() => {
+            setFiltersOpen(o => {
+              if (!o) setFiltersPos(computePopoverPos(filtersRef.current));
+              return !o;
+            });
+            setCaptureOpen(false); setLoopOpen(false); setMenuOpen(false);
+          }}
           title={filtersOpen ? undefined : tr(lang, 'p1.ctx.filtersTip')}
         >
           <Icon name="filter" size={12} />
@@ -371,7 +389,7 @@ export function ContextBar() {
           <span> ▾</span>
         </button>
         {filtersOpen ? (
-          <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 320, maxWidth: '90vw', maxHeight: '70vh', overflowY: 'auto', padding: 10, gap: 10 }}>
+          <div id="ctx-filters-popover" className="card col" style={{ position: 'absolute', left: 0, zIndex: 75, minWidth: 320, maxWidth: '90vw', overflowY: 'auto', padding: 10, gap: 10, ...filtersPos }}>
             <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
               <b className="small">{tr(lang, 'p1.ctx.filtersTitle')}</b>
               <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setFiltersOpen(false)}>✕</button>
@@ -460,7 +478,13 @@ export function ContextBar() {
           id="btn-ctx-loop"
           className={`btn sm ${hasCustomLoop || loopOpen ? 'primary' : ''}`}
           aria-expanded={loopOpen}
-          onClick={() => { setLoopOpen(o => !o); setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false); }}
+          onClick={() => {
+            setLoopOpen(o => {
+              if (!o) setLoopPos(computePopoverPos(loopRef.current));
+              return !o;
+            });
+            setCaptureOpen(false); setFiltersOpen(false); setMenuOpen(false);
+          }}
           title={loopOpen ? undefined : tr(lang, 'p1.ctx.loopTitle')}
         >
           <span>🔁 {tr(lang, 'p1.ctx.loop')} : <b>{loopSummary}</b></span>
@@ -468,7 +492,7 @@ export function ContextBar() {
           <span> ▾</span>
         </button>
         {loopOpen ? (
-          <div id="ctx-loop-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 330, maxWidth: '90vw', maxHeight: '72vh', overflowY: 'auto', padding: 10, gap: 10 }}>
+          <div id="ctx-loop-popover" className="card col" style={{ position: 'absolute', left: 0, zIndex: 75, minWidth: 330, maxWidth: '90vw', overflowY: 'auto', padding: 10, gap: 10, ...loopPos }}>
             <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
               <b className="small">{tr(lang, 'p1.ctx.loopTitle')}</b>
               <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setLoopOpen(false)}>✕</button>

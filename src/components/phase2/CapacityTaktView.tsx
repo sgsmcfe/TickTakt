@@ -11,7 +11,7 @@ import { DEFAULT_REGIMES } from '../../data/defaults';
 const SHIFT_NAMES = ['Shift 1 (Morning)', 'Shift 2 (Afternoon)', 'Shift 3 (Night)'];
 
 export function CapacityTaktView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const a = useAnalysis(); const fmt = useFmt();
   const t = project.takt;
   const sim = project.kaizen.active;
@@ -19,8 +19,8 @@ export function CapacityTaktView() {
   const takt = computeTakt(t);
   const effectiveTaktSec = sim && project.kaizen.simTaktSec && project.kaizen.simTaktSec > 0 ? project.kaizen.simTaktSec : takt.taktSec;
   const effectiveTargetCycleSec = effectiveTaktSec * (t.targetCyclePct / 100);
-  const yamCur = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true }, a), [project, a]);
-  const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, future: true }, a), [project, a]);
+  const yamCur = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true, cycleRegime: ui.cycleRegime }, a), [project, ui.cycleRegime, a]);
+  const yamFut = useMemo(() => computeYamazumi(project, { view: 'operator', metric: 'lrt', includeOffCycle: true, showMachine: true, cycleRegime: ui.cycleRegime, future: true }, a), [project, ui.cycleRegime, a]);
   const baseYam = sim ? yamFut : yamCur;
   const capThresh = useMemo(() => ({ meetsPct: project.methodology?.capacityMeetsPct, nearPct: project.methodology?.capacityNearPct }), [project.methodology?.capacityMeetsPct, project.methodology?.capacityNearPct]);
   const cap = useMemo(() => computeCapacity(t, baseYam.kpis.bottleneckSec, capThresh), [t, baseYam, capThresh]);
@@ -33,7 +33,7 @@ export function CapacityTaktView() {
       { id: '__future', spec: { cycleSec: yamFut.kpis.bottleneckSec, operators: yamFut.bars.filter(b => b.kind !== 'support' && b.total > 0).length, label: `Base Future (${fmt(yamFut.kpis.bottleneckSec)})` } },
     ];
     for (const sc of project.kaizen.scenarios ?? []) {
-      const ev = evaluateScenario(project, sc, { metric: 'lrt', includeOffCycle: true }, a);
+      const ev = evaluateScenario(project, sc, { metric: 'lrt', includeOffCycle: true, showMachine: true }, a);
       list.push({ id: sc.id, spec: { cycleSec: ev.yam.kpis.bottleneckSec, operators: sc.operatorCount, label: `${sc.name} (${fmt(ev.yam.kpis.bottleneckSec)})` } });
     }
     return list;
@@ -67,13 +67,25 @@ export function CapacityTaktView() {
 
   const statusBadge = (s: string) => <span className={`badge ${s === 'meets' ? 'good' : s === 'near' ? 'warn' : s === 'over' ? 'bad' : ''}`}>{s === 'meets' ? 'meets demand' : s === 'near' ? 'near limit' : s === 'over' ? 'over capacity' : 'n/a'}</span>;
   const maxWeekly = Math.max(1, cap.demandPerWeek, ...modulated.map(r => r.weeklyNet));
+  const fr = ui.prefs.lang === 'fr';
+  const regimeNote = `${ui.cycleRegime === 'first' ? (fr ? '1er cycle' : '1st cycle') : (fr ? '2e+ établi' : '2nd+ steady')} · machine incl.`;
+  const opBn = baseYam.kpis.operatorBottleneckSec ?? baseYam.kpis.bottleneckSec;
+  const bnSub = baseYam.kpis.bottleneckKind && baseYam.kpis.bottleneckKind !== 'serial' && baseYam.kpis.bottleneckLabel
+    ? `${baseYam.kpis.bottleneckLabel} · ${regimeNote}`
+    : opBn < baseYam.kpis.bottleneckSec - 0.05
+      ? `${fr ? 'Op. seul' : 'Op. only'} ${fmt(opBn)} · ${regimeNote}`
+      : regimeNote;
 
   return (
     <div id="view-capacity">
-      {pageTitle(`Takt & Capacity${sim ? ' (Simulation)' : ''}`, 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes', 'capacity')}
+      {pageTitle(
+        `${fr ? 'Takt & Capacité' : 'Takt & Capacity'}${sim ? ' (Simulation)' : ''}`,
+        fr ? 'Takt Time depuis la demande client, capacité par équipe et modulation des scénarios Yamazumi sur 1×8 à 5×8' : 'Takt time from customer demand, capacity per shift and shift-by-shift Yamazumi scenario modulation across 1×8 to 5×8 regimes',
+        'capacity',
+      )}
       <div className="kpis">
         <Kpi id="kpi-takt" label={sim && project.kaizen.simTaktSec ? 'Fixed Sim Takt' : 'Takt time'} value={effectiveTaktSec > 0 ? fmt(effectiveTaktSec) : '—'} sub={sim && project.kaizen.simTaktSec ? `Measured ${fmt(takt.taktSec)} · target ${fmt(effectiveTargetCycleSec)}` : `target cycle ${fmt(takt.targetCycleSec)} (${t.targetCyclePct}%)`} />
-        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={effectiveTaktSec > 0 && baseYam.kpis.bottleneckSec > effectiveTaktSec ? 'bad' : 'good'} sub={baseYam.kpis.bottleneckKind && baseYam.kpis.bottleneckKind !== 'serial' ? baseYam.kpis.bottleneckLabel : undefined} />
+        <Kpi label={sim ? 'Bottleneck (Simulation)' : 'Bottleneck (Measured)'} value={fmt(baseYam.kpis.bottleneckSec)} tone={effectiveTaktSec > 0 && baseYam.kpis.bottleneckSec > effectiveTaktSec ? 'bad' : 'good'} sub={bnSub} />
         <Kpi label="Net shift time" value={`${netShiftMin(t)} min`} />
         <Kpi label="Demand / week" value={fmtInt(demandPerWeek(t))} />
         <Kpi label="Minimum regime" value={cap.minRegime?.label ?? 'none sufficient'} tone={cap.minRegime ? 'good' : 'bad'} />

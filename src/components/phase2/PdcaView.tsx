@@ -83,19 +83,31 @@ export function PdcaView() {
     store.updatePdcaAction(actId, { operationIds: has ? act.operationIds.filter(i => i !== opId) : [...act.operationIds, opId] });
   };
 
+  const fr = ui.prefs.lang === 'fr';
   return (
     <div id="view-pdca">
-      {pageTitle('PDCA & Consolidated Kaizen ROI Hub', 'Central hub of every improvement action across Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics & Capacity — toggle Sim ☑ to see live impact and ROI', 'pdca')}
+      {pageTitle(
+        fr ? 'PDCA & Hub ROI Kaizen Consolidé' : 'PDCA & Consolidated Kaizen ROI Hub',
+        fr ? 'Hub central de toutes les actions (Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergo & Capacité) — activez Sim pour voir l’impact consolidé' : 'Central hub of every improvement action across Mudas, Yamazumi, SMED, Spaghetti, VSM, PERT, Ergonomics & Capacity — toggle Sim ☑ to see live impact and ROI',
+        'pdca',
+      )}
 
       <div className="kpis">
         <Kpi label="Active PDCA actions" value={`${simCount} / ${pdcaList.length}`} tone={simCount ? 'good' : undefined} sub={`${openCount} open · ${closedCount} standardized (A)`} />
-        <Kpi label="Bottleneck / cycle gain" value={`${fmt(portfolio.bottleneckBeforeSec)} → ${fmt(portfolio.bottleneckAfterSec)}`}
+        <Kpi label="Bottleneck / cycle gain" value={`${fmt(portfolio.bottleneckWithMachineBeforeSec)} → ${fmt(portfolio.bottleneckWithMachineAfterSec)}`}
           tone={portfolio.bottleneckSavedSec > 0.05 || portfolio.totalCycleSavedSecPerPc > 0.005 ? 'good' : undefined}
-          sub={portfolio.totalCycleSavedSecPerPc > 0.005
-            ? `-${portfolio.totalCycleSavedSecPerPc.toFixed(portfolio.totalCycleSavedSecPerPc < 1 ? 2 : 1)} s/pc total labor`
-            : portfolio.bottleneckSavedSec > 0.05
-              ? `-${portfolio.bottleneckSavedSec.toFixed(1)} s/pc bottleneck balanced`
-              : 'No cycle gain yet'} />
+          sub={(() => {
+            const machDiff = Math.abs(portfolio.bottleneckWithMachineBeforeSec - portfolio.bottleneckBeforeSec) > 0.05
+              || Math.abs(portfolio.bottleneckWithMachineAfterSec - portfolio.bottleneckAfterSec) > 0.05;
+            const opNote = machDiff ? ` · Op. only ${fmt(portfolio.bottleneckBeforeSec)} → ${fmt(portfolio.bottleneckAfterSec)}` : '';
+            if (portfolio.totalCycleSavedSecPerPc > 0.005) {
+              return `-${portfolio.totalCycleSavedSecPerPc.toFixed(portfolio.totalCycleSavedSecPerPc < 1 ? 2 : 1)} s/pc total labor${opNote} · machine incl.`;
+            }
+            if (portfolio.bottleneckSavedSec > 0.05) {
+              return `-${portfolio.bottleneckSavedSec.toFixed(1)} s/pc bottleneck balanced${opNote} · machine incl.`;
+            }
+            return `No cycle gain yet${opNote} · machine incl.`;
+          })()} />
         <Kpi id="kpi-pdca-smed" label="SMED downtime (Brut → Simulé)" value={`${fmt(portfolio.smedBeforeSec)} → ${fmt(portfolio.smedAfterSec)}`}
           tone={portfolio.smedSavedSecPerChangeover > 0 ? 'good' : undefined}
           sub={portfolio.smedSavedSecPerChangeover > 0 ? `-${fmt(portfolio.smedSavedSecPerChangeover)}/chg (-${portfolio.smedSavedPct.toFixed(0)}%)` : 'No SMED changeovers saved'} />
@@ -171,7 +183,9 @@ export function PdcaView() {
             {portfolio.bySource.length ? (
               <tfoot>
                 <tr style={{ fontWeight: 700, background: 'var(--panel-2)' }}>
-                  <td>CONSOLIDATED TOTAL (Zero Double Counting)</td>
+                  <td title={fr ? 'Zéro double comptage : si deux cartes réduisent la même opération (ex. Muda -5 s + Ergo -10 %), le portefeuille simule les deux ensemble sans additionner deux fois le gain.' : 'Zero Double Counting: if two cards target the same operation (e.g. Muda -5s + Ergo -10%), the portfolio simulates both together rather than summing marginal gains twice.'}>
+                    {fr ? 'TOTAL CONSOLIDÉ (Zéro double comptage)' : 'CONSOLIDATED TOTAL (Zero Double Counting)'}
+                  </td>
                   <td className="num mono">{simCount} / {pdcaList.length}</td>
                   <td className="num mono">{portfolio.totalCycleSavedSecPerPc > 0.005 ? `-${portfolio.totalCycleSavedSecPerPc.toFixed(2)}` : '—'}</td>
                   <td className="num mono">{portfolio.smedSavedSecPerChangeover > 0.05 ? `-${portfolio.smedSavedSecPerChangeover.toFixed(0)}` : '—'}</td>
