@@ -276,6 +276,16 @@ export function checkPrecedenceViolations(
   future = false,
 ): PrecedenceViolation[] {
   const byId = new Map(project.operations.map(o => [o.id, o]));
+  const stationById = new Map(project.stations.map(s => [s.id, s]));
+  const isSharedCoopPair = (aOp: typeof project.operations[number], bOp: typeof project.operations[number]): boolean => {
+    const aSt = aOp.defaultStationId ? stationById.get(aOp.defaultStationId) : undefined;
+    const bSt = bOp.defaultStationId ? stationById.get(bOp.defaultStationId) : undefined;
+    // Same multi_manned station (handled by intra-station CPM, not line rank)
+    return Boolean(
+      aSt && bSt && aSt.id === bSt.id
+      && ((future ? project.kaizen.simWorkMode?.[aSt.id] : undefined) ?? aSt.workMode) === 'multi_manned',
+    );
+  };
   const out: PrecedenceViolation[] = [];
   for (const op of project.operations) {
     const preds = effectivePredecessors(project, op, future);
@@ -291,6 +301,7 @@ export function checkPrecedenceViolations(
       const aRank = aBar !== undefined ? barRank[aBar] : undefined;
       if (aBar === undefined || aRank === undefined) continue;
       if (bRank < aRank) {
+        if (isSharedCoopPair(pred, op)) continue;
         out.push({
           fromId: pred.id, toId: op.id,
           fromName: pred.name, toName: op.name,

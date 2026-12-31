@@ -144,7 +144,7 @@ export function buildDemoGigaE(): Project {
     {
       id: 'e-fg-twin',
       name: 'Lignes Jumelles Onduleur SiC (PALBP)',
-      kind: 'or_parallel',
+      kind: 'parallel_lines',
       branches: [
         { id: 'e-fb-tw1', name: 'Jumelle A (ST9)', stationIds: ['e-st9'], flowShare: 0.5 },
         { id: 'e-fb-tw2', name: 'Jumelle B (ST10)', stationIds: ['e-st10'], flowShare: 0.5 },

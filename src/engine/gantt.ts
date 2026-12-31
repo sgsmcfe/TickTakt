@@ -1,6 +1,7 @@
 import type { Observation, Project } from '../types/domain';
-import { analyze, primaryOperator, primaryStation, referenceBaseSec, standardizeManualSec, validObservation, type Analysis } from './statistics';
-import { computeOpKaizen, resolveOpMasking, OFF_STATION, UNASSIGNED } from './yamazumi';
+import { analyze, primaryOperator, primaryStation, standardizeManualSec, validObservation, type Analysis } from './statistics';
+import { computeOpKaizen, effectiveStationParallel, effectiveVariantMult, resolveOpMasking, OFF_STATION, UNASSIGNED } from './yamazumi';
+import { resolveEffectiveTopology } from './topology';
 import { effectivePredecessors, isDecoupledByBuffer, opsWithEffectivePredecessors, topologicalSortOps } from './pert';
 import { computeStationWalkMatrix } from './spaghetti';
 import { clamp, EPS } from './timeFormat';
@@ -121,14 +122,10 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
   const seenDecoupled = new Set<string>();
   let totalWaitSec = 0;
 
+  const effTopo = resolveEffectiveTopology(project, future, analysis);
   const variants = project.variants ?? [];
-  const hasVariants = future && variants.length > 0;
-  const totalMix = variants.reduce((s, v) => s + Math.max(0, v.mixPct), 0);
-  const variantMult = (opId: string): number => {
-    if (!hasVariants) return 1;
-    if (totalMix > EPS) return variants.reduce((s, v) => s + (Math.max(0, v.mixPct) / totalMix) * Math.max(0, v.opMultipliers?.[opId] ?? 1), 0);
-    return variants.reduce((s, v) => s + Math.max(0, v.opMultipliers?.[opId] ?? 1), 0) / variants.length;
-  };
+  const hasVariants = variants.length > 0;
+  const variantMult = (opId: string): number => (hasVariants ? effectiveVariantMult(project, opId, 'weighted') : 1);
 
   const laneKeyForOp = (op: typeof project.operations[number]): string => {
     let key = (group === 'operator' ? primaryOperator(project, op) : primaryStation(project, op)) || UNASSIGNED;
@@ -165,8 +162,9 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     if (k?.eliminateMuda && op.category === 'MUDA') continue;
     const key = laneKeyForOp(op);
     const stId = primaryStation(project, op);
-    const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
-    const baseDur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : referenceBaseSec(analysis.ops[op.id], op, project.methodology)) / par;
+    const par = effectiveStationParallel(project, stId, future);
+    const rwFactor = stId ? (effTopo.stationReworkFactor[stId] ?? 1) : 1;
+    const baseDur = (computeOpKaizen(project, op, 'lrt', analysis, future).afterSec * rwFactor) / par;
     const dur = baseDur * variantMult(op.id);
     opDurMap.set(op.id, dur);
     opKeyMap.set(op.id, key);

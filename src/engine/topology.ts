@@ -1,11 +1,14 @@
-import { analyze, primaryOperator, primaryStation, referenceBaseSec, type Analysis } from './statistics';
+import { analyze, primaryOperator, primaryStation, type Analysis } from './statistics';
+import { computeOpKaizen, effectiveVariantMult } from './effectiveDuration';
 import { clamp, EPS } from './timeFormat';
 import type { FlowGroup, Operation, Project, Station } from '../types/domain';
 
 export type BottleneckKind =
   | 'serial'
   | 'or_parallel'
+  | 'parallel_lines'
   | 'and_assembly'
+  | 'and_split'
   | 'multi_manned'
   | 'shared_operator'
   | 'conwip';
@@ -428,16 +431,19 @@ export function resolveEffectiveTopology(
     ? (k.simConwipPallets ?? undefined)
     : project.conwipPallets;
 
+  const isOrLike = (kind?: FlowGroup['kind']): boolean => kind === 'or_parallel' || kind === 'parallel_lines';
+  const isAndLike = (kind?: FlowGroup['kind']): boolean => kind === 'and_assembly' || kind === 'and_split';
+
   const stationBranchMap: EffectiveTopology['stationBranchMap'] = {};
   for (const g of flowGroups) {
     const nBranches = Math.max(1, g.branches.length);
     const totalShare = g.branches.reduce((s, b) => s + (b.flowShare && b.flowShare > 0 ? b.flowShare : 1 / nBranches), 0);
     for (const b of g.branches) {
       let share = 1;
-      if (g.kind === 'or_parallel') {
+      if (isOrLike(g.kind)) {
         const raw = b.flowShare && b.flowShare > 0 ? b.flowShare : 1 / nBranches;
         share = totalShare > EPS ? raw / totalShare : 1 / nBranches;
-      } else if (g.kind === 'and_assembly') {
+      } else if (isAndLike(g.kind)) {
         share = b.qtyPerUnit && b.qtyPerUnit > 0 ? b.qtyPerUnit : 1;
       }
       for (const sid of b.stationIds) {
@@ -456,7 +462,8 @@ export function resolveEffectiveTopology(
       opLocalTaktMult[op.id] = 1;
       continue;
     }
-    const stId = primaryStation(project, op) || op.defaultStationId || '';
+    const moveTarget = future ? k?.moves[op.id] : undefined;
+    const stId = (moveTarget && allStations.some(s => s.id === moveTarget) ? moveTarget : primaryStation(project, op)) || op.defaultStationId || '';
     const bInfo = stId ? stationBranchMap[stId] : undefined;
     const branchShare = bInfo ? bInfo.share : 1;
     const routeShare = clamp(k?.simRoutingShare?.[op.id] ?? op.routingShare ?? 1, 0.01, 1);
@@ -465,10 +472,8 @@ export function resolveEffectiveTopology(
     opFlowShare[op.id] = effShare;
     opLocalTaktMult[op.id] = effShare > EPS ? 1 / effShare : 1;
 
-    const stat = analysis.ops[op.id];
-    const baseSec = referenceBaseSec(stat, op, project.methodology);
-    const targetOv = future ? k?.targetTimes[op.id] : undefined;
-    const rawDur = targetOv !== undefined && Number.isFinite(targetOv) && targetOv >= 0 ? targetOv : baseSec;
+    // SSOT duration resolution: includes targetTimes, eliminateMuda, PDCA cards, reductionPct, mudaReductionPct & Mixed-Model variants
+    const rawDur = computeOpKaizen(project, op, 'lrt', analysis, future).afterSec * effectiveVariantMult(project, op.id, 'weighted');
     opDurById[op.id] = (rawDur * routeShare * rwFactor) / Math.max(1, stId ? (stationParallel[stId] ?? 1) : 1);
   }
 
@@ -479,7 +484,8 @@ export function resolveEffectiveTopology(
   const opLoadByOperator = new Map<string, number>();
 
   for (const op of cyclicOps) {
-    const stId = primaryStation(project, op) || op.defaultStationId || '__unassigned';
+    const moveTarget = future ? k?.moves[op.id] : undefined;
+    const stId = (moveTarget && allStations.some(s => s.id === moveTarget) ? moveTarget : primaryStation(project, op)) || op.defaultStationId || '__unassigned';
     const list = opsByStation.get(stId) ?? [];
     list.push(op);
     opsByStation.set(stId, list);
@@ -496,31 +502,55 @@ export function resolveEffectiveTopology(
     }
   }
 
+  // Include simulation-only virtual steps in station and operator loads
+  if (future && k?.simSteps?.length) {
+    for (const step of k.simSteps) {
+      const dur = Math.max(0, step.durationSec);
+      if (dur <= EPS) continue;
+      const stId = step.stationId && allStations.some(s => s.id === step.stationId) ? step.stationId : undefined;
+      if (stId) {
+        const rw = stationReworkFactor[stId] ?? 1;
+        const par = Math.max(1, stationParallel[stId] ?? 1);
+        stationLoad.set(stId, (stationLoad.get(stId) ?? 0) + (dur * rw) / par);
+      }
+      if (step.operatorId && step.category !== 'MACHINE') {
+        const bInfo = stId ? stationBranchMap[stId] : undefined;
+        const mult = bInfo ? bInfo.share : 1;
+        opLoadByOperator.set(step.operatorId, (opLoadByOperator.get(step.operatorId) ?? 0) + dur * mult);
+      }
+    }
+  }
+
   // Track which stations each operator serves to distinguish branch-dedicated ops from shared inter-branch/island ops
   const stationsByOp = new Map<string, Set<string>>();
   for (const op of cyclicOps) {
     if (op.category === 'MACHINE') continue;
-    const opr = (future ? k?.moves[op.id] : undefined) || primaryOperator(project, op) || op.defaultOperatorId || '';
+    const moveTarget = future ? k?.moves[op.id] : undefined;
+    const opr = (moveTarget && !allStations.some(s => s.id === moveTarget) ? moveTarget : undefined)
+      || primaryOperator(project, op) || op.defaultOperatorId || '';
     if (!opr) continue;
-    const stId = primaryStation(project, op) || op.defaultStationId || '';
+    const stId = (moveTarget && allStations.some(s => s.id === moveTarget) ? moveTarget : primaryStation(project, op)) || op.defaultStationId || '';
     if (stId) {
       const set = stationsByOp.get(opr) ?? new Set<string>();
       set.add(stId);
       stationsByOp.set(opr, set);
     }
-    const branchMult = stId && stationBranchMap[stId]?.kind === 'or_parallel' ? stationBranchMap[stId]!.share : (stId && stationBranchMap[stId]?.kind === 'and_assembly' ? stationBranchMap[stId]!.share : 1);
+    const bInfo = stId ? stationBranchMap[stId] : undefined;
+    const branchMult = bInfo && (isOrLike(bInfo.kind) || isAndLike(bInfo.kind)) ? bInfo.share : 1;
     opLoadByOperator.set(opr, (opLoadByOperator.get(opr) ?? 0) + (opDurById[op.id] ?? 0) * branchMult);
   }
 
-  // Map operators dedicated exclusively to a single branch of an async or_parallel group
+  // Map operators dedicated exclusively to a single branch of an async or_parallel / parallel_lines group
   const branchDedicatedSkipGlobal = new Set<string>();
   const dedicatedOpBranchLoad = (stIdsSet: Set<string>): number => {
     const byOpr = new Map<string, number>();
     for (const op of cyclicOps) {
       if (op.category === 'MACHINE') continue;
-      const stId = primaryStation(project, op) || op.defaultStationId || '';
+      const moveTarget = future ? k?.moves[op.id] : undefined;
+      const stId = (moveTarget && allStations.some(s => s.id === moveTarget) ? moveTarget : primaryStation(project, op)) || op.defaultStationId || '';
       if (!stIdsSet.has(stId)) continue;
-      const opr = (future ? k?.moves[op.id] : undefined) || primaryOperator(project, op) || op.defaultOperatorId || '';
+      const opr = (moveTarget && !allStations.some(s => s.id === moveTarget) ? moveTarget : undefined)
+        || primaryOperator(project, op) || op.defaultOperatorId || '';
       if (!opr) continue;
       const oprStations = stationsByOp.get(opr);
       if (oprStations && [...oprStations].every(s => stIdsSet.has(s))) {
@@ -537,7 +567,7 @@ export function resolveEffectiveTopology(
   const groupedStationIds = new Set<string>();
   for (const g of flowGroups) {
     for (const b of g.branches) for (const sid of b.stationIds) groupedStationIds.add(sid);
-    if (g.kind === 'or_parallel') {
+    if (isOrLike(g.kind)) {
       const branchCts = g.branches.map(b => {
         const bStSet = new Set(b.stationIds);
         const stMax = Math.max(0, ...b.stationIds.map(sid => stationLoad.get(sid) ?? 0));
@@ -555,11 +585,11 @@ export function resolveEffectiveTopology(
           : 1 / branchCts.reduce((s, c) => s + 1 / c, 0);
         if (groupCt > effectiveBottleneckSec) {
           effectiveBottleneckSec = groupCt;
-          bottleneckLabel = `${g.name} (OU)`;
-          bottleneckKind = 'or_parallel';
+          bottleneckLabel = g.kind === 'parallel_lines' ? `${g.name} (Jumelles //)` : `${g.name} (OU)`;
+          bottleneckKind = g.kind === 'parallel_lines' ? 'parallel_lines' : 'or_parallel';
         }
       }
-    } else if (g.kind === 'and_assembly') {
+    } else if (isAndLike(g.kind)) {
       for (const b of g.branches) {
         const bStSet = new Set(b.stationIds);
         const stMax = Math.max(0, ...b.stationIds.map(sid => stationLoad.get(sid) ?? 0));
@@ -567,8 +597,8 @@ export function resolveEffectiveTopology(
         const branchCt = Math.max(stMax, oprMax) * (b.qtyPerUnit ?? 1);
         if (branchCt > effectiveBottleneckSec) {
           effectiveBottleneckSec = branchCt;
-          bottleneckLabel = `${b.name} (ET · Kitting)`;
-          bottleneckKind = 'and_assembly';
+          bottleneckLabel = g.kind === 'and_split' ? `${b.name} (ET · Désassemblage)` : `${b.name} (ET · Kitting)`;
+          bottleneckKind = g.kind === 'and_split' ? 'and_split' : 'and_assembly';
         }
       }
     }
@@ -602,14 +632,14 @@ export function resolveEffectiveTopology(
       if (!groupedStationIds.has(stId)) totalRouteT0 += load;
     }
     for (const g of flowGroups) {
-      if (g.kind === 'or_parallel') {
+      if (isOrLike(g.kind)) {
         const nB = Math.max(1, g.branches.length);
         const sumS = g.branches.reduce((s, b) => s + (b.flowShare && b.flowShare > 0 ? b.flowShare : 1 / nB), 0);
         for (const b of g.branches) {
           const share = sumS > EPS ? (b.flowShare && b.flowShare > 0 ? b.flowShare : 1 / nB) / sumS : 1 / nB;
           totalRouteT0 += share * b.stationIds.reduce((s, sid) => s + (stationLoad.get(sid) ?? 0), 0);
         }
-      } else if (g.kind === 'and_assembly') {
+      } else if (isAndLike(g.kind)) {
         totalRouteT0 += Math.max(0, ...g.branches.map(b => b.stationIds.reduce((s, sid) => s + (stationLoad.get(sid) ?? 0), 0)));
       }
     }
@@ -777,7 +807,7 @@ export function detectTopologySuggestions(
   // 1. Multi-manned (Bi-Face) detection: >= 2 distinct operators on same cyclic 'single' station
   const opsBySt = new Map<string, Set<string>>();
   for (const op of project.operations) {
-    if (op.scope !== 'cyclic' || !op.defaultStationId) continue;
+    if (op.scope !== 'cyclic' || op.category === 'MACHINE' || !op.defaultStationId) continue;
     const opr = primaryOperator(project, op) || op.defaultOperatorId;
     if (!opr) continue;
     const set = opsBySt.get(op.defaultStationId) ?? new Set<string>();

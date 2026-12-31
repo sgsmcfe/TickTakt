@@ -2,6 +2,7 @@ import type { PdcaAction, PdcaSource, Project } from '../types/domain';
 import { defaultCosting } from '../data/defaults';
 import { analyze, primaryStation, standardizeManualSec, type Analysis } from './statistics';
 import { computeYamazumi, findMudaGroupForPdca, isMudaNotePdca, type YamMetric } from './yamazumi';
+import { resolveEffectiveTopology } from './topology';
 import { computeSmed } from './smed';
 import { computeVsm } from './vsm';
 import { demandPerWeek } from './capacity';
@@ -20,6 +21,10 @@ export interface PdcaActionImpact {
   annualSmedHoursSaved: number;
   annualLaborSavings: number;
   annualSmedSavings: number;
+  /** Separate bottleneck machine capacity hours unlocked (when reducing a MACHINE bottleneck without direct labor delta). */
+  annualMachineCapacityHoursSaved?: number;
+  /** Separate machine bottleneck capacity value (hours * machineDowntimeRatePerHour), kept distinct from direct labor+SMED savings. */
+  annualMachineCapacitySavings?: number;
   totalAnnualSavings: number;
   capexCost: number;
   paybackMonths: number;
@@ -65,6 +70,9 @@ export interface PdcaPortfolioResult {
   laborSavingsPerYear: number;
   smedHoursSavedPerYear: number;
   smedSavingsPerYear: number;
+  /** Separate machine bottleneck capacity unlocked (kept distinct from direct labor+SMED totalAnnualSavings). */
+  machineCapacityHoursSavedPerYear?: number;
+  machineCapacitySavingsPerYear?: number;
   totalAnnualHoursSaved: number;
   totalAnnualSavings: number;
   totalCapex: number;
@@ -222,6 +230,18 @@ export function evaluatePdcaAction(
   const annualSmedHoursSaved = (smedDeltaSecPerChangeover * changeoversPerYear) / 3600;
   const annualLaborSavings = annualLaborHoursSaved * cost.laborRatePerHour;
   const annualSmedSavings = annualSmedHoursSaved * cost.machineDowntimeRatePerHour;
+  const targetsMachineOp = action.operationIds.some(id => project.operations.find(o => o.id === id)?.category === 'MACHINE');
+  const machBnDelta = targetsMachineOp
+    ? Math.max(
+        bottleneckDeltaSec,
+        resolveEffectiveTopology(cloneWithActionState(project, action.id, false), true, analysis).effectiveBottleneckSec
+          - resolveEffectiveTopology(cloneWithActionState(project, action.id, true), true, analysis).effectiveBottleneckSec,
+      )
+    : 0;
+  const annualMachineCapacityHoursSaved = targetsMachineOp && machBnDelta > EPS && cycleDeltaSecPerPc <= EPS
+    ? (machBnDelta * annualDemandPcs) / 3600
+    : 0;
+  const annualMachineCapacitySavings = annualMachineCapacityHoursSaved * cost.machineDowntimeRatePerHour;
   const totalAnnualSavings = annualLaborSavings + annualSmedSavings;
   const capexCost = Math.max(0, safe(action.capexCost, 0));
   const paybackMonths = capexCost > 0 && totalAnnualSavings > EPS ? (capexCost / totalAnnualSavings) * 12 : 0;
@@ -239,6 +259,7 @@ export function evaluatePdcaAction(
     annualSmedHoursSaved,
     annualLaborSavings,
     annualSmedSavings,
+    ...(annualMachineCapacityHoursSaved > EPS ? { annualMachineCapacityHoursSaved, annualMachineCapacitySavings } : {}),
     totalAnnualSavings,
     capexCost,
     paybackMonths,
@@ -269,7 +290,7 @@ export function evaluatePdcaPortfolio(
   const changeoversPerYear = cost.changeoversPerWeek * weeks;
   const pace = project.methodology?.vsmDefaultPace ?? 'takt';
 
-  const yamCur = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: false, variantMode: 'off' }, analysis);
+  const yamCur = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: false }, analysis);
   const yamFut = computeYamazumi(project, { view: 'operator', metric, includeOffCycle: true, future: true }, analysis);
   const hasPar = hasParallelStations(project);
   const laborProj = hasPar ? { ...project, kaizen: { ...project.kaizen, stationParallel: {} } } : project;
@@ -336,6 +357,18 @@ export function evaluatePdcaPortfolio(
     const annualSmedHoursSaved = (smedDeltaSecPerChangeover * changeoversPerYear) / 3600;
     const annualLaborSavings = annualLaborHoursSaved * cost.laborRatePerHour;
     const annualSmedSavings = annualSmedHoursSaved * cost.machineDowntimeRatePerHour;
+    const targetsMachineOp = act.operationIds.some(id => project.operations.find(o => o.id === id)?.category === 'MACHINE');
+    const machBnDelta = targetsMachineOp
+      ? Math.max(
+          bottleneckDeltaSec,
+          resolveEffectiveTopology(cloneWithActionState(activeSimProject, act.id, false), true, analysis).effectiveBottleneckSec
+            - resolveEffectiveTopology(cloneWithActionState(activeSimProject, act.id, true), true, analysis).effectiveBottleneckSec,
+        )
+      : 0;
+    const annualMachineCapacityHoursSaved = targetsMachineOp && machBnDelta > EPS && cycleDeltaSecPerPc <= EPS
+      ? (machBnDelta * annualDemandPcs) / 3600
+      : 0;
+    const annualMachineCapacitySavings = annualMachineCapacityHoursSaved * cost.machineDowntimeRatePerHour;
     const actionAnnualSavings = annualLaborSavings + annualSmedSavings;
     const capexCost = Math.max(0, safe(act.capexCost, 0));
     const actionPayback = capexCost > 0 && actionAnnualSavings > EPS ? (capexCost / actionAnnualSavings) * 12 : 0;
@@ -354,6 +387,7 @@ export function evaluatePdcaPortfolio(
       annualSmedHoursSaved,
       annualLaborSavings,
       annualSmedSavings,
+      ...(annualMachineCapacityHoursSaved > EPS ? { annualMachineCapacityHoursSaved, annualMachineCapacitySavings } : {}),
       totalAnnualSavings: actionAnnualSavings,
       capexCost,
       paybackMonths: actionPayback,
@@ -389,6 +423,10 @@ export function evaluatePdcaPortfolio(
   const totalCapex = (project.kaizen.pdca ?? [])
     .filter(a => a.enabled)
     .reduce((s, a) => s + Math.max(0, safe(a.capexCost, 0)), 0);
+  const machineCapacityHoursSavedPerYear = Object.values(byAction)
+    .filter(a => a.enabled)
+    .reduce((s, a) => s + (a.annualMachineCapacityHoursSaved ?? 0), 0);
+  const machineCapacitySavingsPerYear = machineCapacityHoursSavedPerYear * cost.machineDowntimeRatePerHour;
   const netFirstYearBenefit = totalAnnualSavings - totalCapex;
   const paybackMonths = totalCapex > 0 && totalAnnualSavings > EPS ? (totalCapex / totalAnnualSavings) * 12 : 0;
 
@@ -418,6 +456,7 @@ export function evaluatePdcaPortfolio(
     laborSavingsPerYear,
     smedHoursSavedPerYear,
     smedSavingsPerYear,
+    ...(machineCapacityHoursSavedPerYear > EPS ? { machineCapacityHoursSavedPerYear, machineCapacitySavingsPerYear } : {}),
     totalAnnualHoursSaved,
     totalAnnualSavings,
     totalCapex,

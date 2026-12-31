@@ -548,7 +548,9 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     const out: import('../types/domain').FlowGroup[] = [];
     for (let gi = 0; gi < arr(rawGroups).length; gi++) {
       const g = arr(rawGroups)[gi]!;
-      const kind = oneOf(g.kind, ['or_parallel', 'and_assembly', 'parallel_lines'] as const, 'or_parallel');
+      const kind = oneOf(g.kind, ['or_parallel', 'and_assembly', 'and_split', 'parallel_lines'] as const, 'or_parallel');
+      const isOrLike = kind === 'or_parallel' || kind === 'parallel_lines';
+      const isAndLike = kind === 'and_assembly' || kind === 'and_split';
       const branches = dedupe(arr(g.branches).map((b, bi) => {
         const stIds = [...new Set((Array.isArray(b.stationIds) ? b.stationIds : []).filter((id): id is string => typeof id === 'string' && validStIds.has(id)))];
         const flowShare = typeof b.flowShare === 'number' && Number.isFinite(b.flowShare) && b.flowShare > 0 ? clamp(b.flowShare, 0.001, 1) : undefined;
@@ -557,12 +559,12 @@ export function sanitizeProject(input: unknown): SanitizeResult {
           id: str(b.id) || `fb-${gi}-${bi}`,
           name: str(b.name, `Branch ${bi + 1}`),
           stationIds: stIds,
-          ...(kind === 'or_parallel' && flowShare !== undefined ? { flowShare } : {}),
-          ...(kind === 'and_assembly' && qtyPerUnit !== undefined ? { qtyPerUnit } : {}),
+          ...(isOrLike && flowShare !== undefined ? { flowShare } : {}),
+          ...(isAndLike && qtyPerUnit !== undefined ? { qtyPerUnit } : {}),
         };
       }), 'flowBranch').filter(b => b.stationIds.length > 0);
       if (branches.length < 2) continue;
-      if (kind === 'or_parallel') {
+      if (isOrLike) {
         const sumShare = branches.reduce((s, b) => s + (b.flowShare ?? (1 / branches.length)), 0);
         if (sumShare > 0) {
           for (const b of branches) b.flowShare = +((b.flowShare ?? (1 / branches.length)) / sumShare).toFixed(6);
@@ -573,7 +575,7 @@ export function sanitizeProject(input: unknown): SanitizeResult {
         name: str(g.name, `Flow Group ${gi + 1}`),
         kind,
         branches,
-        ...(kind === 'or_parallel' && (g.coupling === 'async' || g.coupling === 'sync') ? { coupling: g.coupling } : {}),
+        ...(isOrLike && (g.coupling === 'async' || g.coupling === 'sync') ? { coupling: g.coupling } : {}),
         ...(g.includeWalkInSwct === true ? { includeWalkInSwct: true } : {}),
       });
     }
