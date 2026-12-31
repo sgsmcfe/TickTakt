@@ -21,6 +21,7 @@ import { CapacityTaktView } from './components/phase2/CapacityTaktView';
 import { PdcaView } from './components/phase2/PdcaView';
 import { MethodologySettingsView } from './components/phase2/MethodologySettingsView';
 import { CompareView } from './components/phase2/CompareView';
+import { ScenarioStudioView, ScenarioStudioDrawer } from './components/phase2/ScenarioStudioView';
 import { PipVideoModal } from './components/phase2/shared';
 import { FloatingPopup } from './components/FloatingPopup';
 import { OperationEditor } from './components/phase1/SmartInspectorPanel';
@@ -54,6 +55,7 @@ export function App() {
   const { project, ui, store } = useStudy();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [studioDrawerOpen, setStudioDrawerOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [presentationMode, setPresentationMode] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -146,6 +148,7 @@ export function App() {
       case 'vsm': return <MiniVsmView />;
       case 'capacity': return <CapacityTaktView />;
       case 'pdca': return <PdcaView />;
+      case 'studio': return <ScenarioStudioView />;
       case 'settings': return <MethodologySettingsView />;
       case 'compare': return <CompareView />;
     }
@@ -338,12 +341,20 @@ export function App() {
               </span>
             ) : null}
             <span className="spacer" />
+            <button
+              type="button"
+              id="btn-sim-open-studio-drawer"
+              className={`btn sm ${studioDrawerOpen ? 'primary' : ''}`}
+              onClick={() => { setStudioDrawerOpen(o => !o); setTransformerOpen(false); setPromoteOpen(false); }}
+            >
+              {lang === 'fr' ? 'Studio ⑂' : 'Studio ⑂'}
+            </button>
             <div style={{ position: 'relative' }}>
               <button
                 type="button"
                 id="btn-sim-line-transformer"
                 className={`btn sm ${transformerOpen ? 'primary' : ''}`}
-                onClick={() => { setTransformerOpen(o => !o); setPromoteOpen(false); }}
+                onClick={() => { setTransformerOpen(o => !o); setPromoteOpen(false); setStudioDrawerOpen(false); }}
               >
                 Transformer la ligne ▾
               </button>
@@ -576,6 +587,10 @@ export function App() {
         open={settingsOpen}
         initialTab={settingsTab}
         onClose={() => setSettingsOpen(false)}
+      />
+      <ScenarioStudioDrawer
+        open={studioDrawerOpen}
+        onClose={() => setStudioDrawerOpen(false)}
       />
       <WelcomeModal
         open={showWelcome}

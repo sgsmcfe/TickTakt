@@ -96,6 +96,18 @@ export function promoteSimulationToNextPhase(
     const targetSec = k.targetTimes[op.id];
     const currentLrt = analysis.ops[op.id]?.lrt ?? 0;
     const hasObs = (obsCountByOp.get(op.id) ?? 0) > 0;
+    const hasMaskOv = Boolean(k.maskedOverrides && op.id in k.maskedOverrides);
+    const maskOv = hasMaskOv ? k.maskedOverrides![op.id] : undefined;
+    const nextMaskFields = hasMaskOv
+      ? (maskOv === null
+          ? { maskedByMachineOpId: undefined, maskedByMachineOpIds: undefined, maskedFrequencyRatio: undefined, maskedEveryK: undefined }
+          : {
+              maskedByMachineOpId: maskOv?.machineOpId ?? maskOv?.machineOpIds?.[0],
+              ...(maskOv?.machineOpIds?.length ? { maskedByMachineOpIds: [...maskOv.machineOpIds] } : {}),
+              ...(typeof maskOv?.ratio === 'number' ? { maskedFrequencyRatio: maskOv.ratio } : {}),
+              ...(typeof maskOv?.everyK === 'number' ? { maskedEveryK: maskOv.everyK } : {}),
+            })
+      : {};
 
     return {
       ...op,
@@ -103,6 +115,7 @@ export function promoteSimulationToNextPhase(
       defaultStationId: nextStId,
       ...(nextPreds ? { predecessorIds: [...nextPreds] } : {}),
       ...(typeof nextShare === 'number' ? { routingShare: nextShare } : {}),
+      ...nextMaskFields,
       ...(opts.resetAllObservations
         ? {
             inheritedFromPhase: undefined,

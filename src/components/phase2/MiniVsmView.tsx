@@ -11,6 +11,7 @@ import {
   addSimBuffer, updateSimBuffer, deleteSimBuffer, addSimStep, updateSimStep, deleteSimStep,
 } from '../../state/actions';
 import type { Category, WipBuffer } from '../../types/domain';
+import { MathConsistencyBadge } from './ScenarioStudioView';
 
 export function MiniVsmView() {
   const { project, store } = useStudy();
@@ -179,21 +180,32 @@ export function MiniVsmView() {
                 options={[{ v: 'wrap', l: 'Multi-line' }, { v: 'single', l: 'Single line' }]}
               />
             )}
-            {(v.flowGroups ?? []).map(fg => (
-              <span
-                key={fg.id}
-                className={`badge ${fg.kind === 'or_parallel' ? 'info' : 'warn'}`}
-                data-vsm-flow-group={fg.id}
-                title={fg.kind === 'or_parallel' ? 'Routage OU (÷ débit entre branches)' : 'Kitting ET (synchronisation des branches)'}
-              >
-                {fg.kind === 'or_parallel' ? `⑂ OU (÷) ${fg.name}` : `⑂ ET (+ Kitting) ${fg.name}`}
-              </span>
-            ))}
+            {(v.flowGroups ?? []).map(fg => {
+              const label = fg.kind === 'or_parallel'
+                ? `⑂ OR (÷) ${fg.name}`
+                : fg.kind === 'parallel_lines'
+                  ? `⑂ Twin (∥) ${fg.name}`
+                  : fg.kind === 'and_split'
+                    ? `⑂ Split (1→N) ${fg.name}`
+                    : `⑂ AND (+ Kitting) ${fg.name}`;
+              const tone = (fg.kind === 'or_parallel' || fg.kind === 'parallel_lines') ? 'info' : 'warn';
+              return (
+                <span
+                  key={fg.id}
+                  className={`badge ${tone}`}
+                  data-vsm-flow-group={fg.id}
+                  title={label}
+                >
+                  {label}
+                </span>
+              );
+            })}
             {(v.conwipPallets ?? 0) > 0 ? (
-              <span className="badge info" id="badge-vsm-conwip" title="Plafond de cartes/palettes CONWIP actif">
+              <span className="badge info" id="badge-vsm-conwip" title="Active CONWIP card/pallet ceiling">
                 🔄 CONWIP {v.conwipPallets} pal.
               </span>
             ) : null}
+            {showDes ? <MathConsistencyBadge future={sim} /> : null}
             <Check id="chk-vsm-des" checked={showDes} onChange={setShowDes} label="DES & CONWIP" />
             <Seg
               label="Pace"

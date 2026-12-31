@@ -271,6 +271,40 @@ export interface SimStep {
   insertAfterOpId?: string;
 }
 
+export interface SimScenario {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt?: number;
+  moves?: Record<string, string>;
+  virtualBars?: { id: string; name: string }[];
+  eliminateMuda?: boolean;
+  eliminateVariation?: boolean;
+  targetTimes?: Record<string, number>;
+  reductionPct?: Record<string, number>;
+  mudaReductionPct?: Record<string, number>;
+  splits?: Record<string, KaizenSplit>;
+  stationParallel?: Record<string, number>;
+  maskedOverrides?: Record<string, KaizenMaskedOverride | null>;
+  vsmWipOverrides?: Record<string, number>;
+  vsmBufferOverrides?: Record<string, Partial<Omit<WipBuffer, 'id'>> | null>;
+  simPredecessors?: Record<string, string[]>;
+  layoutBlocks?: LayoutBlock[];
+  simTaktSec?: number;
+  simSteps?: SimStep[];
+  simBuffers?: WipBuffer[];
+  simStations?: Station[];
+  simLocations?: Location[];
+  simOperators?: Operator[];
+  simWorkMode?: Record<string, 'single' | 'multi_manned'>;
+  simReworkRatePct?: Record<string, number>;
+  simRoutingShare?: Record<string, number>;
+  simFlowGroups?: FlowGroup[] | null;
+  simConwipPallets?: number | null;
+  /** IDs of project.kaizen.pdca cards enabled when this scenario is active (undefined = keep all currently enabled). */
+  enabledPdcaIds?: string[];
+}
+
 export interface KaizenState {
   active: boolean;
   /** operationId -> new bar key (operatorId or stationId depending on view) */
@@ -294,6 +328,9 @@ export interface KaizenState {
   /** Flexible staffing scenarios (Shojinka: 1, 2, 3... N operators) */
   scenarios?: StaffingScenario[];
   activeScenarioId?: string;
+  /** Multi-lever named simulation scenarios (Scenario A, B, C...) synced with flat kaizen.* state */
+  simScenarios?: SimScenario[];
+  activeSimScenarioId?: string;
   /** regimeId -> array of scenarioIds (or '__current' / '__future') per shift of the day (e.g. [Morning, Afternoon, Night]) */
   shiftScenarios?: Partial<Record<RegimeId, string[]>>;
   /** bufferId -> simulation-only WIP average override (pieces) without altering measured project.buffers */

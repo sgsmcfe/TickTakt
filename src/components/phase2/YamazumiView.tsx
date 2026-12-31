@@ -50,10 +50,10 @@ export function YamazumiView() {
   const showMachine = machine;
   const scenarios = k.scenarios ?? [];
   const activeScenario = future && k.activeScenarioId ? scenarios.find(s => s.id === k.activeScenarioId) : undefined;
-  const hasOrFlow = (future && k.simFlowGroups !== undefined ? (k.simFlowGroups ?? []) : (project.flowGroups ?? [])).some(g => g.kind === 'or_parallel');
+  const hasOrFlow = (future && k.simFlowGroups !== undefined ? (k.simFlowGroups ?? []) : (project.flowGroups ?? [])).some(g => g.kind === 'or_parallel' || g.kind === 'parallel_lines');
 
-  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode: 'off', cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, cycleRegime, branchBasis, a]);
-  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode: future ? variantMode : 'off', cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, activeScenario, future, variantMode, cycleRegime, branchBasis, a]);
+  const cur = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, variantMode, cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, variantMode, cycleRegime, branchBasis, a]);
+  const fut = useMemo(() => computeYamazumi(project, { view, metric, includeOffCycle: off, showMachine, future: true, scenario: activeScenario, variantMode, cycleRegime, branchBasis }, a), [project, view, metric, off, showMachine, activeScenario, variantMode, cycleRegime, branchBasis, a]);
   const shown = future ? fut : cur;
   const totalMachineWait = useMemo(() => shown.bars.reduce((s, b) => s + b.machineWait, 0), [shown]);
   const hasParallelMasking = useMemo(() => shown.bars.some(b => b.maskedManual > 0 || b.machineWait > 0), [shown]);

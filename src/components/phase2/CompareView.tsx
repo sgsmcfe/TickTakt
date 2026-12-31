@@ -120,7 +120,15 @@ export function CompareView() {
         ? `${baseSrc.name} (${baseMode === 'sim' ? 'Simulation' : 'Measured'})`
         : `${baseSrc.name} (${baseMode === 'sim' ? 'Prev Sim' : 'Baseline T0'})`;
     const targetLabel = `${project.name} (${targetMode === 'sim' ? 'Active Sim' : 'Measured'})`;
-    const pBase: Project = { ...baseSrc, name: baseLabel, kaizen: { ...baseSrc.kaizen, active: baseMode === 'sim' } };
+    const pBase: Project = {
+      ...baseSrc,
+      name: baseLabel,
+      kaizen: {
+        ...baseSrc.kaizen,
+        active: baseMode === 'sim',
+        ...(preset === 't0_vs_sim' && baseMode === 'measured' ? { pdca: [] } : {}),
+      },
+    };
     const pTarget: Project = { ...project, name: targetLabel, kaizen: { ...project.kaizen, active: targetMode === 'sim' } };
     return {
       pBase,

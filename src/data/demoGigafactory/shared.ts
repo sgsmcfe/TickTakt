@@ -8,6 +8,7 @@ import type {
   Operator,
   PdcaAction,
   Project,
+  SimScenario,
   Station,
   VideoAsset,
   WipBuffer,
@@ -357,6 +358,55 @@ export function mkGigaBaseProject(params: {
   kaizen: Project['kaizen'];
 }): Project {
   const baseKaizen = defaultKaizen();
+  const mergedKaizen: Project['kaizen'] = { ...baseKaizen, ...params.kaizen };
+  if (!mergedKaizen.simScenarios || mergedKaizen.simScenarios.length === 0) {
+    const quickWinReductions: Record<string, number> = {};
+    for (const [k, v] of Object.entries(mergedKaizen.reductionPct ?? {})) {
+      quickWinReductions[k] = Math.round(v * 0.5);
+    }
+    const lowCapexPdcaIds = (mergedKaizen.pdca ?? [])
+      .filter(c => (c.capexCost ?? 0) <= 10000)
+      .map(c => c.id);
+    const allPdcaIds = (mergedKaizen.pdca ?? []).map(c => c.id);
+    const scenA: SimScenario = {
+      id: `${params.id}-sc-quickwin`,
+      name: 'Scénario A · Quick-Win (Bas CapEx)',
+      description: 'Topologie T0 conservée + élimination Mudas prioritaires & gains SMED/ergo sans investissement lourd.',
+      mudaReductionPct: { ...(mergedKaizen.mudaReductionPct ?? {}) },
+      reductionPct: quickWinReductions,
+      maskedOverrides: mergedKaizen.maskedOverrides ? { ...mergedKaizen.maskedOverrides } : undefined,
+      simFlowGroups: params.flowGroups ? params.flowGroups.map(g => ({ ...g, branches: g.branches.map(b => ({ ...b, stationIds: [...b.stationIds] })) })) : null,
+      simConwipPallets: params.conwipPallets ?? null,
+      enabledPdcaIds: lowCapexPdcaIds.length > 0 ? lowCapexPdcaIds : allPdcaIds.slice(0, 2),
+    };
+    const scenB: SimScenario = {
+      id: `${params.id}-sc-target`,
+      name: 'Scénario B · Cible 15/15 (Topologie & Flux)',
+      description: 'Migration complète de topologie (flux, CONWIP, doublements/Bi-Face, rééquilibrage et portefeuille PDCA complet).',
+      moves: { ...(mergedKaizen.moves ?? {}) },
+      virtualBars: (mergedKaizen.virtualBars ?? []).map(v => ({ ...v })),
+      eliminateMuda: mergedKaizen.eliminateMuda,
+      eliminateVariation: mergedKaizen.eliminateVariation,
+      targetTimes: { ...(mergedKaizen.targetTimes ?? {}) },
+      reductionPct: { ...(mergedKaizen.reductionPct ?? {}) },
+      mudaReductionPct: { ...(mergedKaizen.mudaReductionPct ?? {}) },
+      splits: { ...(mergedKaizen.splits ?? {}) },
+      stationParallel: { ...(mergedKaizen.stationParallel ?? {}) },
+      maskedOverrides: mergedKaizen.maskedOverrides ? { ...mergedKaizen.maskedOverrides } : undefined,
+      vsmWipOverrides: { ...(mergedKaizen.vsmWipOverrides ?? {}) },
+      vsmBufferOverrides: { ...(mergedKaizen.vsmBufferOverrides ?? {}) },
+      simPredecessors: mergedKaizen.simPredecessors ? { ...mergedKaizen.simPredecessors } : undefined,
+      simTaktSec: mergedKaizen.simTaktSec,
+      simWorkMode: mergedKaizen.simWorkMode ? { ...mergedKaizen.simWorkMode } : undefined,
+      simReworkRatePct: mergedKaizen.simReworkRatePct ? { ...mergedKaizen.simReworkRatePct } : undefined,
+      simRoutingShare: mergedKaizen.simRoutingShare ? { ...mergedKaizen.simRoutingShare } : undefined,
+      simFlowGroups: mergedKaizen.simFlowGroups !== undefined ? mergedKaizen.simFlowGroups : undefined,
+      simConwipPallets: mergedKaizen.simConwipPallets,
+      enabledPdcaIds: allPdcaIds,
+    };
+    mergedKaizen.simScenarios = [scenA, scenB];
+    mergedKaizen.activeSimScenarioId = scenB.id;
+  }
   return {
     id: params.id,
     name: params.name,
@@ -410,7 +460,7 @@ export function mkGigaBaseProject(params: {
     },
     ...(params.variants ? { variants: params.variants } : {}),
     timeUnit: 'sec',
-    kaizen: { ...baseKaizen, ...params.kaizen },
+    kaizen: mergedKaizen,
     nextTakeSeq: params.nextTakeSeq,
     updatedAt: Date.now(),
     ...(params.flowGroups ? { flowGroups: params.flowGroups } : {}),

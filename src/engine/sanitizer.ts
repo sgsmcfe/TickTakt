@@ -633,6 +633,48 @@ export function sanitizeProject(input: unknown): SanitizeResult {
     ...(simFlowGroups !== undefined ? { simFlowGroups } : {}),
     ...(simConwipPallets !== undefined ? { simConwipPallets } : {}),
     ...(activeScenarioId ? { activeScenarioId } : {}),
+    ...(() => {
+      const rawSimSc = arr(kr.simScenarios);
+      if (!rawSimSc.length) return {};
+      const cleaned: import('../types/domain').SimScenario[] = [];
+      const seenIds = new Set<string>();
+      for (let i = 0; i < rawSimSc.length; i++) {
+        const s = rawSimSc[i]!;
+        const id = str(s.id) || `sim-sc-${i + 1}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+        const sc: import('../types/domain').SimScenario = {
+          id,
+          name: str(s.name, `Scenario ${i + 1}`),
+          ...(optStr(s.description) ? { description: str(s.description) } : {}),
+          ...(typeof s.createdAt === 'number' && Number.isFinite(s.createdAt) ? { createdAt: s.createdAt } : {}),
+          ...(isObj(s.moves) ? { moves: { ...(s.moves as Record<string, string>) } } : {}),
+          ...(Array.isArray(s.virtualBars) ? { virtualBars: arr(s.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id) } : {}),
+          ...(typeof s.eliminateMuda === 'boolean' ? { eliminateMuda: s.eliminateMuda } : {}),
+          ...(typeof s.eliminateVariation === 'boolean' ? { eliminateVariation: s.eliminateVariation } : {}),
+          ...(isObj(s.targetTimes) ? { targetTimes: { ...(s.targetTimes as Record<string, number>) } } : {}),
+          ...(isObj(s.reductionPct) ? { reductionPct: { ...(s.reductionPct as Record<string, number>) } } : {}),
+          ...(isObj(s.mudaReductionPct) ? { mudaReductionPct: { ...(s.mudaReductionPct as Record<string, number>) } } : {}),
+          ...(isObj(s.stationParallel) ? { stationParallel: { ...(s.stationParallel as Record<string, number>) } } : {}),
+          ...(isObj(s.maskedOverrides) ? { maskedOverrides: { ...(s.maskedOverrides as Record<string, import('../types/domain').KaizenMaskedOverride | null>) } } : {}),
+          ...(isObj(s.vsmWipOverrides) ? { vsmWipOverrides: { ...(s.vsmWipOverrides as Record<string, number>) } } : {}),
+          ...(isObj(s.vsmBufferOverrides) ? { vsmBufferOverrides: { ...(s.vsmBufferOverrides as Record<string, Partial<Omit<import('../types/domain').WipBuffer, 'id'>> | null>) } } : {}),
+          ...(isObj(s.simWorkMode) ? { simWorkMode: { ...(s.simWorkMode as Record<string, 'single' | 'multi_manned'>) } } : {}),
+          ...(isObj(s.simReworkRatePct) ? { simReworkRatePct: { ...(s.simReworkRatePct as Record<string, number>) } } : {}),
+          ...(isObj(s.simRoutingShare) ? { simRoutingShare: { ...(s.simRoutingShare as Record<string, number>) } } : {}),
+          ...(s.simFlowGroups === null ? { simFlowGroups: null } : Array.isArray(s.simFlowGroups) ? { simFlowGroups: cleanFlowGroups(s.simFlowGroups, allStationIds) } : {}),
+          ...(s.simConwipPallets === null ? { simConwipPallets: null } : typeof s.simConwipPallets === 'number' && Number.isFinite(s.simConwipPallets) && s.simConwipPallets >= 1 ? { simConwipPallets: Math.round(s.simConwipPallets) } : {}),
+          ...(typeof s.simTaktSec === 'number' && Number.isFinite(s.simTaktSec) && s.simTaktSec > 0 ? { simTaktSec: s.simTaktSec } : {}),
+          ...(Array.isArray(s.enabledPdcaIds) ? { enabledPdcaIds: s.enabledPdcaIds.filter((x): x is string => typeof x === 'string') } : {}),
+        };
+        cleaned.push(sc);
+      }
+      if (!cleaned.length) return {};
+      const activeSimScenarioId = optStr(kr.activeSimScenarioId) && cleaned.some(c => c.id === kr.activeSimScenarioId)
+        ? String(kr.activeSimScenarioId)
+        : undefined;
+      return { simScenarios: cleaned, ...(activeSimScenarioId ? { activeSimScenarioId } : {}) };
+    })(),
     virtualBars: arr(kr.virtualBars).map(v => ({ id: str(v.id), name: str(v.name, 'Support') })).filter(v => v.id),
     eliminateMuda: kr.eliminateMuda === true, eliminateVariation: kr.eliminateVariation === true,
   };

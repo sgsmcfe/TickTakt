@@ -39,7 +39,7 @@ import {
 
 export type ViewId =
   | 'ops_setup' | 'layout' | 'phase1'
-  | 'settings' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
+  | 'settings' | 'overview' | 'variations' | 'gantt' | 'pert' | 'yamazumi' | 'studio' | 'smed' | 'spaghetti' | 'vsm' | 'capacity'
   | 'pdca' | 'sop' | 'compare';
 export type PillarId = 'mesure' | 'analyse' | 'pdca';
 export const VIEW_LABELS: Record<ViewId, string> = {
@@ -48,7 +48,7 @@ export const VIEW_LABELS: Record<ViewId, string> = {
   phase1: 'Video & Live Timing',
   settings: 'Methodology & Rules',
   overview: 'Executive Overview', variations: 'Variations & Mudas', gantt: 'Gantt & SWCT', pert: 'PERT & Precedence',
-  yamazumi: 'Yamazumi & Balance', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
+  yamazumi: 'Yamazumi & Balance', studio: 'Flow & Scenario Studio', smed: 'SMED Analysis', spaghetti: 'Spaghetti Diagram', vsm: 'Mini-VSM & WIP', capacity: 'Takt & Capacity',
   pdca: 'PDCA & Kaizen ROI', sop: 'Standard Work & SOP', compare: 'Compare (T0 vs T1)',
 };
 export function viewPillar(v: ViewId): PillarId {
@@ -1792,6 +1792,22 @@ export class StudyStore {
       .map(l => l.trim())
       .filter(l => l.length > 0 && !l.startsWith('#'));
     if (!lines.length) return 0;
+    const parseCat = (tok?: string): Category | undefined => {
+      const u = tok?.toUpperCase();
+      if (u === 'VA') return 'VA';
+      if (u === 'NVA' || u === 'NNVA') return 'NNVA';
+      if (u === 'MUDA') return 'MUDA';
+      if (u === 'MACHINE' || u === 'AUTO') return 'MACHINE';
+      return undefined;
+    };
+    const parseScope = (tok?: string): { scope: 'cyclic' | 'off_cycle'; smedType?: 'internal' | 'external' } | undefined => {
+      const u = tok?.toUpperCase();
+      if (u === 'CYC' || u === 'CYCLIC' || u === 'CYCLIQUE') return { scope: 'cyclic' };
+      if (u === 'OFF' || u === 'OFF_CYCLE' || u === 'OFFCYCLE' || u === 'HORS-CYCLE') return { scope: 'off_cycle' };
+      if (u === 'SMED' || u === 'IED' || u === 'INTERNAL') return { scope: 'off_cycle', smedType: 'internal' };
+      if (u === 'OED' || u === 'EXTERNAL') return { scope: 'off_cycle', smedType: 'external' };
+      return undefined;
+    };
     let added = 0;
     this.commit(p => {
       let cur = p;
@@ -1799,24 +1815,36 @@ export class StudyStore {
         const parts = line.split(/[|;\t]/).map(x => x.trim());
         const name = parts[0];
         if (!name) continue;
-        const rawCat = parts[1]?.toUpperCase();
-        const defCat: Category = opts.category ?? (opts.scope === 'off_cycle' ? 'NNVA' : 'VA');
-        const category: Category = rawCat === 'VA'
-          ? 'VA'
-          : (rawCat === 'NVA' || rawCat === 'NNVA')
-            ? 'NNVA'
-            : rawCat === 'MUDA'
-              ? 'MUDA'
-              : rawCat === 'MACHINE'
-                ? 'MACHINE'
-                : defCat;
+        const firstScope = parseScope(parts[1]);
+        const scope = firstScope?.scope ?? opts.scope ?? 'cyclic';
+        const smedType = firstScope?.smedType;
+        const catIdx = firstScope ? 2 : 1;
+        const parsedCat = parseCat(parts[catIdx]);
+        const defCat: Category = opts.category ?? (scope === 'off_cycle' ? 'NNVA' : 'VA');
+        const category: Category = parsedCat ?? defCat;
+        const stTok = (firstScope || parsedCat) ? parts[catIdx + 1] : parts[1];
+        const opTok = (firstScope || parsedCat) ? parts[catIdx + 2] : parts[2];
+        const batchTok = (firstScope || parsedCat) ? parts[catIdx + 3] : parts[3];
+        const matchedStation = stTok
+          ? cur.stations.find(s => s.code.toLowerCase() === stTok.toLowerCase() || s.name.toLowerCase() === stTok.toLowerCase())
+          : undefined;
+        const matchedOperator = opTok
+          ? cur.operators.find(o => o.code.toLowerCase() === opTok.toLowerCase() || o.name.toLowerCase() === opTok.toLowerCase())
+          : undefined;
+        const batchVal = batchTok ? Number(batchTok) : NaN;
+        const batchSize = Number.isFinite(batchVal) && batchVal > 1 ? Math.floor(batchVal) : undefined;
         cur = addOperation(cur, {
           name,
-          scope: opts.scope ?? 'cyclic',
+          scope,
+          smedType,
+          frequencyConfig: smedType
+            ? { mode: 'per_changeover', piecesInterval: 200, timeIntervalSec: 0 }
+            : (scope === 'off_cycle' && batchSize ? { mode: 'every_x_pieces', piecesInterval: batchSize, timeIntervalSec: 0 } : undefined),
           category,
-          defaultOperatorId: this.ui.activeOperatorId || undefined,
-          defaultStationId: this.ui.activeStationId,
+          defaultOperatorId: matchedOperator?.id ?? (this.ui.activeOperatorId || undefined),
+          defaultStationId: matchedStation?.id ?? this.ui.activeStationId,
           defaultLocationId: this.ui.activeLocationId,
+          defaultBatchSize: scope === 'cyclic' ? batchSize : undefined,
         }).project;
         added++;
       }

@@ -20,7 +20,7 @@ interface PaletteItem {
 
 const ALL_VIEWS: ViewId[] = [
   'ops_setup', 'layout', 'phase1',
-  'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'smed', 'spaghetti', 'vsm', 'capacity',
+  'settings', 'overview', 'variations', 'gantt', 'pert', 'yamazumi', 'studio', 'smed', 'spaghetti', 'vsm', 'capacity',
   'pdca', 'sop', 'compare',
 ];
 
@@ -33,7 +33,8 @@ const VIEW_KEYWORDS: Record<ViewId, string> = {
   variations: 'variations mudas pareto gaspillages ecarts outliers smed',
   gantt: 'gantt swct timeline enchainement operateurs',
   pert: 'pert cpm chemin critique precedence reseau',
-  yamazumi: 'yamazumi equilibrage balancing takt postes rpw shojinka mixed model',
+  yamazumi: 'yamazumi equilibrage balancing takt postes rpw shojinka mixed model variant variants variantes mixte',
+  studio: 'studio scenarios flux topology topologie or and split twin jumelles conwip bi-face presets oracles',
   smed: 'smed changement serie setup epei interne externe',
   spaghetti: 'spaghetti flux deplacements distance operateurs',
   vsm: 'vsm mini-vsm flux valeur wip lead time little',
