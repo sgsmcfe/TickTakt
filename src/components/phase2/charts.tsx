@@ -16,7 +16,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
   onDropOp?: (opId: string, barKey: string) => void; onClickSeg?: (opId: string) => void; opName: (id: string) => string; highlightKey?: string; ergoColors?: Record<string, string>; id?: string;
 }) {
   const denseBars = bars.length > 8;
-  const W = 900; const H = denseBars ? 450 : 420; const m = { l: 56, r: 20, t: 24, b: denseBars ? 98 : 70 };
+  const W = 900; const H = denseBars ? 450 : 420; const m = { l: denseBars ? 72 : 56, r: 20, t: 24, b: denseBars ? 98 : 70 };
   const max = niceMax(Math.max(maxSec ?? 0, taktSec, ...bars.map(b => Math.max(b.total, b.variantMaxTotal ?? 0, b.localTaktSec ?? 0)), 1) * 1.1);
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const bw = bars.length ? Math.min(90, (iw / bars.length) * 0.62) : 40;

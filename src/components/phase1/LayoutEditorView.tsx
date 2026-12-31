@@ -51,10 +51,24 @@ export function LayoutEditorView() {
   const commitBlock = (b: LayoutBlock, key?: string) =>
     store.commit(p => (sim ? upsertSimBlock(p, b) : upsertBlock(p, b)), key);
 
-  const addBlock = (type: LayoutBlock['type'], refId?: string, label = 'Obstacle', color = '#64748b') => {
-    const idx = activeBlocks.length;
-    const x = 2 + (idx * 5) % Math.max(1, L.gridCols - 8);
-    const y = 2 + Math.floor((idx * 5) / Math.max(1, L.gridCols - 8)) * 5 % Math.max(1, L.gridRows - 6);
+  const findFreeGridSpot = (w: number, h: number): { x: number; y: number } => {
+    const maxX = Math.max(1, L.gridCols - w - 1);
+    const maxY = Math.max(1, L.gridRows - h - 1);
+    for (let y = 2; y <= maxY; y += 2) {
+      for (let x = 2; x <= maxX; x += 2) {
+        const collides = activeBlocks.some(b =>
+          x < b.x + b.width + 1 && x + w + 1 > b.x && y < b.y + b.height + 1 && y + h + 1 > b.y,
+        );
+        if (!collides) return { x, y };
+      }
+    }
+    return { x: 2, y: 2 };
+  };
+
+  const addBlock = (type: LayoutBlock['type'], refId?: string, label = 'Obstacle', color = '#94a3b8') => {
+    const width = type === 'obstacle' ? 8 : 6;
+    const height = type === 'obstacle' ? 2 : 4;
+    const { x, y } = findFreeGridSpot(width, height);
     const b: LayoutBlock = {
       id: uid('blk'),
       type,
@@ -62,8 +76,8 @@ export function LayoutEditorView() {
       label,
       x,
       y,
-      width: type === 'obstacle' ? 8 : 6,
-      height: type === 'obstacle' ? 2 : 4,
+      width,
+      height,
       accessSide: 'bottom',
       color,
     };

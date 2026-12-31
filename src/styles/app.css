@@ -418,7 +418,7 @@ table.t .sticky-col-edge {
   box-shadow: 3px 0 8px -4px rgba(0, 0, 0, 0.55);
 }
 .scroll { overflow: auto; }
-.tablewrap { max-height: 360px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.tablewrap { max-width: 100%; max-height: 360px; overflow-x: auto; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 
 .badge {
   display: inline-flex;

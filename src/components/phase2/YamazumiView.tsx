@@ -300,7 +300,21 @@ export function YamazumiView() {
           </Card>
 
           <div style={{ height: 14 }} />
-          <Card title={activeScenario ? `Kaizen simulation — ${activeScenario.name} (Before / NVA / After)` : 'Kaizen simulation — Before / NVA / After'} id="kaizen-panel" actions={<button className="btn sm danger" onClick={() => setK(() => resetKaizen())}>Reset future state</button>}>
+          <Card
+            title={activeScenario ? `Kaizen simulation — ${activeScenario.name} (Before / NVA / After)` : 'Kaizen simulation — Before / NVA / After'}
+            id="kaizen-panel"
+            actions={
+              <button
+                className="btn sm danger"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('Reset all Kaizen simulation changes?')) return;
+                  setK(() => resetKaizen());
+                }}
+              >
+                Reset future state
+              </button>
+            }
+          >
             <div className="row wrap" style={{ marginBottom: 10 }}>
               {!activeScenario ? (
                 <>
@@ -347,42 +361,46 @@ export function YamazumiView() {
                     );
                   })}
                 </div>
-                <div className="row wrap" id="shared-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
-                  <span className="small muted"><b>⇄ Shared Baton Zones (whoever has free time):</b></span>
-                  {project.stations.map(st => {
-                    const shared = st.sharedOperatorIds ?? [];
-                    return (
-                      <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: shared.length >= 2 ? '1px solid var(--accent)' : '1px solid var(--border)' }}>
-                        <span className="dot" style={{ background: st.color }} />
-                        <b>{st.code}</b>
-                        {project.operators.map(o => {
-                          const on = shared.includes(o.id);
-                          return (
-                            <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} data-shared-st={`${st.id}:${o.id}`}
-                              style={{ fontSize: 10.5, padding: '1px 5px' }}
-                              onClick={() => store.commit(p => ({
-                                ...p,
-                                stations: p.stations.map(x => {
-                                  if (x.id !== st.id) return x;
-                                  const cur = x.sharedOperatorIds ?? [];
-                                  const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
-                                  return { ...x, sharedOperatorIds: next.length ? next : undefined };
-                                }),
-                              }))}>
-                              {o.code || o.name.slice(0, 4)}
-                            </button>
-                          );
-                        })}
-                      </span>
-                    );
-                  })}
-                  {project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2) ? (
-                    <button type="button" className="btn sm primary" id="btn-autobalance-shared"
-                      onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceSharedZones(p, { metric, includeOffCycle: off }, a) } }))}>
-                      <Icon name="bolt" size={13} /> Auto-balance shared zones
-                    </button>
-                  ) : null}
-                </div>
+                <details open={project.stations.length * project.operators.length <= 24 || project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2)}>
+                  <summary className="small muted" style={{ cursor: 'pointer', padding: '4px 8px', background: 'var(--panel-2)', borderRadius: 6 }}>
+                    <b>⇄ Shared Baton Zones ({project.stations.filter(s => (s.sharedOperatorIds?.length ?? 0) >= 2).length} active)</b>
+                  </summary>
+                  <div className="row wrap" id="shared-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: '0 0 6px 6px', marginTop: 2 }}>
+                    {project.stations.map(st => {
+                      const shared = st.sharedOperatorIds ?? [];
+                      return (
+                        <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: shared.length >= 2 ? '1px solid var(--accent)' : '1px solid var(--border)' }}>
+                          <span className="dot" style={{ background: st.color }} />
+                          <b>{st.code}</b>
+                          {project.operators.map(o => {
+                            const on = shared.includes(o.id);
+                            return (
+                              <button key={o.id} type="button" className={`chip ${on ? 'on' : ''}`} data-shared-st={`${st.id}:${o.id}`}
+                                style={{ fontSize: 10.5, padding: '1px 5px' }}
+                                onClick={() => store.commit(p => ({
+                                  ...p,
+                                  stations: p.stations.map(x => {
+                                    if (x.id !== st.id) return x;
+                                    const cur = x.sharedOperatorIds ?? [];
+                                    const next = on ? cur.filter(id => id !== o.id) : [...cur, o.id];
+                                    return { ...x, sharedOperatorIds: next.length ? next : undefined };
+                                  }),
+                                }))}>
+                                {o.code || o.name.slice(0, 4)}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      );
+                    })}
+                    {project.stations.some(s => (s.sharedOperatorIds?.length ?? 0) >= 2) ? (
+                      <button type="button" className="btn sm primary" id="btn-autobalance-shared"
+                        onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceSharedZones(p, { metric, includeOffCycle: off }, a) } }))}>
+                        <Icon name="bolt" size={13} /> Auto-balance shared zones
+                      </button>
+                    ) : null}
+                  </div>
+                </details>
               </div>
             ) : null}
             {(() => {

@@ -67,6 +67,7 @@ export function OperationsSetupView() {
   const [dragArmedId, setDragArmedId] = useState<string | null>(null);
   const [newMudaName, setNewMudaName] = useState('');
   const [flowOpen, setFlowOpen] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [cloneStationIds, setCloneStationIds] = useState<string[]>([]);
   const [cloneKind, setCloneKind] = useState<'or_parallel' | 'and_assembly'>('or_parallel');
 
@@ -202,7 +203,24 @@ export function OperationsSetupView() {
 
         {suggestions.length > 0 ? (
           <div className="row wrap" id="auto-inference-chips" style={{ gap: 6, padding: '6px 14px', borderBottom: '1px solid var(--border)', background: 'var(--panel-2)' }}>
-            {suggestions.map(sug => (
+            {suggestions.length > 2 ? (
+              <div className="row wrap" style={{ width: '100%', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                <span className="small">
+                  💡 <b>{suggestions.length}</b> {(ui.prefs.lang ?? 'en') === 'fr' ? 'suggestions topologiques détectées' : 'topology suggestions detected'}
+                </span>
+                <button
+                  type="button"
+                  id="btn-toggle-suggestions"
+                  className="btn sm ghost"
+                  onClick={() => setSuggestionsOpen(o => !o)}
+                >
+                  {suggestionsOpen
+                    ? ((ui.prefs.lang ?? 'en') === 'fr' ? 'Masquer ▴' : 'Hide ▴')
+                    : ((ui.prefs.lang ?? 'en') === 'fr' ? 'Afficher ▾' : 'Show ▾')}
+                </button>
+              </div>
+            ) : null}
+            {(suggestions.length <= 2 || suggestionsOpen) ? suggestions.map(sug => (
               <div key={sug.id} className="row" style={{ gap: 6, padding: '3px 8px', borderRadius: 999, border: '1px solid var(--warn)', background: 'var(--panel)' }}>
                 <span className="small">💡 <b>{sug.title}</b> — {sug.detail}</span>
                 <button
@@ -227,7 +245,7 @@ export function OperationsSetupView() {
                     }
                   }}
                 >
-                  ✓ Appliquer
+                  {(ui.prefs.lang ?? 'en') === 'fr' ? '✓ Appliquer' : '✓ Apply'}
                 </button>
                 <button
                   type="button"
@@ -239,16 +257,16 @@ export function OperationsSetupView() {
                   ×
                 </button>
               </div>
-            ))}
+            )) : null}
           </div>
         ) : null}
 
         {flowOpen ? (
           <div className="body col" id="flow-structure-panel" style={{ gap: 10, borderBottom: '1px solid var(--border)', background: 'var(--panel-2)' }}>
             <div className="row wrap" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-              <b>⑂ Structurer un flux parallèle / Cloner une branche (Levier 2)</b>
+              <b>{(ui.prefs.lang ?? 'en') === 'fr' ? '⑂ Structurer un flux parallèle / Cloner une branche (Levier 2)' : '⑂ Parallel Flow / Clone Branch (Lever 2)'}</b>
               <label className="row small" style={{ gap: 6 }}>
-                <span>Boucle fermée CONWIP (palettes W) :</span>
+                <span>{(ui.prefs.lang ?? 'en') === 'fr' ? 'Boucle fermée CONWIP (palettes W) :' : 'Closed-loop CONWIP (pallets W):'}</span>
                 <input
                   id="in-conwip-pallets"
                   type="number"
