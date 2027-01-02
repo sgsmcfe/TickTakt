@@ -9,6 +9,7 @@ import { analyze, primaryOperator } from './engine/statistics';
 import { checkPrecedenceViolations } from './engine/pert';
 import { OperationsSetupView } from './components/phase1/OperationsSetupView';
 import { LayoutEditorView } from './components/phase1/LayoutEditorView';
+import { Phase1ProgressBanner } from './components/phase1/Phase1ProgressBanner';
 import { ExecutiveOverview } from './components/phase2/ExecutiveOverview';
 import { VariationsMudasView } from './components/phase2/VariationsMudasView';
 import { GanttView } from './components/phase2/GanttView';
@@ -300,6 +301,30 @@ export function App() {
           )}
           <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
           <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
+          <div className="seg" role="group" aria-label={lang === 'fr' ? 'Niveau d’accompagnement' : 'Guidance level'} id="guided-mode-switch" style={{ flexShrink: 0 }}>
+            <button
+              type="button"
+              id="btn-guided-on"
+              className={(ui.prefs.guidedMode ?? true) ? 'on' : ''}
+              title={lang === 'fr' ? 'Mode Guidé : affiche les étapes et sous-titres pédagogiques' : 'Guided mode: shows step banner and learning subtitles'}
+              onClick={() => store.setPrefs({ guidedMode: true })}
+            >
+              {lang === 'fr' ? 'Guidé' : 'Guided'}
+            </button>
+            <button
+              type="button"
+              id="btn-guided-off"
+              className={!(ui.prefs.guidedMode ?? true) ? 'on' : ''}
+              title={lang === 'fr' ? 'Mode Expert : interface compacte sans sous-titres' : 'Expert mode: compact UI without subtitles'}
+              onClick={() => store.setPrefs({ guidedMode: false })}
+            >
+              Expert
+            </button>
+          </div>
+          <div className="seg" role="group" aria-label="Language" id="topbar-lang-switch" style={{ flexShrink: 0 }}>
+            <button type="button" id="btn-lang-fr" className={lang === 'fr' ? 'on' : ''} onClick={() => store.setPrefs({ lang: 'fr' })}>FR</button>
+            <button type="button" id="btn-lang-en" className={lang === 'en' ? 'on' : ''} onClick={() => store.setPrefs({ lang: 'en' })}>EN</button>
+          </div>
           <button
             type="button"
             id="btn-presentation-mode"
@@ -640,6 +665,7 @@ export function App() {
               <span>{new Date().toISOString().slice(0, 10)}</span>
             </div>
           </div>
+          <Phase1ProgressBanner activeView={view} />
           <ErrorBoundary resetKey={view}>{content}</ErrorBoundary>
           <div className="print-only print-footer mono">
             <span>TickTakt v2.0.0 · https://sgsmcfe.github.io/TickTakt/</span>

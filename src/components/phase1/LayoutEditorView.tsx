@@ -165,6 +165,11 @@ export function LayoutEditorView() {
         {/* Left compact panel: Operators, Stations, Locations */}
         <div className="col" style={{ gap: 10, minWidth: 0 }}>
           <Card title={fr ? `Opérateurs (${allOperators.length})` : `Operators (${allOperators.length})`} id="card-layout-operators">
+            {(ui.prefs.guidedMode ?? true) ? (
+              <div className="guided-only guided-sub" style={{ marginBottom: 4 }}>
+                {fr ? 'Ligne = opérateur sur la gamme · Sup (WS) = approvisionneur hors-cycle · Attache = poste de départ.' : 'Line = cyclic operator · Sup (WS) = off-cycle water spider · Home = starting station.'}
+              </div>
+            ) : null}
             <div className="col" style={{ gap: 5 }}>
               {project.operators.map(o => (
                 <div key={o.id} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>

@@ -199,6 +199,7 @@ try {
     });
 
     await step(2, 'Upload real recorded WebM video file', async () => {
+      await page.click('#nav-phase1');
       const webm = await createSampleWebmBuffer(page);
       await page.locator('[data-testid="input-add-video"]').setInputFiles({
         name: 'cell-welding-station.webm',
@@ -366,6 +367,7 @@ try {
     });
 
     await step(2, 'Switch directly to Live Stopwatch mode inside Time Study', async () => {
+      await page.click('#nav-phase1');
       await page.click('#btn-live-stopwatch');
       await page.waitForSelector('#live-stopwatch-stage');
       await page.waitForSelector('#timeline');

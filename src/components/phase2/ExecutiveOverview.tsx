@@ -120,12 +120,21 @@ export function ExecutiveOverview() {
         </div>
       ) : null}
       <div className="kpis">
-        <Kpi label="Takt" value={taktOk ? fmt(takt.taktSec) : '—'} tone={!taktOk ? 'warn' : undefined} sub={!taktOk ? (fr ? 'À définir' : 'Not set') : undefined} />
+        <Kpi
+          label="Takt"
+          value={taktOk ? fmt(takt.taktSec) : '—'}
+          tone={!taktOk ? 'warn' : undefined}
+          sub={!taktOk ? (fr ? 'À définir' : 'Not set') : undefined}
+          tip={fr ? 'Rythme cible imposé par la demande client (1 pièce toutes les X secondes)' : 'Target pace required by customer demand (1 piece every X seconds)'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'Rythme max à tenir pour livrer le client' : 'Max pace to meet customer demand') : undefined}
+        />
         <Kpi
           id="kpi-bottleneck"
           label={sim ? (fr ? 'Goulot (Sim)' : 'Bottleneck (Sim)') : (fr ? 'Goulot' : 'Bottleneck')}
           value={fmt(yam.kpis.bottleneckSec)}
           tone={taktOk && takt.taktSec > 0 && yam.kpis.bottleneckSec > takt.taktSec ? 'bad' : 'good'}
+          tip={fr ? 'Opérateur ou poste le plus lent : il fixe la cadence réelle de toute la ligne' : 'Slowest operator or station: sets the actual pace of the whole line'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'Temps le plus long (rouge si > Takt)' : 'Slowest step (red if > Takt)') : undefined}
           sub={(() => {
             const reg = fr
               ? `${ui.cycleRegime === 'first' ? '1er cycle' : '2e+ stabilisé'} · machine incl.`
@@ -136,11 +145,35 @@ export function ExecutiveOverview() {
             return reg;
           })()}
         />
-        <Kpi label={fr ? 'Équilibrage (LBE)' : 'Line balance'} value={taktOk ? `${yam.kpis.lbePct.toFixed(0)}%` : '—'} tone={taktOk ? (yam.kpis.lbePct < 75 ? 'warn' : 'good') : undefined} />
-        <Kpi label={fr ? 'Effectif théorique' : 'Headcount'} value={taktOk ? `${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}` : '—'} />
-        <Kpi label={sim ? (fr ? 'Temps perdu vs LRT (Sim)' : 'Lost time vs LRT (Sim)') : (fr ? 'Temps perdu vs LRT' : 'Lost time vs LRT')} value={fmt(displayedLostSec)} tone={a.unexplainedCount ? 'bad' : 'warn'} sub={fr ? `${a.unexplainedCount} pic(s) non expliqué(s)` : `${a.unexplainedCount} unexplained spike(s)`} />
+        <Kpi
+          label={fr ? 'Équilibrage (LBE)' : 'Line balance'}
+          value={taktOk ? `${yam.kpis.lbePct.toFixed(0)}%` : '—'}
+          tone={taktOk ? (yam.kpis.lbePct < 75 ? 'warn' : 'good') : undefined}
+          tip={fr ? 'Line Balance Efficiency : % de remplissage homogène entre opérateurs (100 % = parfait)' : 'Line Balance Efficiency: workload balance across operators (100% = ideal)'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'Homogénéité de charge entre opérateurs' : 'Workload balance across operators') : undefined}
+        />
+        <Kpi
+          label={fr ? 'Effectif théorique' : 'Headcount'}
+          value={taktOk ? `${yam.kpis.headcountRaw.toFixed(2)} → ${yam.kpis.headcount}` : '—'}
+          tip={fr ? 'Temps total par pièce ÷ Takt = nombre minimal d’opérateurs requis' : 'Total work content ÷ Takt = minimum operators needed'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'Travail total ÷ Takt (arrondi au-dessus)' : 'Total work ÷ Takt (rounded up)') : undefined}
+        />
+        <Kpi
+          label={sim ? (fr ? 'Temps perdu vs LRT (Sim)' : 'Lost time vs LRT (Sim)') : (fr ? 'Temps perdu vs LRT' : 'Lost time vs LRT')}
+          value={fmt(displayedLostSec)}
+          tone={a.unexplainedCount ? 'bad' : 'warn'}
+          tip={fr ? 'LRT (Lowest Repeatable Time) : meilleur temps répétable observé. L’écart mesure les pertes.' : 'LRT (Lowest Repeatable Time): best repeatable time observed. Excess measures waste.'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'Écart au meilleur temps répétable (LRT)' : 'Excess over best repeatable time (LRT)') : undefined}
+          sub={fr ? `${a.unexplainedCount} pic(s) non expliqué(s)` : `${a.unexplainedCount} unexplained spike(s)`}
+        />
         <Kpi label={fr ? 'Marche / pièce' : 'Walking / piece'} value={project.layout.unitSystem === 'imperial_1ft' ? `${(spag.totalPerPiece / 0.3048).toFixed(1)} ft` : `${spag.totalPerPiece.toFixed(1)} m`} />
-        <Kpi label={fr ? 'Délai / PCE' : 'Lead time / PCE'} value={fmt(vsm.leadSec)} sub={`PCE ${vsm.pcePct.toFixed(1)}%`} />
+        <Kpi
+          label={fr ? 'Délai / PCE' : 'Lead time / PCE'}
+          value={fmt(vsm.leadSec)}
+          sub={`PCE ${vsm.pcePct.toFixed(1)}%`}
+          tip={fr ? 'PCE (Process Cycle Efficiency) = part du temps à Valeur Ajoutée sur le délai total de traversée' : 'PCE (Process Cycle Efficiency) = Value-Added time divided by total lead time'}
+          guidedSub={(ui.prefs.guidedMode ?? true) ? (fr ? 'PCE = % de temps utile sur le délai total' : 'PCE = % value-add time of total lead time') : undefined}
+        />
         {smed.tasks.length > 0 ? (
           <Kpi label={sim ? (fr ? 'Arrêt SMED (Sim)' : 'SMED Downtime (Sim)') : (fr ? 'Arrêt SMED' : 'SMED Downtime')} value={fmt(smed.internalDowntimeAfterSec)} tone={smed.downtimeSavedSec > 0 ? 'good' : undefined} sub={smed.downtimeSavedSec > 0 ? `-${smed.downtimeSavedPct.toFixed(0)}% vs ${fr ? 'référence' : 'baseline'}` : `${smed.tasks.length} ${fr ? 'étapes' : 'steps'}`} />
         ) : null}

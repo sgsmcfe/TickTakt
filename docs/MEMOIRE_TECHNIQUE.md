@@ -56,17 +56,17 @@ Industrial engineering software often hides assumptions behind "black-box" avera
 **Cross-module data flow:** Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).
 
 **How to use this module properly:**
-1. Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and walking speed (1.2 m/s default) in the header bar first.
-2. Create your Stations, Operators, and material Locations (racks, bins, buffers), then click "Place all missing" to auto-place unpositioned items onto the grid.
+1. Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and target Takt (s) in the floorplan header bar first.
+2. Create your Stations, Operators (Line or Sup (WS)), and material Locations (racks, bins, buffers), then click "⚡ Place missing" to auto-place unpositioned items onto the grid.
 3. Drag and resize each block to its actual floor footprint and set its Access side (Top / Bottom / Left / Right / Center) to the exact side where the operator picks or places parts.
 4. Draw Obstacles (conveyors, pillars, cabinets, fences) so the A* pathfinder computes realistic detours instead of straight-line shortcuts.
 5. Toggle Sim mode (top-right) whenever you want to test a virtual relayout without altering your measured baseline floorplan.
 
 **Key formulas:**
 ```text
-d_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [octile A* heuristic]
-d_m = cells × cellSizeM   (0.25 m metric · 0.3048 m imperial)
-t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
+Grid distance = |x2 − x1| + (√2 − 1)·min(|Δx|, |Δy|)  [octile A* heuristic]
+Distance (m) = cell count × cell size  (0.25 m metric · 0.3048 m imperial)
+Walking time (s) = Distance (m) / Walking speed  (1.2 m/s default, configurable in Methodology)
 ```
 
 **Worked example — Conveyor detour between Station 1 and Kitting Rack:**
@@ -75,17 +75,21 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 3. At 1.2 m/s, one round-trip per piece costs (2 × 5.60) / 1.2 = 9.33 s/piece.
 
 **Glossary:**
+- **Takt (s)**: Target customer pace: 1 finished part must leave the line every X seconds at most (e.g. 25 s = 144 pcs/hour).
+- **Line vs Sup (WS)**: Line = cyclic assembly operator; Sup (WS = Water Spider) = off-cycle material handler / support.
+- **Home station**: Operator’s starting station at the beginning of a cycle (used for Spaghetti travel calculation).
+- **Baton Zone**: Shared boundary station where neighboring operators can assist each other dynamically.
 - **Access side**: Exact edge of a station or rack where the operator stands to pick or place parts.
 - **Obstacle**: Impassable zone (machine, guarding, conveyor) forcing A* to route around.
 - **Grid cell (0.25 m)**: Elementary spatial unit providing ±12.5 cm routing resolution.
 
 **Model limits:**
-- Assumes constant walking speed (`walkingSpeedMps`) without acceleration/deceleration or aisle congestion.
+- Assumes constant walking speed (1.2 m/s default, configurable in Methodology & Rules) without acceleration/deceleration or aisle congestion.
 - Multi-floor vertical travel (stairs/mezzanines) is not modeled in 2D.
 
 **Best practices:**
 - Always orient access sides toward the actual pick/place aisle before inspecting the Spaghetti Diagram.
-- Use "Place all missing" to auto-place newly added stations or racks.
+- Use "⚡ Place missing" to auto-place newly added stations or racks.
 
 <a id="mod-ops_setup"></a>
 
@@ -99,19 +103,19 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 
 **How to use this module properly:**
 1. Recommended setup order ("My first line"): create Stations and Operators first, then define Operations (or bulk-load via Import Matrix .csv/.xlsx), and finally import CSV takes before opening Yamazumi. If takes were imported before assigning stations/operators, click "↺ Reassign takes" in the Matrix Import card.
-2. Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step).
-3. Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.
-4. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
-5. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
+2. Pick the operation kind before adding: Cyclic / Off-cycle for product work or ⚡＋ SMED Step for changeover tasks.
+3. Assign each row its Lean Category (VA, NNVA, MUDA, MACH), default Station, and default Operator.
+4. Set Batch Mode accurately: 1-piece (per-unit time), Batch ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
+5. Open advanced settings to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
 6. Use "⑂ Parallel Flow / Clone" to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).
 7. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click "Promote to real" for a 1-click handover to Phase 1 (using a temporary fallback duration while n = 0).
 
 **Key formulas:**
 ```text
-t_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)
-t_offcycle_amortized = t_base / everyPieces   (or × pace / everyMinutes × 60)
-t_unit_batch = t_raw / batchSize
-t_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]
+MOST time (s) = total TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)
+Amortized off-cycle time = Base time / Every X pieces   (or × pace / interval seconds)
+Unit batch time = Raw measured time / Batch size (B)
+Effective time = Base time × (Flow share / (1 − Rework rate / 100))   [Becker & Scholl, 2006]
 ```
 
 **Worked example — Basic MOST fallback & amortized off-cycle task:**
@@ -120,7 +124,13 @@ t_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 20
 3. If flagged off-cycle every 10 pieces, its amortized load in Yamazumi & SWCT is 2.16 / 10 = 0.216 s/piece.
 
 **Glossary:**
-- **Cyclic vs Off-cycle**: Cyclic = repeated per part/batch; Off-cycle = water spider, periodic QC, or SMED changeover.
+- **VA (Value-Added)**: Work that physically transforms the product or directly delivers what the customer pays for.
+- **NNVA (Necessary NVA)**: Required by the current process without transforming the part (reaching for a tool, scanning, inspecting).
+- **MUDA (Waste)**: Purely non-productive time to eliminate first (waiting, excess motion, rework).
+- **MACH (Machine Time)**: Automated equipment cycle during which the operator is free to do masked manual work.
+- **Masked (MASKED)**: Manual task performed during a machine’s automatic run: it does not extend the total cycle time.
+- **IED / OED (SMED)**: IED = Internal step done while machine is stopped; OED = External step done while machine runs.
+- **Cyclic vs Off-cycle**: Cyclic (CYC) = repeated per part/batch; Off-cycle (OFF) = water spider, periodic QC, or SMED changeover.
 - **Basic MOST**: Maynard Operation Sequence Technique converting General Move indices (A B G A B P A) into seconds (1 TMU = 0.036 s).
 - **Monument (Fixed)**: Heavy immovable equipment that RPW auto-balancing keeps anchored to its station.
 
@@ -262,7 +272,7 @@ LRT = min { t_i : #{ t_j ∈ [t_i, t_i + max(tolSec, t_i·tolPct/100)] } ≥ min
 ```text
 Theoretical headcount = Total work content / Takt
 LBE (%) = (Sum of bar loads / (Bar count × Bottleneck)) × 100
-Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
+Lost time vs LRT = Σ max(0, Measured unit time − Operation LRT)
 ```
 
 **Worked example — Quick A3 health check of a 3-operator line:**
@@ -271,7 +281,10 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 3. In Kaizen Simulation, eliminating Mudas cuts bottleneck to 27.0 s (< Takt) and lifts LBE to 86.4% with live PDCA ROI.
 
 **Glossary:**
+- **Bottleneck**: Slowest operator or station on the line: sets the actual maximum output pace.
 - **LBE (Line Balance Efficiency)**: Ratio of total work content to (number of stations/operators × bottleneck time).
+- **LRT (Lowest Repeatable Time)**: Best repeatable nominal time observed on the shop floor for each operation.
+- **PCE (Process Cycle Efficiency)**: Value-Added (VA) time divided by total end-to-end Lead Time.
 - **Lost Time vs LRT**: Cumulative variability excess above each operation’s Lowest Repeatable Time.
 
 **Model limits:**
@@ -512,7 +525,7 @@ EPEI (days) = (N_SKUs × SMED_after_h) / available_hours_per_day
 ```text
 f(n) = g(n) + h(n)   where  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [admissible octile A*]
 d_total/piece = Σ_{corridors} freq_per_piece × d_A*(corridor)
-t_walk/piece (s) = d_total/piece / walkingSpeedMps
+t_walk/piece (s) = Total distance/piece / Walking speed (1.2 m/s default)
 ```
 
 **Worked example — Simulating moving a kitting rack closer:**
