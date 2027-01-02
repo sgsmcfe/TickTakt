@@ -31,16 +31,16 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'TickTakt discrétise l’atelier sur une grille métrique (0,25 m/cellule) ou impériale (1 ft/cellule) avec des points d’accès orientés (haut/bas/gauche/droite/centre) et des obstacles physiques (convoyeurs, bâtis). Ce choix permet un calcul déterministe de plus court chemin contournant les obstacles plutôt qu’une distance à vol d’oiseau irréaliste (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Alimente : Diagramme Spaghetti (distances A* et temps de marche), Standard Work Sheet / SWS (mini-plan du poste) et PDCA (actions de réimplantation).',
       howToUse: [
-        "Définissez d’abord la taille de la pièce, l’unité (mètre 0,25 m/cell ou pied 1 ft/cell) et la vitesse de marche (1,2 m/s par défaut) dans la barre d’en-tête.",
-        "Créez vos Postes (Stations), Opérateurs et Emplacements logistiques (racks, bacs, tampons), puis cliquez sur « Place all missing » pour positionner automatiquement les éléments manquants.",
+        "Définissez d’abord la taille de la pièce, l’unité (mètre 0,25 m/cell ou pied 1 ft/cell) et le Takt (s) cible dans la barre d’en-tête du plan.",
+        "Créez vos Postes (Stations), Opérateurs (Ligne ou Sup (WS)) et Emplacements logistiques (racks, bacs, tampons), puis cliquez sur « ⚡ Placer les manquants » pour positionner automatiquement les éléments manquants.",
         "Glissez-déposez et redimensionnez chaque bloc à sa position réelle, puis orientez son Point d’accès (Top / Bottom / Left / Right / Center) du côté exact de prise ou dépose.",
-        "Ajoutez des Obstacles (convoyeurs, piliers, armoires, barrières) pour forcer le pathfinder A* à calculer les vrais contournements plutôt qu’une ligne droite.",
+        "Ajoutez des Obstacles (convoyeurs, piliers, armoires, barrières) pour forcer le pathfinder A* à contourner les vrais blocages plutôt qu’en ligne droite.",
         "Activez le mode Sim (en haut à droite) pour tester une réimplantation virtuelle sans modifier votre plan mesuré d’origine.",
       ],
       formulas: [
-        'd_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [heuristique octile A*]',
-        'd_m = cells × cellSizeM   (0,25 m métrique · 0,3048 m impérial)',
-        't_walk (s) = d_m / walkingSpeedMps   (défaut 1,2 m/s)',
+        'Distance grille = |x2 − x1| + (√2 − 1)·min(|Δx|, |Δy|)  [heuristique octile A*]',
+        'Distance (m) = nombre de cellules × taille cellule  (0,25 m métrique · 0,3048 m impérial)',
+        'Temps de marche (s) = Distance (m) / Vitesse de marche  (1,2 m/s par défaut, réglable dans Méthodologie)',
       ],
       workedExample: {
         title: 'Contournement d’un convoyeur entre Poste 1 et Rack Kitting',
@@ -51,17 +51,21 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
+        { term: 'Takt (s)', def: 'Rythme cible imposé par le client : 1 pièce doit sortir toutes les X secondes maximum (ex. 25 s = 144 pièces/heure).' },
+        { term: 'Ligne vs Sup (WS)', def: 'Ligne = opérateur affecté aux étapes de fabrication ; Sup (WS = Water Spider) = approvisionneur / support hors-cycle.' },
+        { term: 'Attache (Home)', def: 'Poste de départ habituel de l’opérateur en début de cycle (utilisé pour le calcul des déplacements Spaghetti).' },
+        { term: 'Zone relais (Baton Zone)', def: 'Poste partagé où deux opérateurs voisins peuvent s’entraider pour absorber les variations (équilibrage dynamique).' },
         { term: 'Point d’accès', def: 'Côté exact du poste ou du rack où l’opérateur se tient pour prendre ou déposer la pièce.' },
         { term: 'Obstacle', def: 'Zone infranchissable (machine, barrière, convoyeur) qui force le chemin A* à contourner.' },
         { term: 'Cellule (0,25 m)', def: 'Pas élémentaire de la grille garantissant une précision de ±12,5 cm sur les trajets.' },
       ],
       limits: [
-        'Vitesse de marche supposée constante (`walkingSpeedMps`) sans accélération ni encombrement dynamique entre opérateurs.',
+        'Vitesse de marche supposée constante (1,2 m/s par défaut, configurable dans Méthodologie & Règles) sans accélération ni encombrement dynamique entre opérateurs.',
         'Les déplacements verticaux (escaliers/mezzanines) ne sont pas modélisés en 2D.',
       ],
       tips: [
         'Placez toujours les points d’accès du côté réel de prise/dépose avant de lancer le Diagramme Spaghetti.',
-        'Utilisez « Place all missing » pour positionner automatiquement les nouveaux postes ou emplacements.',
+        'Utilisez « ⚡ Placer les manquants » pour positionner automatiquement les nouveaux postes ou emplacements.',
       ],
     },
     en: {
@@ -70,16 +74,16 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       whyThisWay: 'TickTakt discretizes the shop floor onto a metric (0.25 m/cell) or imperial (1 ft/cell) grid with oriented access sides (top/bottom/left/right/center) and physical obstacles (conveyors, guarding). This enables deterministic obstacle-avoiding shortest paths instead of unrealistic straight-line Euclidean distances (Hart, Nilsson & Raphael, 1968).',
       dataFlow: 'Feeds: Spaghetti Diagram (A* distances & walking seconds), Standard Work Sheet / SWS (station route map), and PDCA (relayout actions).',
       howToUse: [
-        "Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and walking speed (1.2 m/s default) in the header bar first.",
-        "Create your Stations, Operators, and material Locations (racks, bins, buffers), then click \"Place all missing\" to auto-place unpositioned items onto the grid.",
+        "Set the room dimensions, grid unit (metric 0.25 m/cell or imperial 1 ft/cell), and target Takt (s) in the floorplan header bar first.",
+        "Create your Stations, Operators (Line or Sup (WS)), and material Locations (racks, bins, buffers), then click \"⚡ Place missing\" to auto-place unpositioned items onto the grid.",
         "Drag and resize each block to its actual floor footprint and set its Access side (Top / Bottom / Left / Right / Center) to the exact side where the operator picks or places parts.",
         "Draw Obstacles (conveyors, pillars, cabinets, fences) so the A* pathfinder computes realistic detours instead of straight-line shortcuts.",
         "Toggle Sim mode (top-right) whenever you want to test a virtual relayout without altering your measured baseline floorplan.",
       ],
       formulas: [
-        'd_grid = |x_2 - x_1| + (√2 - 1)·min(|Δx|, |Δy|)  [octile A* heuristic]',
-        'd_m = cells × cellSizeM   (0.25 m metric · 0.3048 m imperial)',
-        't_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)',
+        'Grid distance = |x2 − x1| + (√2 − 1)·min(|Δx|, |Δy|)  [octile A* heuristic]',
+        'Distance (m) = cell count × cell size  (0.25 m metric · 0.3048 m imperial)',
+        'Walking time (s) = Distance (m) / Walking speed  (1.2 m/s default, configurable in Methodology)',
       ],
       workedExample: {
         title: 'Conveyor detour between Station 1 and Kitting Rack',
@@ -90,17 +94,21 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
+        { term: 'Takt (s)', def: 'Target customer pace: 1 finished part must leave the line every X seconds at most (e.g. 25 s = 144 pcs/hour).' },
+        { term: 'Line vs Sup (WS)', def: 'Line = cyclic assembly operator; Sup (WS = Water Spider) = off-cycle material handler / support.' },
+        { term: 'Home station', def: 'Operator’s starting station at the beginning of a cycle (used for Spaghetti travel calculation).' },
+        { term: 'Baton Zone', def: 'Shared boundary station where neighboring operators can assist each other dynamically.' },
         { term: 'Access side', def: 'Exact edge of a station or rack where the operator stands to pick or place parts.' },
         { term: 'Obstacle', def: 'Impassable zone (machine, guarding, conveyor) forcing A* to route around.' },
         { term: 'Grid cell (0.25 m)', def: 'Elementary spatial unit providing ±12.5 cm routing resolution.' },
       ],
       limits: [
-        'Assumes constant walking speed (`walkingSpeedMps`) without acceleration/deceleration or aisle congestion.',
+        'Assumes constant walking speed (1.2 m/s default, configurable in Methodology & Rules) without acceleration/deceleration or aisle congestion.',
         'Multi-floor vertical travel (stairs/mezzanines) is not modeled in 2D.',
       ],
       tips: [
         'Always orient access sides toward the actual pick/place aisle before inspecting the Spaghetti Diagram.',
-        'Use "Place all missing" to auto-place newly added stations or racks.',
+        'Use "⚡ Place missing" to auto-place newly added stations or racks.',
       ],
     },
   },
@@ -115,18 +123,18 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Alimente : Chronométrage (raccourcis A–Z et routage Auto), Variations & Mudas, Yamazumi, PERT, Gantt SWCT, SMED et Mini-VSM.',
       howToUse: [
         "Parcours recommandé (« Ma première ligne ») : créez d’abord vos Postes et Opérateurs, puis ajoutez vos Opérations (ou importez en masse via Import Matrix .csv/.xlsx), et enfin importez vos prises CSV avant d’ouvrir Yamazumi. Si les prises ont été importées avant l’affectation des postes/opérateurs, cliquez sur « ↺ Réaffecter les prises » dans la carte Import Matrix.",
-        "Choisissez le type d’opération avant d’ajouter : Cyclic / Periodic pour le cycle produit ou SMED pour un changement de série (+ Add SMED step).",
-        "Renseignez pour chaque ligne la Catégorie Lean (VA, NNVA, MUDA, MACHINE, OFFCYCLE), le poste par défaut, l’opérateur par défaut et le raccourci clavier (A–Z).",
-        "Configurez le Batch Mode avec précision : 1-piece (temps unitaire), Batch total ÷ B (divisé par la taille du lot B), ou Periodic 1/F (exécuté toutes les F pièces).",
-        "Dépliez Advanced pour saisir un code Basic MOST (repli si n = 0 prise), cocher Fixed Station, lier des Prédécesseurs PERT, lier un Processus jumeau (pour partager la SOP et le test de Welch sans jamais mélanger les échantillons) ou ajuster l’allure/PFD.",
+        "Choisissez le type d’opération avant d’ajouter : Cyclique / Hors-cycle pour le cycle produit ou ⚡＋ Étape SMED pour un changement de série.",
+        "Renseignez pour chaque ligne la Catégorie Lean (VA, NNVA, MUDA, MACH), le poste par défaut, l’opérateur par défaut et le raccourci clavier (A–Z).",
+        "Configurez le Lot (Batch) avec précision : 1-piece (temps unitaire), Batch ÷ B (divisé par la taille du lot B), ou Periodic 1/F (exécuté toutes les F pièces).",
+        "Dépliez l’édition avancée pour saisir un code Basic MOST (repli si 0 prise), cocher Poste fixe, lier des Prédécesseurs PERT, lier un Processus jumeau (pour partager la SOP et le test de Welch sans jamais mélanger les échantillons) ou ajuster l’allure/PFD.",
         "Utilisez « ⑂ Flux parallèle / Cloner » pour dupliquer une branche en 1 clic, déclarer un routage OU (÷ débit) ou Kitting ET (synchronisation d’assemblage), ou plafonner les palettes CONWIP (Spearman et al., 1990).",
-        "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier le catalogue mesuré, ou cliquez sur « Passer en réel » pour les transférer en 1 clic vers la Phase 1 (avec durée de repli provisoire tant que n = 0).",
+        "Passez en mode Sim pour ajouter des opérations virtuelles (Sim Steps) sans modifier votre catalogue mesuré, ou cliquez sur « Passer en réel » pour les transférer en 1 clic vers la Phase 1 (avec durée de repli provisoire tant que n = 0).",
       ],
       formulas: [
-        't_MOST (s) = TMU_total × 0,036   (1 TMU = 0,00001 h = 0,036 s — Maynard / Zandin, 2002)',
-        't_offcycle_amorti = t_base / everyPieces   (ou × pace / everyMinutes × 60)',
-        't_unitaire_lot = t_brut / batchSize',
-        't_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]',
+        'Temps MOST (s) = TMU total × 0,036   (1 TMU = 0,00001 h = 0,036 s — Maynard / Zandin, 2002)',
+        'Temps hors-cycle amorti = Temps de base / Fréquence en pièces   (ou × cadence / intervalle en secondes)',
+        'Temps unitaire lot = Temps brut mesuré / Taille du lot (B)',
+        'Temps effectif = Temps de base × (Part du flux / (1 − Taux de retouche / 100))   [Becker & Scholl, 2006]',
       ],
       workedExample: {
         title: 'Repli Basic MOST et opération hors-cycle amortie',
@@ -137,7 +145,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
-        { term: 'Cyclic vs Off-cycle', def: 'Cyclique = exécutée sur la pièce ; Hors-cycle = ravitaillement, contrôle périodique ou changement de série.' },
+        { term: 'VA (Valeur Ajoutée)', def: 'Geste qui transforme physiquement le produit ou apporte directement ce que le client paie (visser, souder, assembler).' },
+        { term: 'NNVA (Non-Valeur Ajoutée Nécessaire)', def: 'Geste indispensable dans le processus actuel mais sans transformation (prendre un outil, scanner un code, contrôler).' },
+        { term: 'MUDA (Gaspillage)', def: 'Tâche purement improductive à éliminer en priorité (attente, marche inutile, reprise de défaut).' },
+        { term: 'MACH (Temps Machine)', def: 'Temps automatique d’un équipement pendant lequel l’opérateur n’agit pas manuellement et peut faire autre chose.' },
+        { term: 'Masqué (MASKED)', def: 'Travail manuel réalisé en temps masqué pendant qu’une machine tourne : sa durée ne rallonge pas le cycle total.' },
+        { term: 'IED / OED (SMED)', def: 'IED = étape interne faite machine arrêtée ; OED = étape externe faite pendant que la machine produit.' },
+        { term: 'Cyclic vs Off-cycle', def: 'Cyclique (CYC) = exécutée sur la pièce ; Hors-cycle (OFF) = ravitaillement, contrôle périodique ou changement de série.' },
         { term: 'Basic MOST', def: 'Méthode prédéterminée Maynard (General Move A B G A B P A) convertissant des indices de mouvement en secondes (1 TMU = 0,036 s).' },
         { term: 'Monument (Fixed)', def: 'Équipement lourd inamovible que l’auto-équilibrage RPW ne déplace jamais vers un autre poste.' },
       ],
@@ -146,8 +160,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         'L’équivalence 1 TMU = 0,036 s correspond à l’allure standard 100 % MOST sans majoration PFD additionnelle.',
       ],
       tips: [
-        'Utilisez « Bulk paste » ou l’import matrice CSV/XLSX pour créer rapidement une gamme de 20+ opérations.',
-        'Déclarez les prédécesseurs PERT et le masquage machine dans « + Avancé » pour alimenter directement PERT, SWCT et Yamazumi.',
+        'Utilisez « 📋 Liste » ou l’import matrice CSV/XLSX pour créer rapidement une gamme de 20+ opérations.',
+        'Déclarez les prédécesseurs PERT et le masquage machine dans les détails de l’opération pour alimenter directement PERT, SWCT et Yamazumi.',
       ],
     },
     en: {
@@ -157,18 +171,18 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       dataFlow: 'Feeds: Time Study (A–Z hotkeys & Auto routing), Variations & Mudas, Yamazumi, PERT, SWCT Gantt, SMED, and Mini-VSM.',
       howToUse: [
         "Recommended setup order (\"My first line\"): create Stations and Operators first, then define Operations (or bulk-load via Import Matrix .csv/.xlsx), and finally import CSV takes before opening Yamazumi. If takes were imported before assigning stations/operators, click \"↺ Reassign takes\" in the Matrix Import card.",
-        "Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step).",
-        "Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.",
-        "Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).",
-        "Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.",
+        "Pick the operation kind before adding: Cyclic / Off-cycle for product work or ⚡＋ SMED Step for changeover tasks.",
+        "Assign each row its Lean Category (VA, NNVA, MUDA, MACH), default Station, and default Operator.",
+        "Set Batch Mode accurately: 1-piece (per-unit time), Batch ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).",
+        "Open advanced settings to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.",
         "Use \"⑂ Parallel Flow / Clone\" to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).",
         "Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click \"Promote to real\" for a 1-click handover to Phase 1 (using a temporary fallback duration while n = 0).",
       ],
       formulas: [
-        't_MOST (s) = total_TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)',
-        't_offcycle_amortized = t_base / everyPieces   (or × pace / everyMinutes × 60)',
-        't_unit_batch = t_raw / batchSize',
-        't_eff = t_base × (flowShare / (1 - reworkRatePct / 100))   [Becker & Scholl, 2006]',
+        'MOST time (s) = total TMU × 0.036   (1 TMU = 0.00001 h = 0.036 s — Maynard / Zandin, 2002)',
+        'Amortized off-cycle time = Base time / Every X pieces   (or × pace / interval seconds)',
+        'Unit batch time = Raw measured time / Batch size (B)',
+        'Effective time = Base time × (Flow share / (1 − Rework rate / 100))   [Becker & Scholl, 2006]',
       ],
       workedExample: {
         title: 'Basic MOST fallback & amortized off-cycle task',
@@ -179,7 +193,13 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
-        { term: 'Cyclic vs Off-cycle', def: 'Cyclic = repeated per part/batch; Off-cycle = water spider, periodic QC, or SMED changeover.' },
+        { term: 'VA (Value-Added)', def: 'Work that physically transforms the product or directly delivers what the customer pays for.' },
+        { term: 'NNVA (Necessary NVA)', def: 'Required by the current process without transforming the part (reaching for a tool, scanning, inspecting).' },
+        { term: 'MUDA (Waste)', def: 'Purely non-productive time to eliminate first (waiting, excess motion, rework).' },
+        { term: 'MACH (Machine Time)', def: 'Automated equipment cycle during which the operator is free to do masked manual work.' },
+        { term: 'Masked (MASKED)', def: 'Manual task performed during a machine’s automatic run: it does not extend the total cycle time.' },
+        { term: 'IED / OED (SMED)', def: 'IED = Internal step done while machine is stopped; OED = External step done while machine runs.' },
+        { term: 'Cyclic vs Off-cycle', def: 'Cyclic (CYC) = repeated per part/batch; Off-cycle (OFF) = water spider, periodic QC, or SMED changeover.' },
         { term: 'Basic MOST', def: 'Maynard Operation Sequence Technique converting General Move indices (A B G A B P A) into seconds (1 TMU = 0.036 s).' },
         { term: 'Monument (Fixed)', def: 'Heavy immovable equipment that RPW auto-balancing keeps anchored to its station.' },
       ],
@@ -423,7 +443,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'Effectif théorique = Contenu travail total / Takt',
         'LBE (%) = (Somme des barres / (Nb barres × Goulot)) × 100',
-        'Temps perdu vs LRT = Σ_op Σ_prise max(0, unitSec - LRT_op)',
+        'Temps perdu vs LRT = Σ max(0, Temps unitaire mesuré − LRT de l’opération)',
       ],
       workedExample: {
         title: 'Lecture rapide A3 d’une ligne à 3 opérateurs',
@@ -434,8 +454,11 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
-        { term: 'LBE (Line Balance Efficiency)', def: 'Ratio du temps total sur le temps goulot multiplié par le nombre d’opérateurs/postes.' },
-        { term: 'Lost Time vs LRT', def: 'Somme des écarts de variabilité au-dessus du temps répétable nominal (LRT).' },
+        { term: 'Goulot (Bottleneck)', def: 'Opérateur ou poste le plus lent de la ligne : il détermine la cadence réelle maximale de production.' },
+        { term: 'LBE (Line Balance Efficiency)', def: 'Ratio du temps total sur le temps goulot multiplié par le nombre d’opérateurs/postes (100 % = équilibrage parfait).' },
+        { term: 'LRT (Lowest Repeatable Time)', def: 'Meilleur temps nominal répétable observé sur le terrain pour chaque opération.' },
+        { term: 'PCE (Process Cycle Efficiency)', def: 'Part du temps à Valeur Ajoutée (VA) divisée par le délai total de traversée (Lead Time).' },
+        { term: 'Temps perdu vs LRT', def: 'Somme des écarts de variabilité au-dessus du temps répétable nominal (LRT).' },
       ],
       limits: [
         'L’effectif théorique suppose un équilibrage parfait sans contrainte de précédence PERT ni de monument fixe.',
@@ -458,7 +481,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'Theoretical headcount = Total work content / Takt',
         'LBE (%) = (Sum of bar loads / (Bar count × Bottleneck)) × 100',
-        'Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)',
+        'Lost time vs LRT = Σ max(0, Measured unit time − Operation LRT)',
       ],
       workedExample: {
         title: 'Quick A3 health check of a 3-operator line',
@@ -469,7 +492,10 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
+        { term: 'Bottleneck', def: 'Slowest operator or station on the line: sets the actual maximum output pace.' },
         { term: 'LBE (Line Balance Efficiency)', def: 'Ratio of total work content to (number of stations/operators × bottleneck time).' },
+        { term: 'LRT (Lowest Repeatable Time)', def: 'Best repeatable nominal time observed on the shop floor for each operation.' },
+        { term: 'PCE (Process Cycle Efficiency)', def: 'Value-Added (VA) time divided by total end-to-end Lead Time.' },
         { term: 'Lost Time vs LRT', def: 'Cumulative variability excess above each operation’s Lowest Repeatable Time.' },
       ],
       limits: [
@@ -917,7 +943,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'f(n) = g(n) + h(n)   où  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [A* octile admissible]',
         'd_total/pièce = Σ_{couloirs} freq_par_pièce × d_A*(couloir)',
-        't_marche/pièce (s) = d_total/pièce / walkingSpeedMps',
+        't_marche/pièce (s) = Distance totale/pièce / Vitesse de marche (1,2 m/s par défaut)',
       ],
       workedExample: {
         title: 'Impact d’un rapprochement de rack en Simulation',
@@ -953,7 +979,7 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'f(n) = g(n) + h(n)   where  h(n) = |Δx| + (√2 - 1)·min(|Δx|, |Δy|)  [admissible octile A*]',
         'd_total/piece = Σ_{corridors} freq_per_piece × d_A*(corridor)',
-        't_walk/piece (s) = d_total/piece / walkingSpeedMps',
+        't_walk/piece (s) = Total distance/piece / Walking speed (1.2 m/s default)',
       ],
       workedExample: {
         title: 'Simulating moving a kitting rack closer',

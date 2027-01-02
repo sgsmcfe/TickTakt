@@ -5,7 +5,7 @@ import { useStudy } from '../state/StudyContext';
 import type { ViewId } from '../state/StudyStore';
 import { useNativeDialog } from './common';
 
-type HelpTab = 'method' | 'calc' | 'glossary';
+type HelpTab = 'method' | 'calc' | 'glossary' | 'eng';
 
 const GITHUB_MEMOIR_BASE = 'https://github.com/sgsmcfe/TickTakt/blob/main/docs/MEMOIRE_TECHNIQUE.md';
 
@@ -96,7 +96,7 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                   className={`help-tab ${tab === 'method' ? 'active' : ''}`}
                   onClick={() => setTab('method')}
                 >
-                  {lang === 'fr' ? '1. Guide clic par clic & Méthode' : '1. Click-by-Click & Method'}
+                  {lang === 'fr' ? '1. Guide clic par clic' : '1. Click-by-Click'}
                 </button>
                 <button
                   type="button"
@@ -118,7 +118,18 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                   className={`help-tab ${tab === 'glossary' ? 'active' : ''}`}
                   onClick={() => setTab('glossary')}
                 >
-                  {lang === 'fr' ? '3. Glossaire & Limites' : '3. Glossary & Limits'}
+                  {lang === 'fr' ? '3. Glossaire' : '3. Glossary'}
+                </button>
+                <button
+                  type="button"
+                  id="tab-help-eng"
+                  role="tab"
+                  aria-selected={tab === 'eng'}
+                  aria-controls="panel-help-eng"
+                  className={`help-tab ${tab === 'eng' ? 'active' : ''}`}
+                  onClick={() => setTab('eng')}
+                >
+                  {lang === 'fr' ? '4. Ingénierie & Limites' : '4. Engineering & Limits'}
                 </button>
               </div>
 
@@ -157,34 +168,11 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                         </dl>
                       </section>
                     ) : null}
-                    <details className="help-block" style={{ paddingTop: 4 }}>
-                      <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
-                        {lang === 'fr' ? 'Détails méthodologiques avancés & flux de données' : 'Advanced methodology & data flow details'}
-                      </summary>
-                      <div className="col" style={{ gap: 10, marginTop: 8 }}>
-                        <section className="help-block">
-                          <h3>{lang === 'fr' ? 'Pourquoi ce choix méthodologique ?' : 'Why this methodological choice?'}</h3>
-                          <p>{renderHelpInline(loc.whyThisWay)}</p>
-                        </section>
-                        <section className="help-block help-dataflow">
-                          <h3>{lang === 'fr' ? 'Flux de données inter-modules' : 'Cross-module data flow'}</h3>
-                          <p>{renderHelpInline(loc.dataFlow)}</p>
-                        </section>
-                      </div>
-                    </details>
                   </div>
                 ) : null}
 
                 {tab === 'calc' ? (
                   <div className="help-section-stack" id="panel-help-calc" role="tabpanel" aria-labelledby="tab-help-calc">
-                    <section className="help-block">
-                      <h3>{lang === 'fr' ? 'Formules clés' : 'Key formulas'}</h3>
-                      <div className="help-formulas">
-                        {loc.formulas.map((f, idx) => (
-                          <pre key={idx} className="help-formula">{f}</pre>
-                        ))}
-                      </div>
-                    </section>
                     <section className="help-block help-example">
                       <h3>
                         {lang === 'fr' ? 'Exemple pas-à-pas : ' : 'Worked example: '}
@@ -196,13 +184,21 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                         ))}
                       </ol>
                     </section>
+                    <section className="help-block">
+                      <h3>{lang === 'fr' ? 'Formules clés' : 'Key formulas'}</h3>
+                      <div className="help-formulas">
+                        {loc.formulas.map((f, idx) => (
+                          <pre key={idx} className="help-formula">{f}</pre>
+                        ))}
+                      </div>
+                    </section>
                   </div>
                 ) : null}
 
                 {tab === 'glossary' ? (
                   <div className="help-section-stack" id="panel-help-glossary" role="tabpanel" aria-labelledby="tab-help-glossary">
                     <section className="help-block">
-                      <h3>{lang === 'fr' ? 'Glossaire' : 'Glossary'}</h3>
+                      <h3>{lang === 'fr' ? 'Glossaire des termes à l’écran' : 'On-screen terms glossary'}</h3>
                       <dl className="help-glossary">
                         {loc.glossary.map((item, idx) => (
                           <div key={idx} className="help-glossary-item">
@@ -211,6 +207,19 @@ export function ModuleHelpButton({ viewId }: { viewId: ViewId }) {
                           </div>
                         ))}
                       </dl>
+                    </section>
+                  </div>
+                ) : null}
+
+                {tab === 'eng' ? (
+                  <div className="help-section-stack" id="panel-help-eng" role="tabpanel" aria-labelledby="tab-help-eng">
+                    <section className="help-block">
+                      <h3>{lang === 'fr' ? 'Pourquoi ce choix méthodologique ?' : 'Why this methodological choice?'}</h3>
+                      <p>{renderHelpInline(loc.whyThisWay)}</p>
+                    </section>
+                    <section className="help-block help-dataflow">
+                      <h3>{lang === 'fr' ? 'Flux de données inter-modules' : 'Cross-module data flow'}</h3>
+                      <p>{renderHelpInline(loc.dataFlow)}</p>
                     </section>
                     <section className="help-block">
                       <h3>{lang === 'fr' ? 'Limites du modèle' : 'Model limits'}</h3>

@@ -8,10 +8,10 @@ export const CAT_COLOR: Record<string, string> = { VA: 'var(--va)', NNVA: 'var(-
 export const CAT_BAR_FG: Record<string, string> = { VA: 'var(--bar-fg-va)', NNVA: 'var(--bar-fg-nnva)', MUDA: 'var(--bar-fg-muda)', MACHINE: 'var(--bar-fg-machine)', OFFCYCLE: 'var(--bar-fg-offcycle)' };
 export const CAT_LABEL: Record<string, string> = { VA: 'Value-Added', NNVA: 'Necessary NVA', MUDA: 'Muda (waste)', MACHINE: 'Machine', OFFCYCLE: 'Off-cycle' };
 
-export function Kpi({ label, value, tone, sub, id }: { label: string; value: ReactNode; tone?: 'good' | 'warn' | 'bad'; sub?: ReactNode; id?: string }) {
+export function Kpi({ label, value, tone, sub, id, tip, guidedSub }: { label: string; value: ReactNode; tone?: 'good' | 'warn' | 'bad'; sub?: ReactNode; id?: string; tip?: string; guidedSub?: string }) {
   return (
-    <div className={`kpi ${tone ?? ''}`} id={id}>
-      <div className="l">{label}</div><div className="v">{value}</div>{sub ? <div className="small muted">{sub}</div> : null}
+    <div className={`kpi ${tone ?? ''}`} id={id} data-tip={tip} title={tip}>
+      <div className="l">{label}</div><div className="v">{value}</div>{sub ? <div className="small muted">{sub}</div> : null}{guidedSub ? <div className="guided-only guided-sub">{guidedSub}</div> : null}
     </div>
   );
 }

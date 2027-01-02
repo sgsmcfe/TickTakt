@@ -799,12 +799,12 @@ export function OperationsSetupView() {
                               data-op-kind={op.id}
                               value={kind}
                               style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                              data-tip="Operation type (Cyclic / Off-cycle / SMED)"
+                              data-tip={fr ? 'CYC = sur chaque pièce · OFF = périodique/ravitaillement · SMED = changement de série' : 'CYC = every piece · OFF = periodic/restock · SMED = changeover step'}
                               onChange={e => store.commit(p => convertOperationKind(p, op.id, e.target.value as OperationKind), `op:${op.id}:kind`)}
                             >
-                              <option value="cyclic">CYC</option>
-                              <option value="off_cycle">OFF</option>
-                              <option value="smed">SMED</option>
+                              <option value="cyclic">{(ui.prefs.guidedMode ?? true) ? (fr ? 'CYC — Cyclique' : 'CYC — Cyclic') : 'CYC'}</option>
+                              <option value="off_cycle">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OFF — Hors-cycle' : 'OFF — Off-cycle') : 'OFF'}</option>
+                              <option value="smed">{(ui.prefs.guidedMode ?? true) ? 'SMED — Changement' : 'SMED'}</option>
                             </select>
                           </td>
                           <td>
@@ -814,11 +814,11 @@ export function OperationsSetupView() {
                                 data-op-smed-type={op.id}
                                 value={op.smedType ?? 'internal'}
                                 style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                                data-tip="SMED classification: IED (Internal, stopped) or OED (External, running)"
+                                data-tip={fr ? 'IED = Interne (machine à l’arrêt) · OED = Externe (pendant que la machine tourne)' : 'IED = Internal (machine stopped) · OED = External (machine running)'}
                                 onChange={e => store.commit(p => updateOperation(p, op.id, { smedType: e.target.value as 'internal' | 'external' }), `op:${op.id}:smedType`)}
                               >
-                                <option value="internal">IED</option>
-                                <option value="external">OED</option>
+                                <option value="internal">{(ui.prefs.guidedMode ?? true) ? (fr ? 'IED — Interne' : 'IED — Internal') : 'IED'}</option>
+                                <option value="external">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OED — Externe' : 'OED — External') : 'OED'}</option>
                               </select>
                             ) : (
                               <div className="row" style={{ gap: 3, flexWrap: 'nowrap', alignItems: 'center' }}>
@@ -827,13 +827,13 @@ export function OperationsSetupView() {
                                   data-op-cat={op.id}
                                   value={op.category}
                                   style={{ flex: 1, minWidth: 0, fontSize: 11.5, padding: '2px 4px' }}
-                                  data-tip="Lean value category"
+                                  data-tip={fr ? 'VA = transforme le produit · NNVA = nécessaire sans VA · MUDA = gaspillage · MACH = temps machine auto' : 'VA = transforms part · NNVA = necessary NVA · MUDA = waste · MACH = auto machine time'}
                                   onChange={e => store.commit(p => updateOperation(p, op.id, { category: e.target.value as Category }), `op:${op.id}:cat`)}
                                 >
-                                  <option value="VA">VA</option>
-                                  <option value="NNVA">NNVA</option>
-                                  <option value="MUDA">MUDA</option>
-                                  <option value="MACHINE">MACH</option>
+                                  <option value="VA">{(ui.prefs.guidedMode ?? true) ? (fr ? 'VA — Valeur ajoutée' : 'VA — Value-Added') : 'VA'}</option>
+                                  <option value="NNVA">{(ui.prefs.guidedMode ?? true) ? (fr ? 'NNVA — Nécessaire' : 'NNVA — Necessary') : 'NNVA'}</option>
+                                  <option value="MUDA">{(ui.prefs.guidedMode ?? true) ? (fr ? 'MUDA — Gaspillage' : 'MUDA — Waste') : 'MUDA'}</option>
+                                  <option value="MACHINE">{(ui.prefs.guidedMode ?? true) ? (fr ? 'MACH — Machine' : 'MACH — Machine') : 'MACH'}</option>
                                 </select>
                                 {kind === 'cyclic' ? (
                                   <input

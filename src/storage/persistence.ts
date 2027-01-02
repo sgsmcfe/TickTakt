@@ -141,6 +141,7 @@ export interface Prefs {
   pngExportScale?: 1 | 2 | 3;
   csvDelimiter?: ';' | ',';
   compareFilters?: CompareFilterPrefs;
+  guidedMode?: boolean;
 }
 export const defaultPrefs = (): Prefs => ({
   theme: 'light',
@@ -151,6 +152,7 @@ export const defaultPrefs = (): Prefs => ({
   autoBackupMin: 0,
   lang: typeof navigator !== 'undefined' && /^fr\b/i.test(navigator.language ?? '') ? 'fr' : 'en',
   welcomeDismissed: false,
+  guidedMode: true,
   brightnessPct: 100,
   density: 'standard',
   fontScalePct: 100,

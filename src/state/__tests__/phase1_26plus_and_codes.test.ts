@@ -183,7 +183,7 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
   });
 
   it('MODULE_HELP contains zero banned internal code identifiers', () => {
-    const banned = /sameProcessAsOpId|simFallbackSec|project\.kaizen|project\.observations|stationParallel\[/;
+    const banned = /sameProcessAsOpId|simFallbackSec|project\.kaizen|project\.observations|stationParallel\[|walkingSpeedMps|LRT_op/;
     for (const [key, mod] of Object.entries(MODULE_HELP)) {
       const frText = JSON.stringify(mod.fr);
       const enText = JSON.stringify(mod.en);

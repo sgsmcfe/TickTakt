@@ -90,7 +90,9 @@ describe('ModuleHelpButton UI modal', () => {
     expect(screen.getByText('Key formulas')).toBeInTheDocument();
 
     fireEvent.click(document.getElementById('tab-help-glossary')!);
-    expect(screen.getByText('Glossary')).toBeInTheDocument();
+    expect(screen.getByText('On-screen terms glossary')).toBeInTheDocument();
+
+    fireEvent.click(document.getElementById('tab-help-eng')!);
     expect(screen.getByText('Model limits')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
