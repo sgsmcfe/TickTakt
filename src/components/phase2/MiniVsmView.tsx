@@ -14,7 +14,8 @@ import type { Category, WipBuffer } from '../../types/domain';
 import { MathConsistencyBadge } from './ScenarioStudioView';
 
 export function MiniVsmView() {
-  const { project, store } = useStudy();
+  const { project, ui, store } = useStudy();
+  const fr = (ui.prefs.lang ?? 'en') === 'fr';
   const a = useAnalysis(); const fmt = useFmt();
   const [pace, setPace] = useState<VsmPace>(project.methodology?.vsmDefaultPace ?? 'takt');
   const [layout, setLayout] = useState<'wrap' | 'single'>('wrap');
@@ -809,8 +810,8 @@ export function MiniVsmView() {
           <Card title="CONWIP Throughput Curve &amp; Buffer Dynamics (DES Lite)" id="card-vsm-conwip-des">
             <div className="row wrap" style={{ gap: 8, marginBottom: 10 }}>
               {desVsm.buffers.map(b => (
-                <span key={b.bufferId} className="badge" title={`WIP moyen DES: ${b.avgWip.toFixed(1)} pcs`}>
-                  {b.name}: Blocage {b.fullBlockingPct.toFixed(0)}% · Famine {b.emptyStarvationPct.toFixed(0)}%
+                <span key={b.bufferId} className="badge" title={`${fr ? 'WIP moyen DES' : 'DES avg WIP'}: ${b.avgWip.toFixed(1)} pcs`}>
+                  {b.name}: {fr ? 'Blocage' : 'Blocking'} {b.fullBlockingPct.toFixed(0)}% · {fr ? 'Famine' : 'Starvation'} {b.emptyStarvationPct.toFixed(0)}%
                 </span>
               ))}
               {desVsm.stations.filter(s => s.kittingWaitPct > 0.5).map(s => (

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProject } from '../../data/defaults';
-import { addOperation, addOperator, addStation, opHotkeyLetter, opIndexFromKey, opMatchesLoopScope } from '../actions';
+import { buildDemoGigaF } from '../../data/demoGigafactory';
+import { detectTopologySuggestions } from '../../engine/topology';
+import { addOperation, addOperator, addStation, captureOps, opHotkeyLetter, opIndexFromKey, opMatchesLoopScope } from '../actions';
+import { StudyStore } from '../StudyStore';
 
-describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-codes (PR 3)', () => {
+describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-codes (PR 3 + PR 5)', () => {
   it('maps indices 0..25 to A..Z and 26..51 to Shift+A..Shift+Z', () => {
     expect(opHotkeyLetter(0)).toBe('A');
     expect(opHotkeyLetter(25)).toBe('Z');
@@ -17,7 +20,7 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
     expect(opIndexFromKey('1', false)).toBe(-1);
   });
 
-  it('filters non-SMED off-cycle operations cleanly with loopScope = off_cycle', () => {
+  it('filters non-SMED off-cycle operations cleanly with loopScope = off_cycle and separates OFFCYCLE vs SMED in captureOps', () => {
     let p = emptyProject('Loop Test');
     const cyc = addOperation(p, { name: 'Assemble', scope: 'cyclic', category: 'VA' });
     p = cyc.project;
@@ -30,6 +33,12 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
     expect(opMatchesLoopScope(off.op, 'off_cycle')).toBe(true);
     expect(opMatchesLoopScope(smed.op, 'off_cycle')).toBe(false);
     expect(opMatchesLoopScope(smed.op, 'smed')).toBe(true);
+
+    const onlyOff = captureOps(p, 'all', undefined, false, undefined, false, { categories: ['OFFCYCLE'] });
+    expect(onlyOff.map(o => o.id)).toEqual([off.op.id]);
+
+    const onlySmed = captureOps(p, 'all', undefined, false, undefined, false, { categories: ['SMED'] });
+    expect(onlySmed.map(o => o.id)).toEqual([smed.op.id]);
   });
 
   it('generates clean sequential auto-codes ST1..STN, OP1..OPN, and WS1 for Water Spiders', () => {
@@ -45,5 +54,34 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
     expect(o1.item.code).toBe('OP1');
     expect(o2.item.code).toBe('OP2');
     expect(ws.item.code).toBe('WS1');
+  });
+
+  it('resets activeStationId/activeLocationId on resetCaptureContextAndFilters and remaps hotkeyOps on custom Loop', () => {
+    const store = new StudyStore();
+    store.loadDemo();
+    const stId = store.getSnapshot().project.stations[0]!.id;
+    const locId = store.getSnapshot().project.locations[0]?.id;
+    store.setActive({ activeStationId: stId, activeLocationId: locId });
+    store.setUiFlag({ loopScope: 'off_cycle' });
+
+    const offLoop = store.hotkeyOps();
+    expect(offLoop.every(o => o.scope === 'off_cycle')).toBe(true);
+
+    store.resetCaptureContextAndFilters();
+    const uiAfter = store.getSnapshot().ui;
+    expect(uiAfter.activeOperatorId).toBeUndefined();
+    expect(uiAfter.activeStationId).toBeUndefined();
+    expect(uiAfter.activeLocationId).toBeUndefined();
+    expect(uiAfter.loopScope).toBe('cyclic');
+  });
+
+  it('provides French-free English titleEn/detailEn on all topology suggestions', () => {
+    const sugs = detectTopologySuggestions(buildDemoGigaF());
+    for (const s of sugs) {
+      const enTitle = s.titleEn ?? s.title;
+      const enDetail = s.detailEn ?? s.detail;
+      expect(enTitle).not.toMatch(/détecté|Chevauchement|opérateurs|Activer/i);
+      expect(enDetail).not.toMatch(/détecté|Chevauchement|opérateurs|Activer/i);
+    }
   });
 });

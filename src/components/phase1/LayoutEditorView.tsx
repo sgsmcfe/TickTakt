@@ -216,8 +216,7 @@ export function LayoutEditorView() {
                 const effPar = sim ? (project.kaizen.stationParallel?.[s.id] ?? s.parallelCount ?? 1) : (s.parallelCount ?? 1);
                 const effMode = sim ? (project.kaizen.simWorkMode?.[s.id] ?? s.workMode ?? 'single') : (s.workMode ?? 'single');
                 const effRework = sim ? (project.kaizen.simReworkRatePct?.[s.id] ?? s.reworkRatePct ?? 0) : (s.reworkRatePct ?? 0);
-                const hasNonDefault = effPar > 1 || effMode === 'multi_manned' || effRework > 0;
-                const openOpts = !!expandedStOpts[s.id] || hasNonDefault;
+                const openOpts = !!expandedStOpts[s.id];
                 return (
                   <div key={s.id} className="col" style={{ gap: 3, paddingBottom: 4, borderBottom: '1px solid var(--border)' }}>
                     <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
@@ -231,12 +230,15 @@ export function LayoutEditorView() {
                         type="button"
                         className={`btn sm ${openOpts ? 'primary' : 'ghost'}`}
                         aria-label={`Parallel and rework options for ${s.name}`}
-                        title="Poste ×N · Bi-Face · Retouche %"
+                        title={(ui.prefs.lang ?? 'en') === 'fr' ? 'Poste ×N · Bi-Face · Retouche %' : 'Station ×N · Bi-Face · Rework %'}
                         style={{ minWidth: 24, minHeight: 24, padding: '0 5px', flexShrink: 0 }}
                         onClick={() => setExpandedStOpts(prev => ({ ...prev, [s.id]: !prev[s.id] }))}
                       >
                         ⚙
                       </button>
+                      {!openOpts && effPar > 1 ? <span className="badge info mono" style={{ fontSize: 9.5 }}>×{effPar}</span> : null}
+                      {!openOpts && effMode === 'multi_manned' ? <span className="badge accent" style={{ fontSize: 9.5 }}>Bi-Face</span> : null}
+                      {!openOpts && effRework > 0 ? <span className="badge warn mono" style={{ fontSize: 9.5 }}>RW {effRework}%</span> : null}
                       {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>}
                     </div>
                     {openOpts ? (
@@ -278,7 +280,7 @@ export function LayoutEditorView() {
                           Bi-Face
                         </button>
                         <label className="row small" style={{ gap: 3 }}>
-                          <span>Retouche %</span>
+                          <span>{(ui.prefs.lang ?? 'en') === 'fr' ? 'Retouche %' : 'Rework %'}</span>
                           <input
                             type="number"
                             min={0}
@@ -299,8 +301,9 @@ export function LayoutEditorView() {
                         </label>
                       </div>
                     ) : null}
+                    {!sim && (project.operators.length <= 4 || openOpts || shared.length >= 2) ? (
                       <div className="row wrap" style={{ gap: 3, paddingLeft: 2 }}>
-                        <span className="small faint" style={{ fontSize: 10 }} title="Zone partagée (Baton Zone) : opérateurs voisins pouvant s'entraider sur ce poste">{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
+                        <span className="small faint" style={{ fontSize: 10 }} title="Shared Baton Zone: neighboring operators who can assist on this station">{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
                         {project.operators.map(o => {
                           const on = shared.includes(o.id);
                           return (
@@ -319,6 +322,7 @@ export function LayoutEditorView() {
                           );
                         })}
                       </div>
+                    ) : null}
                   </div>
                 );
               })}

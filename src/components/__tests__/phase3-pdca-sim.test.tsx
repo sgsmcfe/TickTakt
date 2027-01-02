@@ -40,7 +40,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
     // Auto-generate 1 -> 4 Flexible Staffing Scenarios (Shojinka)
     fireEvent.click(container.querySelector('#btn-gen-scenarios')!);
     expect((store.state.project.kaizen.scenarios ?? []).length).toBe(4);
-    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-1op');
+    expect(store.state.project.kaizen.activeScenarioId).toBe('sc-3op');
 
     // Select 2-operator scenario and edit its target Takt
     fireEvent.click(container.querySelector('[data-scenario-row="sc-2op"]')!);

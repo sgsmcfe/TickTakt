@@ -1495,6 +1495,24 @@ export class StudyStore {
       filterByStation: false,
     });
   }
+  /** Full Alt+0 reset: clear active operator, station, location, display filters, and custom Loop scope. */
+  resetCaptureContextAndFilters() {
+    this.setUi({
+      activeOperatorId: undefined,
+      activeStationId: undefined,
+      activeLocationId: undefined,
+      filterByOperator: false,
+      filterByStation: false,
+      filterOperatorIds: [],
+      filterStationIds: [],
+      filterCategories: [],
+      filterStates: [],
+      loopScope: 'cyclic',
+      loopStationIds: [],
+      loopOperatorIds: [],
+      loopFollowFilters: false,
+    });
+  }
   /** Visible operations list in Phase 1 & Live (respects captureScope and display filters). */
   visibleOps(): Operation[] {
     return captureOps(
@@ -1513,8 +1531,13 @@ export class StudyStore {
       },
     );
   }
-  /** Hotkey A–Z: toggle the visible operation at 0-based index (0..25). */
-  toggleByIndex(index: number) { const op = this.visibleOps()[index]; if (op) this.toggleCapture(op.id); }
+  /** Operations mapped to A–Z / Shift+A–Z hotkeys (remaps to active Loop pool when custom Loop is configured). */
+  hotkeyOps(): Operation[] {
+    const customLoop = this.ui.loopScope !== 'cyclic' || this.ui.loopStationIds.length > 0 || this.ui.loopOperatorIds.length > 0;
+    return customLoop ? this.getLoopPool() : this.visibleOps();
+  }
+  /** Hotkey A–Z / Shift+A–Z: toggle the mapped operation at 0-based index (0..51). */
+  toggleByIndex(index: number) { const op = this.hotkeyOps()[index]; if (op) this.toggleCapture(op.id); }
   /** Legacy 1-based helper delegating to toggleByIndex. */
   toggleNth(n: number) { this.toggleByIndex(n - 1); }
 

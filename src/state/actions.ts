@@ -57,7 +57,7 @@ export function opsForOperator(p: Project, operatorId?: string): Operation[] {
   return mine.length ? mine : all;
 }
 
-export type OpFilterCategory = 'VA' | 'NNVA' | 'NVA' | 'OFFCYCLE';
+export type OpFilterCategory = 'VA' | 'NNVA' | 'NVA' | 'OFFCYCLE' | 'SMED';
 export type OpFilterState = 'unmeasured' | 'muda' | 'low_n';
 
 export interface CaptureDisplayFilters {
@@ -105,7 +105,11 @@ export function captureOps(
       list = list.filter(o => !!o.defaultStationId && stationIds.includes(o.defaultStationId));
     }
     if (categories && categories.length > 0) {
-      list = list.filter(o => (o.scope === 'off_cycle' ? categories.includes('OFFCYCLE') : (categories as readonly string[]).includes(o.category)));
+      list = list.filter(o => {
+        if (isSmedOp(o)) return categories.includes('SMED');
+        if (o.scope === 'off_cycle') return categories.includes('OFFCYCLE');
+        return (categories as readonly string[]).includes(o.category);
+      });
     }
     if (states && states.length > 0) {
       list = list.filter(o => {

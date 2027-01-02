@@ -57,12 +57,12 @@ export function CaptureControlsInline() {
     ),
     [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates, ui.tlGroupByStation],
   );
-  const visibleLetterMap = useMemo(
-    () => new Map(visibleOps.map((o, i) => [o.id, opHotkeyLetter(i)])),
-    [visibleOps],
-  );
-
   const loopPool = store.getLoopPool();
+  const hotkeyPool = store.hotkeyOps();
+  const visibleLetterMap = useMemo(
+    () => new Map(hotkeyPool.map((o, i) => [o.id, opHotkeyLetter(i)])),
+    [hotkeyPool],
+  );
   const curIdx = curOp ? loopPool.findIndex(o => o.id === curOp.id) : -1;
   const curLetter = curOp ? visibleLetterMap.get(curOp.id) : undefined;
   const stepPrefix = (opId: string, idx: number) => visibleLetterMap.get(opId) ?? (idx >= 0 ? `#${idx + 1}` : '');

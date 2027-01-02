@@ -140,7 +140,9 @@ function filterStateLabel(st: OpFilterState, lang: 'fr' | 'en'): string {
 }
 
 function filterCatLabel(c: OpFilterCategory, lang: 'fr' | 'en'): string {
-  return c === 'OFFCYCLE' ? (lang === 'fr' ? 'Hors-cycle' : 'Off-cycle') : c;
+  if (c === 'OFFCYCLE') return lang === 'fr' ? 'Hors-cycle' : 'Off-cycle';
+  if (c === 'SMED') return 'SMED';
+  return c;
 }
 
 export function ContextBar() {
@@ -442,10 +444,10 @@ export function ContextBar() {
             <div className="col" style={{ gap: 4 }}>
               <span className="small muted">{lang === 'fr' ? 'Catégorie Lean' : 'Lean category'}</span>
               <div className="ctx-popover-grid">
-                {(['VA', 'NNVA', 'NVA', 'OFFCYCLE'] as const).map(c => (
+                {(['VA', 'NNVA', 'NVA', 'OFFCYCLE', 'SMED'] as const).map(c => (
                   <label key={c} className="ctx-popover-opt">
                     <input type="checkbox" data-filter-cat={c} checked={ui.filterCategories.includes(c)} onChange={() => toggleCat(c)} />
-                    <span className="dot" style={{ background: CAT_COLOR[c] }} />
+                    <span className="dot" style={{ background: CAT_COLOR[c === 'SMED' ? 'OFFCYCLE' : c] }} />
                     <span>{filterCatLabel(c, lang)}</span>
                   </label>
                 ))}

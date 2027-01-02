@@ -57,47 +57,87 @@ function FlowGraphPreview({ stations, flowGroups, conwip }: { stations: Station[
   const kindTag = (k: BlockItem['kind']) =>
     k === 'or_parallel' ? 'OU (÷)' : k === 'parallel_lines' ? 'Jumelles //' : k === 'and_assembly' ? 'ET Kitting' : k === 'and_split' ? 'ET Split' : '';
 
+  const COL_W = 136;
+  const GAP_X = 28;
+  const PAD = 18;
+  const BOX_H = 44;
+  const BR_GAP = 10;
+  const hasConwip = !!(conwip && conwip > 0);
+  const maxBranches = Math.max(1, ...blocks.map(b => b.branches.length));
+  const graphH = Math.max(110, PAD * 2 + maxBranches * BOX_H + (maxBranches - 1) * BR_GAP + (hasConwip ? 28 : 0));
+  const graphW = Math.max(520, PAD * 2 + blocks.length * COL_W + Math.max(0, blocks.length - 1) * GAP_X);
+  const midY = (hasConwip ? 24 : 0) + (graphH - (hasConwip ? 24 : 0)) / 2;
+
   return (
-    <div style={{ overflowX: 'auto', padding: '8px 4px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-subtle)' }}>
-      <div className="row" style={{ gap: 8, alignItems: 'center', minWidth: 'max-content' }}>
-        {conwip && conwip > 0 ? (
-          <span className="badge accent mono" style={{ flexShrink: 0 }}>CONWIP W={conwip}</span>
+    <div style={{ overflowX: 'auto', padding: '6px 4px', border: '1px solid var(--border)', borderRadius: 8, background: 'var(--bg-subtle)' }}>
+      <svg
+        className="chart"
+        id="chart-studio-flow"
+        viewBox={`0 0 ${graphW} ${graphH}`}
+        style={{ width: '100%', minWidth: Math.min(graphW, 560), height: graphH, display: 'block' }}
+        role="img"
+        aria-label="Scenario flow topology preview"
+      >
+        <defs>
+          <marker id="studio-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-3)" />
+          </marker>
+        </defs>
+        {hasConwip ? (
+          <g>
+            <path
+              d={`M ${PAD + blocks.length * (COL_W + GAP_X) - GAP_X - 10} ${midY - BOX_H / 2} C ${PAD + blocks.length * (COL_W + GAP_X) - GAP_X - 10} 12, ${PAD + 10} 12, ${PAD + 10} ${midY - BOX_H / 2}`}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth={1.6}
+              strokeDasharray="4 3"
+              markerEnd="url(#studio-arrow)"
+            />
+            <rect x={graphW / 2 - 52} y={4} width={104} height={18} rx={9} fill="var(--accent-soft)" stroke="var(--accent)" />
+            <text x={graphW / 2} y={16} textAnchor="middle" fontSize={10.5} fontWeight={700} fill="var(--accent)">
+              CONWIP W={conwip}
+            </text>
+          </g>
         ) : null}
-        {blocks.map((bl, idx) => (
-          <div key={idx} className="row" style={{ gap: 6, alignItems: 'center' }}>
-            {idx > 0 ? <span className="muted mono" style={{ fontSize: 14 }}>→</span> : null}
-            {bl.kind === 'single' ? (
-              <div style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--panel)', fontSize: 11.5 }}>
-                <b>{bl.branches[0]!.stations[0]!.code}</b>
-                <div className="small muted" style={{ maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {bl.branches[0]!.stations[0]!.name}
-                </div>
-              </div>
-            ) : (
-              <div style={{ padding: '6px 8px', borderRadius: 8, border: `1.5px solid ${kindColor(bl.kind)}`, background: 'var(--panel)' }}>
-                <div className="small" style={{ fontWeight: 700, color: kindColor(bl.kind), marginBottom: 4 }}>
-                  ⑂ {kindTag(bl.kind)} · {bl.label}
-                </div>
-                <div className="col" style={{ gap: 4 }}>
-                  {bl.branches.map((br, bi) => (
-                    <div key={bi} className="row" style={{ gap: 4, alignItems: 'center', fontSize: 11 }}>
-                      <span className="badge mono" style={{ fontSize: 10 }}>{br.shareText}</span>
-                      {br.stations.map((s, si) => (
-                        <span key={s.id} className="row" style={{ gap: 3, alignItems: 'center' }}>
-                          {si > 0 ? <span className="muted">→</span> : null}
-                          <span style={{ padding: '2px 6px', borderRadius: 4, border: '1px solid var(--border)', background: 'var(--bg-subtle)' }}>
-                            {s.code}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+        {blocks.map((bl, idx) => {
+          const x = PAD + idx * (COL_W + GAP_X);
+          const nextX = x + COL_W + GAP_X;
+          const totalH = bl.branches.length * BOX_H + (bl.branches.length - 1) * BR_GAP;
+          const startY = midY - totalH / 2;
+          return (
+            <g key={idx}>
+              {idx < blocks.length - 1 ? (
+                <line x1={x + COL_W} y1={midY} x2={nextX - 2} y2={midY} stroke="var(--text-3)" strokeWidth={1.6} markerEnd="url(#studio-arrow)" />
+              ) : null}
+              {bl.kind === 'single' ? (
+                <g transform={`translate(${x}, ${midY - BOX_H / 2})`}>
+                  <rect width={COL_W} height={BOX_H} rx={6} fill="var(--panel)" stroke="var(--border-strong)" strokeWidth={1.2} />
+                  <text x={8} y={17} fontSize={11.5} fontWeight={700} fill="var(--text)">{bl.branches[0]!.stations[0]!.code}</text>
+                  <text x={8} y={33} fontSize={10} fill="var(--text-2)">{bl.branches[0]!.stations[0]!.name.slice(0, 17)}</text>
+                </g>
+              ) : (
+                <g>
+                  <rect x={x - 4} y={startY - 14} width={COL_W + 8} height={totalH + 20} rx={8} fill="none" stroke={kindColor(bl.kind)} strokeWidth={1.5} strokeDasharray="4 2" />
+                  <text x={x + 2} y={startY - 3} fontSize={9.5} fontWeight={700} fill={kindColor(bl.kind)}>
+                    {`⑂ ${kindTag(bl.kind)} · ${bl.label.slice(0, 12)}`}
+                  </text>
+                  {bl.branches.map((br, bi) => {
+                    const by = startY + bi * (BOX_H + BR_GAP);
+                    const codes = br.stations.map(s => s.code).join('→');
+                    return (
+                      <g key={bi} transform={`translate(${x}, ${by})`}>
+                        <rect width={COL_W} height={BOX_H} rx={5} fill="var(--panel)" stroke={kindColor(bl.kind)} strokeWidth={1.1} />
+                        <text x={7} y={16} fontSize={10.5} fontWeight={700} fill={kindColor(bl.kind)}>{br.shareText}</text>
+                        <text x={7} y={32} fontSize={10.5} fontWeight={600} fill="var(--text)">{codes.slice(0, 18)}</text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
