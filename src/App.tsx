@@ -494,7 +494,7 @@ export function App() {
                 type="number"
                 min={0}
                 step="0.5"
-                style={{ width: 72 }}
+                style={{ width: 86 }}
                 aria-label="Fixed simulation Takt (seconds)"
                 placeholder="auto"
                 value={project.kaizen.simTaktSec ?? ''}

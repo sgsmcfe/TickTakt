@@ -4,6 +4,7 @@ import { buildDemoGigaF } from '../../data/demoGigafactory';
 import { standardGantt } from '../../engine/gantt';
 import { detectTopologySuggestions } from '../../engine/topology';
 import { autoBalanceRpw } from '../../engine/yamazumi';
+import { MODULE_HELP } from '../../data/moduleHelp';
 import { addOperation, addOperator, addStation, captureOps, opHotkeyLetter, opIndexFromKey, opMatchesLoopScope } from '../actions';
 import { StudyStore } from '../StudyStore';
 
@@ -100,5 +101,78 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
 
     const rpwMoves = autoBalanceRpw(demoF, { view: 'operator', metric: 'lrt' });
     expect(Object.keys(rpwMoves).length).toBeGreaterThan(0);
+  });
+
+  it('realignObservationsToDefaults realigns stale stationId/operatorId on observations and supports undo', () => {
+    const store = new StudyStore();
+    store.newProject('Realign Test');
+    store.commit(p => {
+      let cur = addStation(p, 'Poste 2').project;
+      cur = addOperator(cur, 'Opérateur 2').project;
+      cur = addOperation(cur, {
+        name: 'Op 1',
+        scope: 'cyclic',
+        category: 'VA',
+        defaultStationId: cur.stations[0]!.id,
+        defaultOperatorId: cur.operators[0]!.id,
+      }).project;
+      return cur;
+    });
+    const st1 = store.getSnapshot().project.stations[0]!.id;
+    const op1 = store.getSnapshot().project.operators[0]!.id;
+    const st2 = store.getSnapshot().project.stations[1]!.id;
+    const op2 = store.getSnapshot().project.operators[1]!.id;
+    const opId = store.getSnapshot().project.operations[0]!.id;
+
+    // Import observation while operation still points to ST1 / OP1
+    store.commit(p => ({
+      ...p,
+      observations: [
+        ...p.observations,
+        {
+          id: 'obs-realign-1',
+          videoId: 'live-session',
+          operationId: opId,
+          stationId: st1,
+          operatorId: op1,
+          startSec: 0,
+          endSec: 12.5,
+          batchMode: 'one_piece',
+          batchSize: 1,
+          mudaTagIds: [],
+          kaizenNote: '',
+          excluded: false,
+        },
+      ],
+    }));
+    const obsBefore = store.getSnapshot().project.observations[0]!;
+    expect(obsBefore.stationId).toBe(st1);
+
+    // Now reassign operation defaults to ST2 / OP2 and realign observations
+    store.commit(p => ({
+      ...p,
+      operations: p.operations.map(o => (o.id === opId ? { ...o, defaultStationId: st2, defaultOperatorId: op2 } : o)),
+    }));
+    const updatedCount = store.realignObservationsToDefaults();
+    expect(updatedCount).toBe(1);
+    const obsAfter = store.getSnapshot().project.observations[0]!;
+    expect(obsAfter.stationId).toBe(st2);
+    expect(obsAfter.operatorId).toBe(op2);
+
+    // Undo restores previous observation assignment
+    store.undo();
+    const obsUndone = store.getSnapshot().project.observations[0]!;
+    expect(obsUndone.stationId).toBe(st1);
+    expect(obsUndone.operatorId).toBe(op1);
+  });
+
+  it('MODULE_HELP contains zero banned internal code identifiers', () => {
+    const banned = /sameProcessAsOpId|simFallbackSec|project\.kaizen|project\.observations|stationParallel\[/;
+    for (const [key, mod] of Object.entries(MODULE_HELP)) {
+      const frText = JSON.stringify(mod.fr);
+      const enText = JSON.stringify(mod.en);
+      expect(frText, `${key}.fr contains banned internal identifier`).not.toMatch(banned);
+      expect(enText, `${key}.en contains banned internal identifier`).not.toMatch(banned);
+    }
   });
 });

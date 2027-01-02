@@ -178,7 +178,7 @@ export function OperationsSetupView() {
               type="number"
               min={0.5}
               step="0.5"
-              style={{ width: 68 }}
+              style={{ width: 86 }}
               aria-label="Target Takt time (seconds)"
               value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : project.takt.taktSeconds}
               onChange={e => {
@@ -974,8 +974,10 @@ export function OperationsSetupView() {
                         </tr>
                         {advOpen ? (
                           <tr className="op-adv-subrow" data-op-adv={op.id}>
-                            <td colSpan={12}>
-                              <OperationAdvancedFields op={op} />
+                            <td colSpan={12} style={{ padding: 0 }}>
+                              <div style={{ position: 'sticky', left: 0, maxWidth: 'min(920px, calc(100vw - 280px))', padding: '8px 12px' }}>
+                                <OperationAdvancedFields op={op} />
+                              </div>
                             </td>
                           </tr>
                         ) : null}
@@ -1074,6 +1076,30 @@ export function OperationsSetupView() {
               }} />
           </div>
           <span className="small muted">Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds.</span>
+          {(() => {
+            const unassignedOpsCount = ops.filter(o => !o.defaultStationId || (o.category !== 'MACHINE' && !o.defaultOperatorId)).length;
+            return (
+              <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                {unassignedOpsCount > 0 ? (
+                  <span className="badge warn" id="badge-matrix-unassigned">
+                    ⚠ {fr
+                      ? `${unassignedOpsCount} op(s) sans poste/opérateur — affectez-les avant import CSV ou réaffectez après`
+                      : `${unassignedOpsCount} op(s) missing station/operator — assign before CSV import or realign after`}
+                  </span>
+                ) : null}
+                {project.observations.length > 0 ? (
+                  <button
+                    type="button"
+                    id="btn-realign-obs"
+                    className="btn sm"
+                    onClick={() => store.realignObservationsToDefaults()}
+                  >
+                    {fr ? '↺ Réaffecter les prises aux postes/opérateurs actuels' : '↺ Realign takes to current station/operator defaults'}
+                  </button>
+                ) : null}
+              </div>
+            );
+          })()}
         </div>
       </Card>
 

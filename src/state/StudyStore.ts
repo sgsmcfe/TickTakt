@@ -1928,6 +1928,32 @@ export class StudyStore {
       });
     });
   }
+  realignObservationsToDefaults(): number {
+    let updated = 0;
+    const opMap = new Map(this.project.operations.map(o => [o.id, o]));
+    this.commit(p => {
+      const nextObs = p.observations.map(o => {
+        if (o.excluded) return o;
+        const op = opMap.get(o.operationId);
+        if (!op) return o;
+        const nextSt = op.defaultStationId ?? o.stationId;
+        const nextOp = op.category === 'MACHINE' ? (op.defaultOperatorId ?? '') : (op.defaultOperatorId ?? o.operatorId);
+        if (nextSt !== o.stationId || nextOp !== o.operatorId) {
+          updated++;
+          return { ...o, stationId: nextSt, operatorId: nextOp };
+        }
+        return o;
+      });
+      return updated > 0 ? touch({ ...p, observations: nextObs }) : p;
+    });
+    const fr = (this.ui.prefs.lang ?? 'en') === 'fr';
+    this.toast(
+      updated > 0
+        ? (fr ? `${updated} prise(s) réaffectée(s) aux postes/opérateurs actuels` : `Realigned ${updated} take(s) to current station/operator defaults`)
+        : (fr ? 'Toutes les prises sont déjà alignées' : 'All takes already match current defaults'),
+    );
+    return updated;
+  }
   importMatrix(data: ArrayBuffer | string, opts: { mode?: MatrixLayoutMode; label?: string } = {}): boolean {
     const parsed = parseMatrixFile(data);
     if (!parsed.rows.length) {

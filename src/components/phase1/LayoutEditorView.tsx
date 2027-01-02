@@ -406,7 +406,7 @@ export function LayoutEditorView() {
                   type="number"
                   min={0.5}
                   step="0.5"
-                  style={{ width: 64 }}
+                  style={{ width: 86 }}
                   aria-label="Target Takt time (seconds)"
                   value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : project.takt.taktSeconds}
                   onChange={e => {

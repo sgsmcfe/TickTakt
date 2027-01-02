@@ -93,17 +93,18 @@ t_walk (s) = d_m / walkingSpeedMps   (default 1.2 m/s)
 
 **Why this module?** Reliable time study requires breaking work down into measurable work elements linked to a station, nominal operator, Lean category (VA / NNVA / Muda / Machine), and occurrence frequency (Kanawaty / BTE-ILO, Introduction to Work Study, 1992).
 
-**Why this methodological choice?** Separating cyclic work, off-cycle work (every X pieces, time interval, or SMED changeover), batch mode (`batchSize`), and Basic MOST predetermined time gives every downstream engine (Variations, Yamazumi, PERT, VSM) a single source of truth.
+**Why this methodological choice?** Separating cyclic work, off-cycle work (every X pieces, time interval, or SMED changeover), batch mode, and Basic MOST predetermined time gives every downstream engine (Variations, Yamazumi, PERT, VSM) a single source of truth.
 
 **Cross-module data flow:** Feeds: Time Study (A–Z hotkeys & Auto routing), Variations & Mudas, Yamazumi, PERT, SWCT Gantt, SMED, and Mini-VSM.
 
 **How to use this module properly:**
-1. Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step), or bulk-load via Import Matrix (.csv/.xlsx).
-2. Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.
-3. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
-4. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (`sameProcessAsOpId` to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
-5. Use `⑂ Structurer le flux` to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).
-6. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click "Passer en réel" for a 1-click handover to Phase 1 (using temporary `simFallbackSec` while `n = 0`).
+1. Recommended setup order ("My first line"): create Stations and Operators first, then define Operations (or bulk-load via Import Matrix .csv/.xlsx), and finally import CSV takes before opening Yamazumi. If takes were imported before assigning stations/operators, click "↺ Reassign takes" in the Matrix Import card.
+2. Pick the operation kind before adding: Cyclic / Periodic for standard product work or SMED for changeover steps (+ Add SMED step).
+3. Assign each row its Lean Category (VA, NNVA, MUDA, MACHINE, OFFCYCLE), default Station, default Operator, and A–Z capture hotkey.
+4. Set Batch Mode accurately: 1-piece (per-unit time), Batch total ÷ B (divided by batch size B), or Periodic 1/F (executed once every F pieces).
+5. Expand Advanced to enter a Basic MOST code (used as fallback when n = 0 observations), lock Fixed Station, link PERT Predecessors, link a Twin Process (to share SOP & Welch homogeneity check without pooling samples), or override Rating/PFD.
+6. Use "⑂ Parallel Flow / Clone" to clone a branch in 1 click, configure OR routing (÷ throughput) or AND kitting (assembly synchronization), or cap closed-loop CONWIP pallets (Spearman et al., 1990).
+7. Switch to Sim mode to add virtual Kaizen operations (Sim Steps) without modifying your measured baseline catalog, or click "Promote to real" for a 1-click handover to Phase 1 (using a temporary fallback duration while n = 0).
 
 **Key formulas:**
 ```text
@@ -295,7 +296,7 @@ Lost time vs LRT = Σ_op Σ_take max(0, unitSec - LRT_op)
 3. Switch the inline Dispersion X scale (`Global`, `Capped excl. SMED` — pinned to actual max + 2% margin — or `Per row % vs LRT`) and zoom the track (100%–400%) to inspect short cyclic ops clearly.
 4. Toggle `Kaizen notes from video` between `Grouped` (default, deduplicates identical notes across takes with `×N` badge and total/avg lost time) and `Per take` (Excel export remains unchanged).
 5. Toggle Simulation mode in the top bar to preview the Simulated Muda Pareto and remaining lost time after PDCA (`muda_note`) reductions.
-6. When twin operations are linked via `sameProcessAsOpId`, inspect the **Twin-Station Homogeneity (Welch)** panel to detect inter-station drift without pooling samples (Welch, 1947) and launch `+ PDCA` on the slowest station.
+6. When twin operations are linked via a Twin Process, inspect the **Twin-Station Homogeneity (Welch)** panel to detect inter-station drift without pooling samples (Welch, 1947) and launch `+ PDCA` on the slowest station.
 7. When takes are tagged **Rework** or **Scrap**, LRT remains computed strictly on **OK** parts (Ohno, 1988); quality losses surface in **FTY %**, the Pareto chart, and **Quality Losses — Rework & Scrap** with a 1-click push to Topology / Capacity (Becker & Scholl, 2006).
 
 **Key formulas:**
@@ -418,16 +419,16 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 **Cross-module data flow:** Reads: Statistics, PERT, REBA, Variants & Kaizen moves/splits/parallel. Feeds: PDCA (balancing & ergo cards), Capacity (1→N Shojinka scenarios), and Mini-VSM.
 
 **How to use this module properly:**
-1. Select grouping (By Operator / By Station), cycle regime ("1st cycle" cold-start without masking vs "2nd+ steady" with active masking), and metric (LRT, LRT + Variation, Mean, Max).
-2. On OR-parallel lines, switch between piece-weighted load vs line Takt and local branch cycle vs stepped Takt. Multi-manned Bi-Face stations render side-by-side operator bars with CPM sync wait.
-3. Enable Simulation mode in the header (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in the Kaizen table, or run RPW Auto-Balance / Shared Baton Zones.
+1. Select grouping (By Operator / By Station), cycle regime ("1st cycle" cold-start without masking vs "2nd+ steady" with active masking), and metric (LRT, LRT + Variation, Mean, Max). A red bar or red border flags a Takt Time overrun (often caused by unassigned default stations/operators).
+2. On OR-parallel lines, switch between piece-weighted load vs line Takt and local branch cycle vs stepped Takt. Multi-manned Bi-Face stations render side-by-side operator bars with CPM sync wait: distribute their operations across 2 operators (via "⇄ Split 2 ops" in Flow Studio or drag-and-drop).
+3. Enable Simulation mode in the header (strictly isolated from measured baseline) to drag-and-drop operations, edit NVA/Muda reductions in the Kaizen table, duplicate a parallel station (`×N`, synchronized with Flow Studio), or run RPW Auto-Balance / Shared Baton Zones.
 4. Check "REBA Ergonomics" to color bars by posture risk (Hignett & McAtamney, 2000), apply 1-click presets or 9-factor fine-tuning in the Ergonomic Exposure table, and launch `+ PDCA Ergo` whenever peak REBA ≥ 8 or time-weighted REBA ≥ 6.
-5. Route periodic/logistics tasks to a Water Spider, then inspect Shojinka (1→N) staffing scenarios and Mixed-Model variants to size headcount to demand.
+5. Route periodic/logistics tasks to a Water Spider, then generate Shojinka (1→N) staffing scenarios after setting the "Min ops" floor and confirming.
 
 **Key formulas:**
 ```text
 RPW(op) = dur(op) + Σ_{s ∈ PERT_descendants(op)} dur(s)
-Parallel_station_time = dur / stationParallel[stationId]   (1..4)
+Parallel_station_time = dur / parallel_stations   (1..12)
 Machine_wait = max(0, T_machine - Σ masked_manual_i)
 LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100
 ```
@@ -488,6 +489,7 @@ EPEI (days) = (N_SKUs × SMED_after_h) / available_hours_per_day
 
 **Best practices:**
 - Time real changeovers under `1. Measure` with Focus = `SMED` so every step has clickable video evidence.
+- Benchmark: externalizing prep steps (IED→OED) plus Pit-Crew parallelism typically cuts changeovers from 540.0 s to 283.5 s (-48%), feeding directly into PDCA ROI.
 - Trigger `+ PDCA` to roll up SMED annual savings into the `3. PDCA` ROI hub.
 
 <a id="mod-spaghetti"></a>
@@ -617,14 +619,14 @@ Utilization (%) = (demandPerWeek / weeklyNet) × 100
 
 **Why this module?** Comparing competing redesign options (low-CapEx Quick-Win vs full U-Cell / CONWIP / Bi-Face topology shift) without overwriting prior experiments is essential for disciplined Kaizen trade-offs (Hopp & Spearman, 2008; Monden, 2011).
 
-**Why this methodological choice?** The Studio bundles every simulation lever (`simFlowGroups`, `simConwipPallets`, `maskedOverrides`, `reassignments`, `eliminatedOps`, `targetTimes`, virtual stations/operators, and `simTaktSec`) into named scenarios (`kaizen.simScenarios`) evaluated side by side through a single mathematical source of truth (`effectiveDuration`, `topology`, `desSimulator`, `pdca`) with live cross-engine consistency checks (`computeMathConsistency`).
+**Why this methodological choice?** The Studio bundles every simulation lever (flow topology, CONWIP loop, machine masking, reassignments, eliminations, target times, virtual stations/operators, and simulated Takt) into named scenarios evaluated side by side through a single mathematical source of truth (Yamazumi, Topology, DES Lite, and PDCA) with live cross-engine consistency checks.
 
-**Cross-module data flow:** Reads: T0 measured study + `project.kaizen.simScenarios`. Writes: strictly `project.kaizen.*` (never mutates `project.observations`).
+**Cross-module data flow:** Reads: T0 measured study and Simulation scenarios. Writes: strictly to the Simulation layer (never mutates T0 measured observations).
 
 **How to use this module properly:**
 1. Create or duplicate named scenarios (e.g. Scenario A "Quick-Win" vs Scenario B "Target 15/15") and switch in 1 click to update Yamazumi, Mini-VSM, DES, SWCT, and PDCA simultaneously.
-2. Apply 1-click Flow Presets (OR Routing, Twin PALBP Lines, AND Kitting, 1→N Disassembly Split, CONWIP Loop) directly onto your existing stations with zero manual ID wiring.
-3. Inspect the live SVG flow preview and the live "Math Consistency" badge (Little’s Law error, Yamazumi/VSM/DES alignment, zero gridlock).
+2. Guided "Y / OR / Bi-Face / CONWIP" workflow: (1) apply 1-click Flow Presets (AND Kitting, OR Routing, Twin PALBP Lines, 1→N Disassembly Split) or set `Parallel ×N` (synchronized with "Duplicate station" in Yamazumi); (2) enable "Bi-Face" on a multi-manned station and click "⇄ Split 2 ops" to balance work across 2 operators; (3) enable a CONWIP loop (W pallets) to cap WIP.
+3. Inspect the live SVG flow preview and the "Math Consistency" badge (Little’s Law error, Yamazumi/VSM/DES alignment, zero gridlock). Under CONWIP W = 14 with AND Kitting and OR branching, a Δ ~10% gap between DES throughput and analytical bottleneck is expected due to finite-buffer blocking, starvation, and synchronization.
 4. Open the side drawer via "Studio ⑂" in the Simulation banner from any view (Yamazumi, VSM, PERT) to tweak scenarios without leaving your chart.
 5. Toggle individual PDCA cards on/off to test their contribution to the active scenario ROI.
 
@@ -635,13 +637,13 @@ LBE = (∑ CT_eff / (N_op × CT_bottleneck)) × 100%
 Payback = Scenario_CapEx / (Annual_Labor_SMED_Savings / 12) months   (Hopp & Spearman, 2008)
 ```
 
-**Worked example — Comparing Scenario A (Quick-Win) vs Scenario B (Topology Redesign):**
+**Worked example — Comparing Scenario A (Quick-Win) vs Scenario B (Topology Redesign + CONWIP):**
 1. Scenario A (Quick-Win): eliminates 2 Mudas and masks 1 manual task on the bottleneck (CapEx 4 k€, bottleneck 42 s → 35 s, 1.2 mo payback).
-2. Scenario B (Target): introduces ×2 OR routing + CONWIP W = 6 loop (CapEx 28 k€, bottleneck 42 s → 24 s, Lead Time cut by 2.4×).
+2. Scenario B (Target): introduces ×2 OR routing + Bi-Face (balanced via "⇄ Split 2 ops") + CONWIP W = 14 loop (24 s analytical bottleneck, ~10% DES gap from finite buffers & synchronization).
 3. The side-by-side comparator displays Bottleneck, LBE, DES Throughput, Lead Time, WIP, CapEx, and Annual Savings for management sign-off.
 
 **Glossary:**
-- **SimScenario**: Named, reversible snapshot of all Kaizen simulation levers (topology, CONWIP, reassignments, masking, targets, Takt).
+- **Simulation Scenario**: Named, reversible snapshot of all Kaizen simulation levers (topology, CONWIP, reassignments, masking, targets, Takt).
 - **Math Consistency**: Automated cross-engine audit checking Yamazumi, Mini-VSM, and DES Lite agreement (Little’s Law, throughput delta, zero gridlock).
 
 **Model limits:**
