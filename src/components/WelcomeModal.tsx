@@ -63,10 +63,8 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         subtitle: 'Chronométrage & équilibrage Lean · 100 % local',
         tabStart: '1. Démarrer',
         tabGuide: '2. Parcours & Raccourcis',
-        newStudy: 'Nouvelle étude vidéo',
-        newStudyDesc: 'Importer une ou plusieurs vidéos et chronométrer au clavier (A–Z).',
-        live: 'Nouvelle étude — chrono sans vidéo',
-        liveDesc: 'Crée une étude vierge et lance le chrono Gemba avec Gantt temps réel.',
+        newStudy: 'Nouvelle étude vierge',
+        newStudyDesc: 'Démarrer à zéro : 1. Plan d’atelier & Postes → 2. Opérations → 3. Vidéo ou Chrono Live.',
         openFile: 'Ouvrir .json / .xlsx',
         openFileDesc: 'Reprendre une étude sauvegardée ou une matrice d’opérations.',
         demos: 'Démos industrielles',
@@ -103,10 +101,8 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         subtitle: 'Lean time study & line balancing · 100% client-side',
         tabStart: '1. Get started',
         tabGuide: '2. Workflow & Shortcuts',
-        newStudy: 'New video study',
-        newStudyDesc: 'Load one or more videos and time operations with A–Z hotkeys.',
-        live: 'New study — 0-video stopwatch',
-        liveDesc: 'Create a blank study and capture on the shop floor with live Gantt.',
+        newStudy: 'New blank study',
+        newStudyDesc: 'Start from scratch: 1. Shopfloor & Stations → 2. Operations → 3. Video or Live stopwatch.',
         openFile: 'Open .json / .xlsx',
         openFileDesc: 'Resume a saved study or import an operation matrix.',
         demos: 'Industrial demos',
@@ -215,13 +211,9 @@ export function WelcomeModal({ open, onClose }: { open: boolean; onClose: (dismi
         {tab === 'start' ? (
           <div className="col" style={{ gap: 12 }}>
             <div className="welcome-grid">
-              <button type="button" id="btn-welcome-new" className="welcome-action" onClick={() => finish(() => { void store.newProject('New Study'); })}>
-                <span className="wa-head"><Icon name="video" size={14} /> {t.newStudy}</span>
+              <button type="button" id="btn-welcome-new" className="welcome-action" onClick={() => finish(() => { void store.newProject(lang === 'fr' ? 'Nouvelle étude' : 'New Study'); })}>
+                <span className="wa-head"><Icon name="stopwatch" size={14} /> {t.newStudy}</span>
                 <span className="wa-desc">{t.newStudyDesc}</span>
-              </button>
-              <button type="button" id="btn-welcome-live" className="welcome-action" onClick={() => finish(() => { void store.newProject(lang === 'fr' ? 'Nouvelle étude (Live)' : 'New Study (Live)').then(() => store.startLiveStopwatch()); })}>
-                <span className="wa-head"><Icon name="stopwatch" size={14} /> {t.live}</span>
-                <span className="wa-desc">{t.liveDesc}</span>
               </button>
               <button type="button" id="btn-welcome-import" className="welcome-action" onClick={() => fileRef.current?.click()}>
                 <span className="wa-head"><Icon name="folder" size={14} /> {t.openFile}</span>

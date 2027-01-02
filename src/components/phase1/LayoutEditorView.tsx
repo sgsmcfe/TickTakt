@@ -3,6 +3,7 @@ import { useStudy } from '../../state/StudyContext';
 import { Card, Kpi, NumField, Seg, pageTitle } from '../common';
 import { LayoutCanvas } from '../shared/LayoutCanvas';
 import { Icon } from '../Icons';
+import { isTaktConfigured } from '../../engine/capacity';
 import { cellMeters } from '../../engine/spaghetti';
 import {
   addLocation, addOperator, addStation, deleteBlock, deleteSimBlock,
@@ -16,8 +17,11 @@ import { tr } from '../../utils/i18n';
 
 export function LayoutEditorView() {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
+  const fr = lang === 'fr';
   const L = project.layout;
   const sim = project.kaizen.active;
+  const taktOk = isTaktConfigured(project.takt);
   const [sel, setSel] = useState<string | null>(null);
   const [newStationName, setNewStationName] = useState('');
   const [newLocName, setNewLocName] = useState('');
@@ -136,56 +140,56 @@ export function LayoutEditorView() {
       });
       offset++;
     }
-    if (!toPlace.length) { store.toast('All stations and locations are already placed'); return; }
+    if (!toPlace.length) { store.toast(fr ? 'Tous les postes et emplacements sont déjà placés' : 'All stations and locations are already placed'); return; }
     store.commit(p => toPlace.reduce((acc, b) => (sim ? upsertSimBlock(acc, b) : upsertBlock(acc, b)), p));
-    store.toast(`Placed ${toPlace.length} missing block(s) on the floorplan`);
+    store.toast(fr ? `${toPlace.length} bloc(s) placé(s) sur le plan` : `Placed ${toPlace.length} missing block(s) on the floorplan`);
   };
 
   return (
     <div id="view-layout">
       {pageTitle(
-        `Shopfloor${sim ? ' (Simulation)' : ''}`,
+        fr ? `Plan d’atelier & Postes${sim ? ' (Simulation)' : ''}` : `Shopfloor${sim ? ' (Simulation)' : ''}`,
         sim
-          ? 'Simulation active — test virtual operators, stations, locations & layout changes without altering your measured floorplan'
-          : 'Configure operators, stations, racks, access sides, obstacles, and floorplan scale before timing & Spaghetti analysis',
+          ? (fr ? 'Simulation active — testez des opérateurs, postes, emplacements et modifications du plan sans altérer l’atelier mesuré' : 'Simulation active — test virtual operators, stations, locations & layout changes without altering your measured floorplan')
+          : (fr ? 'Configurez vos opérateurs, postes, emplacements, côtés d’accès, obstacles et l’échelle du plan avant le chronométrage et le diagramme Spaghetti' : 'Configure operators, stations, racks, access sides, obstacles, and floorplan scale before timing & Spaghetti analysis'),
         'layout',
       )}
       <div className="kpis">
-        <Kpi label="Floor dimensions" value={`${roomW.toFixed(1)} × ${roomH.toFixed(1)} ${unit}`} sub={`${L.gridCols} × ${L.gridRows} cells (${cm} m/cell)`} />
-        <Kpi label="Stations placed" value={`${allStations.length - unplacedStations.length} / ${allStations.length}`} tone={unplacedStations.length ? 'warn' : 'good'} sub={sim && simStations.length ? `incl. ${simStations.length} Sim` : unplacedStations.length ? `${unplacedStations.length} unplaced` : 'All mapped'} />
-        <Kpi label="Locations placed" value={`${allLocations.length - unplacedLocations.length} / ${allLocations.length}`} tone={unplacedLocations.length ? 'warn' : 'good'} sub={sim && simLocations.length ? `incl. ${simLocations.length} Sim` : unplacedLocations.length ? `${unplacedLocations.length} unplaced` : 'All mapped'} />
-        <Kpi label="Obstacles / aisles" value={obstacleCount} sub="Walls, conveyors, monuments" />
+        <Kpi label={fr ? 'Dimensions du plan' : 'Floor dimensions'} value={`${roomW.toFixed(1)} × ${roomH.toFixed(1)} ${unit}`} sub={fr ? `${L.gridCols} × ${L.gridRows} cellules (${cm} m/cellule)` : `${L.gridCols} × ${L.gridRows} cells (${cm} m/cell)`} />
+        <Kpi label={fr ? 'Postes placés' : 'Stations placed'} value={`${allStations.length - unplacedStations.length} / ${allStations.length}`} tone={unplacedStations.length ? 'warn' : 'good'} sub={sim && simStations.length ? (fr ? `dont ${simStations.length} Sim` : `incl. ${simStations.length} Sim`) : unplacedStations.length ? (fr ? `${unplacedStations.length} non placé(s)` : `${unplacedStations.length} unplaced`) : (fr ? 'Tous placés' : 'All mapped')} />
+        <Kpi label={fr ? 'Emplacements placés' : 'Locations placed'} value={`${allLocations.length - unplacedLocations.length} / ${allLocations.length}`} tone={unplacedLocations.length ? 'warn' : 'good'} sub={sim && simLocations.length ? (fr ? `dont ${simLocations.length} Sim` : `incl. ${simLocations.length} Sim`) : unplacedLocations.length ? (fr ? `${unplacedLocations.length} non placé(s)` : `${unplacedLocations.length} unplaced`) : (fr ? 'Tous placés' : 'All mapped')} />
+        <Kpi label={fr ? 'Obstacles / allées' : 'Obstacles / aisles'} value={obstacleCount} sub={fr ? 'Murs, convoyeurs, monuments' : 'Walls, conveyors, monuments'} />
       </div>
 
       <div className="shopfloor-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(315px, 375px) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
         {/* Left compact panel: Operators, Stations, Locations */}
         <div className="col" style={{ gap: 10, minWidth: 0 }}>
-          <Card title={`Operators (${allOperators.length})`} id="card-layout-operators">
+          <Card title={fr ? `Opérateurs (${allOperators.length})` : `Operators (${allOperators.length})`} id="card-layout-operators">
             <div className="col" style={{ gap: 5 }}>
               {project.operators.map(o => (
                 <div key={o.id} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <input type="color" value={o.color} disabled={sim} aria-label="Operator color" style={{ width: 22, height: 22, padding: 0, flexShrink: 0 }}
+                  <input type="color" value={o.color} disabled={sim} aria-label={fr ? 'Couleur opérateur' : 'Operator color'} style={{ width: 22, height: 22, padding: 0, flexShrink: 0 }}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, color: e.target.value } : x)) }), `oc:${o.id}`)} />
-                  <input type="text" style={{ width: 68, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={o.code} aria-label="Operator code"
+                  <input type="text" style={{ width: 68, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={o.code} aria-label={fr ? 'Code opérateur' : 'Operator code'}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, code: e.target.value } : x)) }), `ocd:${o.id}`)} />
-                  <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Operator name" value={o.name}
+                  <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label={fr ? 'Nom opérateur' : 'Operator name'} value={o.name}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, name: e.target.value } : x)) }), `on:${o.id}`)} />
-                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 72, flexShrink: 0 }} aria-label="Role"
-                    title="Line = opérateur ligne · Sup = Water Spider / support hors-cycle"
+                  <select value={o.role} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 72, flexShrink: 0 }} aria-label={fr ? 'Rôle' : 'Role'}
+                    title={fr ? 'Ligne = opérateur de ligne · Sup (WS) = Water Spider / approvisionneur hors-cycle' : 'Line = line operator · Sup (WS) = Water Spider / off-cycle support'}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, role: e.target.value as 'line' | 'support' } : x)) }))}>
-                    <option value="line">Line</option>
+                    <option value="line">{fr ? 'Ligne' : 'Line'}</option>
                     <option value="support">Sup (WS)</option>
                   </select>
-                  <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 84, flexShrink: 0 }} aria-label={`Home station for ${o.name}`}
-                    title="Home station"
+                  <select value={o.defaultStationId ?? ''} disabled={sim} style={{ fontSize: 11, padding: '2px 4px', width: 84, flexShrink: 0 }} aria-label={fr ? `Poste d’attache pour ${o.name}` : `Home station for ${o.name}`}
+                    title={fr ? 'Poste d’attache (Home)' : 'Home station'}
                     onChange={e => store.commit(p => touch({ ...p, operators: p.operators.map(x => (x.id === o.id ? { ...x, defaultStationId: e.target.value || undefined } : x)) }))}>
-                    <option value="">Home…</option>
+                    <option value="">{fr ? 'Attache…' : 'Home…'}</option>
                     {project.stations.map(st => <option key={st.id} value={st.id}>{st.code || st.name}</option>)}
                   </select>
                   {sim ? (
                     <span className="badge" style={{ fontSize: 9 }}>Base</span>
                   ) : (
-                    <button type="button" className="btn sm ghost" disabled={project.operators.length <= 1} title="Remove" onClick={() => store.commit(p => removeOperator(p, o.id))}>✕</button>
+                    <button type="button" className="btn sm ghost" title={fr ? 'Supprimer' : 'Remove'} onClick={() => store.commit(p => removeOperator(p, o.id))}>✕</button>
                   )}
                 </div>
               ))}
@@ -198,18 +202,18 @@ export function LayoutEditorView() {
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} aria-label="Sim operator name" value={o.name}
                     onChange={e => store.commit(p => updateSimOperator(p, o.id, { name: e.target.value }), `son:${o.id}`)} />
                   <span className="badge warn" style={{ fontSize: 9 }}>Sim</span>
-                  <button type="button" className="btn sm ghost" title="Remove sim operator" onClick={() => store.commit(p => removeSimOperator(p, o.id))}>✕</button>
+                  <button type="button" className="btn sm ghost" title={fr ? 'Supprimer opérateur sim' : 'Remove sim operator'} onClick={() => store.commit(p => removeSimOperator(p, o.id))}>✕</button>
                 </div>
               ))}
               <div className="row" style={{ marginTop: 3, gap: 4 }}>
-                <input type="text" id="new-operator" className="grow" style={{ minWidth: 0 }} placeholder={sim ? 'New sim operator' : 'New operator'} value={newOpName} onChange={e => setNewOpName(e.target.value)}
+                <input type="text" id="new-operator" className="grow" style={{ minWidth: 0 }} placeholder={sim ? (fr ? 'Nouvel opérateur sim' : 'New sim operator') : (fr ? 'Nouvel opérateur' : 'New operator')} value={newOpName} onChange={e => setNewOpName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && newOpName.trim()) { store.commit(p => (sim ? addSimOperator(p, newOpName).project : addOperator(p, newOpName).project)); setNewOpName(''); } }} />
-                <button type="button" className="btn sm" id="btn-add-operator" aria-label="Add operator" onClick={() => { store.commit(p => (sim ? addSimOperator(p, newOpName).project : addOperator(p, newOpName).project)); setNewOpName(''); }}>＋</button>
+                <button type="button" className="btn sm" id="btn-add-operator" aria-label={fr ? 'Ajouter un opérateur' : 'Add operator'} onClick={() => { store.commit(p => (sim ? addSimOperator(p, newOpName).project : addOperator(p, newOpName).project)); setNewOpName(''); }}>＋</button>
               </div>
             </div>
           </Card>
 
-          <Card title={`Stations (${allStations.length})`} id="card-layout-stations">
+          <Card title={fr ? `Postes (${allStations.length})` : `Stations (${allStations.length})`} id="card-layout-stations">
             <div className="col" style={{ gap: 5 }}>
               {project.stations.map(s => {
                 const shared = s.sharedOperatorIds ?? [];
@@ -238,8 +242,8 @@ export function LayoutEditorView() {
                       </button>
                       {!openOpts && effPar > 1 ? <span className="badge info mono" style={{ fontSize: 9.5 }}>×{effPar}</span> : null}
                       {!openOpts && effMode === 'multi_manned' ? <span className="badge accent" style={{ fontSize: 9.5 }}>Bi-Face</span> : null}
-                      {!openOpts && effRework > 0 ? <span className="badge warn mono" style={{ fontSize: 9.5 }}>RW {effRework}%</span> : null}
-                      {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>}
+                      {!openOpts && effRework > 0 ? <span className="badge warn mono" style={{ fontSize: 9.5 }}>{fr ? 'RET' : 'RW'} {effRework}%</span> : null}
+                      {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title={fr ? 'Supprimer' : 'Remove'} onClick={() => store.commit(p => removeStation(p, s.id))}>✕</button>}
                     </div>
                     {openOpts ? (
                       <div className="row wrap" style={{ gap: 6, paddingLeft: 2, paddingTop: 2 }} data-station-lever1={s.id}>
@@ -280,7 +284,7 @@ export function LayoutEditorView() {
                           Bi-Face
                         </button>
                         <label className="row small" style={{ gap: 3 }}>
-                          <span>{(ui.prefs.lang ?? 'en') === 'fr' ? 'Retouche %' : 'Rework %'}</span>
+                          <span>{fr ? 'Retouche %' : 'Rework %'}</span>
                           <input
                             type="number"
                             min={0}
@@ -303,7 +307,7 @@ export function LayoutEditorView() {
                     ) : null}
                     {!sim && (project.operators.length <= 4 || openOpts || shared.length >= 2) ? (
                       <div className="row wrap" style={{ gap: 3, paddingLeft: 2 }}>
-                        <span className="small faint" style={{ fontSize: 10 }} title="Shared Baton Zone: neighboring operators who can assist on this station">{shared.length >= 2 ? '⇄ Baton Zone:' : 'Baton Zone:'}</span>
+                        <span className="small faint" style={{ fontSize: 10 }} title={fr ? 'Zone de relais (Baton Zone) : opérateurs voisins pouvant s’entraider sur ce poste' : 'Shared Baton Zone: neighboring operators who can assist on this station'}>{shared.length >= 2 ? (fr ? '⇄ Zone relais :' : '⇄ Baton Zone:') : (fr ? 'Zone relais :' : 'Baton Zone:')}</span>
                         {project.operators.map(o => {
                           const on = shared.includes(o.id);
                           return (
@@ -335,30 +339,30 @@ export function LayoutEditorView() {
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} aria-label="Sim station name" value={s.name}
                     onChange={e => store.commit(p => updateSimStation(p, s.id, { name: e.target.value }), `ssn:${s.id}`)} />
                   <span className="badge warn" style={{ fontSize: 9 }}>Sim</span>
-                  <button type="button" className="btn sm ghost" title="Remove sim station" onClick={() => store.commit(p => removeSimStation(p, s.id))}>✕</button>
+                  <button type="button" className="btn sm ghost" title={fr ? 'Supprimer poste sim' : 'Remove sim station'} onClick={() => store.commit(p => removeSimStation(p, s.id))}>✕</button>
                 </div>
               ))}
               <div className="row" style={{ marginTop: 3, gap: 4 }}>
-                <input type="text" id="new-station" className="grow" style={{ minWidth: 0 }} placeholder={sim ? 'New sim station' : 'New station'} value={newStSetupName} onChange={e => setNewStSetupName(e.target.value)}
+                <input type="text" id="new-station" className="grow" style={{ minWidth: 0 }} placeholder={sim ? (fr ? 'Nouveau poste sim' : 'New sim station') : (fr ? 'Nouveau poste' : 'New station')} value={newStSetupName} onChange={e => setNewStSetupName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && newStSetupName.trim()) { store.commit(p => (sim ? addSimStation(p, newStSetupName).project : addStation(p, newStSetupName).project)); setNewStSetupName(''); } }} />
-                <button type="button" className="btn sm" id="btn-add-station" aria-label="Add station" onClick={() => { store.commit(p => (sim ? addSimStation(p, newStSetupName).project : addStation(p, newStSetupName).project)); setNewStSetupName(''); }}>＋</button>
+                <button type="button" className="btn sm" id="btn-add-station" aria-label={fr ? 'Ajouter un poste' : 'Add station'} onClick={() => { store.commit(p => (sim ? addSimStation(p, newStSetupName).project : addStation(p, newStSetupName).project)); setNewStSetupName(''); }}>＋</button>
               </div>
             </div>
           </Card>
 
-          <Card title={`Locations (${allLocations.length})`} id="card-layout-locations">
+          <Card title={fr ? `Emplacements (${allLocations.length})` : `Locations (${allLocations.length})`} id="card-layout-locations">
             <div className="col" style={{ gap: 5 }}>
               {project.locations.map(l => (
                 <div key={l.id} className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                  <input type="text" style={{ width: 58, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={l.code} aria-label="Location code"
+                  <input type="text" style={{ width: 58, padding: '2px 4px', fontSize: 11 }} className="mono" disabled={sim} value={l.code} aria-label={fr ? 'Code emplacement' : 'Location code'}
                     onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, code: e.target.value } : x)) }), `lcd:${l.id}`)} />
-                  <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label="Location name" value={l.name}
+                  <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} disabled={sim} aria-label={fr ? 'Nom emplacement' : 'Location name'} value={l.name}
                     onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, name: e.target.value } : x)) }), `ln:${l.id}`)} />
-                  <label className="check small" title="Outside process area" style={{ fontSize: 10, gap: 2, flexShrink: 0 }}>
+                  <label className="check small" title={fr ? 'Hors zone de production' : 'Outside process area'} style={{ fontSize: 10, gap: 2, flexShrink: 0 }}>
                     <input type="checkbox" disabled={sim} checked={l.isOffProcess} onChange={e => store.commit(p => touch({ ...p, locations: p.locations.map(x => (x.id === l.id ? { ...x, isOffProcess: e.target.checked } : x)) }))} />
-                    off
+                    {fr ? 'hors' : 'off'}
                   </label>
-                  {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title="Remove" onClick={() => store.commit(p => removeLocation(p, l.id))}>✕</button>}
+                  {sim ? <span className="badge" style={{ fontSize: 9 }}>Base</span> : <button type="button" className="btn sm ghost" title={fr ? 'Supprimer' : 'Remove'} onClick={() => store.commit(p => removeLocation(p, l.id))}>✕</button>}
                 </div>
               ))}
               {sim && simLocations.map(l => (
@@ -368,16 +372,16 @@ export function LayoutEditorView() {
                   <input type="text" className="grow" style={{ minWidth: 0, padding: '2px 5px', fontSize: 12 }} aria-label="Sim location name" value={l.name}
                     onChange={e => store.commit(p => updateSimLocation(p, l.id, { name: e.target.value }), `sln:${l.id}`)} />
                   <span className="badge warn" style={{ fontSize: 9 }}>Sim</span>
-                  <button type="button" className="btn sm ghost" title="Remove sim location" onClick={() => store.commit(p => removeSimLocation(p, l.id))}>✕</button>
+                  <button type="button" className="btn sm ghost" title={fr ? 'Supprimer emplacement sim' : 'Remove sim location'} onClick={() => store.commit(p => removeSimLocation(p, l.id))}>✕</button>
                 </div>
               ))}
               <div className="row" style={{ marginTop: 3, gap: 4 }}>
-                <input type="text" id="new-location" className="grow" style={{ minWidth: 0 }} placeholder={sim ? 'New sim location' : 'New location'} value={newLocSetupName} onChange={e => setNewLocSetupName(e.target.value)}
+                <input type="text" id="new-location" className="grow" style={{ minWidth: 0 }} placeholder={sim ? (fr ? 'Nouvel emplacement sim' : 'New sim location') : (fr ? 'Nouvel emplacement' : 'New location')} value={newLocSetupName} onChange={e => setNewLocSetupName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && newLocSetupName.trim()) { store.commit(p => (sim ? addSimLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project : addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project)); setNewLocSetupName(''); } }} />
-                <select value={newLocKind} style={{ fontSize: 11, maxWidth: 82 }} aria-label="Location kind" onChange={e => setNewLocKind(e.target.value as LocationKind)}>
+                <select value={newLocKind} style={{ fontSize: 11, maxWidth: 82 }} aria-label={fr ? 'Type d’emplacement' : 'Location kind'} onChange={e => setNewLocKind(e.target.value as LocationKind)}>
                   {(['rack', 'tool_board', 'buffer', 'qc', 'scrap', 'supermarket', 'printer', 'other'] as const).map(k => <option key={k} value={k}>{tr(ui.prefs.lang, `loc.${k}`)}</option>)}
                 </select>
-                <button type="button" className="btn sm" id="btn-add-location" aria-label="Add location" onClick={() => { store.commit(p => (sim ? addSimLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project : addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project)); setNewLocSetupName(''); }}>＋</button>
+                <button type="button" className="btn sm" id="btn-add-location" aria-label={fr ? 'Ajouter un emplacement' : 'Add location'} onClick={() => { store.commit(p => (sim ? addSimLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project : addLocation(p, newLocSetupName, newLocKind, newLocKind === 'supermarket').project)); setNewLocSetupName(''); }}>＋</button>
               </div>
             </div>
           </Card>
@@ -385,46 +389,50 @@ export function LayoutEditorView() {
 
         {/* Right column: Interactive Floorplan */}
         <Card
-          title={sim ? 'Floorplan (Simulation — baseline ghosted)' : 'Floorplan Palette & Grid Calibration'}
+          title={sim ? (fr ? 'Plan d’atelier (Simulation — base en filigrane)' : 'Floorplan (Simulation — baseline ghosted)') : (fr ? 'Palette du plan & Calibration de la grille' : 'Floorplan Palette & Grid Calibration')}
           id="layout-editor"
           actions={
             <div className="row wrap" style={{ gap: 6 }}>
               {sim && hasSimDiff ? (
                 <button type="button" className="btn sm danger" id="btn-layout-reset-sim" onClick={() => { store.commit(resetSimLayout); setSel(null); }}>
-                  <Icon name="flask" size={12} /> Reset layout sim
+                  <Icon name="flask" size={12} /> {fr ? 'Réinitialiser plan sim' : 'Reset layout sim'}
                 </button>
               ) : null}
               {unplacedStations.length + unplacedLocations.length > 0 ? (
                 <button type="button" className="btn sm" id="btn-layout-auto" onClick={autoArrangeMissing}>
-                  ⚡ Place missing ({unplacedStations.length + unplacedLocations.length})
+                  ⚡ {fr ? 'Placer les manquants' : 'Place missing'} ({unplacedStations.length + unplacedLocations.length})
                 </button>
               ) : null}
               <label className="row small" style={{ gap: 4, whiteSpace: 'nowrap' }}>
-                <span>Takt (s)</span>
+                <span style={!sim && !taktOk ? { color: 'var(--warn)', fontWeight: 700 } : undefined}>Takt (s)</span>
                 <input
                   id="in-p1-takt-layout"
                   type="number"
                   min={0.5}
                   step="0.5"
-                  style={{ width: 86 }}
-                  aria-label="Target Takt time (seconds)"
-                  value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : project.takt.taktSeconds}
+                  placeholder={fr ? 'À saisir' : 'Required'}
+                  style={{
+                    width: 86,
+                    ...(!sim && !taktOk ? { borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)' } : {}),
+                  }}
+                  aria-label={fr ? 'Temps Takt cible (secondes)' : 'Target Takt time (seconds)'}
+                  value={sim ? (project.kaizen.simTaktSec ?? project.takt.taktSeconds) : (taktOk ? project.takt.taktSeconds : '')}
                   onChange={e => {
                     const n = Number(e.target.value);
                     if (!Number.isFinite(n) || n <= 0) return;
                     if (sim) {
                       store.commit(p => ({ ...p, kaizen: { ...p.kaizen, simTaktSec: n } }), 'p1:simtakt');
                     } else {
-                      store.commit(p => ({ ...p, takt: { ...p.takt, mode: 'direct', taktSeconds: n } }), 'p1:takt');
+                      store.commit(p => ({ ...p, takt: { ...p.takt, mode: 'direct', taktSeconds: n, configured: true } }), 'p1:takt');
                     }
                   }}
                 />
               </label>
               <button type="button" className="btn sm" id="btn-layout-open-ops" onClick={() => store.setView('ops_setup')}>
-                Operations &amp; Steps →
+                {fr ? 'Opérations & Gamme →' : 'Operations & Steps →'}
               </button>
               <button type="button" className="btn sm primary" id="btn-layout-open-spaghetti" onClick={() => store.setView('spaghetti')}>
-                Spaghetti Diagram →
+                {fr ? 'Diagramme Spaghetti →' : 'Spaghetti Diagram →'}
               </button>
             </div>
           }
@@ -441,12 +449,14 @@ export function LayoutEditorView() {
               }
               return overlaps > 0 ? (
                 <div className="badge warn" id="layout-overlap-warn" style={{ alignSelf: 'flex-start' }}>
-                  ⚠ {overlaps} overlapping block pair{overlaps > 1 ? 's' : ''} — drag blocks apart for clean A* aisles
+                  ⚠ {fr
+                    ? `${overlaps} paire(s) de blocs se chevauchent — écartez-les pour dégager les allées A*`
+                    : `${overlaps} overlapping block pair${overlaps > 1 ? 's' : ''} — drag blocks apart for clean A* aisles`}
                 </div>
               ) : null;
             })()}
             <div className="row wrap" style={{ gap: 4 }}>
-              <span className="small muted"><b>Place:</b></span>
+              <span className="small muted"><b>{fr ? 'Placer :' : 'Place:'}</b></span>
               {unplacedStations.map(s => (
                 <button key={s.id} type="button" className="btn sm" data-place-station={s.id} onClick={() => addBlock('station', s.id, s.name, s.color)}>
                   ＋ {s.code || s.name}
@@ -457,30 +467,30 @@ export function LayoutEditorView() {
                   ＋ {l.code || l.name}
                 </button>
               ))}
-              <button type="button" className="btn sm" id="btn-add-obstacle" onClick={() => addBlock('obstacle')}>＋ Obstacle</button>
+              <button type="button" className="btn sm" id="btn-add-obstacle" onClick={() => addBlock('obstacle')}>＋ {fr ? 'Obstacle' : 'Obstacle'}</button>
             </div>
 
             <div className="row wrap" style={{ background: 'var(--panel-2)', padding: 6, borderRadius: 6, gap: 6 }}>
-              <input type="text" id="in-layout-new-station" placeholder={sim ? 'Sim station…' : 'New station…'} value={newStationName}
+              <input type="text" id="in-layout-new-station" placeholder={sim ? (fr ? 'Poste sim…' : 'Sim station…') : (fr ? 'Nouveau poste…' : 'New station…')} value={newStationName}
                 onChange={e => setNewStationName(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') quickStation(); }} style={{ width: 120 }} />
-              <button type="button" className="btn sm" id="btn-layout-add-station" onClick={quickStation}>＋ Place St</button>
-              <input type="text" id="in-layout-new-loc" placeholder={sim ? 'Sim rack…' : 'New rack…'} value={newLocName}
+              <button type="button" className="btn sm" id="btn-layout-add-station" onClick={quickStation}>{fr ? '＋ Placer poste' : '＋ Place St'}</button>
+              <input type="text" id="in-layout-new-loc" placeholder={sim ? (fr ? 'Rack sim…' : 'Sim rack…') : (fr ? 'Nouveau rack…' : 'New rack…')} value={newLocName}
                 onChange={e => setNewLocName(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') quickLocation(); }} style={{ width: 115 }} />
-              <button type="button" className="btn sm" id="btn-layout-add-location" onClick={quickLocation}>＋ Place Loc</button>
+              <button type="button" className="btn sm" id="btn-layout-add-location" onClick={quickLocation}>{fr ? '＋ Placer empl.' : '＋ Place Loc'}</button>
               <span className="spacer" />
               {!sim ? (
                 <>
-                  <Seg label="Grid unit" value={L.unitSystem}
+                  <Seg label={fr ? 'Unité grille' : 'Grid unit'} value={L.unitSystem}
                     onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, unitSystem: v } }))}
                     options={[{ v: 'metric_25cm', l: '25 cm' }, { v: 'imperial_1ft', l: '1 ft' }]} />
-                  <NumField id="in-grid-cols" label="Cols" int min={10} max={300} value={L.gridCols}
+                  <NumField id="in-grid-cols" label={fr ? 'Cols' : 'Cols'} int min={10} max={300} value={L.gridCols}
                     onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, gridCols: v } }), 'cols')} width={58} />
-                  <NumField id="in-grid-rows" label="Rows" int min={10} max={300} value={L.gridRows}
+                  <NumField id="in-grid-rows" label={fr ? 'Lignes' : 'Rows'} int min={10} max={300} value={L.gridRows}
                     onChange={v => store.commit(p => touch({ ...p, layout: { ...p.layout, gridRows: v } }), 'rows')} width={58} />
-                  <label className="btn sm" title="Upload floorplan image">
-                    🖼 Plan
+                  <label className="btn sm" title={fr ? 'Importer un plan d’atelier (image)' : 'Upload floorplan image'}>
+                    🖼 {fr ? 'Plan' : 'Plan'}
                     <input type="file" accept="image/*" hidden onChange={e => {
                       const f = e.target.files?.[0]; if (!f) return;
                       const r = new FileReader();
@@ -490,49 +500,49 @@ export function LayoutEditorView() {
                   </label>
                   {L.backgroundImage ? (
                     <>
-                      <label className="field">Opacity
+                      <label className="field">{fr ? 'Opacité' : 'Opacity'}
                         <input type="range" min={0.05} max={1} step={0.05} value={L.backgroundImage.opacity}
                           onChange={e => store.commit(p => touch({ ...p, layout: { ...p.layout, backgroundImage: { ...p.layout.backgroundImage!, opacity: Number(e.target.value) } } }), 'bgop')} />
                       </label>
-                      <button type="button" className="btn sm ghost" onClick={() => store.commit(p => touch({ ...p, layout: { ...p.layout, backgroundImage: undefined } }))}>Remove</button>
+                      <button type="button" className="btn sm ghost" onClick={() => store.commit(p => touch({ ...p, layout: { ...p.layout, backgroundImage: undefined } }))}>{fr ? 'Retirer' : 'Remove'}</button>
                     </>
                   ) : null}
                 </>
               ) : (
-                <span className="badge warn">Editing Simulation blocks</span>
+                <span className="badge warn">{fr ? 'Édition des blocs Simulation' : 'Editing Simulation blocks'}</span>
               )}
             </div>
 
             {selected ? (
               <div className="row wrap" id="block-props" style={{ background: 'var(--accent-soft)', padding: 6, borderRadius: 6, border: '1px solid var(--accent)', gap: 6 }}>
-                <b className="small">Selected:</b>
-                <input type="text" value={selected.label} aria-label="Block label"
+                <b className="small">{fr ? 'Sélection :' : 'Selected:'}</b>
+                <input type="text" value={selected.label} aria-label={fr ? 'Libellé du bloc' : 'Block label'}
                   onChange={e => commitBlock({ ...selected, label: e.target.value }, `bl:${selected.id}`)} />
                 <NumField label="X" int min={0} max={L.gridCols - 1} width={52} value={selected.x}
                   onChange={v => commitBlock({ ...selected, x: v }, `bx:${selected.id}`)} />
                 <NumField label="Y" int min={0} max={L.gridRows - 1} width={52} value={selected.y}
                   onChange={v => commitBlock({ ...selected, y: v }, `by:${selected.id}`)} />
-                <NumField label="W" int min={1} max={100} width={52} value={selected.width}
+                <NumField label={fr ? 'L' : 'W'} int min={1} max={100} width={52} value={selected.width}
                   onChange={v => commitBlock({ ...selected, width: v }, `bw:${selected.id}`)} />
                 <NumField label="H" int min={1} max={100} width={52} value={selected.height}
                   onChange={v => commitBlock({ ...selected, height: v }, `bh:${selected.id}`)} />
                 {selected.type !== 'obstacle' ? (
-                  <label className="field">Access
-                    <select id="sel-block-access" aria-label="Access side" value={selected.accessSide}
+                  <label className="field">{fr ? 'Accès' : 'Access'}
+                    <select id="sel-block-access" aria-label={fr ? 'Côté d’accès' : 'Access side'} value={selected.accessSide}
                       onChange={e => commitBlock({ ...selected, accessSide: e.target.value as AccessSide })}>
                       {(['top', 'bottom', 'left', 'right', 'center'] as const).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </label>
                 ) : null}
                 {selected.type === 'location' ? (
-                  <NumField id="in-block-capacity" label="Cap (pcs)" ariaLabel="Buffer capacity (pieces)" int min={0} max={9999} width={58} value={selected.capacity ?? 0}
+                  <NumField id="in-block-capacity" label={fr ? 'Cap. (pcs)' : 'Cap (pcs)'} ariaLabel={fr ? 'Capacité tampon (pièces)' : 'Buffer capacity (pieces)'} int min={0} max={9999} width={58} value={selected.capacity ?? 0}
                     onChange={v => commitBlock({ ...selected, capacity: v > 0 ? v : undefined }, `bc:${selected.id}`)} />
                 ) : null}
                 <button type="button" className="btn sm danger" id="btn-delete-block"
-                  onClick={() => { store.commit(p => (sim ? deleteSimBlock(p, selected.id) : deleteBlock(p, selected.id))); setSel(null); }}>Delete</button>
+                  onClick={() => { store.commit(p => (sim ? deleteSimBlock(p, selected.id) : deleteBlock(p, selected.id))); setSel(null); }}>{fr ? 'Supprimer' : 'Delete'}</button>
               </div>
             ) : (
-              <div className="small muted">Drag any block to move, drag bottom-right handle to resize, or click to set its access side.</div>
+              <div className="small muted">{fr ? 'Glissez un bloc pour le déplacer, utilisez la poignée en bas à droite pour le redimensionner, ou cliquez pour régler son côté d’accès.' : 'Drag any block to move, drag bottom-right handle to resize, or click to set its access side.'}</div>
             )}
 
             <LayoutCanvas editable={true} simMode={sim} selectedId={sel} onSelect={setSel} svgId="chart-layout" frameName="shopfloor-layout" />

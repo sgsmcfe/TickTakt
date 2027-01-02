@@ -174,9 +174,9 @@ describe('pathological edge cases', () => {
     const d = buildDemoProject(); const many = Array.from({ length: 6 }, (_, k) => d.observations.map(o => ({ ...o, id: `${o.id}-${k}`, startSec: o.startSec + k * 600, endSec: o.endSec + k * 600 }))).flat();
     expect(many.length).toBeGreaterThan(500); const t0 = performance.now(); finite({ ...d, observations: many }); expect(performance.now() - t0).toBeLessThan(5000);
   });
-  it('takt 0, OEE 0 / 150, zero shift, huge demand', () => {
+  it('takt 0 / configured=false, OEE 0 / 150, zero shift, huge demand', () => {
     const d = buildDemoProject();
-    for (const t of [{ taktSeconds: 0 }, { oeePct: 0 }, { oeePct: 150 }, { plannedBreaksMin: 480 }, { customerDemand: 1e12, mode: 'calculated' as const }, { shiftGrossMin: 0 }]) finite({ ...d, takt: { ...d.takt, ...t } });
+    for (const t of [{ taktSeconds: 0, configured: false }, { taktSeconds: 0 }, { oeePct: 0 }, { oeePct: 150 }, { plannedBreaksMin: 480 }, { customerDemand: 1e12, mode: 'calculated' as const }, { shiftGrossMin: 0 }]) finite({ ...d, takt: { ...d.takt, ...t } });
   });
   it('5 operators overlapping at the exact same millisecond; one operator overlapping itself', () => {
     const d = buildDemoProject(); const ops = d.operators.concat([4, 5].map(i => ({ id: `x${i}`, name: '', code: '', color: '', role: 'line' as const })));

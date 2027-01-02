@@ -54,6 +54,11 @@ export function computeTakt(t: TaktConfig): TaktResult {
   return { taktSec: takt, targetCycleSec: takt * clamp(safe(t.targetCyclePct, 100), 0, 100) / 100, valid, netShiftSec: net, demandPerShift: dps };
 }
 
+export function isTaktConfigured(t: TaktConfig): boolean {
+  if (t.configured === false) return false;
+  return computeTakt(t).valid;
+}
+
 export interface RegimeCapacity {
   regime: ShiftRegime;
   perHourTheo: number; perHourNet: number;

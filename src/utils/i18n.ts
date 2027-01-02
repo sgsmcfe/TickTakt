@@ -193,7 +193,7 @@ const DICT = {
     'p1.ctx.layoutTitle': 'Dispositions (glisser ⋮⋮ entre panneaux)',
     'p1.ctx.showFeed': '◨ Afficher panneau Prises',
     'p1.ctx.hideFeed': '◨ Masquer panneau Prises',
-    'p1.cap.single': 'Single',
+    'p1.cap.single': 'Unique',
     'p1.cap.parallel': 'Parallèle',
     'p1.cap.chainOn': 'Chaîne',
     'p1.cap.chainOff': 'Chaîne',

@@ -4,7 +4,7 @@ import { analyze, validObservation, rawDuration, unitTime, manualStandardFactor,
 import { computeYamazumi, evaluateScenario } from '../engine/yamazumi';
 import { computeSpaghetti } from '../engine/spaghetti';
 import { computeVsm } from '../engine/vsm';
-import { computeCapacity, computeTakt, netShiftSec } from '../engine/capacity';
+import { computeCapacity, computeTakt, isTaktConfigured, netShiftSec } from '../engine/capacity';
 import { computePert } from '../engine/pert';
 import { computeSmed } from '../engine/smed';
 import { evaluatePdcaPortfolio } from '../engine/pdca';
@@ -69,13 +69,13 @@ export function buildStudyWorkbook(project: Project): XLSX.WorkBook {
     ['Active mode', sim ? 'Kaizen Simulation' : 'Measured'],
     ['Methodology', `${meth.referenceBasis.toUpperCase()} · Rating ${meth.performanceRatingPct}% · PFD +${meth.pfdAllowancePct}% (×${round(manualStandardFactor(meth), 3)})`], [],
     ['KPI', 'Value'],
-    ['Takt time (s)', r(takt.taktSec)],
+    ['Takt time (s)', isTaktConfigured(project.takt) ? r(takt.taktSec) : 'N/A'],
     ['Bottleneck — Measured (s)', r(yamOp.kpis.bottleneckSec)],
     ['Bottleneck — Future Simulation (s)', r(yamFut.kpis.bottleneckSec)],
     ['Sum of loads (s)', r((sim ? yamFut : yamOp).kpis.sumLoad)],
-    ['Line balance efficiency (%)', r((sim ? yamFut : yamOp).kpis.lbePct)],
-    ['Theoretical headcount', r((sim ? yamFut : yamOp).kpis.headcountRaw)],
-    ['Headcount (rounded up)', (sim ? yamFut : yamOp).kpis.headcount],
+    ['Line balance efficiency (%)', isTaktConfigured(project.takt) ? r((sim ? yamFut : yamOp).kpis.lbePct) : 'N/A'],
+    ['Theoretical headcount', isTaktConfigured(project.takt) ? r((sim ? yamFut : yamOp).kpis.headcountRaw) : 'N/A'],
+    ['Headcount (rounded up)', isTaktConfigured(project.takt) ? (sim ? yamFut : yamOp).kpis.headcount : 'N/A'],
     ['VA share (%)', r((sim ? yamFut : yamOp).kpis.vaPct)],
     ['Off-cycle share (%)', r((sim ? yamFut : yamOp).kpis.offCyclePct)],
     ['Total lost time vs LRT (s)', r(a.totalLostSec)], ['Unexplained lost time (s)', r(a.unexplainedLostSec)],

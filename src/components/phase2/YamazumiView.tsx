@@ -12,7 +12,7 @@ import {
 } from '../../engine/yamazumi';
 import { computeReba, computeYamazumiErgo } from '../../engine/ergonomics';
 import { checkPrecedenceViolations } from '../../engine/pert';
-import { computeTakt } from '../../engine/capacity';
+import { computeTakt, isTaktConfigured } from '../../engine/capacity';
 import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps, updateOperation } from '../../state/actions';
@@ -66,8 +66,16 @@ export function YamazumiView() {
   }, [colorByErgo, project.operations]);
   const ergoExposure = useMemo(() => computeYamazumiErgo(project, shown), [project, shown]);
   const takt = computeTakt(project.takt);
-  const effectiveTakt = shown.kpis.taktSec > 0 ? shown.kpis.taktSec : (activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec);
+  const taktOk = isTaktConfigured(project.takt) || (activeScenario !== undefined && activeScenario.taktSeconds > 0);
+  const [quickTakt, setQuickTakt] = useState('');
+  const effectiveTakt = taktOk ? (shown.kpis.taktSec > 0 ? shown.kpis.taktSec : (activeScenario && activeScenario.taktSeconds > 0 ? activeScenario.taktSeconds : takt.taktSec)) : 0;
   const effectiveTarget = effectiveTakt * (project.takt.targetCyclePct / 100);
+  const applyQuickTakt = () => {
+    const n = Number(quickTakt);
+    if (!Number.isFinite(n) || n <= 0) return;
+    store.commit(p => ({ ...p, takt: { ...p.takt, mode: 'direct', taktSeconds: n, configured: true } }), 'yam:takt');
+    setQuickTakt('');
+  };
 
   const opName = (id: string) => project.operations.find(o => o.id === id)?.name ?? id;
   const setK = (fn: (kz: KaizenState) => KaizenState) => store.commit(p => ({ ...p, kaizen: fn(p.kaizen) }));
@@ -179,6 +187,33 @@ export function YamazumiView() {
         fr ? 'Charge empilée par opérateur ou poste face au Takt — simulation isolée, scénarios Shojinka & PDCA' : 'Stacked work content per operator or station versus takt — with Kaizen future-state simulation, flexible staffing scenarios & PDCA',
         'yamazumi',
       )}
+      {!taktOk ? (
+        <div className="card" id="banner-yamazumi-takt-unset" style={{ borderColor: 'var(--warn)', background: 'rgba(245, 158, 11, 0.12)', marginBottom: 12 }}>
+          <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12, gap: 8 }}>
+            <b className="row" style={{ color: 'var(--warn)', gap: 5 }}>
+              <Icon name="alert" size={14} /> {fr ? 'Takt non défini — la ligne Takt est masquée tant que la cadence cible n’est pas saisie' : 'Takt time not set — Takt line is hidden until a target pace is entered'}
+            </b>
+            <span className="spacer" />
+            <label className="row small" style={{ gap: 6 }}>
+              <span>{fr ? 'Définir Takt (s)' : 'Set Takt (s)'}</span>
+              <input
+                id="in-yamazumi-quick-takt"
+                type="number"
+                min={0.5}
+                step="0.5"
+                placeholder="25"
+                style={{ width: 80 }}
+                value={quickTakt}
+                onChange={e => setQuickTakt(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') applyQuickTakt(); }}
+              />
+              <button type="button" className="btn sm primary" id="btn-yamazumi-quick-takt" onClick={applyQuickTakt}>
+                {fr ? 'Appliquer' : 'Apply'}
+              </button>
+            </label>
+          </div>
+        </div>
+      ) : null}
       <div className="row wrap" style={{ marginBottom: 12 }}>
         <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
         <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle' }, { v: 'steady', l: '2nd+ steady' }]} />

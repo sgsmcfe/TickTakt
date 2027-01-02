@@ -149,7 +149,7 @@ export const defaultPrefs = (): Prefs => ({
   panePositions: defaultPanePositions(),
   unit: 'sec',
   autoBackupMin: 0,
-  lang: 'en',
+  lang: typeof navigator !== 'undefined' && /^fr\b/i.test(navigator.language ?? '') ? 'fr' : 'en',
   welcomeDismissed: false,
   brightnessPct: 100,
   density: 'standard',
