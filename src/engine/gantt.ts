@@ -99,11 +99,12 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
   const operatorIdSet = new Set(project.operators.map(o => o.id));
   const stationIdSet = new Set(project.stations.map(s => s.id));
 
+  const effTopo = resolveEffectiveTopology(project, future, analysis);
   const labelFor = (key: string) => {
     const base = key === UNASSIGNED ? 'Unassigned' : key === OFF_STATION ? 'Off-Station / Line Support'
       : group === 'operator' ? project.operators.find(o => o.id === key)?.name ?? k?.virtualBars.find(v => v.id === key)?.name ?? key
       : project.stations.find(s => s.id === key)?.name ?? k?.virtualBars.find(v => v.id === key)?.name ?? key;
-    const par = group === 'station' && k ? Math.max(1, Math.floor(k.stationParallel?.[key] ?? 1)) : 1;
+    const par = group === 'station' ? Math.max(1, Math.floor(effTopo.stationParallel[key] ?? 1)) : 1;
     const sharedTag = group === 'station' && sharedStationIds.has(key) ? ' ⇄' : '';
     return `${base}${sharedTag}${par > 1 ? ` (×${par})` : ''}`;
   };
@@ -121,8 +122,6 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
   const decoupledEdges: { fromOpId: string; toOpId: string; bufferName: string }[] = [];
   const seenDecoupled = new Set<string>();
   let totalWaitSec = 0;
-
-  const effTopo = resolveEffectiveTopology(project, future, analysis);
   const variants = project.variants ?? [];
   const hasVariants = variants.length > 0;
   const variantMult = (opId: string): number => (hasVariants ? effectiveVariantMult(project, opId, 'weighted') : 1);
@@ -402,7 +401,7 @@ export function standardGantt(project: Project, group: 'operator' | 'station', a
     const key = laneKeyForOp(op);
     const lane = get(key);
     const stId = primaryStation(project, op);
-    const par = k && stId ? Math.max(1, Math.floor(k.stationParallel?.[stId] ?? 1)) : 1;
+    const par = stId ? Math.max(1, Math.floor(effTopo.stationParallel[stId] ?? 1)) : 1;
     const offDur = (future ? computeOpKaizen(project, op, 'lrt', analysis, true).afterSec : standardizeManualSec(analysis.offCycle[op.id]?.unitSec ?? 0, op.category, project.methodology, op)) * variantMult(op.id);
     lane.offCycleSec += offDur / par;
   }

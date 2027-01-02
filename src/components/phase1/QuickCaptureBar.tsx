@@ -241,24 +241,11 @@ export function QuickJumpPalette() {
 
   useEffect(() => { inputRef.current?.focus(); }, []);
 
-  const visibleLetterMap = useMemo(() => {
-    const visible = captureOps(
-      project,
-      ui.captureScope,
-      ui.activeOperatorId,
-      ui.filterByOperator && !!ui.activeOperatorId,
-      ui.activeStationId,
-      ui.filterByStation && !!ui.activeStationId,
-      {
-        operatorIds: ui.filterOperatorIds,
-        stationIds: ui.filterStationIds,
-        categories: ui.filterCategories,
-        states: ui.filterStates,
-        groupByStation: ui.tlGroupByStation,
-      },
-    );
-    return new Map(visible.map((o, i) => [o.id, opHotkeyLetter(i)]));
-  }, [project, ui.captureScope, ui.activeOperatorId, ui.filterByOperator, ui.activeStationId, ui.filterByStation, ui.filterOperatorIds, ui.filterStationIds, ui.filterCategories, ui.filterStates, ui.tlGroupByStation]);
+  const hotkeyPool = store.hotkeyOps();
+  const visibleLetterMap = useMemo(
+    () => new Map(hotkeyPool.map((o, i) => [o.id, opHotkeyLetter(i)])),
+    [hotkeyPool],
+  );
 
   const ops = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -316,7 +303,7 @@ export function QuickJumpPalette() {
                 <span className="dot" style={{ background: CAT_COLOR[op.scope === 'off_cycle' ? 'OFFCYCLE' : op.category] }} />
                 <span className="mono small faint">{op.code}</span>
                 <span className="grow" style={{ textAlign: 'left' }}>{op.name}</span>
-                {op.inheritedFromPhase ? <span className="badge info" data-inherited-phase={op.inheritedFromPhase}>Hérité {op.inheritedFromPhase}</span> : null}
+                {op.inheritedFromPhase ? <span className="badge info" data-inherited-phase={op.inheritedFromPhase}>{(ui.prefs.lang ?? 'en') === 'fr' ? `Hérité ${op.inheritedFromPhase}` : `Inherited ${op.inheritedFromPhase}`}</span> : null}
                 {rec ? <span className="badge bad">REC</span> : null}
                 {isSmed ? <span className="badge nnva">SMED</span> : op.scope === 'off_cycle' ? <span className="badge">OFF</span> : null}
                 {st ? <span className="badge">{st.code}</span> : null}
