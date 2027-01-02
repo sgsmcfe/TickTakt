@@ -444,6 +444,7 @@ const LapCard = memo(function LapCard({
         o={o}
         mudaTags={mudaTags}
         declaredPresets={declaredPresets}
+        opCategory={op?.category}
         deltaSec={deltaSec}
         expanded={isExpanded && !obsPopupOpen}
         inlineActive={inlineActive}

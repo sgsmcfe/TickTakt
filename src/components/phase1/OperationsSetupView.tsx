@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import {
   addMudaTag, addOperation, addSimStep, addStation, convertOperationKind, defaultFrequency, deleteOperation, deleteSimStep,
@@ -60,7 +60,10 @@ export function OperationsSetupView() {
   const [csv, setCsv] = useState('');
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
-  const [expandedAdv, setExpandedAdv] = useState<Record<string, boolean>>({});
+  const [drawerOpId, setDrawerOpId] = useState<string | null>(null);
+  const [manualDur, setManualDur] = useState('');
+  const [keepChained, setKeepChained] = useState(true);
+  const manualDurRef = useRef<HTMLInputElement>(null);
   const [filters, setFilters] = useState<ColumnFilters>(EMPTY_FILTERS);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -150,7 +153,14 @@ export function OperationsSetupView() {
     setName('');
   };
 
-  const toggleAdv = (id: string) => setExpandedAdv(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleAdv = (id: string) => setDrawerOpId(cur => (cur === id ? null : id));
+  const drawerOp = useMemo(() => (drawerOpId ? ops.find(o => o.id === drawerOpId) ?? null : null), [drawerOpId, ops]);
+  useEffect(() => {
+    if (!drawerOp) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpId(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOp]);
 
   const hasAdvancedData = (op: Operation) =>
     !!(op.defaultBatchSize > 1 || op.manualLrtOverrideSec !== undefined
@@ -602,231 +612,220 @@ export function OperationsSetupView() {
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small muted">
                 {fr
-                  ? <>Glissez <span className="mono">⋮⋮</span> pour réordonner — les codes auto (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) suivent automatiquement. Lot &amp; LRT sont dans <b>+ Avancé</b>.</>
-                  : <>Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Advanced</b>.</>}
+                  ? <>Glissez <span className="mono">⋮⋮</span> pour réordonner — codes auto (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>). Cliquez sur une ligne ou <b>✎</b> pour ouvrir le panneau détaillé (Lot, Masqué, Saisie manuelle, PERT, MOST).</>
+                  : <>Drag <span className="mono">⋮⋮</span> to reorder — auto codes (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>). Click a badge or <b>✎</b> to open the detail drawer (Batch, Masked, Manual duration, PERT, MOST).</>}
               </span>
             </div>
 
-            <div className="tablewrap ops-table-wrap">
-              <table className="t" id="ops-inline-table" data-sticky-cols="3" style={{ minWidth: 1120 }}>
-                <thead>
-                  <tr>
-                    <th style={{ width: 34 }} aria-label={fr ? 'Réordonner' : 'Reorder'}>⋮⋮</th>
-                    <th style={{ width: 72 }}>Code</th>
-                    <th style={{ minWidth: 245 }}>{fr ? 'Désignation' : 'Designation'}</th>
-                    <th style={{ minWidth: 78, width: 88 }}>Type</th>
-                    <th style={{ minWidth: 88, width: 94 }}>{fr ? 'Cat / SMED' : 'Cat / SMED'}</th>
-                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Poste' : 'Station'}</th>
-                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Opérateur' : 'Operator'}</th>
-                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Emplacement' : 'Location'}</th>
-                    <th style={{ minWidth: 108, width: 118 }}>{fr ? 'Lot' : 'Batch'}</th>
-                    <th style={{ width: 145 }}>{fr ? 'Masqué' : 'Masked'}</th>
-                    <th style={{ width: 64 }}>{fr ? 'Obs.' : 'Pcs'}</th>
-                    <th style={{ width: 140 }}>Actions</th>
-                  </tr>
-                  <tr className="ops-filter-row">
-                    <th>
-                      {hasActiveFilters ? (
-                        <button type="button" className="btn sm ghost" title={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} aria-label={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} onClick={() => setFilters(EMPTY_FILTERS)}>✕</button>
-                      ) : null}
-                    </th>
-                    <th>
-                      <input type="text" aria-label={fr ? 'Filtrer par code' : 'Filter by code'} data-op-filter="code" placeholder="Code…" value={filters.code} onChange={e => setFilter('code', e.target.value)} />
-                    </th>
-                    <th>
-                      <input type="text" aria-label={fr ? 'Filtrer par désignation' : 'Filter by designation'} data-op-filter="name" placeholder={fr ? 'Filtrer nom…' : 'Filter name…'} value={filters.name} onChange={e => setFilter('name', e.target.value)} />
-                    </th>
-                    <th>
-                      <select aria-label="Filter by type" data-op-filter="kind" value={filters.kind} onChange={e => setFilter('kind', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="cyclic">CYC</option>
-                        <option value="off_cycle">OFF</option>
-                        <option value="smed">SMED</option>
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by category or SMED" data-op-filter="catOrSmed" value={filters.catOrSmed} onChange={e => setFilter('catOrSmed', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="VA">VA</option>
-                        <option value="NNVA">NNVA</option>
-                        <option value="MUDA">MUDA</option>
-                        <option value="MACHINE">MACH</option>
-                        <option value="internal">IED</option>
-                        <option value="external">OED</option>
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by station" data-op-filter="stationId" value={filters.stationId} onChange={e => setFilter('stationId', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="__none__">—</option>
-                        {project.stations.map(s => <option key={s.id} value={s.id}>{s.code || s.name}</option>)}
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by operator" data-op-filter="operatorId" value={filters.operatorId} onChange={e => setFilter('operatorId', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="__none__">—</option>
-                        {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by location" data-op-filter="locationId" value={filters.locationId} onChange={e => setFilter('locationId', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="__none__">—</option>
-                        {project.locations.map(l => <option key={l.id} value={l.id}>{l.code || l.name}</option>)}
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by batch mode" data-op-filter="batchMode" value={filters.batchMode} onChange={e => setFilter('batchMode', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="one_piece">1-piece</option>
-                        <option value="batch">Batch</option>
-                        <option value="periodic">Periodic</option>
-                      </select>
-                    </th>
-                    <th>
-                      <select aria-label="Filter by masked time" data-op-filter="masked" value={filters.masked} onChange={e => setFilter('masked', e.target.value)}>
-                        <option value="">All</option>
-                        <option value="__any__">Masked (any)</option>
-                        <option value="__none__">Not masked</option>
-                        {machineOps.map(m => <option key={m.id} value={m.id}>{m.code || m.name}</option>)}
-                      </select>
-                    </th>
-                    <th>
-                      <input type="text" aria-label="Filter by pieces" data-op-filter="pcs" placeholder="0 / >0" value={filters.pcs} onChange={e => setFilter('pcs', e.target.value)} />
-                    </th>
-                    <th className="small faint">
-                      {hasActiveFilters ? `${filteredOps.length}/${ops.length}` : '—'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredOps.map(op => {
-                    const kind = getOperationKind(op);
-                    const smed = kind === 'smed';
-                    const stats = obsStatsByOp.get(op.id) ?? { totalObs: 0, vidObs: 0, totalPieces: 0, vidPieces: 0 };
-                    const advOpen = !!expandedAdv[op.id];
-                    const isDragging = dragId === op.id;
-                    const isDropTarget = dragOverId === op.id && dragId !== op.id;
-                    const canMask = op.scope === 'cyclic' && (op.category !== 'MACHINE' || machineOps.length > 1);
-                    const ratioPct = op.maskedFrequencyRatio !== undefined
-                      ? Math.round(op.maskedFrequencyRatio * 100)
-                      : (op.maskedEveryK && op.maskedEveryK > 1 ? Math.round(100 / op.maskedEveryK) : 100);
+            <div className={`ops-workspace-grid ${drawerOp ? 'has-drawer' : ''}`}>
+              <div className="tablewrap ops-table-wrap" style={{ overflowX: 'visible' }}>
+                <table className="t" id="ops-inline-table" style={{ width: '100%', tableLayout: 'fixed' }}>
+                  <thead>
+                    <tr>
+                      <th style={{ width: 28 }} aria-label={fr ? 'Réordonner' : 'Reorder'}>⋮⋮</th>
+                      <th style={{ width: 58 }}>Code</th>
+                      <th>{fr ? 'Désignation' : 'Designation'}</th>
+                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 122 : 76 }}>Type</th>
+                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 142 : 84 }}>{fr ? 'Catégorie' : 'Category'}</th>
+                      <th style={{ width: 96 }}>{fr ? 'Poste' : 'Station'}</th>
+                      <th style={{ width: 96 }}>{fr ? 'Opérateur' : 'Operator'}</th>
+                      <th style={{ width: 94 }}>{fr ? 'Obs. / ✎' : 'Obs. / ✎'}</th>
+                    </tr>
+                    <tr className="ops-filter-row">
+                      <th>
+                        {hasActiveFilters ? (
+                          <button type="button" className="btn sm ghost" id="btn-reset-op-filters" title={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} aria-label={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} onClick={() => setFilters(EMPTY_FILTERS)}>✕</button>
+                        ) : null}
+                      </th>
+                      <th>
+                        <input type="text" aria-label={fr ? 'Filtrer par code' : 'Filter by code'} data-op-filter="code" placeholder="Code…" value={filters.code} onChange={e => setFilter('code', e.target.value)} />
+                      </th>
+                      <th>
+                        <input type="text" aria-label={fr ? 'Filtrer par désignation' : 'Filter by designation'} data-op-filter="name" placeholder={fr ? 'Filtrer nom…' : 'Filter name…'} value={filters.name} onChange={e => setFilter('name', e.target.value)} />
+                      </th>
+                      <th>
+                        <select aria-label="Filter by type" data-op-filter="kind" value={filters.kind} onChange={e => setFilter('kind', e.target.value)}>
+                          <option value="">{fr ? 'Tous' : 'All'}</option>
+                          <option value="cyclic">CYC</option>
+                          <option value="off_cycle">OFF</option>
+                          <option value="smed">SMED</option>
+                        </select>
+                      </th>
+                      <th>
+                        <select aria-label="Filter by category or SMED" data-op-filter="catOrSmed" value={filters.catOrSmed} onChange={e => setFilter('catOrSmed', e.target.value)}>
+                          <option value="">{fr ? 'Toutes' : 'All'}</option>
+                          <option value="VA">VA</option>
+                          <option value="NNVA">NNVA</option>
+                          <option value="MUDA">MUDA</option>
+                          <option value="MACHINE">MACH</option>
+                          <option value="internal">IED</option>
+                          <option value="external">OED</option>
+                        </select>
+                      </th>
+                      <th>
+                        <select aria-label="Filter by station" data-op-filter="stationId" value={filters.stationId} onChange={e => setFilter('stationId', e.target.value)}>
+                          <option value="">{fr ? 'Tous' : 'All'}</option>
+                          <option value="__none__">—</option>
+                          {project.stations.map(s => <option key={s.id} value={s.id}>{s.code || s.name}</option>)}
+                        </select>
+                      </th>
+                      <th>
+                        <select aria-label="Filter by operator" data-op-filter="operatorId" value={filters.operatorId} onChange={e => setFilter('operatorId', e.target.value)}>
+                          <option value="">{fr ? 'Tous' : 'All'}</option>
+                          <option value="__none__">—</option>
+                          {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
+                        </select>
+                      </th>
+                      <th>
+                        <input type="text" aria-label="Filter by pieces" data-op-filter="pcs" placeholder="0 / >0" value={filters.pcs} onChange={e => setFilter('pcs', e.target.value)} />
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredOps.map(op => {
+                      const kind = getOperationKind(op);
+                      const smed = kind === 'smed';
+                      const stats = obsStatsByOp.get(op.id) ?? { totalObs: 0, vidObs: 0, totalPieces: 0, vidPieces: 0 };
+                      const advOpen = drawerOpId === op.id;
+                      const isDragging = dragId === op.id;
+                      const isDropTarget = dragOverId === op.id && dragId !== op.id;
+                      const maskIds = getOpMaskMachineIds(op);
 
-                    return (
-                      <Fragment key={op.id}>
-                        <tr
-                          data-op-row={op.id}
-                          draggable={!hasActiveFilters && dragArmedId === op.id}
-                          onDragStart={e => {
-                            if (hasActiveFilters) { e.preventDefault(); return; }
-                            setDragId(op.id);
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', op.id);
-                          }}
-                          onDragOver={e => {
-                            if (hasActiveFilters || !dragId || dragId === op.id) return;
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = 'move';
-                            if (dragOverId !== op.id) setDragOverId(op.id);
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverId === op.id) setDragOverId(null);
-                          }}
-                          onDrop={e => {
-                            if (hasActiveFilters) return;
-                            e.preventDefault();
-                            const src = dragId || e.dataTransfer.getData('text/plain');
-                            if (src && src !== op.id) store.commit(p => reorderOperation(p, src, op.id));
-                            setDragId(null);
-                            setDragOverId(null);
-                            setDragArmedId(null);
-                          }}
-                          onDragEnd={() => {
-                            setDragId(null);
-                            setDragOverId(null);
-                            setDragArmedId(null);
-                          }}
-                          className={`op-inline-row ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'drop-target' : ''}`}
-                        >
-                          <td>
-                            <span
-                              className="drag-handle mono"
-                              data-drag-handle={op.id}
-                              role="button"
-                              tabIndex={hasActiveFilters ? -1 : 0}
-                              aria-disabled={hasActiveFilters}
-                              aria-label={`Drag to reorder ${op.name}`}
-                              data-tip={hasActiveFilters ? 'Reset filters to drag & reorder' : 'Drag to reorder operation'}
-                              style={hasActiveFilters ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
-                              onMouseDown={() => { if (!hasActiveFilters) setDragArmedId(op.id); }}
-                              onMouseUp={() => setDragArmedId(null)}
-                            >
-                              ⋮⋮
-                            </span>
-                          </td>
-                          <td>
-                            <span className="badge mono" data-op-code={op.id} data-tip={`Operation code: ${op.code || '—'}`}>
-                              {op.code || '—'}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="row" style={{ gap: 4, minWidth: 0, flexWrap: 'nowrap' }}>
-                              <input
-                                type="text"
-                                className="inline-input"
-                                style={{ flex: 1, minWidth: 110, width: 'auto' }}
-                                aria-label={`Operation name ${op.name}`}
-                                value={op.name}
-                                data-tip={op.name}
-                                onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
-                              />
-                              {op.inheritedFromPhase ? (
-                                <span className="badge info" data-inherited-phase={op.inheritedFromPhase} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                                  {lang === 'fr' ? `Hérité ${op.inheritedFromPhase}` : `Inherited ${op.inheritedFromPhase}`}
-                                </span>
-                              ) : null}
-                              {op.simFallbackSec && !project.observations.some(o => !o.excluded && o.operationId === op.id) ? (
-                                <span className="badge warn" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                                  {lang === 'fr' ? `Cible ${op.simFallbackSec}s` : `Target ${op.simFallbackSec}s`}
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Type ${op.name}`}
-                              data-op-kind={op.id}
-                              value={kind}
-                              style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                              data-tip={fr ? 'CYC = sur chaque pièce · OFF = périodique/ravitaillement · SMED = changement de série' : 'CYC = every piece · OFF = periodic/restock · SMED = changeover step'}
-                              onChange={e => store.commit(p => convertOperationKind(p, op.id, e.target.value as OperationKind), `op:${op.id}:kind`)}
-                            >
-                              <option value="cyclic">{(ui.prefs.guidedMode ?? true) ? (fr ? 'CYC — Cyclique' : 'CYC — Cyclic') : 'CYC'}</option>
-                              <option value="off_cycle">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OFF — Hors-cycle' : 'OFF — Off-cycle') : 'OFF'}</option>
-                              <option value="smed">{(ui.prefs.guidedMode ?? true) ? 'SMED — Changement' : 'SMED'}</option>
-                            </select>
-                          </td>
-                          <td>
-                            {smed ? (
-                              <select
-                                aria-label={`SMED type ${op.name}`}
-                                data-op-smed-type={op.id}
-                                value={op.smedType ?? 'internal'}
-                                style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                                data-tip={fr ? 'IED = Interne (machine à l’arrêt) · OED = Externe (pendant que la machine tourne)' : 'IED = Internal (machine stopped) · OED = External (machine running)'}
-                                onChange={e => store.commit(p => updateOperation(p, op.id, { smedType: e.target.value as 'internal' | 'external' }), `op:${op.id}:smedType`)}
+                      return (
+                        <Fragment key={op.id}>
+                          <tr
+                            data-op-row={op.id}
+                            draggable={!hasActiveFilters && dragArmedId === op.id}
+                            onDragStart={e => {
+                              if (hasActiveFilters) { e.preventDefault(); return; }
+                              setDragId(op.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', op.id);
+                            }}
+                            onDragOver={e => {
+                              if (hasActiveFilters || !dragId || dragId === op.id) return;
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = 'move';
+                              if (dragOverId !== op.id) setDragOverId(op.id);
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverId === op.id) setDragOverId(null);
+                            }}
+                            onDrop={e => {
+                              if (hasActiveFilters) return;
+                              e.preventDefault();
+                              const src = dragId || e.dataTransfer.getData('text/plain');
+                              if (src && src !== op.id) store.commit(p => reorderOperation(p, src, op.id));
+                              setDragId(null);
+                              setDragOverId(null);
+                              setDragArmedId(null);
+                            }}
+                            onDragEnd={() => {
+                              setDragId(null);
+                              setDragOverId(null);
+                              setDragArmedId(null);
+                            }}
+                            className={`op-inline-row ${isDragging ? 'dragging' : ''} ${isDropTarget ? 'drop-target' : ''}`}
+                            style={advOpen ? { background: 'var(--accent-soft)' } : undefined}
+                          >
+                            <td>
+                              <span
+                                className="drag-handle mono"
+                                data-drag-handle={op.id}
+                                role="button"
+                                tabIndex={hasActiveFilters ? -1 : 0}
+                                aria-disabled={hasActiveFilters}
+                                aria-label={`Drag to reorder ${op.name}`}
+                                data-tip={hasActiveFilters ? (fr ? 'Réinitialisez les filtres pour réordonner' : 'Reset filters to drag & reorder') : (fr ? 'Glisser pour réordonner' : 'Drag to reorder operation')}
+                                style={hasActiveFilters ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
+                                onMouseDown={() => { if (!hasActiveFilters) setDragArmedId(op.id); }}
+                                onMouseUp={() => setDragArmedId(null)}
                               >
-                                <option value="internal">{(ui.prefs.guidedMode ?? true) ? (fr ? 'IED — Interne' : 'IED — Internal') : 'IED'}</option>
-                                <option value="external">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OED — Externe' : 'OED — External') : 'OED'}</option>
+                                ⋮⋮
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="badge mono"
+                                data-op-code={op.id}
+                                style={{ cursor: 'pointer', border: '1px solid var(--border)' }}
+                                data-tip={fr ? `Ouvrir les détails de ${op.code || op.name}` : `Open details for ${op.code || op.name}`}
+                                onClick={() => setDrawerOpId(op.id)}
+                              >
+                                {op.code || '—'}
+                              </button>
+                            </td>
+                            <td>
+                              <div className="row" style={{ gap: 4, minWidth: 0, flexWrap: 'nowrap' }}>
+                                <input
+                                  type="text"
+                                  className="inline-input"
+                                  style={{ flex: 1, minWidth: 80, width: 'auto' }}
+                                  aria-label={`Operation name ${op.name}`}
+                                  value={op.name}
+                                  data-tip={op.name}
+                                  onChange={e => store.commit(p => updateOperation(p, op.id, { name: e.target.value }), `op:${op.id}:name`)}
+                                />
+                                <div className="ops-inline-badges">
+                                  {op.batchMode === 'batch' && (op.defaultBatchSize ?? 1) > 1 ? (
+                                    <button type="button" className="ops-badge-btn mono" onClick={() => setDrawerOpId(op.id)} title={fr ? 'Taille du lot (Batch)' : 'Batch size'}>÷{op.defaultBatchSize}</button>
+                                  ) : null}
+                                  {op.batchMode === 'periodic' ? (
+                                    <button type="button" className="ops-badge-btn mono" onClick={() => setDrawerOpId(op.id)} title={fr ? 'Fréquence périodique' : 'Periodic frequency'}>1/{op.frequencyConfig?.piecesInterval ?? 50}</button>
+                                  ) : null}
+                                  {maskIds.length > 0 ? (
+                                    <button type="button" className="ops-badge-btn" onClick={() => setDrawerOpId(op.id)} title={fr ? 'Travail en temps masqué pendant machine' : 'Masked work during machine run'}>{fr ? 'Masqué' : 'Masked'}</button>
+                                  ) : null}
+                                  {op.mostCode ? (
+                                    <button type="button" className="ops-badge-btn mono" onClick={() => setDrawerOpId(op.id)} title={`Basic MOST: ${op.mostCode}`}>MOST</button>
+                                  ) : null}
+                                  {op.inheritedFromPhase ? (
+                                    <span className="badge info" data-inherited-phase={op.inheritedFromPhase} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                                      {lang === 'fr' ? `Hérité ${op.inheritedFromPhase}` : `Inherited ${op.inheritedFromPhase}`}
+                                    </span>
+                                  ) : null}
+                                  {op.simFallbackSec && !project.observations.some(o => !o.excluded && o.operationId === op.id) ? (
+                                    <span className="badge warn" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
+                                      {lang === 'fr' ? `Cible ${op.simFallbackSec}s` : `Target ${op.simFallbackSec}s`}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <select
+                                aria-label={`Type ${op.name}`}
+                                data-op-kind={op.id}
+                                value={kind}
+                                style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
+                                data-tip={fr ? 'CYC = sur chaque pièce · OFF = périodique/ravitaillement · SMED = changement de série' : 'CYC = every piece · OFF = periodic/restock · SMED = changeover step'}
+                                onChange={e => store.commit(p => convertOperationKind(p, op.id, e.target.value as OperationKind), `op:${op.id}:kind`)}
+                              >
+                                <option value="cyclic">{(ui.prefs.guidedMode ?? true) ? (fr ? 'CYC — Cyclique' : 'CYC — Cyclic') : 'CYC'}</option>
+                                <option value="off_cycle">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OFF — Hors-cycle' : 'OFF — Off-cycle') : 'OFF'}</option>
+                                <option value="smed">{(ui.prefs.guidedMode ?? true) ? 'SMED — Changement' : 'SMED'}</option>
                               </select>
-                            ) : (
-                              <div className="row" style={{ gap: 3, flexWrap: 'nowrap', alignItems: 'center' }}>
+                            </td>
+                            <td>
+                              {smed ? (
+                                <select
+                                  aria-label={`SMED type ${op.name}`}
+                                  data-op-smed-type={op.id}
+                                  value={op.smedType ?? 'internal'}
+                                  style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
+                                  data-tip={fr ? 'IED = Interne (machine à l’arrêt) · OED = Externe (pendant que la machine tourne)' : 'IED = Internal (machine stopped) · OED = External (machine running)'}
+                                  onChange={e => store.commit(p => updateOperation(p, op.id, { smedType: e.target.value as 'internal' | 'external' }), `op:${op.id}:smedType`)}
+                                >
+                                  <option value="internal">{(ui.prefs.guidedMode ?? true) ? (fr ? 'IED — Interne' : 'IED — Internal') : 'IED'}</option>
+                                  <option value="external">{(ui.prefs.guidedMode ?? true) ? (fr ? 'OED — Externe' : 'OED — External') : 'OED'}</option>
+                                </select>
+                              ) : (
                                 <select
                                   aria-label={`Category ${op.name}`}
                                   data-op-cat={op.id}
                                   value={op.category}
-                                  style={{ flex: 1, minWidth: 0, fontSize: 11.5, padding: '2px 4px' }}
+                                  style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
                                   data-tip={fr ? 'VA = transforme le produit · NNVA = nécessaire sans VA · MUDA = gaspillage · MACH = temps machine auto' : 'VA = transforms part · NNVA = necessary NVA · MUDA = waste · MACH = auto machine time'}
                                   onChange={e => store.commit(p => updateOperation(p, op.id, { category: e.target.value as Category }), `op:${op.id}:cat`)}
                                 >
@@ -835,166 +834,260 @@ export function OperationsSetupView() {
                                   <option value="MUDA">{(ui.prefs.guidedMode ?? true) ? (fr ? 'MUDA — Gaspillage' : 'MUDA — Waste') : 'MUDA'}</option>
                                   <option value="MACHINE">{(ui.prefs.guidedMode ?? true) ? (fr ? 'MACH — Machine' : 'MACH — Machine') : 'MACH'}</option>
                                 </select>
-                                {kind === 'cyclic' ? (
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={9999}
-                                    data-op-batch={op.id}
-                                    aria-label={`Batch size ${op.name}`}
-                                    title={lang === 'fr' ? 'Taille de lot (Batch B)' : 'Batch size (B)'}
-                                    style={{ width: 42, fontSize: 11, padding: '2px 3px' }}
-                                    value={op.defaultBatchSize ?? 1}
-                                    onChange={e => {
-                                      const b = Math.max(1, Math.floor(Number(e.target.value) || 1));
-                                      store.commit(p => updateOperation(p, op.id, { defaultBatchSize: b }), `op:${op.id}:batch`);
-                                    }}
-                                  />
-                                ) : null}
+                              )}
+                            </td>
+                            <td>
+                              <select
+                                aria-label={`Default station ${op.name}`}
+                                value={op.defaultStationId ?? ''}
+                                style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
+                                data-tip={fr ? 'Poste par défaut' : 'Default station'}
+                                onChange={e => store.commit(p => updateOperation(p, op.id, { defaultStationId: e.target.value || undefined }), `op:${op.id}:st`)}
+                              >
+                                <option value="">—</option>
+                                {project.stations.map(s => <option key={s.id} value={s.id}>{s.code || s.name}</option>)}
+                              </select>
+                            </td>
+                            <td>
+                              <select
+                                aria-label={`Default operator ${op.name}`}
+                                value={op.defaultOperatorId ?? ''}
+                                style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
+                                data-tip={fr ? 'Opérateur par défaut' : 'Default operator'}
+                                onChange={e => store.commit(p => updateOperation(p, op.id, { defaultOperatorId: e.target.value || undefined }), `op:${op.id}:opr`)}
+                              >
+                                <option value="">—</option>
+                                {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
+                              </select>
+                            </td>
+                            <td>
+                              <div className="row" style={{ gap: 4, flexWrap: 'nowrap', alignItems: 'center' }}>
+                                <button
+                                  type="button"
+                                  className={`badge mono ${stats.totalPieces === 0 ? 'warn' : ''}`}
+                                  style={{ cursor: 'pointer', border: '1px solid var(--border)' }}
+                                  data-tip={fr ? `${stats.vidObs} prise(s) sur cette source · ${stats.totalObs} au total (${stats.totalPieces} pcs)` : `${stats.vidObs} obs on active source · ${stats.totalObs} total (${stats.totalPieces} pcs)`}
+                                  onClick={() => setDrawerOpId(op.id)}
+                                >
+                                  {stats.totalObs === 0 ? '0' : `${stats.totalObs}`}
+                                </button>
+                                <button
+                                  type="button"
+                                  id={`btn-adv-op-${op.id}`}
+                                  className={`btn sm ${advOpen ? 'primary' : ''}`}
+                                  aria-expanded={advOpen}
+                                  aria-label={fr ? `Éditer ${op.name}` : `Edit ${op.name}`}
+                                  data-tip={fr ? 'Ouvrir le panneau latéral (Lot, Masqué, Saisie manuelle, PERT, MOST)' : 'Open detail drawer (Batch, Masked, Manual duration, PERT, MOST)'}
+                                  onClick={() => toggleAdv(op.id)}
+                                >
+                                  ✎{hasAdvancedData(op) ? '•' : ''}
+                                </button>
                               </div>
-                            )}
-                          </td>
-                          <td>
+                            </td>
+                          </tr>
+                        </Fragment>
+                      );
+                    })}
+                    {filteredOps.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="empty">
+                          {ops.length === 0
+                            ? (fr ? 'Aucune opération définie — ajoutez-en une ci-dessous.' : 'No operations defined yet — add one below.')
+                            : (fr ? 'Aucune opération ne correspond aux filtres.' : 'No operations match the active column filters.')}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+
+              {drawerOp ? (() => {
+                const dKind = getOperationKind(drawerOp);
+                const dCanMask = drawerOp.scope === 'cyclic' && (drawerOp.category !== 'MACHINE' || machineOps.length > 1);
+                const dMaskIds = getOpMaskMachineIds(drawerOp);
+                const dAvailMachines = machineOps.filter(m => m.id !== drawerOp.id && !wouldCreateMachineMaskCycle(project.operations, drawerOp.id, m.id));
+                const dRatioPct = drawerOp.maskedFrequencyRatio !== undefined
+                  ? Math.round(drawerOp.maskedFrequencyRatio * 100)
+                  : (drawerOp.maskedEveryK && drawerOp.maskedEveryK > 1 ? Math.round(100 / drawerOp.maskedEveryK) : 100);
+                const submitManualTake = () => {
+                  const dur = Number(manualDur);
+                  if (!Number.isFinite(dur) || dur <= 0) return;
+                  store.addManualObservation(drawerOp.id, dur);
+                  if (keepChained) {
+                    setManualDur('');
+                    setTimeout(() => manualDurRef.current?.focus(), 20);
+                  } else {
+                    setManualDur('');
+                  }
+                };
+                return (
+                  <>
+                    <div className="ops-drawer-backdrop" onClick={() => setDrawerOpId(null)} />
+                    <aside className="ops-drawer" id="ops-detail-drawer" data-op-adv={drawerOp.id} aria-label={fr ? 'Détails de l’opération' : 'Operation details'}>
+                      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <div className="row" style={{ gap: 6, minWidth: 0 }}>
+                          <span className="badge info mono">{drawerOp.code || '—'}</span>
+                          <b style={{ fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{drawerOp.name}</b>
+                        </div>
+                        <button type="button" className="btn sm ghost" id="btn-close-ops-drawer" aria-label={fr ? 'Fermer le panneau' : 'Close drawer'} onClick={() => setDrawerOpId(null)}>✕</button>
+                      </div>
+
+                      <div className="ops-drawer-section">
+                        <h4>{fr ? '1. Routage, Lot & Masquage' : '1. Routing, Batch & Masking'}</h4>
+                        <div className="row wrap" style={{ gap: 8 }}>
+                          <label className="field" style={{ flex: '0 0 84px' }}>
+                            <span>Code</span>
+                            <input
+                              type="text"
+                              className="mono"
+                              value={drawerOp.code}
+                              onChange={e => store.commit(p => updateOperation(p, drawerOp.id, { code: e.target.value }), `op:${drawerOp.id}:code`)}
+                            />
+                          </label>
+                          <label className="field" style={{ flex: 1, minWidth: 140 }}>
+                            <span>{fr ? 'Emplacement' : 'Location'}</span>
                             <select
-                              aria-label={`Default station ${op.name}`}
-                              value={op.defaultStationId ?? ''}
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Default station"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { defaultStationId: e.target.value || undefined }), `op:${op.id}:st`)}
-                            >
-                              <option value="">—</option>
-                              {project.stations.map(s => <option key={s.id} value={s.id}>{s.code || s.name}</option>)}
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Default operator ${op.name}`}
-                              value={op.defaultOperatorId ?? ''}
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Default operator"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { defaultOperatorId: e.target.value || undefined }), `op:${op.id}:opr`)}
-                            >
-                              <option value="">—</option>
-                              {project.operators.map(o => <option key={o.id} value={o.id}>{o.code || o.name}</option>)}
-                            </select>
-                          </td>
-                          <td>
-                            <select
-                              aria-label={`Default location ${op.name}`}
-                              value={op.defaultLocationId ?? ''}
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Default location"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { defaultLocationId: e.target.value || undefined }), `op:${op.id}:loc`)}
+                              value={drawerOp.defaultLocationId ?? ''}
+                              onChange={e => store.commit(p => updateOperation(p, drawerOp.id, { defaultLocationId: e.target.value || undefined }), `op:${drawerOp.id}:loc`)}
                             >
                               <option value="">—</option>
                               {project.locations.map(l => <option key={l.id} value={l.id}>{l.code || l.name}</option>)}
                             </select>
-                          </td>
-                          <td>
+                          </label>
+                        </div>
+                        <div className="row wrap" style={{ gap: 8 }}>
+                          <label className="field" style={{ flex: 1, minWidth: 120 }}>
+                            <span>{fr ? 'Mode de lot' : 'Batch mode'}</span>
                             <select
-                              aria-label={`Batch mode ${op.name}`}
-                              value={op.batchMode}
-                              style={{ width: '100%', fontSize: 12, padding: '2px 4px' }}
-                              data-tip="Batch mode"
-                              onChange={e => store.commit(p => updateOperation(p, op.id, { batchMode: e.target.value as BatchMode }), `op:${op.id}:bm`)}
+                              value={drawerOp.batchMode}
+                              onChange={e => store.commit(p => updateOperation(p, drawerOp.id, { batchMode: e.target.value as BatchMode }), `op:${drawerOp.id}:bm`)}
                             >
                               <option value="one_piece">1-piece</option>
-                              <option value="batch">Batch</option>
-                              <option value="periodic">Periodic</option>
+                              <option value="batch">Batch (÷ B)</option>
+                              <option value="periodic">Periodic (1/F)</option>
                             </select>
-                          </td>
-                          <td>
-                            {canMask ? (() => {
-                              const maskIds = getOpMaskMachineIds(op);
-                              const availMachines = machineOps.filter(m => m.id !== op.id && !wouldCreateMachineMaskCycle(project.operations, op.id, m.id));
-                              return (
-                                <MachineMaskPicker
-                                  opId={op.id}
-                                  opName={op.name}
-                                  isMachineOp={op.category === 'MACHINE'}
-                                  lang={ui.prefs.lang ?? 'en'}
-                                  selectedIds={maskIds}
-                                  ratioPct={ratioPct}
-                                  triggerAttr={{ 'data-op-masked': op.id }}
-                                  options={availMachines.map(m => {
-                                    const st = m.defaultStationId ? project.stations.find(s => s.id === m.defaultStationId) : undefined;
-                                    return {
-                                      id: m.id,
-                                      code: m.code,
-                                      name: m.name,
-                                      stationLabel: st ? (st.code || st.name) : undefined,
-                                      stationColor: st?.color,
-                                      durationSec: m.manualLrtOverrideSec,
-                                    };
-                                  })}
-                                  onChangeIds={next => store.commit(
-                                    p => updateOperation(p, op.id, {
-                                      maskedByMachineOpId: next[0],
-                                      maskedByMachineOpIds: next.length > 1 ? next : undefined,
-                                    }),
-                                    `op:${op.id}:mask`,
-                                  )}
-                                />
-                              );
-                            })() : (
-                              <span className="small faint">—</span>
-                            )}
-                          </td>
-                          <td>
-                            <span
-                              className={`badge mono ${stats.totalPieces === 0 ? 'warn' : ''}`}
-                              data-tip={`${stats.vidPieces} pcs (${stats.vidObs} obs) on active video · ${stats.totalPieces} pcs (${stats.totalObs} obs) total in study`}
-                            >
-                              {stats.totalPieces === 0 ? '0' : stats.totalPieces > stats.vidPieces ? `${stats.vidPieces}/${stats.totalPieces}` : `${stats.totalPieces}`}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="row" style={{ gap: 4, justifyContent: 'space-between', flexWrap: 'nowrap', width: '100%' }}>
-                              <button
-                                type="button"
-                                id={`btn-adv-op-${op.id}`}
-                                className={`btn sm ${advOpen ? 'primary' : ''}`}
-                                style={{ minWidth: 88, justifyContent: 'center' }}
-                                aria-expanded={advOpen}
-                                data-tip="Show / hide advanced parameters (Size, LRT, PERT, Masking %, Frequency, MOST, REBA/SOP, Kaizen note)"
-                                onClick={() => toggleAdv(op.id)}
-                              >
-                                {advOpen ? '▾ Advanced' : `+ Advanced${hasAdvancedData(op) ? ' •' : ''}`}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn sm ghost danger"
-                                style={{ marginLeft: 'auto', flexShrink: 0 }}
-                                aria-label={`Delete ${op.name}`}
-                                data-tip="Delete operation and its observations"
-                                onClick={() => { if (confirm(`Delete "${op.name}" and its observations?`)) store.commit(p => deleteOperation(p, op.id)); }}
-                              >
-                                <Icon name="trash" size={13} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        {advOpen ? (
-                          <tr className="op-adv-subrow" data-op-adv={op.id}>
-                            <td colSpan={12} style={{ padding: 0 }}>
-                              <div style={{ position: 'sticky', left: 0, maxWidth: 'min(920px, calc(100vw - 280px))', padding: '8px 12px' }}>
-                                <OperationAdvancedFields op={op} />
-                              </div>
-                            </td>
-                          </tr>
+                          </label>
+                          {dKind === 'cyclic' ? (
+                            <label className="field" style={{ flex: '0 0 96px' }}>
+                              <span>{fr ? 'Taille lot (B)' : 'Batch (B)'}</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={9999}
+                                data-op-batch={drawerOp.id}
+                                value={drawerOp.defaultBatchSize ?? 1}
+                                onChange={e => {
+                                  const b = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                                  store.commit(p => updateOperation(p, drawerOp.id, { defaultBatchSize: b }), `op:${drawerOp.id}:batch`);
+                                }}
+                              />
+                            </label>
+                          ) : null}
+                        </div>
+                        {dCanMask ? (
+                          <div className="col" style={{ gap: 4 }}>
+                            <span className="small muted">{fr ? 'Temps masqué pendant machine :' : 'Masked during machine:'}</span>
+                            <MachineMaskPicker
+                              opId={drawerOp.id}
+                              opName={drawerOp.name}
+                              isMachineOp={drawerOp.category === 'MACHINE'}
+                              lang={ui.prefs.lang ?? 'en'}
+                              selectedIds={dMaskIds}
+                              ratioPct={dRatioPct}
+                              triggerAttr={{ 'data-op-masked': drawerOp.id }}
+                              options={dAvailMachines.map(m => {
+                                const st = m.defaultStationId ? project.stations.find(s => s.id === m.defaultStationId) : undefined;
+                                return {
+                                  id: m.id,
+                                  code: m.code,
+                                  name: m.name,
+                                  stationLabel: st ? (st.code || st.name) : undefined,
+                                  stationColor: st?.color,
+                                  durationSec: m.manualLrtOverrideSec,
+                                };
+                              })}
+                              onChangeIds={next => store.commit(
+                                p => updateOperation(p, drawerOp.id, {
+                                  maskedByMachineOpId: next[0],
+                                  maskedByMachineOpIds: next.length > 1 ? next : undefined,
+                                }),
+                                `op:${drawerOp.id}:mask`,
+                              )}
+                            />
+                          </div>
                         ) : null}
-                      </Fragment>
-                    );
-                  })}
-                  {filteredOps.length === 0 ? (
-                    <tr>
-                      <td colSpan={12} className="empty">
-                        {ops.length === 0 ? 'No operations defined yet — add one below.' : 'No operations match the active column filters.'}
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
+                      </div>
+
+                      <div className="ops-drawer-section">
+                        <h4>{fr ? '2. Saisie manuelle d’une durée connue' : '2. Manual observation entry'}</h4>
+                        <div className="row" style={{ gap: 6 }}>
+                          <input
+                            ref={manualDurRef}
+                            id="in-drawer-manual-dur"
+                            type="number"
+                            min={0.1}
+                            step={0.1}
+                            placeholder={fr ? 'Durée (s) ex. 12.4' : 'Duration (s) e.g. 12.4'}
+                            value={manualDur}
+                            onChange={e => setManualDur(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitManualTake(); } }}
+                            style={{ flex: 1 }}
+                          />
+                          <button type="button" className="btn sm primary" id="btn-drawer-manual-add" onClick={submitManualTake}>
+                            ＋ {fr ? 'Ajouter' : 'Add take'}
+                          </button>
+                        </div>
+                        <label className="check small" style={{ gap: 6 }}>
+                          <input type="checkbox" checked={keepChained} onChange={e => setKeepChained(e.target.checked)} />
+                          <span>{fr ? 'Saisie enchaînée (garder le focus pour ajouter plusieurs temps)' : 'Chained entry (keep focus for multiple takes)'}</span>
+                        </label>
+                      </div>
+
+                      <div className="ops-drawer-section">
+                        <h4>{fr ? '3. Paramètres avancés (MOST, LRT, PERT, Ergo)' : '3. Advanced settings (MOST, LRT, PERT, Ergo)'}</h4>
+                        <OperationAdvancedFields op={drawerOp} />
+                      </div>
+
+                      <div className="row wrap" style={{ gap: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          id="btn-drawer-duplicate-op"
+                          onClick={() => store.commit(p => addOperation(p, {
+                            name: `${drawerOp.name} (${fr ? 'copie' : 'copy'})`,
+                            scope: drawerOp.scope,
+                            category: drawerOp.category,
+                            batchMode: drawerOp.batchMode,
+                            defaultBatchSize: drawerOp.defaultBatchSize,
+                            defaultStationId: drawerOp.defaultStationId,
+                            defaultOperatorId: drawerOp.defaultOperatorId,
+                            defaultLocationId: drawerOp.defaultLocationId,
+                          }).project)}
+                        >
+                          {fr ? 'Dupliquer' : 'Duplicate'}
+                        </button>
+                        <button type="button" className="btn sm" onClick={() => setFlowOpen(true)}>
+                          ⑂ {fr ? 'Flux parallèle' : 'Parallel flow'}
+                        </button>
+                        <span className="spacer" />
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          id="btn-drawer-delete-op"
+                          onClick={() => {
+                            if (confirm(fr ? `Supprimer « ${drawerOp.name} » et ses prises ?` : `Delete "${drawerOp.name}" and its observations?`)) {
+                              store.commit(p => deleteOperation(p, drawerOp.id));
+                              setDrawerOpId(null);
+                            }
+                          }}
+                        >
+                          <Icon name="trash" size={13} /> {fr ? 'Supprimer' : 'Delete'}
+                        </button>
+                      </div>
+                    </aside>
+                  </>
+                );
+              })() : null}
             </div>
 
             <div className="col p1-ops-add-foot" style={{ gap: 8, paddingTop: 10 }}>

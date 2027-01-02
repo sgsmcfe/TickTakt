@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveObsMudaEntries, type DeclaredMudaPreset } from '../../engine/statistics';
-import type { MudaEntry, MudaTag, Observation } from '../../types/domain';
+import type { Category, MudaEntry, MudaTag, Observation } from '../../types/domain';
 
 function shortTagName(name: string): string {
-  const clean = name.trim();
-  if (clean.length <= 13) return clean;
-  const slash = clean.indexOf('/');
-  if (slash > 0 && slash <= 14) return clean.slice(0, slash).trim();
-  return `${clean.slice(0, 12)}…`;
+  return name.trim();
 }
 
 export interface MudaEntryEditorProps {
   o: Observation;
   mudaTags: MudaTag[];
   declaredPresets: DeclaredMudaPreset[];
+  /** Operation Lean category; when MUDA, new Muda entries default to 100% of observation duration. */
+  opCategory?: Category;
   /** Reference excess duration (obsDur - opLrt) in seconds for smart auto-split preview; defaults to obsDur. */
   deltaSec?: number;
   /** True when rendered inside the expanded Details / Inspector; false renders compact collapsed badges + "+ Muda". */
@@ -37,6 +35,7 @@ export function MudaEntryEditor({
   o,
   mudaTags,
   declaredPresets,
+  opCategory,
   deltaSec,
   expanded,
   inlineActive = false,
@@ -122,14 +121,23 @@ export function MudaEntryEditor({
     return m;
   }, [entries]);
 
+  const smartDefaultDur: number | undefined = useMemo(() => {
+    if (entries.length > 0) return undefined;
+    if (opCategory === 'MUDA' && obsDur > 0) return +obsDur.toFixed(2);
+    if (typeof deltaSec === 'number' && Number.isFinite(deltaSec) && deltaSec > 0.05 && obsDur > 0) {
+      return +Math.min(obsDur, deltaSec).toFixed(2);
+    }
+    return undefined;
+  }, [entries.length, opCategory, obsDur, deltaSec]);
+
   const handlePickPreset = (pr: DeclaredMudaPreset) => {
-    onAddEntry(o.id, { tagId: pr.mudaTagId, note: pr.note });
+    onAddEntry(o.id, { tagId: pr.mudaTagId, note: pr.note, ...(smartDefaultDur !== undefined ? { durationSec: smartDefaultDur } : {}) });
     setPickerOpen(false);
     setQuery('');
   };
 
   const handlePickType = (tagId: string) => {
-    const newId = onAddEntry(o.id, { tagId, note: trimmedQuery || undefined });
+    const newId = onAddEntry(o.id, { tagId, note: trimmedQuery || undefined, ...(smartDefaultDur !== undefined ? { durationSec: smartDefaultDur } : {}) });
     setPickerOpen(false);
     setQuery('');
     if (!trimmedQuery && newId) {
@@ -142,7 +150,7 @@ export function MudaEntryEditor({
     if (!trimmedQuery) return;
     const tagId = onAddCustomType(trimmedQuery);
     if (!tagId) return;
-    const newId = onAddEntry(o.id, { tagId });
+    const newId = onAddEntry(o.id, { tagId, ...(smartDefaultDur !== undefined ? { durationSec: smartDefaultDur } : {}) });
     setPickerOpen(false);
     setQuery('');
     if (newId) {
@@ -318,15 +326,19 @@ export function MudaEntryEditor({
                     min={0}
                     max={+obsDur.toFixed(2)}
                     step="0.1"
-                    style={{ width: 64 }}
-                    placeholder="auto"
+                    style={{ width: 68 }}
+                    placeholder={lang === 'fr' ? 'saisir s' : 'enter s'}
                     aria-label={`Muda duration for ${t.name}`}
                     data-muda-dur={e.tagId}
                     value={isAuto ? '' : e.durationSec}
                     onChange={ev => onUpdateEntry(o.id, e.id, { durationSec: ev.target.value === '' ? null : Number(ev.target.value) })}
                   />
                   <span className="small muted">s</span>
-                  {isAuto ? <span className="muda-a2-auto">~{calc.autoEach.toFixed(1)}s</span> : null}
+                  {isAuto ? (
+                    <span className="muda-a2-auto" title={lang === 'fr' ? 'Aucun LRT inférieur : saisissez la durée du gaspillage ou cliquez 100%' : 'No lower LRT yet: enter waste duration or click 100%'}>
+                      {calc.autoEach > 0.05 ? `~${calc.autoEach.toFixed(1)}s` : (lang === 'fr' ? 'Saisir durée ou 100%' : 'Enter dur. or 100%')}
+                    </span>
+                  ) : null}
                   <span className="spacer" />
                   <button
                     type="button"

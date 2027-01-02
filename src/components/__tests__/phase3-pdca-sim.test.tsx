@@ -309,7 +309,7 @@ describe('Phase 3 — PDCA Hub, Kaizen Simulation & Baseline Isolation workflows
 
     const sel = container.querySelector('#sel-pdca-import-study') as HTMLSelectElement;
     fireEvent.change(sel, { target: { value: 'study-sister-1' } });
-    await new Promise(r => setTimeout(r, 20));
+    await act(async () => { await new Promise(r => setTimeout(r, 80)); });
 
     fireEvent.click(container.querySelector('#btn-confirm-pdca-import')!);
     const imported = store.state.project.kaizen.pdca?.find(a => a.sharedGroupId === 'sis-pdca-1');

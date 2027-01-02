@@ -1554,7 +1554,7 @@ dialog.tt-drawer {
   background: var(--muda-soft); border: 1px solid color-mix(in srgb, var(--muda) 38%, transparent);
   color: var(--text); border-radius: 999px; padding: 1px 6px; font-size: 0.74rem; max-width: 100%;
 }
-.muda-a2-badge-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.muda-a2-badge-txt { white-space: normal; }
 .muda-a2-badge-dur { font-family: var(--mono); font-weight: 700; font-size: 0.7rem; color: var(--text-2); }
 .muda-a2-badge button {
   border: 0; background: transparent; color: var(--text-2); cursor: pointer;
@@ -1808,4 +1808,86 @@ dialog.tt-drawer {
   .guided-only {
     display: none !important;
   }
+}
+/* Operations & Steps Hybrid Responsive Side Drawer */
+.ops-workspace-grid {
+  display: block;
+}
+.ops-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  z-index: 88;
+}
+.ops-drawer {
+  position: fixed;
+  top: 52px;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 94vw);
+  z-index: 92;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.22);
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 1400px) {
+  .ops-workspace-grid.has-drawer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 12px;
+    align-items: start;
+  }
+  .ops-drawer-backdrop {
+    display: none;
+  }
+  .ops-drawer {
+    position: sticky;
+    top: 64px;
+    bottom: auto;
+    width: auto;
+    max-height: calc(100vh - 80px);
+    z-index: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+}
+.ops-drawer-section {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ops-drawer-section h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ops-inline-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.ops-badge-btn {
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ops-badge-btn:hover {
+  border-color: var(--accent);
 }
