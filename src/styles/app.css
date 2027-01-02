@@ -1891,3 +1891,32 @@ dialog.tt-drawer {
 .ops-badge-btn:hover {
   border-color: var(--accent);
 }
+.p1-video.p1-video-live-compact {
+  min-height: 0;
+  flex: 0 0 auto;
+}
+.p1-video.p1-video-live-compact .stage {
+  flex: 0 0 auto;
+  display: block;
+}
+.p1-video.p1-video-live-compact .live-stage {
+  padding: 6px 12px;
+  min-height: 44px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  box-shadow: none;
+}
+.p1-video.p1-video-live-compact .live-stage .btn {
+  padding: 2px 7px;
+  min-height: 24px;
+}
+.p1-video.p1-video-live-compact .transport {
+  padding: 4px 10px;
+}
+

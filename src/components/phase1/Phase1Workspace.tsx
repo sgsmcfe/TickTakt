@@ -141,7 +141,7 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
 }
 
 export function Phase1Workspace() {
-  const { ui, store } = useStudy();
+  const { project, ui, store } = useStudy();
   const layout = ui.prefs.layout;
   const pos = ui.prefs.panePositions ?? defaultPanePositions();
   const [hRatio, setHRatio] = useState(0.46);
@@ -155,6 +155,7 @@ export function Phase1Workspace() {
   const timelineDocked = ui.timelinePopout === 'docked';
   const feedDocked = layout !== 'cinema' && !ui.sidePanelHidden && ui.feedPopout === 'docked';
   const obsCount = ui.selectedObsIds.length || (ui.selectedObsId ? 1 : 0);
+  const activeSource = project.videos.find(v => v.id === ui.activeVideoId) ?? project.videos[0];
 
   const dockedEntries: { key: 'video' | 'timeline' | 'feed'; p: 'top' | 'bottom' | 'left' | 'right' }[] = [
     ...(videoDocked ? [{ key: 'video' as const, p: pos.video }] : []),
@@ -167,6 +168,7 @@ export function Phase1Workspace() {
   const rightBlocks = dockedEntries.filter(x => x.p === 'right');
   const hasLower = leftBlocks.length + bottomBlocks.length + rightBlocks.length > 0;
   const hasStack = topBlocks.length + bottomBlocks.length > 0;
+  const isLiveCompactTop = topBlocks.length === 1 && topBlocks[0]!.key === 'video' && Boolean(activeSource?.isLiveStopwatch);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -259,7 +261,7 @@ export function Phase1Workspace() {
           <>
             {videoDocked ? (
               <>
-                <div style={{ flex: timelineDocked ? `0 0 ${hRatio * 100}%` : 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
+                <div style={{ flex: timelineDocked ? (isLiveCompactTop ? '0 0 auto' : `0 0 ${hRatio * 100}%`) : 1, display: 'flex', minHeight: 0, minWidth: 0 }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}><VideoPlayerPanel /></div>
                 </div>
                 {timelineDocked ? (
@@ -296,7 +298,7 @@ export function Phase1Workspace() {
             {hasStack ? (
               <div className="p1-stack">
                 {topBlocks.length > 0 ? (
-                  <div className="p1-band" style={bottomBlocks.length ? { flex: `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
+                  <div className="p1-band" style={bottomBlocks.length ? { flex: isLiveCompactTop ? '0 0 auto' : `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
                     {topBlocks.map(b => renderPane(b.key))}
                   </div>
                 ) : null}
@@ -326,7 +328,7 @@ export function Phase1Workspace() {
         ) : (
           <>
             {topBlocks.length > 0 ? (
-              <div className="p1-band" style={hasLower ? { flex: `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
+              <div className="p1-band" style={hasLower ? { flex: isLiveCompactTop ? '0 0 auto' : `0 0 ${hRatio * 100}%` } : { flex: 1 }}>
                 {topBlocks.map(b => renderPane(b.key))}
               </div>
             ) : null}
