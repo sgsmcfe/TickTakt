@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudy } from '../../state/StudyContext';
 import { useFmt } from './shared';
 import { Card, Check, Kpi, Seg, pageTitle, Empty } from '../common';
@@ -16,18 +16,40 @@ const ALL_CATEGORIES = ['VA', 'NNVA', 'MUDA', 'MACHINE', 'OFFCYCLE'] as const;
 
 export function CompareView() {
   const { project, ui, store } = useStudy();
+  const fr = (ui.prefs.lang ?? 'en') === 'fr';
   const fmt = useFmt();
   const baseFileRef = useRef<HTMLInputElement>(null);
   const prevSimFileRef = useRef<HTMLInputElement>(null);
 
-  const [preset, setPreset] = useState<ComparePreset>('t0_vs_sim');
+  const latestArchive = (project.archives?.length ?? 0) > 0 ? project.archives![project.archives!.length - 1] : undefined;
+  const preferArchive = Boolean(latestArchive && !project.kaizen.active);
+
+  const [preset, setPreset] = useState<ComparePreset>(preferArchive ? 'embedded_archive' : 't0_vs_sim');
   const [selectedLocalId, setSelectedLocalId] = useState('');
-  const [selectedArchiveId, setSelectedArchiveId] = useState('');
-  const [loadedProject, setLoadedProject] = useState<Project | null>(null);
+  const [selectedArchiveId, setSelectedArchiveId] = useState(preferArchive ? latestArchive!.id : '');
+  const [loadedProject, setLoadedProject] = useState<Project | null>(preferArchive ? latestArchive!.snapshot : null);
   const [baseMode, setBaseMode] = useState<SideMode>('measured');
-  const [targetMode, setTargetMode] = useState<SideMode>('sim');
+  const [targetMode, setTargetMode] = useState<SideMode>(preferArchive ? 'measured' : 'sim');
   const [showAdvFilters, setShowAdvFilters] = useState(false);
   const [pdcaFilter, setPdcaFilter] = useState<'all' | PdcaDiffStatus>('all');
+
+  useEffect(() => {
+    const archList = project.archives ?? [];
+    const last = archList.length > 0 ? archList[archList.length - 1] : undefined;
+    if (last && !project.kaizen.active) {
+      setPreset('embedded_archive');
+      setSelectedArchiveId(last.id);
+      setLoadedProject(last.snapshot);
+      setBaseMode('measured');
+      setTargetMode('measured');
+    } else if (!last && preset === 'embedded_archive') {
+      setPreset('t0_vs_sim');
+      setSelectedArchiveId('');
+      setLoadedProject(null);
+      setBaseMode('measured');
+      setTargetMode(project.kaizen.active ? 'sim' : 'sim');
+    }
+  }, [project.id, project.archives?.length]);
 
   const filters: CompareFilterPrefs = useMemo(
     () => ({ ...defaultCompareFilters(), ...(ui.prefs.compareFilters ?? {}) }),
@@ -204,10 +226,10 @@ export function CompareView() {
 
   return (
     <div id="view-compare">
-      {pageTitle('Compare', 'Compare your current study against measured baseline (T0), another local line, or a JSON snapshot', 'compare')}
+      {pageTitle(fr ? 'Comparer (T0 vs T1)' : 'Compare', fr ? 'Comparez l’étude actuelle à la baseline mesurée (T0), une archive T0, une autre étude locale ou un fichier JSON' : 'Compare your current study against measured baseline (T0), another local line, or a JSON snapshot', 'compare')}
 
       <Card
-        title="Comparison Mode & Sources"
+        title={fr ? 'Mode de comparaison & Sources' : 'Comparison Mode & Sources'}
         id="card-study-diff"
         actions={
           <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
@@ -217,17 +239,17 @@ export function CompareView() {
               id="btn-diff-sim"
               onClick={() => applyPreset('t0_vs_sim')}
             >
-              ⇄ Measured T0 vs Active Sim
+              {fr ? '⇄ Mesuré T0 vs Sim active' : '⇄ Measured T0 vs Active Sim'}
             </button>
             {(project.archives?.length ?? 0) > 0 ? (
               <>
                 <select
                   id="sel-compare-archive"
-                  aria-label="Compare against embedded archive"
+                  aria-label={fr ? 'Comparer à une archive embarquée' : 'Compare against embedded archive'}
                   value={preset === 'embedded_archive' ? selectedArchiveId : ''}
                   onChange={e => onSelectArchive(e.target.value)}
                 >
-                  <option value="">— Archive embarquée —</option>
+                  <option value="">{fr ? '— Archive embarquée —' : '— Embedded archive —'}</option>
                   {(project.archives ?? []).map(a => (
                     <option key={a.id} value={a.id}>
                       {a.phaseLabel} ({new Date(a.createdAt).toLocaleDateString()}){a.note ? ` · ${a.note}` : ''}
@@ -242,7 +264,7 @@ export function CompareView() {
                       id="btn-compare-preview-archive"
                       onClick={() => store.setPreviewArchive(selectedArchiveId)}
                     >
-                      👁 Aperçu
+                      👁 {fr ? 'Aperçu' : 'Preview'}
                     </button>
                     <button
                       type="button"
@@ -250,7 +272,7 @@ export function CompareView() {
                       id="btn-compare-restore-archive"
                       onClick={() => store.restoreArchivePhase(selectedArchiveId)}
                     >
-                      ↺ Restaurer
+                      ↺ {fr ? 'Restaurer' : 'Restore'}
                     </button>
                   </>
                 ) : null}
@@ -258,11 +280,11 @@ export function CompareView() {
             ) : null}
             <select
               id="sel-compare-local-study"
-              aria-label="Compare against local study"
+              aria-label={fr ? 'Comparer à une étude locale' : 'Compare against local study'}
               value={preset === 'local_study' ? selectedLocalId : ''}
               onChange={e => void onSelectLocalStudy(e.target.value)}
             >
-              <option value="">— Compare local study —</option>
+              <option value="">{fr ? '— Comparer étude locale —' : '— Compare local study —'}</option>
               {otherLocalStudies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             <button
@@ -271,7 +293,7 @@ export function CompareView() {
               id="btn-diff-prev-sim"
               onClick={() => prevSimFileRef.current?.click()}
             >
-              ⬆ vs Previous Simulation (.json)…
+              {fr ? '⬆ vs Simulation précédente (.json)…' : '⬆ vs Previous Simulation (.json)…'}
             </button>
             <button
               type="button"
@@ -279,7 +301,7 @@ export function CompareView() {
               id="btn-diff-file"
               onClick={() => baseFileRef.current?.click()}
             >
-              ⬆ vs Baseline (.json)…
+              {fr ? '⬆ vs Baseline (.json)…' : '⬆ vs Baseline (.json)…'}
             </button>
             <input ref={prevSimFileRef} id="in-diff-prev-sim-file" type="file" accept=".json,application/json" hidden
               onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; await onLoadJson(f, 'loaded_sim'); }} />
@@ -290,34 +312,34 @@ export function CompareView() {
       >
         <div className="row wrap" style={{ gap: 14, alignItems: 'center', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
           <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-            <span className="small muted"><b>Base (left):</b></span>
+            <span className="small muted"><b>{fr ? 'Base (gauche) :' : 'Base (left):'}</b></span>
             <span className="small">{preset === 't0_vs_sim' ? project.name : (loadedProject?.name ?? '—')}</span>
-            <Seg<SideMode> label="Base state" value={baseMode} onChange={setBaseMode}
-              options={[{ v: 'measured', l: 'Measured' }, { v: 'sim', l: 'Simulation' }]} />
+            <Seg<SideMode> label={fr ? 'État de base' : 'Base state'} value={baseMode} onChange={setBaseMode}
+              options={[{ v: 'measured', l: fr ? 'Mesuré' : 'Measured' }, { v: 'sim', l: 'Simulation' }]} />
           </div>
           <span className="badge mono">vs</span>
           <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-            <span className="small muted"><b>Target (right):</b></span>
+            <span className="small muted"><b>{fr ? 'Cible (droite) :' : 'Target (right):'}</b></span>
             <span className="small">{project.name}</span>
-            <Seg<SideMode> label="Target state" value={targetMode} onChange={setTargetMode}
-              options={[{ v: 'measured', l: 'Measured' }, { v: 'sim', l: 'Simulation' }]} />
+            <Seg<SideMode> label={fr ? 'État cible' : 'Target state'} value={targetMode} onChange={setTargetMode}
+              options={[{ v: 'measured', l: fr ? 'Mesuré' : 'Measured' }, { v: 'sim', l: 'Simulation' }]} />
           </div>
         </div>
 
         <div id="compare-filters-bar" className="col" style={{ gap: 8, marginBottom: 12, padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--panel-2)', border: '1px solid var(--border)' }}>
           <div className="row wrap" style={{ gap: 12, alignItems: 'center' }}>
-            <span className="small muted"><b>Display:</b></span>
+            <span className="small muted"><b>{fr ? 'Affichage :' : 'Display:'}</b></span>
             <Check id="chk-compare-kpis" label="KPIs" checked={filters.showKpis} onChange={v => updateFilters({ showKpis: v })} />
-            <Check id="chk-compare-ops" label="Operations" checked={filters.showOps} onChange={v => updateFilters({ showOps: v })} />
+            <Check id="chk-compare-ops" label={fr ? 'Opérations' : 'Operations'} checked={filters.showOps} onChange={v => updateFilters({ showOps: v })} />
             <Check id="chk-compare-yamazumi" label="Yamazumi" checked={filters.showYamazumi} onChange={v => updateFilters({ showYamazumi: v })} />
             <Check id="chk-compare-vsm" label="Mini-VSM" checked={filters.showVsm} onChange={v => updateFilters({ showVsm: v })} />
             <Check id="chk-compare-spaghetti" label="Spaghetti" checked={filters.showSpaghetti} onChange={v => updateFilters({ showSpaghetti: v })} />
             <Check id="chk-compare-pdca" label="PDCA / Yokoten" checked={filters.showPdca} onChange={v => updateFilters({ showPdca: v })} />
 
             <span style={{ width: 1, height: 16, background: 'var(--border)' }} />
-            <span className="small muted"><b>Options:</b></span>
-            <Check id="chk-compare-only-changed" label="Δ ≠ 0 only" checked={filters.onlyChangedOps} onChange={v => updateFilters({ onlyChangedOps: v })} />
-            <Check id="chk-compare-offcycle" label="Off-cycle" checked={filters.includeOffCycle} onChange={v => updateFilters({ includeOffCycle: v })} />
+            <span className="small muted"><b>Options :</b></span>
+            <Check id="chk-compare-only-changed" label={fr ? 'Δ ≠ 0 seul' : 'Δ ≠ 0 only'} checked={filters.onlyChangedOps} onChange={v => updateFilters({ onlyChangedOps: v })} />
+            <Check id="chk-compare-offcycle" label={fr ? 'Hors-cycle' : 'Off-cycle'} checked={filters.includeOffCycle} onChange={v => updateFilters({ includeOffCycle: v })} />
             <Check id="chk-compare-machine" label="Machine" checked={filters.showMachine} onChange={v => updateFilters({ showMachine: v })} />
 
             <span className="spacer" />
@@ -327,7 +349,7 @@ export function CompareView() {
               className={`btn sm ${showAdvFilters || advCount > 0 ? 'primary' : ''}`}
               onClick={() => setShowAdvFilters(s => !s)}
             >
-              {showAdvFilters ? '▾' : '▸'} Filters{advCount > 0 ? ` (${advCount} hidden)` : ''}
+              {showAdvFilters ? '▾' : '▸'} {fr ? 'Filtres' : 'Filters'}{advCount > 0 ? ` (${advCount})` : ''}
             </button>
             {hasAnyFilterModified ? (
               <button
@@ -336,7 +358,7 @@ export function CompareView() {
                 className="btn sm"
                 onClick={() => store.setPrefs({ compareFilters: defaultCompareFilters() })}
               >
-                ↺ Reset
+                ↺ {fr ? 'Réinitialiser' : 'Reset'}
               </button>
             ) : null}
           </div>
@@ -344,7 +366,7 @@ export function CompareView() {
           {showAdvFilters ? (
             <div id="compare-filters-advanced" className="col" style={{ gap: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
               <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
-                <span className="small muted" style={{ minWidth: 82 }}><b>Categories:</b></span>
+                <span className="small muted" style={{ minWidth: 82 }}><b>{fr ? 'Catégories :' : 'Categories:'}</b></span>
                 {ALL_CATEGORIES.map(cat => (
                   <Check
                     key={cat}
@@ -353,13 +375,13 @@ export function CompareView() {
                     onChange={checked => updateFilters({ excludedCategories: toggleExclusion(filters.excludedCategories, cat, checked) })}
                   />
                 ))}
-                <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedCategories: [] })}>All</button>
-                <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedCategories: [...ALL_CATEGORIES] })}>None</button>
+                <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedCategories: [] })}>{fr ? 'Tout' : 'All'}</button>
+                <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedCategories: [...ALL_CATEGORIES] })}>{fr ? 'Aucun' : 'None'}</button>
               </div>
 
               {allOperators.length > 0 ? (
                 <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
-                  <span className="small muted" style={{ minWidth: 82 }}><b>Operators:</b></span>
+                  <span className="small muted" style={{ minWidth: 82 }}><b>{fr ? 'Opérateurs :' : 'Operators:'}</b></span>
                   {allOperators.map(op => (
                     <Check
                       key={op.id}
@@ -368,14 +390,14 @@ export function CompareView() {
                       onChange={checked => updateFilters({ excludedOperatorIds: toggleExclusion(filters.excludedOperatorIds, op.id, checked) })}
                     />
                   ))}
-                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedOperatorIds: [] })}>All</button>
-                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedOperatorIds: allOperators.map(o => o.id) })}>None</button>
+                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedOperatorIds: [] })}>{fr ? 'Tout' : 'All'}</button>
+                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedOperatorIds: allOperators.map(o => o.id) })}>{fr ? 'Aucun' : 'None'}</button>
                 </div>
               ) : null}
 
               {allStations.length > 0 ? (
                 <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
-                  <span className="small muted" style={{ minWidth: 82 }}><b>Stations:</b></span>
+                  <span className="small muted" style={{ minWidth: 82 }}><b>{fr ? 'Postes :' : 'Stations:'}</b></span>
                   {allStations.map(st => (
                     <Check
                       key={st.id}
@@ -384,8 +406,8 @@ export function CompareView() {
                       onChange={checked => updateFilters({ excludedStationIds: toggleExclusion(filters.excludedStationIds, st.id, checked) })}
                     />
                   ))}
-                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedStationIds: [] })}>All</button>
-                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedStationIds: allStations.map(s => s.id) })}>None</button>
+                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedStationIds: [] })}>{fr ? 'Tout' : 'All'}</button>
+                  <button type="button" className="btn sm ghost" onClick={() => updateFilters({ excludedStationIds: allStations.map(s => s.id) })}>{fr ? 'Aucun' : 'None'}</button>
                 </div>
               ) : null}
             </div>
@@ -401,10 +423,10 @@ export function CompareView() {
                     <tr>
                       <th>KPI</th>
                       <th className="num" title={diffResult.baseName}>Base</th>
-                      <th className="num" title={diffResult.targetName}>Target</th>
+                      <th className="num" title={diffResult.targetName}>{fr ? 'Cible' : 'Target'}</th>
                       <th className="num">Δ</th>
                       <th className="num">Δ %</th>
-                      <th>Trend</th>
+                      <th>{fr ? 'Tendance' : 'Trend'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -415,7 +437,7 @@ export function CompareView() {
                         <td className="num"><b>{fmtMetric(k.targetVal, k.unit)}</b></td>
                         <td className="num" style={{ color: k.improved ? 'var(--ok)' : Math.abs(k.delta) > 1e-6 ? 'var(--bad)' : undefined }}>{fmtDelta(k.delta, k.unit)}</td>
                         <td className="num">{k.deltaPct > 0.05 ? `+${k.deltaPct.toFixed(1)}%` : `${k.deltaPct.toFixed(1)}%`}</td>
-                        <td>{k.improved ? <span className="badge good">Improved</span> : Math.abs(k.delta) <= 1e-6 ? <span className="badge">—</span> : <span className="badge warn">Regressed</span>}</td>
+                        <td>{k.improved ? <span className="badge good">{fr ? 'Amélioré' : 'Improved'}</span> : Math.abs(k.delta) <= 1e-6 ? null : <span className="badge warn">{fr ? 'Dégradé' : 'Regressed'}</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -428,10 +450,10 @@ export function CompareView() {
                 <table className="t" id="table-study-diff-ops" data-sticky-cols="1">
                   <thead>
                     <tr>
-                      <th>Operation</th>
-                      <th>Cat.</th>
-                      <th className="num">Base</th>
-                      <th className="num">Target</th>
+                      <th>{fr ? 'Opération' : 'Operation'}</th>
+                      <th>{fr ? 'Cat.' : 'Cat.'}</th>
+                      <th className="num">{fr ? 'Base' : 'Base'}</th>
+                      <th className="num">{fr ? 'Cible' : 'Target'}</th>
                       <th className="num">Δ</th>
                       <th className="num">Δ %</th>
                     </tr>
@@ -441,8 +463,8 @@ export function CompareView() {
                       <tr key={o.operationId}>
                         <td>
                           <b>{o.name}</b>
-                          {o.presence === 'base_only' ? <span className="badge" style={{ marginLeft: 6 }}>Base only</span> : null}
-                          {o.presence === 'target_only' ? <span className="badge good" style={{ marginLeft: 6 }}>Target only</span> : null}
+                          {o.presence === 'base_only' ? <span className="badge" style={{ marginLeft: 6 }}>{fr ? 'Base uniq.' : 'Base only'}</span> : null}
+                          {o.presence === 'target_only' ? <span className="badge good" style={{ marginLeft: 6 }}>{fr ? 'Cible uniq.' : 'Target only'}</span> : null}
                         </td>
                         <td><span className="badge">{o.category}</span></td>
                         <td className="num">{fmt(o.baseSec)}</td>
@@ -452,7 +474,7 @@ export function CompareView() {
                       </tr>
                     ))}
                     <tr style={{ fontWeight: 700, borderTop: '2px solid var(--border-strong)' }}>
-                      <td colSpan={2}>Total work content ({filteredOps.length} / {diffResult.ops.length} ops)</td>
+                      <td colSpan={2}>{fr ? `Contenu travail total (${filteredOps.length} / ${diffResult.ops.length} ops)` : `Total work content (${filteredOps.length} / ${diffResult.ops.length} ops)`}</td>
                       <td className="num">{fmt(filteredTotals.baseSec)}</td>
                       <td className="num">{fmt(filteredTotals.targetSec)}</td>
                       <td className="num" style={{ color: filteredTotals.deltaSec < -1e-6 ? 'var(--ok)' : filteredTotals.deltaSec > 1e-6 ? 'var(--bad)' : undefined }}>{fmtDelta(filteredTotals.deltaSec, 's')}</td>
@@ -464,7 +486,7 @@ export function CompareView() {
             ) : null}
           </div>
         ) : (
-          <Empty>Select a local study or load a Baseline / Previous Simulation <code>.ticktakt.json</code> file above to compare against your active study.</Empty>
+          <Empty>{fr ? 'Sélectionnez une étude locale ou chargez un fichier Baseline / Simulation précédente .ticktakt.json ci-dessus pour comparer avec l’étude active.' : 'Select a local study or load a Baseline / Previous Simulation .ticktakt.json file above to compare against your active study.'}</Empty>
         )}
       </Card>
 
@@ -484,52 +506,52 @@ export function CompareView() {
       {comparisonData && pdcaDiff && filters.showPdca ? (
         <Card
           id="card-compare-pdca"
-          title="Consolidated PDCA & Shared Actions (Yokoten)"
+          title={fr ? 'PDCA consolidé & Actions partagées (Yokoten)' : 'Consolidated PDCA & Shared Actions (Yokoten)'}
           actions={
             <Seg<'all' | PdcaDiffStatus>
-              label="PDCA status filter"
+              label={fr ? 'Filtre statut PDCA' : 'PDCA status filter'}
               value={pdcaFilter}
               onChange={setPdcaFilter}
               options={[
-                { v: 'all', l: `All (${pdcaDiff.rows.length})` },
-                { v: 'common', l: `Common (${pdcaDiff.commonCount})` },
-                { v: 'base_only', l: `Base only (${pdcaDiff.baseOnlyCount})` },
-                { v: 'target_only', l: `Target only (${pdcaDiff.targetOnlyCount})` },
+                { v: 'all', l: fr ? `Tous (${pdcaDiff.rows.length})` : `All (${pdcaDiff.rows.length})` },
+                { v: 'common', l: fr ? `Communes (${pdcaDiff.commonCount})` : `Common (${pdcaDiff.commonCount})` },
+                { v: 'base_only', l: fr ? `Base uniq. (${pdcaDiff.baseOnlyCount})` : `Base only (${pdcaDiff.baseOnlyCount})` },
+                { v: 'target_only', l: fr ? `Cible uniq. (${pdcaDiff.targetOnlyCount})` : `Target only (${pdcaDiff.targetOnlyCount})` },
               ]}
             />
           }
         >
           <div className="kpis" style={{ marginBottom: 12 }}>
             <Kpi
-              label="Common (Yokoten)"
+              label={fr ? 'Communes (Yokoten)' : 'Common (Yokoten)'}
               value={`${pdcaDiff.commonCount}`}
               tone={pdcaDiff.commonCount > 0 ? 'good' : undefined}
-              sub={`${pdcaDiff.baseOnlyCount} base only · ${pdcaDiff.targetOnlyCount} target only`}
+              sub={fr ? `${pdcaDiff.baseOnlyCount} base uniq. · ${pdcaDiff.targetOnlyCount} cible uniq.` : `${pdcaDiff.baseOnlyCount} base only · ${pdcaDiff.targetOnlyCount} target only`}
             />
             <Kpi
-              label="Combined Annual ROI"
-              value={`${fmtInt(pdcaDiff.combinedAnnualSavings)} ${pdcaDiff.currency}/yr`}
+              label={fr ? 'ROI annuel combiné' : 'Combined Annual ROI'}
+              value={`${fmtInt(pdcaDiff.combinedAnnualSavings)} ${pdcaDiff.currency}/${fr ? 'an' : 'yr'}`}
               tone={pdcaDiff.combinedAnnualSavings > 0 ? 'good' : undefined}
-              sub={`Base ${fmtInt(pdcaDiff.baseAnnualSavings)} + Target ${fmtInt(pdcaDiff.targetAnnualSavings)}`}
+              sub={fr ? `Base ${fmtInt(pdcaDiff.baseAnnualSavings)} + Cible ${fmtInt(pdcaDiff.targetAnnualSavings)}` : `Base ${fmtInt(pdcaDiff.baseAnnualSavings)} + Target ${fmtInt(pdcaDiff.targetAnnualSavings)}`}
             />
             <Kpi
-              label="Deduplicated CapEx"
+              label={fr ? 'CapEx dédupliqué' : 'Deduplicated CapEx'}
               value={`${fmtInt(pdcaDiff.dedupedCapex)} ${pdcaDiff.currency}`}
               tone={pdcaDiff.capexSavedBySharing > 0 ? 'good' : undefined}
               sub={pdcaDiff.capexSavedBySharing > 0
-                ? `-${fmtInt(pdcaDiff.capexSavedBySharing)} ${pdcaDiff.currency} saved via sharing`
-                : `Raw sum ${fmtInt(pdcaDiff.rawCombinedCapex)} ${pdcaDiff.currency}`}
+                ? (fr ? `-${fmtInt(pdcaDiff.capexSavedBySharing)} ${pdcaDiff.currency} économisés par partage` : `-${fmtInt(pdcaDiff.capexSavedBySharing)} ${pdcaDiff.currency} saved via sharing`)
+                : (fr ? `Somme brute ${fmtInt(pdcaDiff.rawCombinedCapex)} ${pdcaDiff.currency}` : `Raw sum ${fmtInt(pdcaDiff.rawCombinedCapex)} ${pdcaDiff.currency}`)}
             />
             <Kpi
-              label="Combined Payback"
-              value={pdcaDiff.combinedPaybackMonths > 0 ? `${pdcaDiff.combinedPaybackMonths.toFixed(1)} mo` : '—'}
+              label={fr ? 'Retour combiné' : 'Combined Payback'}
+              value={pdcaDiff.combinedPaybackMonths > 0 ? `${pdcaDiff.combinedPaybackMonths.toFixed(1)} ${fr ? 'mois' : 'mo'}` : '—'}
               tone={pdcaDiff.combinedPaybackMonths > 0 && pdcaDiff.combinedPaybackMonths <= 12 ? 'good' : undefined}
-              sub={pdcaDiff.dedupedCapex > 0 ? 'Net multi-line payback' : 'No CapEx entered'}
+              sub={pdcaDiff.dedupedCapex > 0 ? (fr ? 'Retour net multi-lignes' : 'Net multi-line payback') : (fr ? 'Aucun CapEx saisi' : 'No CapEx entered')}
             />
           </div>
 
           {pdcaDiff.rows.length === 0 ? (
-            <Empty>No PDCA actions in Base or Target yet.</Empty>
+            <Empty>{fr ? 'Aucune action PDCA dans Base ou Cible pour le moment.' : 'No PDCA actions in Base or Target yet.'}</Empty>
           ) : (() => {
             const visibleRows = pdcaFilter === 'all' ? pdcaDiff.rows : pdcaDiff.rows.filter(r => r.status === pdcaFilter);
             const unmatchedBaseActions = pdcaDiff.rows.filter(r => r.status === 'base_only' && r.baseAction).map(r => r.baseAction!);
@@ -539,11 +561,11 @@ export function CompareView() {
                 <table className="t" id="table-compare-pdca">
                   <thead>
                     <tr>
-                      <th>Status</th>
+                      <th>{fr ? 'Statut' : 'Status'}</th>
                       <th>Action</th>
-                      <th className="num">Base ROI</th>
-                      <th className="num">Target ROI</th>
-                      <th className="num">Combined ROI</th>
+                      <th className="num">{fr ? 'ROI Base' : 'Base ROI'}</th>
+                      <th className="num">{fr ? 'ROI Cible' : 'Target ROI'}</th>
+                      <th className="num">{fr ? 'ROI Combiné' : 'Combined ROI'}</th>
                       <th className="num">CapEx</th>
                       <th>Yokoten</th>
                     </tr>
@@ -552,16 +574,16 @@ export function CompareView() {
                     {visibleRows.map(r => (
                       <tr key={r.key}>
                         <td>
-                          {r.status === 'common' ? <span className="badge good">🔗 Common</span>
-                            : r.status === 'base_only' ? <span className="badge">Base only</span>
-                              : <span className="badge warn">Target only</span>}
+                          {r.status === 'common' ? <span className="badge good">{fr ? '🔗 Commune' : '🔗 Common'}</span>
+                            : r.status === 'base_only' ? <span className="badge">{fr ? 'Base uniq.' : 'Base only'}</span>
+                              : <span className="badge warn">{fr ? 'Cible uniq.' : 'Target only'}</span>}
                         </td>
                         <td style={{ whiteSpace: 'normal', minWidth: 160, maxWidth: 300 }}>
                           <b>{r.title}</b>
                           <div className="small muted">
                             {r.baseAction ? `Base: ${r.baseAction.phase}${r.baseAction.enabled ? ' (Sim)' : ''}` : ''}
                             {r.baseAction && r.targetAction ? ' · ' : ''}
-                            {r.targetAction ? `Target: ${r.targetAction.phase}${r.targetAction.enabled ? ' (Sim)' : ''}` : ''}
+                            {r.targetAction ? `${fr ? 'Cible' : 'Target'}: ${r.targetAction.phase}${r.targetAction.enabled ? ' (Sim)' : ''}` : ''}
                           </div>
                         </td>
                         <td className="num mono">{fmtInt(r.baseSavings)} {pdcaDiff.currency}</td>
@@ -574,7 +596,7 @@ export function CompareView() {
                               <Check
                                 checked={r.sharedCapex}
                                 onChange={b => store.updatePdcaAction(r.targetAction!.id, { sharedCapex: b })}
-                                label={<span className="small muted">Shared 1×</span>}
+                                label={<span className="small muted">{fr ? 'Partagé 1×' : 'Shared 1×'}</span>}
                               />
                             </div>
                           ) : null}
@@ -588,21 +610,21 @@ export function CompareView() {
                                 data-yokoten-deploy-target={r.baseAction.id}
                                 onClick={() => store.importPdcaFromProject(comparisonData.pBase, [r.baseAction!.id])}
                               >
-                                → Deploy
+                                {fr ? '→ Déployer' : '→ Deploy'}
                               </button>
                             ) : null}
                             {r.status === 'target_only' && r.targetAction ? (
                               <>
                                 {unmatchedBaseActions.length > 0 ? (
                                   <select
-                                    aria-label={`Link ${r.title} to Base action`}
+                                    aria-label={fr ? `Lier ${r.title} à une action Base` : `Link ${r.title} to Base action`}
                                     value=""
                                     onChange={e => {
                                       const baseAct = unmatchedBaseActions.find(b => b.id === e.target.value);
                                       if (baseAct) store.linkPdcaAsCommon(r.targetAction!.id, baseAct, comparisonData.pBase.name);
                                     }}
                                   >
-                                    <option value="">Link to Base…</option>
+                                    <option value="">{fr ? 'Lier à Base…' : 'Link to Base…'}</option>
                                     {unmatchedBaseActions.map(b => <option key={b.id} value={b.id}>{b.title}</option>)}
                                   </select>
                                 ) : null}
@@ -616,12 +638,12 @@ export function CompareView() {
                                       if (updated) setLoadedProject(updated);
                                     }}
                                   >
-                                    ← Deploy
+                                    {fr ? '← Déployer' : '← Deploy'}
                                   </button>
                                 ) : null}
                               </>
                             ) : null}
-                            {r.status === 'common' ? <span className="small muted">Linked</span> : null}
+                            {r.status === 'common' ? <span className="small muted">{fr ? 'Liée' : 'Linked'}</span> : null}
                           </div>
                         </td>
                       </tr>

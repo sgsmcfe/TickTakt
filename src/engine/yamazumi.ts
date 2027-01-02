@@ -942,9 +942,13 @@ export function autoBalanceRpw(
   analysis: Analysis = analyze(project),
 ): Record<string, string> {
   const moves: Record<string, string> = { ...project.kaizen.moves };
+  const allOps = [...project.operators, ...(project.kaizen.simOperators ?? [])];
+  const lineOps = allOps.filter(o => o.role !== 'support');
+  const virtualLineIds = (project.kaizen.virtualBars ?? []).filter(v => !v.id.startsWith('ws-')).map(v => v.id);
+  const allStations = [...project.stations, ...(project.kaizen.simStations ?? [])].sort((a, b) => a.order - b.order);
   const barKeys = opts.view === 'operator'
-    ? project.operators.map(o => o.id)
-    : [...project.stations].sort((a, b) => a.order - b.order).map(s => s.id);
+    ? [...(lineOps.length > 0 ? lineOps : allOps).map(o => o.id), ...virtualLineIds]
+    : [...allStations.map(s => s.id), ...virtualLineIds];
   if (barKeys.length < 2) return moves;
 
   const barRank = new Map<string, number>();
