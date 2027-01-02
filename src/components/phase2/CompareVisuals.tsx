@@ -24,7 +24,7 @@ const BLOCK_STROKE: Record<string, string> = {
 };
 
 function DeltaPill({ delta, unit, lowerIsBetter, fmt }: { delta: number; unit: string; lowerIsBetter: boolean; fmt: (s: number) => string }) {
-  if (Math.abs(delta) <= 1e-4) return <span className="badge">—</span>;
+  if (Math.abs(delta) <= 1e-4) return null;
   const improved = lowerIsBetter ? delta < 0 : delta > 0;
   const sign = delta > 0 ? '+' : '−';
   const text = unit === 's' ? `${sign}${fmt(Math.abs(delta))}` : `${sign}${Math.abs(delta).toFixed(1)} ${unit}`;

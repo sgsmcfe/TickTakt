@@ -442,8 +442,8 @@ Slack(u) = LS(u) - ES(u)   (Critical when Slack ≤ 0.0001 s)
 ```text
 RPW(op) = dur(op) + Σ_{s ∈ PERT_descendants(op)} dur(s)
 Parallel_station_time = dur / parallel_stations   (1..12)
-Machine_wait = max(0, T_machine - Σ masked_manual_i)
-LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100
+Machine_wait = max(0, Machine_time - Σ masked_manual_times)
+LBE (%) = (Σ bar_loads / (N_bars · Bottleneck)) × 100
 ```
 
 **Worked example — Steady-state machine masking + ×2 parallel station:**
@@ -452,6 +452,8 @@ LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100
 3. Doubling a 36 s manual bottleneck (`×2` against 25 s Takt) halves its effective cycle time to 36 / 2 = 18 s (< Takt).
 
 **Glossary:**
+- **LRT (Lowest Repeatable Time)**: Best repeatable observed operating time (free of disruptions/Mudas), used as the target stability reference.
+- **Baton Zone**: Shared handoff zone between adjacent operators to absorb cycle variation without stalling the line.
 - **RPW (Ranked Positional Weight)**: Line-balancing heuristic prioritizing tasks with highest cumulative downstream PERT duration.
 - **Shojinka (1→N)**: Flexible staffing scenarios generated from 1 to N operators to flex capacity with demand.
 - **Water Spider**: Support operator absorbing off-cycle kitting/handling tasks to keep line operators on value-added flow.

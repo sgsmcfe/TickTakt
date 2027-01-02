@@ -17,6 +17,7 @@ import { primaryOperator, primaryStation } from '../../engine/statistics';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps, updateOperation } from '../../state/actions';
 import { uid, defaultMethodology } from '../../data/defaults';
+import { mudaTagLabel } from '../../utils/i18n';
 import type { ErgoAssessment, KaizenSplit, KaizenState, PdcaAction, PdcaPhase, ProductVariant, StaffingScenario } from '../../types/domain';
 
 const PHASES: PdcaPhase[] = ['P', 'D', 'C', 'A'];
@@ -132,8 +133,8 @@ export function YamazumiView() {
     const raw = generateStaffingScenarios(project, maxOps, { metric, includeOffCycle: off, showMachine }, a);
     const generated = minOps > 1 ? raw.filter(s => s.operatorCount >= minOps) : raw;
     if (!generated.length) return;
-    const preferred = generated.find(s => s.operatorCount === project.operators.length) ?? generated[0];
-    setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: preferred?.id }));
+    setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: undefined }));
+    store.toast(fr ? `${generated.length} scénarios Shojinka générés — cliquez une ligne pour prévisualiser` : `${generated.length} Shojinka scenarios generated — click any row to preview`);
   };
   const addCustomScenario = () => {
     const cnt = Math.min(12, scenarios.length + 1);
@@ -153,9 +154,11 @@ export function YamazumiView() {
 
   /* ---- PDCA helpers ---- */
   const addPdcaAction = (partial: Partial<PdcaAction> = {}) => {
+    const bnBar = fut.bars.find(b => b.key === fut.kpis.bottleneckKey) ?? fut.bars[0];
+    const defaultOpId = bnBar?.segments.slice().sort((x, y) => y.sec - x.sec)[0]?.operationId ?? project.operations[0]?.id;
     const act: PdcaAction = {
-      id: uid('pdca'), title: 'New Kaizen action', phase: 'P', owner: '', dueDate: '',
-      operationIds: [], reductionMode: 'sec', reductionValue: 2, enabled: true, note: '', ...partial,
+      id: uid('pdca'), title: fr ? 'Nouvelle action Kaizen' : 'New Kaizen action', phase: 'P', owner: '', dueDate: '',
+      operationIds: defaultOpId ? [defaultOpId] : [], reductionMode: 'sec', reductionValue: 2, enabled: true, note: '', ...partial,
     };
     setK(kz => ({ ...kz, active: true, pdca: [...(kz.pdca ?? []), act] }));
   };
@@ -215,58 +218,76 @@ export function YamazumiView() {
         </div>
       ) : null}
       <div className="row wrap" style={{ marginBottom: 12 }}>
-        <Seg label="Yamazumi view" value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: 'By Operator' }, { v: 'station', l: 'By Station' }]} />
-        <Seg label="Cycle regime" value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: '1st cycle' }, { v: 'steady', l: '2nd+ steady' }]} />
-        <Seg label="Metric" value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: 'Mean' }, { v: 'max', l: 'Max' }]} />
-        <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label="Include off-cycle" />
-        <Check checked={showMachine} onChange={setMachine} label="Show machine time" />
-        <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> REBA Ergonomics</span>} />
+        <Seg label={fr ? 'Vue Yamazumi' : 'Yamazumi view'} value={view} onChange={v => { setView(v); if (v === 'station' && activeScenario) setK(kz => ({ ...kz, activeScenarioId: undefined })); }} options={[{ v: 'operator', l: fr ? 'Par opérateur' : 'By Operator' }, { v: 'station', l: fr ? 'Par poste' : 'By Station' }]} />
+        <Seg label={fr ? 'Régime cycle' : 'Cycle regime'} value={cycleRegime} onChange={v => store.setUiFlag({ cycleRegime: v })} options={[{ v: 'first', l: fr ? '1er cycle' : '1st cycle' }, { v: 'steady', l: fr ? '2e+ stabilisé' : '2nd+ steady' }]} />
+        <Seg label={fr ? 'Métrique' : 'Metric'} value={metric} onChange={setMetric} options={[{ v: 'lrt', l: 'LRT' }, { v: 'lrt_var', l: 'LRT + Variation' }, { v: 'mean', l: fr ? 'Moyenne' : 'Mean' }, { v: 'max', l: 'Max' }]} />
+        <Check id="chk-yam-offcycle" checked={off} onChange={setOff} label={fr ? 'Inclure hors-cycle' : 'Include off-cycle'} />
+        <Check checked={showMachine} onChange={setMachine} label={fr ? 'Temps machine' : 'Show machine time'} />
+        <Check id="chk-yam-ergo" checked={colorByErgo} onChange={setColorByErgo} label={<span className="row" style={{ gap: 4 }}><Icon name="ergo" size={13} /> {fr ? 'Ergonomie REBA' : 'REBA Ergonomics'}</span>} />
         <Check id="chk-yam-piece-basis" checked={amortizePieces}
           onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
-          label={`Amortize partial cyclic (${a.studyPieces} pcs)`} />
+          label={fr ? `Amortir cycliques partiels (${a.studyPieces} pcs)` : `Amortize partial cyclic (${a.studyPieces} pcs)`} />
         {(project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>
             <select id="sel-variant-mode" value={variantMode} onChange={e => setVariantMode(e.target.value)}>
-              <option value="weighted">Weighted Mix</option>
-              <option value="peak">Worst-case Peak</option>
+              <option value="weighted">{fr ? 'Mix pondéré' : 'Weighted Mix'}</option>
+              <option value="peak">{fr ? 'Pire cas (Peak)' : 'Worst-case Peak'}</option>
               {(project.variants ?? []).map(v => <option key={v.id} value={v.id}>{v.code} — {v.name} ({v.mixPct}%)</option>)}
             </select>
           </label>
         ) : null}
         {hasOrFlow ? (
-          <Seg label="Branch basis" value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: fr ? 'Base pièce' : 'Per-piece basis' }, { v: 'local', l: fr ? 'Cycle branche' : 'Branch cycle' }]} />
+          <Seg label={fr ? 'Base branche' : 'Branch basis'} value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: fr ? 'Base pièce' : 'Per-piece basis' }, { v: 'local', l: fr ? 'Cycle branche' : 'Branch cycle' }]} />
         ) : null}
         <span className="spacer" />
         {future ? (
-          <span className="badge accent" id="badge-yam-sim-active" title={ui.prefs.lang === 'fr' ? 'Mode Simulation actif (bascule globale en haut)' : 'Simulation mode active (global toggle in header)'}>
+          <span className="badge accent" id="badge-yam-sim-active" title={fr ? 'Mode Simulation actif (bascule globale en haut)' : 'Simulation mode active (global toggle in header)'}>
             Simulation
           </span>
         ) : null}
       </div>
+      {!future && taktOk && cur.kpis.bottleneckSec > effectiveTakt + 0.05 ? (
+        <div className="card" id="banner-yam-sim-cta" style={{ borderColor: 'var(--accent)', background: 'var(--accent-soft)', marginBottom: 12 }}>
+          <div className="card-b row wrap" style={{ padding: '8px 12px', fontSize: 12, gap: 8 }}>
+            <b style={{ color: 'var(--accent)' }}>
+              {fr
+                ? `Goulot (${fmt(cur.kpis.bottleneckSec)}) > Takt (${fmt(effectiveTakt)}) — passez en Simulation pour rééquilibrer les tâches sans modifier vos mesures.`
+                : `Bottleneck (${fmt(cur.kpis.bottleneckSec)}) > Takt (${fmt(effectiveTakt)}) — switch to Simulation to rebalance tasks without altering measured data.`}
+            </b>
+            <span className="spacer" />
+            <button type="button" className="btn sm primary" id="btn-yam-enter-sim" onClick={() => store.setSimulationMode(true)}>
+              {fr ? 'Passer en Simulation →' : 'Switch to Simulation →'}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="kpis kpis-6">
         <KpiCompare
-          label="Bottleneck"
+          label={fr ? 'Goulot' : 'Bottleneck'}
           a={cur.kpis}
           b={fut.kpis}
           k="bottleneckSec"
           fmt={fmt}
           future={future}
           lowerBetter
+          fr={fr}
           tone={shown.kpis.bottleneckSec > effectiveTakt && effectiveTakt > 0 ? 'bad' : 'good'}
           subExtra={(() => {
-            const reg = `${cycleRegime === 'first' ? '1st cycle' : '2nd+ steady'} · ${showMachine ? 'machine incl.' : 'op. only'}`;
+            const reg = fr
+              ? `${cycleRegime === 'first' ? '1er cycle' : '2e+ stabilisé'} · ${showMachine ? 'machine incl.' : 'op. seul'}`
+              : `${cycleRegime === 'first' ? '1st cycle' : '2nd+ steady'} · ${showMachine ? 'machine incl.' : 'op. only'}`;
             const opBn = shown.kpis.operatorBottleneckSec ?? shown.kpis.bottleneckSec;
-            return showMachine && opBn < shown.kpis.bottleneckSec - 0.05 ? `Op. only ${fmt(opBn)} · ${reg}` : reg;
+            return showMachine && opBn < shown.kpis.bottleneckSec - 0.05 ? `${fr ? 'Op. seul' : 'Op. only'} ${fmt(opBn)} · ${reg}` : reg;
           })()}
         />
-        <KpiCompare label="Line balance eff." a={cur.kpis} b={fut.kpis} k="lbePct" fmt={v => `${v.toFixed(1)}%`} future={future} />
-        <KpiCompare label="Headcount (theoretical)" a={cur.kpis} b={fut.kpis} k="headcountRaw" fmt={v => v.toFixed(2)} future={future} lowerBetter />
-        <KpiCompare label="Value-added share" a={cur.kpis} b={fut.kpis} k="vaPct" fmt={v => `${v.toFixed(1)}%`} future={future} />
-        <KpiCompare label="Bars over takt" a={cur.kpis} b={fut.kpis} k="barsOverTakt" fmt={v => String(v)} future={future} lowerBetter />
-        <Kpi label="Muda + variation potential" value={fmt(cur.kpis.savingsSec)} />
+        <KpiCompare label={fr ? 'Équilibrage (LBE)' : 'Line balance eff.'} a={cur.kpis} b={fut.kpis} k="lbePct" fmt={v => `${v.toFixed(1)}%`} future={future} fr={fr} />
+        <KpiCompare label={fr ? 'Effectif théorique' : 'Headcount (theoretical)'} a={cur.kpis} b={fut.kpis} k="headcountRaw" fmt={v => v.toFixed(2)} future={future} lowerBetter fr={fr} />
+        <KpiCompare label={fr ? 'Part Valeur Ajoutée' : 'Value-added share'} a={cur.kpis} b={fut.kpis} k="vaPct" fmt={v => `${v.toFixed(1)}%`} future={future} fr={fr} />
+        <KpiCompare label={fr ? 'Barres > Takt' : 'Bars over takt'} a={cur.kpis} b={fut.kpis} k="barsOverTakt" fmt={v => String(v)} future={future} lowerBetter fr={fr} />
+        <Kpi label={fr ? 'Potentiel Muda + var.' : 'Muda + variation potential'} value={fmt(cur.kpis.savingsSec)} />
       </div>
-      <Card title={future ? (activeScenario ? `Scenario: ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (drag segments between bars)` : 'Future State Yamazumi (drag segments between bars)') : 'Current State Yamazumi'}
+      <Card title={future ? (activeScenario ? `${fr ? 'Scénario' : 'Scenario'} : ${activeScenario.name} — Takt ${fmt(effectiveTakt)} (${fr ? 'glisser les segments' : 'drag segments between bars'})` : (fr ? 'Yamazumi État Futur (glisser les segments entre barres)' : 'Future State Yamazumi (drag segments between bars)')) : (fr ? 'Yamazumi État Actuel (Mesuré)' : 'Current State Yamazumi')}
         actions={(() => {
           const supportHasCyclic = project.operators.some(o => o.role === 'support' && shown.bars.some(b => b.key === o.id && (b.va + b.nnva + b.muda) > 0.05));
           return (hasOrFlow || activeScenario || totalMachineWait > 0.01 || supportHasCyclic || (shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind !== 'serial')) ? (
@@ -292,8 +313,8 @@ export function YamazumiView() {
             {shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind && shown.kpis.bottleneckKind !== 'serial' ? (
               <span className="badge accent" id="badge-yam-bottleneck-kind">{fr ? 'Goulot :' : 'Bottleneck :'} {shown.kpis.bottleneckLabel}</span>
             ) : null}
-            {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">Machine wait: {fmt(totalMachineWait)}</span> : null}
-            {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}
+            {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title={fr ? 'Temps d’attente opérateur en régime établi (2e pièce+) pendant la fin du cycle machine' : 'Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish'}>{fr ? 'Attente machine :' : 'Machine wait:'} {fmt(totalMachineWait)}</span> : null}
+            {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>{fr ? '← Retour État Futur de base' : '← Back to Base Future State'}</button> : null}
           </div>
           ) : undefined;
         })()}>
@@ -303,16 +324,17 @@ export function YamazumiView() {
             onClickSeg={opId => store.openOpClips(opId, { filter: metric === 'lrt' ? 'lrt' : metric === 'max' ? 'muda' : 'all' })} />
         </ChartFrame>
         <Legend items={colorByErgo
-          ? [{ label: 'REBA 1–3 Low', color: '#0d7f4d' }, { label: 'REBA 4–7 Med', color: '#b45309' }, { label: 'REBA 8–10 High', color: '#c2410c' }, { label: 'REBA ≥11 Very High', color: '#b91c1c' }, { label: 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
+          ? [{ label: fr ? 'REBA 1–3 Faible' : 'REBA 1–3 Low', color: '#0d7f4d' }, { label: fr ? 'REBA 4–7 Moyen' : 'REBA 4–7 Med', color: '#b45309' }, { label: fr ? 'REBA 8–10 Élevé' : 'REBA 8–10 High', color: '#c2410c' }, { label: fr ? 'REBA ≥11 Critique' : 'REBA ≥11 Very High', color: '#b91c1c' }, { label: fr ? 'Non évalué' : 'Unassessed', color: '#57534e' }, { label: 'Takt', color: 'var(--takt)' }]
           : [
               { label: 'VA', color: CAT_COLOR.VA! },
               { label: 'NNVA', color: CAT_COLOR.NNVA! },
               { label: 'Muda', color: CAT_COLOR.MUDA! },
-              { label: hasParallelMasking ? 'Machine (hatched // masked)' : 'Machine', color: CAT_COLOR.MACHINE! },
-              ...(hasParallelMasking ? [{ label: 'Machine wait', color: 'var(--text-3)' }] : []),
-              { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! },
-              { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' },
+              { label: hasParallelMasking ? (fr ? 'Machine (hachuré // masqué)' : 'Machine (hatched // masked)') : 'Machine', color: CAT_COLOR.MACHINE! },
+              ...(hasParallelMasking ? [{ label: fr ? 'Attente machine' : 'Machine wait', color: 'var(--text-3)' }] : []),
+              { label: fr ? 'Hors-cycle (amorti)' : 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! },
+              { label: fr ? 'Variation (hachuré)' : 'Variation (hatched)', color: 'rgba(207,34,28,.35)' },
               { label: 'Takt', color: 'var(--takt)' },
+              ...(effectiveTarget > 0 ? [{ label: fr ? `Cible ${fmt(effectiveTarget)} (85 % Takt = marge variabilité)` : `Target ${fmt(effectiveTarget)} (85% Takt buffer)`, color: 'var(--warn)' }] : []),
               { label: fr ? 'Barre rouge = dépassement Takt' : 'Red total = over Takt', color: 'var(--bad)' },
             ]} />
         {(() => {
@@ -350,25 +372,25 @@ export function YamazumiView() {
       {future ? (
         <>
           <div style={{ height: 14 }} />
-          <Card title="Flexible Staffing Scenarios (Shojinka — 1 → N operators)" id="scenarios-panel" actions={
+          <Card title={fr ? 'Scénarios d’effectifs flexibles (Shojinka — 1 → N opérateurs)' : 'Flexible Staffing Scenarios (Shojinka — 1 → N operators)'} id="scenarios-panel" actions={
             <div className="row wrap">
-              <label className="row small muted">Min ops
+              <label className="row small muted">{fr ? 'Min op.' : 'Min ops'}
                 <input type="number" min={1} max={12} style={{ width: 48 }} id="in-min-ops" value={minOps} onChange={e => setMinOps(Math.min(maxOps, Math.max(1, Number(e.target.value) || 1)))} />
               </label>
-              <label className="row small muted">Max ops
+              <label className="row small muted">{fr ? 'Max op.' : 'Max ops'}
                 <input type="number" min={1} max={12} style={{ width: 52 }} id="in-max-ops" value={maxOps} onChange={e => setMaxOps(Math.min(12, Math.max(minOps, Number(e.target.value) || 1)))} />
               </label>
-              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}><Icon name="bolt" size={13} /> Auto-generate {minOps} → {maxOps}</button>
-              <button className="btn sm" id="btn-add-scenario" onClick={addCustomScenario}>＋ Custom</button>
-              {activeScenario ? <button className="btn sm ghost" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>Base Future</button> : null}
+              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}><Icon name="bolt" size={13} /> {fr ? `Auto-générer ${minOps} → ${maxOps}` : `Auto-generate ${minOps} → ${maxOps}`}</button>
+              <button className="btn sm" id="btn-add-scenario" onClick={addCustomScenario}>＋ {fr ? 'Perso' : 'Custom'}</button>
+              {activeScenario ? <button className="btn sm ghost" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>{fr ? 'État Futur de base' : 'Base Future'}</button> : null}
             </div>
           }>
             {scenarioEvals.length ? (
               <div className="tablewrap" style={{ maxHeight: 300 }}>
                 <table className="t" id="table-scenarios">
                   <thead><tr>
-                    <th>Scenario (click to preview &amp; edit)</th><th className="num">Ops</th><th className="num">Target Takt (s)</th><th className="num">Bottleneck</th><th className="num">LBE %</th>
-                    <th className="num">Pcs / h (net)</th><th className="num">Pcs / shift</th><th className="num">Pcs / week</th><th />
+                    <th>{fr ? 'Scénario (cliquer pour prévisualiser)' : 'Scenario (click to preview & edit)'}</th><th className="num">{fr ? 'Op.' : 'Ops'}</th><th className="num">{fr ? 'Takt cible (s)' : 'Target Takt (s)'}</th><th className="num">{fr ? 'Goulot' : 'Bottleneck'}</th><th className="num">LBE %</th>
+                    <th className="num">Pcs / h</th><th className="num">{fr ? 'Pcs / poste' : 'Pcs / shift'}</th><th className="num">{fr ? 'Pcs / sem.' : 'Pcs / week'}</th><th />
                   </tr></thead>
                   <tbody>
                     {scenarioEvals.map(ev => {
@@ -394,8 +416,8 @@ export function YamazumiView() {
                           <td className="num">{fmtInt(ev.perShiftNet)}</td>
                           <td className="num">{fmtInt(ev.weeklyNet)}</td>
                           <td onClick={e => e.stopPropagation()}>
-                            <button type="button" className="btn sm ghost" title="Duplicate scenario" onClick={() => duplicateScenario(sc)}>⧉</button>
-                            <button type="button" className="btn sm ghost" title="Delete scenario" onClick={() => deleteScenario(sc.id)}>✕</button>
+                            <button type="button" className="btn sm ghost" title={fr ? 'Dupliquer' : 'Duplicate scenario'} onClick={() => duplicateScenario(sc)}>⧉</button>
+                            <button type="button" className="btn sm ghost" title={fr ? 'Supprimer' : 'Delete scenario'} onClick={() => deleteScenario(sc.id)}>✕</button>
                           </td>
                         </tr>
                       );
@@ -403,41 +425,41 @@ export function YamazumiView() {
                   </tbody>
                 </table>
               </div>
-            ) : <Empty>Click <b>Auto-generate 1 → {maxOps}</b> to build optimally balanced line configurations for 1, 2, 3… operators using your Kaizen Future times.</Empty>}
+            ) : <Empty>{fr ? <>Cliquez sur <b>Auto-générer 1 → {maxOps}</b> pour calculer des scénarios d’équilibrage pour 1, 2, 3… opérateurs.</> : <>Click <b>Auto-generate 1 → {maxOps}</b> to build optimally balanced line configurations for 1, 2, 3… operators using your Kaizen Future times.</>}</Empty>}
           </Card>
 
           <div style={{ height: 14 }} />
           <Card
-            title={activeScenario ? `Kaizen simulation — ${activeScenario.name} (Before / NVA / After)` : 'Kaizen simulation — Before / NVA / After'}
+            title={activeScenario ? `${fr ? 'Simulation Kaizen' : 'Kaizen simulation'} — ${activeScenario.name} (${fr ? 'Avant / NVA / Après' : 'Before / NVA / After'})` : (fr ? 'Simulation Kaizen — Avant / NVA / Après' : 'Kaizen simulation — Before / NVA / After')}
             id="kaizen-panel"
             actions={
               <button
                 className="btn sm danger"
                 onClick={() => {
-                  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('Reset all Kaizen simulation changes?')) return;
+                  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(fr ? 'Réinitialiser toutes les simulations Kaizen ?' : 'Reset all Kaizen simulation changes?')) return;
                   setK(() => resetKaizen());
                 }}
               >
-                Reset future state
+                {fr ? 'Réinitialiser l’état futur' : 'Reset future state'}
               </button>
             }
           >
             <div className="row wrap" style={{ marginBottom: 10 }}>
               {!activeScenario ? (
                 <>
-                  <button type="button" className="btn" id="btn-autobalance-rpw" onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}><Icon name="scale" size={14} /> Auto-balance (RPW + PERT)</button>
-                  <button type="button" className="btn" id="btn-water-spider" onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}><Icon name="route" size={14} /> Add Water Spider (move all off-cycle tasks)</button>
-                  <button type="button" className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `New ${view === 'operator' ? 'operator' : 'station'} ${kz.virtualBars.length + 1}` }] }))}>＋ Virtual {view}</button>
+                  <button type="button" className="btn" id="btn-autobalance-rpw" data-tip={fr ? 'Répartit les opérations entre tous les opérateurs/postes (y compris virtuels) en respectant l’ordre PERT' : 'Balances operations across all operators/stations (incl. virtual) while respecting PERT precedence'} onClick={() => store.commit(p => ({ ...p, kaizen: { ...p.kaizen, active: true, moves: autoBalanceRpw(p, { view, metric, targetTaktSec: effectiveTarget > 0 ? effectiveTarget : effectiveTakt, includeOffCycle: off, showMachine }, a) } }))}><Icon name="scale" size={14} /> {fr ? 'Équilibrage auto (RPW + PERT)' : 'Auto-balance (RPW + PERT)'}</button>
+                  <button type="button" className="btn" id="btn-water-spider" data-tip={fr ? 'Délègue les tâches hors-cycle (ravitaillement) à un approvisionneur dédié (Water Spider)' : 'Moves off-cycle replenishment tasks to a dedicated Water Spider'} onClick={() => store.commit(p => ({ ...p, kaizen: addWaterSpider(p, view) }))}><Icon name="route" size={14} /> {fr ? 'Ajouter Water Spider (hors-cycle)' : 'Add Water Spider (move all off-cycle tasks)'}</button>
+                  <button type="button" className="btn" onClick={() => setK(kz => ({ ...kz, virtualBars: [...kz.virtualBars, { id: `vb-${Date.now().toString(36)}`, name: `${fr ? (view === 'operator' ? 'Nouvel opérateur' : 'Nouveau poste') : (view === 'operator' ? 'New operator' : 'New station')} ${kz.virtualBars.length + 1}` }] }))}>＋ {fr ? (view === 'operator' ? 'Opérateur virtuel' : 'Poste virtuel') : `Virtual ${view}`}</button>
                 </>
               ) : null}
-              <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label="Eliminate Muda operations" />
-              <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label="Eliminate variation (LRT only)" />
+              <Check id="chk-eliminate-muda" checked={k.eliminateMuda} onChange={b => setK(kz => ({ ...kz, eliminateMuda: b }))} label={fr ? 'Éliminer les opérations Muda' : 'Eliminate Muda operations'} />
+              <Check checked={k.eliminateVariation} onChange={b => setK(kz => ({ ...kz, eliminateVariation: b }))} label={fr ? 'Éliminer variabilité (LRT seul)' : 'Eliminate variation (LRT only)'} />
             </div>
             {!activeScenario && project.stations.length ? (
               <div className="col" style={{ gap: 8, marginBottom: 10 }}>
                 <div className="row wrap" id="parallel-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
                   <span className="small muted" title={fr ? 'Synchronisé avec Parallèle ×N du Studio Flux & Scénarios' : 'Synced with Flow Studio Parallel ×N'}>
-                    <b>Duplicate station (parallel, synced with Studio ×N):</b>
+                    <b>{fr ? 'Doubler un poste (parallèle ×N, synchro Studio) :' : 'Duplicate station (parallel, synced with Studio ×N):'}</b>
                   </span>
                   {project.stations.map(st => {
                     const n = Math.max(1, Math.floor((k.stationParallel?.[st.id] ?? st.parallelCount) ?? 1));
@@ -537,12 +559,12 @@ export function YamazumiView() {
               );
             })()}
             <div className="row wrap" style={{ marginBottom: 8, justifyContent: 'space-between' }}>
-              <span className="small muted">{selOps.length ? `${selOps.length} operation(s) selected` : 'Select rows to bundle into one Combined PDCA action'}</span>
+              <span className="small muted">{selOps.length ? `${selOps.length} ${fr ? 'opération(s) sélectionnée(s)' : 'operation(s) selected'}` : (fr ? 'Sélectionnez des lignes pour grouper en 1 action PDCA combinée' : 'Select rows to bundle into one Combined PDCA action')}</span>
               {selOps.length > 0 ? (
                 <button type="button" className="btn sm primary" id="btn-yam-combined-pdca"
                   onClick={() => {
                     store.addPdcaAction({
-                      title: `Combined balance / Muda Kaizen (${selOps.length} ops)`,
+                      title: `${fr ? 'Équilibrage / Kaizen Muda combiné' : 'Combined balance / Muda Kaizen'} (${selOps.length} ops)`,
                       source: 'yamazumi',
                       operationIds: selOps,
                       reductionMode: 'pct',
@@ -550,20 +572,20 @@ export function YamazumiView() {
                       simLink: { kind: 'op_reduction', meta: `-20% NVA (${selOps.length} ops)` },
                     });
                     setSelOps([]);
-                  }}>✅ + Combined PDCA ({selOps.length} ops)</button>
+                  }}>✅ + {fr ? 'PDCA Combiné' : 'Combined PDCA'} ({selOps.length} ops)</button>
               ) : null}
             </div>
-            <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves">
+            <div className="tablewrap" style={{ maxHeight: 420 }}><table className="t" id="table-kaizen-moves" style={{ fontSize: 12 }}>
               <thead><tr>
-                <th style={{ width: 28 }}>
-                  <label className="check" title="Select all operations for combined PDCA">
-                    <input type="checkbox" aria-label="Select all operations"
+                <th style={{ width: 26 }}>
+                  <label className="check" title={fr ? 'Tout sélectionner pour PDCA combiné' : 'Select all operations for combined PDCA'}>
+                    <input type="checkbox" aria-label={fr ? 'Tout sélectionner' : 'Select all operations'}
                       checked={previews.length > 0 && previews.every(({ op }) => selOps.includes(op.id))}
                       onChange={e => setSelOps(e.target.checked ? previews.map(({ op }) => op.id) : [])} />
                   </label>
                 </th>
-                <th>Operation</th><th className="num">N (pcs)</th><th className="num">Before</th><th className="num">NVA / Muda</th><th className="num">After</th><th className="num">Δ Gain</th>
-                <th className="num" title="Applies strictly to the Muda / NVA portion of the operation">Reduce Muda (%)</th><th className="num">Target (s)</th><th>Future assignment</th><th>⚙ // Mach (Sim)</th><th>Split into 2 tasks</th>
+                <th>{fr ? 'Opération' : 'Operation'}</th><th className="num">N</th><th className="num">{fr ? 'Avant' : 'Before'}</th><th className="num">NVA / Muda</th><th className="num">{fr ? 'Après' : 'After'}</th><th className="num">Δ Gain</th>
+                <th className="num" title={fr ? 'Réduit uniquement la part Muda / NVA de l’opération' : 'Applies strictly to the Muda / NVA portion of the operation'}>{fr ? 'Réd. Muda (%)' : 'Reduce Muda (%)'}</th><th className="num">{fr ? 'Cible (s)' : 'Target (s)'}</th><th>{fr ? 'Affectation future' : 'Future assignment'}</th><th>⚙ // Mach</th><th>{fr ? 'Scinder (2)' : 'Split (2)'}</th>
               </tr></thead>
               <tbody>
                 {previews.map(({ op, p }) => {
@@ -777,11 +799,11 @@ export function YamazumiView() {
           </Card>
 
           <div style={{ height: 14 }} />
-          <Card title={`PDCA Action Plan (${pdcaList.length})`} id="pdca-panel" actions={
+          <Card title={`${fr ? 'Plan d’action PDCA' : 'PDCA Action Plan'} (${pdcaList.length})`} id="pdca-panel" actions={
             <div className="row wrap">
               <span className="small muted mono">{phaseCounts}</span>
-              <button type="button" className="btn sm" id="btn-yam-open-pdca" onClick={() => store.setView('pdca')}>Open Master PDCA &amp; ROI →</button>
-              <button className="btn sm primary" id="btn-add-pdca" onClick={() => addPdcaAction()}>＋ Add PDCA Action</button>
+              <button type="button" className="btn sm" id="btn-yam-open-pdca" onClick={() => store.setView('pdca')}>{fr ? 'Ouvrir PDCA & ROI →' : 'Open Master PDCA & ROI →'}</button>
+              <button className="btn sm primary" id="btn-add-pdca" onClick={() => addPdcaAction()}>＋ {fr ? 'Ajouter action PDCA' : 'Add PDCA Action'}</button>
             </div>
           }>
             {pdcaList.length ? (
@@ -791,12 +813,12 @@ export function YamazumiView() {
                     <div className="row wrap">
                       <Check checked={act.enabled} onChange={b => updatePdca(act.id, { enabled: b })} label={<span className="small">Sim</span>} />
                       <Seg<PdcaPhase> label="PDCA phase" value={act.phase} onChange={ph => updatePdca(act.id, { phase: ph })} options={PHASES.map(ph => ({ v: ph, l: ph }))} />
-                      <input type="text" className="grow" aria-label="PDCA title" value={act.title} onChange={e => updatePdca(act.id, { title: e.target.value })} placeholder="Action title…" />
-                      <input type="text" style={{ width: 110 }} aria-label="Owner" value={act.owner} onChange={e => updatePdca(act.id, { owner: e.target.value })} placeholder="Owner" />
-                      <input type="text" style={{ width: 100 }} aria-label="Due date" value={act.dueDate} onChange={e => updatePdca(act.id, { dueDate: e.target.value })} placeholder="YYYY-MM-DD" />
+                      <input type="text" className="grow" aria-label={fr ? 'Titre action PDCA' : 'PDCA title'} value={act.title} onChange={e => updatePdca(act.id, { title: e.target.value })} placeholder={fr ? 'Titre de l’action…' : 'Action title…'} />
+                      <input type="text" style={{ width: 110 }} aria-label={fr ? 'Responsable' : 'Owner'} value={act.owner} onChange={e => updatePdca(act.id, { owner: e.target.value })} placeholder={fr ? 'Responsable' : 'Owner'} />
+                      <input type="text" style={{ width: 126, minWidth: 126 }} aria-label={fr ? 'Échéance' : 'Due date'} value={act.dueDate} onChange={e => updatePdca(act.id, { dueDate: e.target.value })} placeholder={fr ? 'AAAA-MM-JJ' : 'YYYY-MM-DD'} />
                       <select aria-label="Target Muda" value={act.mudaTagId ?? ''} onChange={e => updatePdca(act.id, { mudaTagId: e.target.value || undefined })}>
                         <option value="">— Muda —</option>
-                        {project.mudaTags.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {project.mudaTags.map(m => <option key={m.id} value={m.id}>{mudaTagLabel(m.name, ui.prefs.lang)}</option>)}
                       </select>
                       <input type="number" min={0} step="0.5" style={{ width: 64 }} aria-label="PDCA reduction value" data-pdca-val={act.id}
                         value={act.reductionValue} onChange={e => updatePdca(act.id, { reductionValue: Math.max(0, Number(e.target.value) || 0) })} />
@@ -806,11 +828,11 @@ export function YamazumiView() {
                       <button type="button" className="btn sm" onClick={() => setExpandedPdcaOps(expandedPdcaOps === act.id ? null : act.id)}>
                         Ops ({act.operationIds.length})
                       </button>
-                      <button type="button" className="btn sm ghost" aria-label="Delete PDCA action" onClick={() => deletePdca(act.id)}>✕</button>
+                      <button type="button" className="btn sm ghost" aria-label={fr ? 'Supprimer action PDCA' : 'Delete PDCA action'} onClick={() => deletePdca(act.id)}>✕</button>
                     </div>
                     {expandedPdcaOps === act.id ? (
                       <div className="row wrap" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-                        <span className="small muted">Linked operations:</span>
+                        <span className="small muted">{fr ? 'Opérations liées :' : 'Linked operations:'}</span>
                         {simOps.map(op => (
                           <button key={op.id} type="button" className={`chip ${act.operationIds.includes(op.id) ? 'on' : ''}`} data-pdca-op={`${act.id}:${op.id}`} onClick={() => togglePdcaOp(act.id, op.id)}>
                             {op.name}
@@ -818,12 +840,12 @@ export function YamazumiView() {
                         ))}
                       </div>
                     ) : act.operationIds.length ? (
-                      <div className="small faint" style={{ marginTop: 4 }}>Linked to: {act.operationIds.map(opName).join(', ')}</div>
+                      <div className="small faint" style={{ marginTop: 4 }}>{fr ? 'Liée à :' : 'Linked to:'} {act.operationIds.map(opName).join(', ')}</div>
                     ) : null}
                   </div>
                 ))}
               </div>
-            ) : <Empty>No PDCA actions yet — click <b>＋ Add PDCA Action</b> (or <b>+ PDCA</b> on a split) to link improvements to operations and simulate their gain live.</Empty>}
+            ) : <Empty>{fr ? <>Aucune action PDCA — cliquez sur <b>＋ Ajouter action PDCA</b> pour lier des améliorations aux opérations et simuler le gain.</> : <>No PDCA actions yet — click <b>＋ Add PDCA Action</b> (or <b>+ PDCA</b> on a split) to link improvements to operations and simulate their gain live.</>}</Empty>}
           </Card>
         </>
       ) : null}
@@ -1007,8 +1029,8 @@ export function YamazumiView() {
       ) : null}
 
       <div style={{ height: 14 }} />
-      <Card title="Bar details" flush>
-        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><caption className="visually-hidden">Yamazumi balance breakdown by operator or station</caption><thead><tr><th scope="col">Bar</th><th scope="col" className="num">VA</th><th scope="col" className="num">NNVA</th><th scope="col" className="num">Muda</th><th scope="col" className="num">Machine</th><th scope="col" className="num">Off-cycle</th><th scope="col" className="num">Variation</th><th scope="col" className="num">Total</th><th scope="col" className="num">% of takt</th></tr></thead><tbody>
+      <Card title={fr ? 'Détail des barres' : 'Bar details'} flush>
+        <div className="tablewrap" style={{ border: 0 }}><table className="t" id="table-yamazumi"><caption className="visually-hidden">{fr ? 'Détail de charge Yamazumi par opérateur ou poste' : 'Yamazumi balance breakdown by operator or station'}</caption><thead><tr><th scope="col">{fr ? 'Barre' : 'Bar'}</th><th scope="col" className="num">VA</th><th scope="col" className="num">NNVA</th><th scope="col" className="num">Muda</th><th scope="col" className="num">Machine</th><th scope="col" className="num">{fr ? 'Hors-cycle' : 'Off-cycle'}</th><th scope="col" className="num">Variation</th><th scope="col" className="num">Total</th><th scope="col" className="num">{fr ? '% du Takt' : '% of takt'}</th></tr></thead><tbody>
           {shown.bars.map(b => {
             const refTakt = branchBasis === 'local' && b.localTaktSec ? b.localTaktSec : effectiveTakt;
             const totalVar = b.variation + (b.maskedVariationOverflow ?? 0);
@@ -1035,10 +1057,10 @@ export function YamazumiView() {
   );
 }
 
-function KpiCompare({ label, a, b, k, fmt, future, lowerBetter, tone, subExtra }: { label: string; a: YamKpis; b: YamKpis; k: keyof YamKpis; fmt: (v: number) => string; future: boolean; lowerBetter?: boolean; tone?: 'good' | 'warn' | 'bad'; subExtra?: string }) {
+function KpiCompare({ label, a, b, k, fmt, future, lowerBetter, tone, subExtra, fr }: { label: string; a: YamKpis; b: YamKpis; k: keyof YamKpis; fmt: (v: number) => string; future: boolean; lowerBetter?: boolean; tone?: 'good' | 'warn' | 'bad'; subExtra?: string; fr?: boolean }) {
   const va = Number(a[k] ?? 0); const vb = Number(b[k] ?? 0);
   if (!future) return <Kpi label={label} value={fmt(va)} tone={tone} sub={subExtra} />;
   const d = vb - va; const better = lowerBetter ? d < 0 : d > 0;
-  const baseSub = `current ${fmt(va)} · Δ ${d >= 0 ? '+' : ''}${fmt(d)}`;
+  const baseSub = `${fr ? 'actuel' : 'current'} ${fmt(va)} · Δ ${d >= 0 ? '+' : ''}${fmt(d)}`;
   return <Kpi label={label} value={fmt(vb)} tone={Math.abs(d) < 1e-9 ? undefined : better ? 'good' : 'bad'} sub={subExtra ? `${baseSub} · ${subExtra}` : baseSub} />;
 }

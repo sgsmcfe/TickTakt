@@ -778,8 +778,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ descendants_PERT(op)} dur(s)',
         'Temps_effectif_poste_parallèle = dur / nb_postes_parallèles   (1..12)',
-        'Attente_machine = max(0, T_machine - Σ masked_manual_i)',
-        'LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100',
+        'Attente_machine = max(0, Temps_machine - Σ temps_masqués)',
+        'LBE (%) = (Σ charges_barres / (Nb_barres · Goulot)) × 100',
       ],
       workedExample: {
         title: 'Temps masqué en régime établi + poste parallèle ×2',
@@ -790,6 +790,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
+        { term: 'LRT (Lowest Repeatable Time)', def: 'Meilleur temps opératoire répétable observé (sans aléas ni Mudas), servant de référence cible de stabilité.' },
+        { term: 'Baton Zone (Zone de relais)', def: 'Zone frontière partagée entre deux opérateurs adjacents pour absorber la variabilité sans déséquilibrer la ligne.' },
         { term: 'RPW (Ranked Positional Weight)', def: 'Heuristique d’équilibrage priorisant les tâches ayant le plus grand poids aval dans le PERT.' },
         { term: 'Shojinka (1→N)', def: 'Scénarios de flexibilité d’effectif générés automatiquement pour adapter la ligne de 1 à N opérateurs selon la demande.' },
         { term: 'Water Spider', def: 'Opérateur support (hors-cycle) absorbant les tâches logistiques/approvisionnement pour libérer les opérateurs ligne.' },
@@ -818,8 +820,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
       formulas: [
         'RPW(op) = dur(op) + Σ_{s ∈ PERT_descendants(op)} dur(s)',
         'Parallel_station_time = dur / parallel_stations   (1..12)',
-        'Machine_wait = max(0, T_machine - Σ masked_manual_i)',
-        'LBE (%) = (Σ bar.total / (N_bars · Bottleneck)) × 100',
+        'Machine_wait = max(0, Machine_time - Σ masked_manual_times)',
+        'LBE (%) = (Σ bar_loads / (N_bars · Bottleneck)) × 100',
       ],
       workedExample: {
         title: 'Steady-state machine masking + ×2 parallel station',
@@ -830,6 +832,8 @@ export const MODULE_HELP: Record<ViewId, ModuleHelpEntry> = {
         ],
       },
       glossary: [
+        { term: 'LRT (Lowest Repeatable Time)', def: 'Best repeatable observed operating time (free of disruptions/Mudas), used as the target stability reference.' },
+        { term: 'Baton Zone', def: 'Shared handoff zone between adjacent operators to absorb cycle variation without stalling the line.' },
         { term: 'RPW (Ranked Positional Weight)', def: 'Line-balancing heuristic prioritizing tasks with highest cumulative downstream PERT duration.' },
         { term: 'Shojinka (1→N)', def: 'Flexible staffing scenarios generated from 1 to N operators to flex capacity with demand.' },
         { term: 'Water Spider', def: 'Support operator absorbing off-cycle kitting/handling tasks to keep line operators on value-added flow.' },

@@ -320,6 +320,16 @@ describe('Yamazumi', () => {
     expect(moves['off']).toBe('ws-1');
     expect(['o1', 'o2']).toContain(moves['off2']);
   });
+
+  it('autoBalanceRpw assigns work to virtual operators in kaizen.simOperators and kaizen.virtualBars (vb-*)', () => {
+    const p = small();
+    p.kaizen.simOperators = [{ id: 'vop-3', code: 'VOP3', name: 'New operator 3 (future)', role: 'line', color: '#7aa2f7' }];
+    p.kaizen.virtualBars = [{ id: 'vb-4', name: 'New operator 4 (future)' }, { id: 'ws-1', name: 'Water Spider' }];
+    const moves = autoBalanceRpw(p, { view: 'operator', metric: 'lrt', targetTaktSec: 4, includeOffCycle: false, showMachine: true });
+    expect(Object.values(moves)).toContain('vop-3');
+    expect(Object.values(moves)).toContain('vb-4');
+    expect(Object.values(moves)).not.toContain('ws-1');
+  });
 });
 
 describe('Gantt', () => {
