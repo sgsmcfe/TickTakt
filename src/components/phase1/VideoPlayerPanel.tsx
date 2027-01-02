@@ -208,59 +208,60 @@ export function VideoPlayerPanel() {
     store.toast('Stopwatch clock reset to 00:00.0 (recorded laps kept)');
   };
 
+  const paneBtns = (
+    <>
+      <span
+        className="btn sm"
+        data-pane-drag="video"
+        draggable
+        title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
+        style={{ cursor: 'grab', userSelect: 'none' }}
+        onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
+      >⋮⋮</span>
+      <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip={fr ? 'Afficher dans une fenêtre flottante déplaçable' : 'Move into a floating draggable popup inside the workspace'}>▣ {fr ? 'Flottant' : 'Float'}</button>
+      <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip={fr ? 'Ouvrir dans une 2e fenêtre séparée (double écran)' : 'Open in a separate 2nd window (great for dual monitors)'}>🗗 {fr ? 'Détacher' : 'Detach'}</button>
+    </>
+  );
+
   const stageAndTransport = (inPopout: boolean) => (
-    <div className="p1-video" id={inPopout ? 'video-panel-detached' : 'video-panel'} style={inPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
+    <div className={`p1-video${isLive && !inPopout ? ' p1-video-live-compact' : ''}`} id={inPopout ? 'video-panel-detached' : 'video-panel'} style={inPopout ? { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}>
       <div className="stage" style={!isLive && comparing && cmpVideo ? { position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 6, ...(inPopout ? { flex: 1, minHeight: 220 } : {}) } : { position: 'relative', ...(inPopout ? { flex: 1, minHeight: 220 } : {}) }}>
-        <div className="pane-overlay-controls">
-          {inPopout ? (
-            <button type="button" className="btn sm" id="btn-dock-video-popup" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
-          ) : (
-            <>
-              <span
-                className="btn sm"
-                data-pane-drag="video"
-                draggable
-                title="Glisser-déposer sur Timeline ou Feed pour échanger les emplacements"
-                style={{ cursor: 'grab', userSelect: 'none' }}
-                onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
-              >⋮⋮</span>
-              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip={fr ? 'Afficher dans une fenêtre flottante déplaçable' : 'Move into a floating draggable popup inside the workspace'}>▣ {fr ? 'Flottant' : 'Float'}</button>
-              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip={fr ? 'Ouvrir dans une 2e fenêtre séparée (double écran)' : 'Open in a separate 2nd window (great for dual monitors)'}>🗗 {fr ? 'Détacher' : 'Detach'}</button>
-            </>
-          )}
-        </div>
+        {!(isLive && !inPopout) ? (
+          <div className="pane-overlay-controls">
+            {inPopout ? (
+              <button type="button" className="btn sm" id="btn-dock-video-popup" onClick={() => store.setUiFlag({ videoPopout: 'docked' })} data-tip="Return back into the main study layout">↙ Dock</button>
+            ) : paneBtns}
+          </div>
+        ) : null}
         {isLive ? (
-          <div className="live-stage" id="live-stopwatch-stage" style={{ width: '100%', height: '100%', justifyContent: 'center', paddingTop: 34 }}>
-            <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
+          <div className="live-stage" id="live-stopwatch-stage" style={inPopout ? { width: '100%', height: '100%', justifyContent: 'center', paddingTop: 34 } : { width: '100%' }}>
+            <div className="row" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div className="row" style={{ alignItems: 'center', gap: 10 }}>
                 <span className="badge" style={{ background: m.playing ? 'rgba(34,181,115,.22)' : 'rgba(194,186,176,.16)', color: m.playing ? '#8ef0bd' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
-                  <Icon name="stopwatch" size={12} /> {fr ? 'CHRONO GEMBA LIVE' : 'LIVE GEMBA STOPWATCH'} {ui.captureScope === 'smed' ? (fr ? '· MODE SMED' : '· SMED MODE') : ''} {m.playing ? (fr ? '· EN COURS' : '· RUNNING') : (fr ? '· EN PAUSE' : '· PAUSED')}
+                  <Icon name="stopwatch" size={12} /> {fr ? 'CHRONO LIVE' : 'LIVE STOPWATCH'}{ui.captureScope === 'smed' ? ' · SMED' : ''} · {m.playing ? (fr ? 'EN COURS' : 'RUNNING') : (fr ? 'PRÊT / PAUSE' : 'READY / PAUSED')}
                 </span>
-                <div className="mono" id="live-clock-display" style={{ fontSize: 38, fontWeight: 700, letterSpacing: 1, marginTop: 2 }}>{timecode(m.time)}</div>
-              </div>
-              <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
-                <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                  <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
-                    {fr ? 'Opérateur :' : 'Operator:'} <b>{activeOp ? `${activeOp.name} (${fr ? 'forcé' : 'override'})` : (fr ? 'Auto (gamme)' : 'Auto (routing)')}</b>
-                  </span>
-                  <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
-                    {fr ? 'Prises :' : 'Laps:'} <b>{sessionObs.length}</b> · {fr ? 'Cycles :' : 'Cycles:'} <b>{completedCycles}</b>
-                  </span>
-                  {takt.taktSec > 0 ? (
-                    <span className="badge" style={{ background: 'var(--transport-surface)', color: '#ffb4ae', borderColor: 'var(--transport-border)' }}>
-                      Takt: <b>{formatTime(takt.taktSec, project.timeUnit, 1)}</b>
-                    </span>
-                  ) : null}
-                </div>
+                <div className="mono" id="live-clock-display" style={{ fontSize: 24, fontWeight: 700, letterSpacing: 0.5 }}>{timecode(m.time)}</div>
                 {curCapOp ? (
-                  <div className="row" style={{ marginTop: 4, background: 'rgba(240,68,56,.22)', border: '1px solid rgba(255,115,106,.55)', padding: '4px 10px', borderRadius: 4 }}>
+                  <div className="row" style={{ background: 'rgba(240,68,56,.22)', border: '1px solid rgba(255,115,106,.55)', padding: '2px 8px', borderRadius: 4, gap: 6 }}>
                     <span className="rec-dot" />
-                    <span style={{ color: '#ffb4ae' }}>{fr ? 'Enregistrement :' : 'Recording:'} <b>{curCapOp.name}</b>{curCapOpr ? ` · ${curCapOpr.code}` : ''}</span>
-                    <span className="mono" style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
+                    <span className="small" style={{ color: '#ffb4ae' }}><b>{curCapOp.name}</b>{curCapOpr ? ` · ${curCapOpr.code}` : ''}</span>
+                    <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
                   </div>
-                ) : (
-                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>{fr ? 'Prêt — utilisez la barre de capture, A–Z ou Entrée' : 'Ready — use Timeline capture bar, A–Z, or Enter'}</span>
-                )}
+                ) : null}
+              </div>
+              <div className="row" style={{ alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
+                  {fr ? 'Op :' : 'Op:'} <b>{activeOp ? `${activeOp.name} (${fr ? 'forcé' : 'override'})` : 'Auto'}</b>
+                </span>
+                <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
+                  {fr ? 'Prises :' : 'Laps:'} <b>{sessionObs.length}</b> · {fr ? 'Cycles :' : 'Cycles:'} <b>{completedCycles}</b>
+                </span>
+                {takt.taktSec > 0 ? (
+                  <span className="badge" style={{ background: 'var(--transport-surface)', color: '#ffb4ae', borderColor: 'var(--transport-border)' }}>
+                    Takt: <b>{formatTime(takt.taktSec, project.timeUnit, 1)}</b>
+                  </span>
+                ) : null}
+                {!inPopout ? <div className="row" style={{ gap: 4, marginLeft: 4 }}>{paneBtns}</div> : null}
               </div>
             </div>
           </div>

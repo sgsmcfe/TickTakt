@@ -56,55 +56,7 @@ function InlineQuickAdd({ id, placeholder, title, onAdd }: { id: string; placeho
   );
 }
 
-function QuickManualTakeButton() {
-  const { project, ui, store } = useStudy();
-  const lang = ui.prefs.lang ?? 'fr';
-  const [open, setOpen] = useState(false);
-  const [opId, setOpId] = useState('');
-  const [durStr, setDurStr] = useState('5');
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const ops = useMemo(() => captureOps(project, ui.captureScope), [project, ui.captureScope]);
-  const effectiveOpId = opId && ops.some(o => o.id === opId) ? opId : (ops[0]?.id ?? '');
 
-  useEffect(() => {
-    if (!open) return;
-    const h = (e: MouseEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', h);
-    return () => window.removeEventListener('mousedown', h);
-  }, [open]);
-
-  if (!ops.length) return null;
-  const submit = () => {
-    const dur = Number(durStr);
-    if (!effectiveOpId || !Number.isFinite(dur) || dur <= 0) return;
-    store.addManualObservation(effectiveOpId, dur);
-    setOpen(false);
-  };
-  return (
-    <div ref={wrapRef} style={{ position: 'relative', flexShrink: 0 }}>
-      <button type="button" className={`btn sm ${open ? 'primary' : ''}`} id="btn-quick-add-take" onClick={() => setOpen(o => !o)} data-tip={lang === 'fr' ? 'Enregistrer une durée manuelle sans lancer le chrono' : 'Log a manual observation duration without running the live timer'}>
-        {tr(lang, 'p1.cap.take')}
-      </button>
-      {open ? (
-        <div id="quick-take-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 230, padding: 10, gap: 8 }}>
-          <label className="field">{lang === 'fr' ? 'Opération' : 'Operation'}
-            <select id="sel-quick-take-op" value={effectiveOpId} onChange={e => setOpId(e.target.value)}>
-              {ops.map(o => <option key={o.id} value={o.id}>{o.code} · {o.name}</option>)}
-            </select>
-          </label>
-          <label className="field">{lang === 'fr' ? 'Durée (s)' : 'Duration (s)'}
-            <input id="in-quick-take-dur" type="number" min={0.1} step={0.1} value={durStr} onChange={e => setDurStr(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } else if (e.key === 'Escape') setOpen(false); }} />
-          </label>
-          <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-            <button type="button" className="btn sm ghost" onClick={() => setOpen(false)}>{lang === 'fr' ? 'Annuler' : 'Cancel'}</button>
-            <button type="button" className="btn sm primary" id="btn-quick-take-save" onClick={submit}>{lang === 'fr' ? 'Ajouter' : 'Add take'}</button>
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 type PanePos = 'top' | 'bottom' | 'left' | 'right';
 interface LayoutPreset {
@@ -711,8 +663,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const lang = ui.prefs.lang ?? 'fr';
   const m = useMedia();
   const zoom = ui.tlZoom;
-  const [addingOp, setAddingOp] = useState(false);
-  const [newOpName, setNewOpName] = useState('');
+
   const [hoverLaneKey, setHoverLaneKey] = useState<string | null>(null);
   const [lassoBox, setLassoBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const isMain = !onSelectObs;
@@ -1131,37 +1082,12 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
     store.media.seek((clientX - r.left) / zoom);
   };
 
-  const submitQuickOp = (startNow: boolean) => {
-    if (!newOpName.trim()) return;
-    store.quickAddOperation(newOpName.trim(), { startNow });
-    setNewOpName('');
-    setAddingOp(false);
-  };
-
   const isPopout = isMain && ui.timelinePopout !== 'docked';
   const timelineContent = (
     <div className="col" style={{ gap: 0, height: '100%', minHeight: 0, flex: 1 }}>
       <div className="tl-head">
         <div className="tl-head-scroll">
           {isMain ? <CaptureControlsInline /> : null}
-          {addingOp ? (
-            <div className="row" style={{ gap: 4, flexShrink: 0 }}>
-              <input type="text" autoFocus id="quick-op-input" placeholder={ui.captureScope === 'smed' ? 'New SMED step…' : 'New operation name…'} value={newOpName} style={{ width: 160, padding: '3px 7px' }}
-                onChange={e => setNewOpName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(e.shiftKey); }
-                  else if (e.key === 'Escape') { setNewOpName(''); setAddingOp(false); }
-                }} />
-              <button type="button" className="btn sm" id="btn-quick-op-add" onClick={() => submitQuickOp(false)}>Add</button>
-              <button type="button" className="btn sm primary" id="btn-quick-op-start" data-tip="Add and immediately start timing at playhead (Shift+Enter)" onClick={() => submitQuickOp(true)}>▶ Add &amp; Start</button>
-              <button type="button" className="btn sm ghost" aria-label="Cancel adding operation" onClick={() => { setNewOpName(''); setAddingOp(false); }}>✕</button>
-            </div>
-          ) : (
-            <button type="button" className="btn sm" id="btn-quick-add-op" style={{ flexShrink: 0 }} data-tip="Add an operation on-the-fly for the active operator/station" onClick={() => setAddingOp(true)}>
-              {ui.captureScope === 'smed' ? '＋ SMED Step' : '＋ Op'}
-            </button>
-          )}
-          <QuickManualTakeButton />
           {ui.selectedObsIds.length > 1 ? (
             <button type="button" className="btn sm primary" id="btn-open-batch-popup" style={{ flexShrink: 0 }} onClick={() => store.setUiFlag({ obsPopupOpen: true })}>
               ✎ {ui.selectedObsIds.length} selected
@@ -1487,9 +1413,9 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
           {lassoBox ? <div className="tl-lasso" id="tl-lasso" style={lassoBox} /> : null}
           {lanes.length === 0 ? (
             <div className="empty row" style={{ gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <span>{tr(lang, 'p1.tl.empty')}</span>
-              <button type="button" className="btn sm primary" id="btn-tl-empty-add-op" onClick={() => setAddingOp(true)}>
-                {tr(lang, 'p1.cap.op')}
+              <span>{lang === 'fr' ? 'Aucune opération — configurez d’abord votre gamme dans Opérations & Gamme.' : 'No operations yet — define your steps in Operations & Steps first.'}</span>
+              <button type="button" className="btn sm primary" id="btn-tl-empty-add-op" onClick={() => store.setView('ops_setup')}>
+                {lang === 'fr' ? 'Configurer la gamme →' : 'Configure Operations →'}
               </button>
             </div>
           ) : null}

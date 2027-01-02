@@ -387,26 +387,34 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     expect(store.state.ui.activeStationId).toBe(newSt.id);
     fireEvent.click(container.querySelector('#btn-ctx-capture')!);
 
-    // Inline + Op -> Add & Start (inherits Operator 4 & St 5)
-    act(() => store.media.seek(30));
-    fireEvent.click(container.querySelector('#btn-quick-add-op')!);
-    const qOpInput = container.querySelector('#quick-op-input') as HTMLInputElement;
-    fireEvent.change(qOpInput, { target: { value: 'Scan barcode' } });
-    fireEvent.click(container.querySelector('#btn-quick-op-start')!);
-    const created = store.state.project.operations.find(o => o.name === 'Scan barcode')!;
-    expect(created).toBeDefined();
-    expect(created.defaultOperatorId).toBe(newOpr.id);
-    expect(created.defaultStationId).toBe(newSt.id);
-    expect(store.state.ui.openCaptures[created.id]).toBeDefined();
+    // + Op & + Prise were removed from MultiTrackTimeline (moved to OperationsSetupView side drawer)
+    expect(container.querySelector('#btn-quick-add-op')).toBeNull();
+    expect(container.querySelector('#btn-quick-add-take')).toBeNull();
 
-    // Quick-Jump palette create & start via '/' hotkey + Enter
+    // Quick-Jump palette create & start via '/' hotkey + Enter (inherits Operator 4 & St 5)
     act(() => { handleHotkey(store, new KeyboardEvent('keydown', { key: '/' })); });
     const search = container.querySelector('#jump-search') as HTMLInputElement;
     fireEvent.change(search, { target: { value: 'Apply label' } });
     fireEvent.keyDown(search, { key: 'Enter' });
     const created2 = store.state.project.operations.find(o => o.name === 'Apply label')!;
     expect(created2).toBeDefined();
+    expect(created2.defaultOperatorId).toBe(newOpr.id);
+    expect(created2.defaultStationId).toBe(newSt.id);
     expect(store.state.ui.openCaptures[created2.id]).toBeDefined();
+
+    // OperationsSetupView side drawer (#ops-detail-drawer): manual duration entry + chained mode
+    fireEvent.click(container.querySelector('#nav-ops_setup')!);
+    fireEvent.click(container.querySelector(`#btn-adv-op-${created2.id}`)!);
+    expect(container.querySelector('#ops-detail-drawer')).not.toBeNull();
+    const durInput = container.querySelector('#in-drawer-manual-dur') as HTMLInputElement;
+    fireEvent.change(durInput, { target: { value: '5.4' } });
+    fireEvent.click(container.querySelector('#btn-drawer-manual-add')!);
+    expect(store.state.project.observations.filter(o => o.operationId === created2.id)).toHaveLength(1);
+    // keepChained is ON by default: drawer stays open for a 2nd chained observation
+    expect(container.querySelector('#ops-detail-drawer')).not.toBeNull();
+    fireEvent.change(container.querySelector('#in-drawer-manual-dur') as HTMLInputElement, { target: { value: '6.1' } });
+    fireEvent.click(container.querySelector('#btn-drawer-manual-add')!);
+    expect(store.state.project.observations.filter(o => o.operationId === created2.id)).toHaveLength(2);
   });
   it('runs standalone Live Stopwatch with zero videos (incl. Live Gantt & SMED steps) and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
     const { store, container } = mountApp();
