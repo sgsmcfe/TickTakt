@@ -102,12 +102,17 @@ export function ContextBar() {
   const lang = ui.prefs.lang ?? 'fr';
   const open = Object.keys(ui.openCaptures).length;
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [resOpen, setResOpen] = useState(false);
+  const [resOpName, setResOpName] = useState('');
+  const [resStName, setResStName] = useState('');
+  const [resLocName, setResLocName] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loopOpen, setLoopOpen] = useState(false);
   const [filtersPos, setFiltersPos] = useState<React.CSSProperties>({ top: '100%', marginTop: 4, maxHeight: '70vh' });
   const [loopPos, setLoopPos] = useState<React.CSSProperties>({ top: '100%', marginTop: 4, maxHeight: '70vh' });
   const [menuOpen, setMenuOpen] = useState(false);
   const captureRef = useRef<HTMLDivElement>(null);
+  const resRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
   const loopRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -128,20 +133,21 @@ export function ContextBar() {
   const pos = ui.prefs.panePositions ?? { video: 'top', timeline: 'bottom', feed: 'right' };
 
   useEffect(() => {
-    if (!captureOpen && !filtersOpen && !loopOpen && !menuOpen) return;
+    if (!captureOpen && !resOpen && !filtersOpen && !loopOpen && !menuOpen) return;
     const h = (e: MouseEvent) => {
       if (captureOpen && captureRef.current && !captureRef.current.contains(e.target as Node)) setCaptureOpen(false);
+      if (resOpen && resRef.current && !resRef.current.contains(e.target as Node)) setResOpen(false);
       if (filtersOpen && filtersRef.current && !filtersRef.current.contains(e.target as Node)) setFiltersOpen(false);
       if (loopOpen && loopRef.current && !loopRef.current.contains(e.target as Node)) setLoopOpen(false);
       if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     };
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setCaptureOpen(false); setFiltersOpen(false); setLoopOpen(false); setMenuOpen(false); }
+      if (e.key === 'Escape') { setCaptureOpen(false); setResOpen(false); setFiltersOpen(false); setLoopOpen(false); setMenuOpen(false); }
     };
     window.addEventListener('mousedown', h);
     window.addEventListener('keydown', k);
     return () => { window.removeEventListener('mousedown', h); window.removeEventListener('keydown', k); };
-  }, [captureOpen, filtersOpen, loopOpen, menuOpen]);
+  }, [captureOpen, resOpen, filtersOpen, loopOpen, menuOpen]);
 
   const totalOpsCount = useMemo(() => sortedOps(project).length, [project]);
   const visibleCount = useMemo(
@@ -315,6 +321,44 @@ export function ContextBar() {
                 {tr(lang, 'p1.ctx.resetAuto')}
               </button>
               <button type="button" className="btn sm primary" onClick={() => setCaptureOpen(false)}>{tr(lang, 'p1.ctx.close')}</button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <div ref={resRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          id="btn-quick-resource"
+          className={`btn sm ${resOpen ? 'primary' : ''}`}
+          aria-expanded={resOpen}
+          title={lang === 'fr' ? 'Ajouter rapidement un opérateur, un poste ou un emplacement' : 'Quickly add an operator, station, or location'}
+          onClick={() => { setResOpen(o => !o); setCaptureOpen(false); setFiltersOpen(false); setLoopOpen(false); setMenuOpen(false); }}
+        >
+          ＋ {lang === 'fr' ? 'Ressource' : 'Resource'} ▾
+        </button>
+        {resOpen ? (
+          <div id="ctx-resource-popover" className="card col" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 75, minWidth: 270, padding: 10, gap: 8 }}>
+            <div className="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: 6 }}>
+              <b className="small">{lang === 'fr' ? 'Ajout terrain rapide' : 'Quick shopfloor add'}</b>
+              <button type="button" className="btn sm ghost" aria-label={tr(lang, 'p1.ctx.close')} onClick={() => setResOpen(false)}>✕</button>
+            </div>
+            <div className="col" style={{ gap: 6 }}>
+              <div className="row" style={{ gap: 4 }}>
+                <input type="text" id="in-res-add-operator" className="grow" style={{ minWidth: 0 }} placeholder={lang === 'fr' ? '＋ Nouvel opérateur…' : '＋ New operator…'} value={resOpName} onChange={e => setResOpName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && resOpName.trim()) { store.quickAddOperator(resOpName.trim()); setResOpName(''); } }} />
+                <button type="button" id="btn-res-add-operator" className="btn sm primary" disabled={!resOpName.trim()} onClick={() => { if (resOpName.trim()) { store.quickAddOperator(resOpName.trim()); setResOpName(''); } }}>＋</button>
+              </div>
+              <div className="row" style={{ gap: 4 }}>
+                <input type="text" id="in-res-add-station" className="grow" style={{ minWidth: 0 }} placeholder={lang === 'fr' ? '＋ Nouveau poste…' : '＋ New station…'} value={resStName} onChange={e => setResStName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && resStName.trim()) { store.quickAddStation(resStName.trim()); setResStName(''); } }} />
+                <button type="button" id="btn-res-add-station" className="btn sm primary" disabled={!resStName.trim()} onClick={() => { if (resStName.trim()) { store.quickAddStation(resStName.trim()); setResStName(''); } }}>＋</button>
+              </div>
+              <div className="row" style={{ gap: 4 }}>
+                <input type="text" id="in-res-add-location" className="grow" style={{ minWidth: 0 }} placeholder={lang === 'fr' ? '＋ Nouvel emplacement…' : '＋ New location…'} value={resLocName} onChange={e => setResLocName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && resLocName.trim()) { store.quickAddLocation(resLocName.trim()); setResLocName(''); } }} />
+                <button type="button" id="btn-res-add-location" className="btn sm primary" disabled={!resLocName.trim()} onClick={() => { if (resLocName.trim()) { store.quickAddLocation(resLocName.trim()); setResLocName(''); } }}>＋</button>
+              </div>
             </div>
           </div>
         ) : null}
@@ -1138,14 +1182,14 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
             type="button"
             id="btn-tl-fit"
             className="btn sm ghost"
-            aria-label="Fit timeline to window"
-            title="Fit full duration into visible timeline width"
+            aria-label={lang === 'fr' ? 'Ajuster la timeline à la fenêtre' : 'Fit timeline to window'}
+            title={lang === 'fr' ? 'Ajuster la durée totale à la largeur visible' : 'Fit full duration into visible timeline width'}
             onClick={() => {
               const avail = (scrollRef.current?.clientWidth ?? 800) - labelW - 40;
               const next = Math.max(0.02, Math.min(240, avail / Math.max(10, duration)));
               store.setUiFlag({ tlZoom: next, tlAutoScale: false });
             }}
-          >Fit</button>
+          >{lang === 'fr' ? 'Ajuster' : 'Fit'}</button>
           <button
             type="button"
             id="btn-tl-auto"
@@ -1212,7 +1256,7 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
         <div ref={gridRef} style={{ width: width + labelW, position: 'relative' }}>
           <div style={{ display: 'flex', height: 24, position: 'sticky', top: 0, zIndex: 8, background: 'var(--panel-2)', borderBottom: '1px solid var(--border)' }}>
             <div className="tl-label" style={{ width: labelW, flex: 'none', background: 'var(--panel-2)', position: 'sticky', left: 0, zIndex: 9 }}>
-              <b className="small">Operation</b>
+              <b className="small">{lang === 'fr' ? 'Opération' : 'Operation'}</b>
               <div className="tl-col-resizer" role="separator" aria-label="Resize operation column" data-tip="Drag to widen or narrow lane names" onPointerDown={startColumnResize} />
             </div>
             <div style={{ position: 'relative', width, cursor: 'pointer' }} onClick={e => seekAt(e.clientX, e.currentTarget)} id="tl-ruler">

@@ -292,15 +292,15 @@ export function App() {
             </div>
           ) : null}
           {!isCapture ? (
-            <div className="seg" role="group" aria-label="Editing mode" id="mode-switch" style={{ flexShrink: 0 }}>
+            <div className="seg" role="group" aria-label={lang === 'fr' ? 'Mode d’édition' : 'Editing mode'} id="mode-switch" style={{ flexShrink: 0 }}>
               <button type="button" id="btn-mode-measured" className={!sim ? 'on' : ''} onClick={() => store.setSimulationMode(false)} title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={13} /> {tr(lang, 'topbar.measured')}</button>
               <button type="button" id="btn-mode-simulation" className={sim ? 'on' : ''} onClick={() => store.setSimulationMode(true)} title={tr(lang, 'topbar.simulationTip')}><Icon name="flask" size={13} /> {tr(lang, 'topbar.simulation')}</button>
             </div>
           ) : (
             <span className="badge" id="mode-badge-measured" style={{ flexShrink: 0 }} title={tr(lang, 'topbar.measuredTip')}><Icon name="ruler" size={12} /> {tr(lang, 'topbar.measuredBadge')}</span>
           )}
-          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label="Undo">↶</button>
-          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label="Redo">↷</button>
+          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canUndo} onClick={() => store.undo()} title={tr(lang, 'topbar.undo')} aria-label={lang === 'fr' ? 'Annuler' : 'Undo'}>↶</button>
+          <button type="button" className="btn sm" style={{ flexShrink: 0 }} disabled={!ui.canRedo} onClick={() => store.redo()} title={tr(lang, 'topbar.redo')} aria-label={lang === 'fr' ? 'Rétablir' : 'Redo'}>↷</button>
           <div className="seg" role="group" aria-label={lang === 'fr' ? 'Niveau d’accompagnement' : 'Guidance level'} id="guided-mode-switch" style={{ flexShrink: 0 }}>
             <button
               type="button"
@@ -321,7 +321,7 @@ export function App() {
               Expert
             </button>
           </div>
-          <div className="seg" role="group" aria-label="Language" id="topbar-lang-switch" style={{ flexShrink: 0 }}>
+          <div className="seg" role="group" aria-label={lang === 'fr' ? 'Langue' : 'Language'} id="topbar-lang-switch" style={{ flexShrink: 0 }}>
             <button type="button" id="btn-lang-fr" className={lang === 'fr' ? 'on' : ''} onClick={() => store.setPrefs({ lang: 'fr' })}>FR</button>
             <button type="button" id="btn-lang-en" className={lang === 'en' ? 'on' : ''} onClick={() => store.setPrefs({ lang: 'en' })}>EN</button>
           </div>
@@ -329,6 +329,7 @@ export function App() {
             type="button"
             id="btn-presentation-mode"
             className={`btn sm ${presentationMode ? 'primary' : ''}`}
+            style={{ flexShrink: 0 }}
             title={tr(lang, 'set.presMode')}
             aria-label={tr(lang, 'topbar.present')}
             onClick={() => setPresentationMode(p => !p)}
@@ -339,6 +340,7 @@ export function App() {
             type="button"
             id="btn-topbar-settings"
             className={`btn sm ${settingsOpen ? 'primary' : ''}`}
+            style={{ flexShrink: 0, marginLeft: 4 }}
             title={tr(lang, 'set.title')}
             aria-label={tr(lang, 'topbar.settings')}
             onClick={() => openSettings('appearance')}

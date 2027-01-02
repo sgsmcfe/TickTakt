@@ -51,7 +51,7 @@ export function SettingsDrawer({
         <div className="head row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
           <b style={{ fontSize: 15 }}>⚙ {tr(lang, 'set.title')}</b>
           <span className="spacer" />
-          <button type="button" id="btn-close-settings" className="btn sm ghost" aria-label="Close settings" onClick={onClose}>✕</button>
+          <button type="button" id="btn-close-settings" className="btn sm ghost" aria-label={lang === 'fr' ? 'Fermer les paramètres' : 'Close settings'} onClick={onClose}>✕</button>
         </div>
 
         <div className="settings-tabs" role="tablist" aria-label={tr(lang, 'set.title')}>

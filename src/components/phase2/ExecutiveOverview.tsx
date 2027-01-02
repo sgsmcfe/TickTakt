@@ -12,6 +12,7 @@ import { evaluatePdcaPortfolio } from '../../engine/pdca';
 import { manualStandardFactor, primaryOperator } from '../../engine/statistics';
 import { checkPrecedenceViolations } from '../../engine/pert';
 import { fmtInt } from '../../engine/timeFormat';
+import { mudaTagLabel } from '../../utils/i18n';
 import { Icon } from '../Icons';
 
 export function ExecutiveOverview() {
@@ -79,7 +80,7 @@ export function ExecutiveOverview() {
     <div id="view-overview">
       {pageTitle(
         `${fr ? 'Synthèse Exécutive' : 'Executive Overview'} — ${project.name}${sim ? ' (Simulation)' : ''}`,
-        `${(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? `Phase ${project.phaseLabel ?? 'T0'} · ` : ''}${project.observations.length} ${fr ? 'prises' : 'observations'} · ${project.operations.length} ${fr ? 'opérations' : 'operations'} · ${project.operators.length} ${fr ? 'opérateurs' : 'operators'} · ${project.stations.length} ${fr ? 'postes' : 'stations'} · ${(project.kaizen.pdca ?? []).length} PDCA${methNote}`,
+        `${(project.phaseLabel || (project.archives?.length ?? 0) > 0) ? `Phase ${project.phaseLabel ?? 'T0'} · ` : ''}${project.observations.length} ${project.observations.length === 1 ? (fr ? 'prise' : 'observation') : (fr ? 'prises' : 'observations')} · ${project.operations.length} ${fr ? 'opérations' : 'operations'} · ${project.operators.length} ${fr ? 'opérateurs' : 'operators'} · ${project.stations.length} ${fr ? 'postes' : 'stations'} · ${(project.kaizen.pdca ?? []).length} PDCA${methNote}`,
         'overview',
       )}
       {!taktOk ? (
@@ -119,7 +120,7 @@ export function ExecutiveOverview() {
           </div>
         </div>
       ) : null}
-      <div className="kpis">
+      <div className="kpis kpis-4">
         <Kpi
           label="Takt"
           value={taktOk ? fmt(takt.taktSec) : '—'}
@@ -177,7 +178,7 @@ export function ExecutiveOverview() {
         {smed.tasks.length > 0 ? (
           <Kpi label={sim ? (fr ? 'Arrêt SMED (Sim)' : 'SMED Downtime (Sim)') : (fr ? 'Arrêt SMED' : 'SMED Downtime')} value={fmt(smed.internalDowntimeAfterSec)} tone={smed.downtimeSavedSec > 0 ? 'good' : undefined} sub={smed.downtimeSavedSec > 0 ? `-${smed.downtimeSavedPct.toFixed(0)}% vs ${fr ? 'référence' : 'baseline'}` : `${smed.tasks.length} ${fr ? 'étapes' : 'steps'}`} />
         ) : null}
-        <Kpi label={`${fr ? 'Capacité' : 'Capacity'} ${active?.regime.label ?? ''}`} value={`${fmtInt(active?.weeklyNet ?? 0)}/${fr ? 'sem' : 'wk'}`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% ${fr ? 'utilisation' : 'utilization'}` : 'n/a'} />
+        <Kpi label={`${fr ? 'Capacité' : 'Capacity'} ${(active?.regime.label ?? '').replace(/(\d)d\b/g, fr ? '$1j' : '$1d')}`} value={`${Number.isFinite(active?.weeklyNet) ? Math.round(active!.weeklyNet).toLocaleString(fr ? 'fr-FR' : 'en-US') : '—'}/${fr ? 'sem' : 'wk'}`} tone={active?.status === 'over' ? 'bad' : active?.status === 'near' ? 'warn' : active?.status === 'meets' ? 'good' : undefined} sub={active && active.status !== 'n/a' && active.utilizationPct < 9999 ? `${active.utilizationPct.toFixed(0)}% ${fr ? 'utilisation' : 'utilization'}` : 'n/a'} />
         {(a.quality.reworkObs + a.quality.scrapObs) > 0 ? (
           <Kpi
             id="kpi-overview-fty"
@@ -219,7 +220,7 @@ export function ExecutiveOverview() {
           </div>
         </Card>
         <Card title={sim ? (fr ? 'Pareto des Mudas (Sim)' : 'Muda Pareto (Sim)') : (fr ? 'Pareto des Mudas' : 'Muda Pareto')} actions={<button className="btn sm" onClick={() => store.setView('variations')}>{fr ? 'Ouvrir →' : 'Open →'}</button>}>
-          <ChartFrame name="overview-pareto"><ParetoChart rows={displayedPareto} fmt={fmt} /></ChartFrame>
+          <ChartFrame name="overview-pareto"><ParetoChart rows={displayedPareto} fmt={fmt} lang={lang} /></ChartFrame>
           <div style={{ marginTop: 6 }}>
             <Legend items={[
               { label: fr ? 'Muda qualifié' : 'Tagged Muda', color: 'var(--muda)' },
@@ -230,7 +231,7 @@ export function ExecutiveOverview() {
         </Card>
         <Card title={fr ? 'Capacité par régime horaire' : 'Capacity by regime'} actions={<button type="button" className="btn sm" onClick={() => store.setView('capacity')}>{fr ? 'Ouvrir →' : 'Open →'}</button>}>
           <table className="t"><thead><tr><th>{fr ? 'Régime' : 'Regime'}</th><th className="num">{fr ? 'Pcs / sem.' : 'Pcs / week'}</th><th className="num">{fr ? 'Utilisation' : 'Utilization'}</th></tr></thead><tbody>
-            {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label}</td><td className="num">{fmtInt(r.weeklyNet)}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
+            {cap.rows.map(r => <tr key={r.regime.id}><td>{r.regime.label.replace(/(\d)d\b/g, fr ? '$1j' : '$1d')}</td><td className="num">{Math.round(r.weeklyNet).toLocaleString(fr ? 'fr-FR' : 'en-US')}</td><td className="num"><span className={`badge ${r.status === 'meets' ? 'good' : r.status === 'near' ? 'warn' : r.status === 'over' ? 'bad' : ''}`}>{r.status !== 'n/a' && r.utilizationPct < 9999 ? `${r.utilizationPct.toFixed(0)}%` : '—'}</span></td></tr>)}
           </tbody></table>
         </Card>
         <Card title={fr ? 'Principales opportunités Kaizen' : 'Top Kaizen opportunities'} actions={<button type="button" className="btn sm" onClick={() => store.setView('variations')}>{fr ? 'Ouvrir →' : 'Open →'}</button>}>
@@ -241,7 +242,7 @@ export function ExecutiveOverview() {
               {(a.mudaGroups.length
                 ? a.mudaGroups.slice(0, 6).map(g => ({
                     key: g.key,
-                    primary: g.tagName,
+                    primary: mudaTagLabel(g.tagName, lang),
                     detail: `${g.note || (fr ? 'Gaspillage qualifié' : 'Tagged waste')} (${g.occurrences}×)`,
                     lostSec: g.totalLostSec,
                   }))

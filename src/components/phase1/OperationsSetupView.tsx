@@ -12,6 +12,7 @@ import { Card, Seg, pageTitle } from '../common';
 import { Icon } from '../Icons';
 import { MachineMaskPicker } from '../MachineMaskPicker';
 import { OperationAdvancedFields } from './SmartInspectorPanel';
+import { mudaTagLabel } from '../../utils/i18n';
 import type { BatchMode, Category, FlowGroup, Operation } from '../../types/domain';
 
 interface ColumnFilters {
@@ -622,14 +623,14 @@ export function OperationsSetupView() {
                 <table className="t" id="ops-inline-table" style={{ width: '100%', tableLayout: 'fixed' }}>
                   <thead>
                     <tr>
-                      <th style={{ width: 28 }} aria-label={fr ? 'Réordonner' : 'Reorder'}>⋮⋮</th>
+                      <th style={{ width: 32 }} aria-label={fr ? 'Réordonner' : 'Reorder'}>⋮⋮</th>
                       <th style={{ width: 58 }}>Code</th>
                       <th>{fr ? 'Désignation' : 'Designation'}</th>
-                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 122 : 76 }}>Type</th>
-                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 142 : 84 }}>{fr ? 'Catégorie' : 'Category'}</th>
-                      <th style={{ width: 96 }}>{fr ? 'Poste' : 'Station'}</th>
-                      <th style={{ width: 96 }}>{fr ? 'Opérateur' : 'Operator'}</th>
-                      <th style={{ width: 94 }}>{fr ? 'Obs. / ✎' : 'Obs. / ✎'}</th>
+                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 130 : 76 }}>Type</th>
+                      <th style={{ width: (ui.prefs.guidedMode ?? true) ? 156 : 84 }}>{fr ? 'Catégorie' : 'Category'}</th>
+                      <th style={{ width: 92 }}>{fr ? 'Poste' : 'Station'}</th>
+                      <th style={{ width: 108 }}>{fr ? 'Opérateur' : 'Operator'}</th>
+                      <th style={{ width: 86 }}>{fr ? 'Obs. / ✎' : 'Obs. / ✎'}</th>
                     </tr>
                     <tr className="ops-filter-row">
                       <th>
@@ -962,9 +963,9 @@ export function OperationsSetupView() {
                               value={drawerOp.batchMode}
                               onChange={e => store.commit(p => updateOperation(p, drawerOp.id, { batchMode: e.target.value as BatchMode }), `op:${drawerOp.id}:bm`)}
                             >
-                              <option value="one_piece">1-piece</option>
-                              <option value="batch">Batch (÷ B)</option>
-                              <option value="periodic">Periodic (1/F)</option>
+                              <option value="one_piece">{fr ? 'Pièce à pièce' : '1-piece'}</option>
+                              <option value="batch">{fr ? 'Lot (÷ B)' : 'Batch (÷ B)'}</option>
+                              <option value="periodic">{fr ? 'Périodique (1/F)' : 'Periodic (1/F)'}</option>
                             </select>
                           </label>
                           {dKind === 'cyclic' ? (
@@ -1045,7 +1046,7 @@ export function OperationsSetupView() {
 
                       <div className="ops-drawer-section">
                         <h4>{fr ? '3. Paramètres avancés (MOST, LRT, PERT, Ergo)' : '3. Advanced settings (MOST, LRT, PERT, Ergo)'}</h4>
-                        <OperationAdvancedFields op={drawerOp} />
+                        <OperationAdvancedFields op={drawerOp} hideBatchSize />
                       </div>
 
                       <div className="row wrap" style={{ gap: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>
@@ -1170,7 +1171,7 @@ export function OperationsSetupView() {
                 }
               }} />
           </div>
-          <span className="small muted">Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds.</span>
+          <span className="small muted">{fr ? 'Lignes = noms d’opérations (col A), colonnes = prises 1..20+ (cols B+), cellules = secondes.' : 'Rows = operation names (col A), columns = takes 1..20+ (cols B+), cells = seconds.'}</span>
           {(() => {
             const unassignedOpsCount = ops.filter(o => !o.defaultStationId || (o.category !== 'MACHINE' && !o.defaultOperatorId)).length;
             return (
@@ -1198,13 +1199,13 @@ export function OperationsSetupView() {
         </div>
       </Card>
 
-      <Card title={`Custom Muda Tags (${project.mudaTags.length})`} id="card-custom-muda-tags">
+      <Card title={fr ? `Tags Muda personnalisés (${project.mudaTags.length})` : `Custom Muda Tags (${project.mudaTags.length})`} id="card-custom-muda-tags">
         <div className="col" style={{ gap: 8 }}>
           <div className="row wrap" style={{ gap: 6 }}>
             {project.mudaTags.map(m => (
               <span key={m.id} className="badge" style={{ borderColor: m.color }}>
                 <span style={{ width: 8, height: 8, borderRadius: 2, background: m.color, display: 'inline-block' }} />
-                {m.name}
+                {mudaTagLabel(m.name, ui.prefs.lang)}
               </span>
             ))}
           </div>
@@ -1212,8 +1213,8 @@ export function OperationsSetupView() {
             <input
               id="in-new-muda-name"
               type="text"
-              placeholder="New custom Muda tag…"
-              aria-label="New custom Muda tag name"
+              placeholder={fr ? 'Nouveau tag Muda…' : 'New custom Muda tag…'}
+              aria-label={fr ? 'Nom du nouveau tag Muda' : 'New custom Muda tag name'}
               value={newMudaName}
               onChange={e => setNewMudaName(e.target.value)}
               onKeyDown={e => {
@@ -1235,7 +1236,7 @@ export function OperationsSetupView() {
                 setNewMudaName('');
               }}
             >
-              ＋ Add Muda tag
+              {fr ? '＋ Ajouter tag Muda' : '＋ Add Muda tag'}
             </button>
           </div>
         </div>
