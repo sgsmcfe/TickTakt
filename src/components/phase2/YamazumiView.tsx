@@ -41,6 +41,7 @@ export function YamazumiView() {
   const [expandedPdcaOps, setExpandedPdcaOps] = useState<string | null>(null);
   const [expandedErgoOpId, setExpandedErgoOpId] = useState<string | null>(null);
   const [selOps, setSelOps] = useState<string[]>([]);
+  const [minOps, setMinOps] = useState(1);
   const [maxOps, setMaxOps] = useState(() => Math.max(4, project.operators.length + 1));
 
   const k = project.kaizen;
@@ -119,7 +120,9 @@ export function YamazumiView() {
     }
   };
   const autoGenerateScenarios = () => {
-    const generated = generateStaffingScenarios(project, maxOps, { metric, includeOffCycle: off, showMachine }, a);
+    if (scenarios.length > 0 && typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(fr ? 'Remplacer les scénarios Shojinka existants ?' : 'Replace existing Shojinka scenarios?')) return;
+    const raw = generateStaffingScenarios(project, maxOps, { metric, includeOffCycle: off, showMachine }, a);
+    const generated = minOps > 1 ? raw.filter(s => s.operatorCount >= minOps) : raw;
     if (!generated.length) return;
     const preferred = generated.find(s => s.operatorCount === project.operators.length) ?? generated[0];
     setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: preferred?.id }));
@@ -275,17 +278,52 @@ export function YamazumiView() {
               { label: 'Off-cycle (amortized)', color: CAT_COLOR.OFFCYCLE! },
               { label: 'Variation (hatched)', color: 'rgba(207,34,28,.35)' },
               { label: 'Takt', color: 'var(--takt)' },
+              { label: fr ? 'Barre rouge = dépassement Takt' : 'Red total = over Takt', color: 'var(--bad)' },
             ]} />
+        {(() => {
+          const unusedSts = project.stations.length > 1
+            ? project.stations.filter(s => !project.operations.some(o => o.defaultStationId === s.id) && !project.observations.some(o => o.stationId === s.id))
+            : [];
+          const unusedOps = project.operators.length > 1
+            ? project.operators.filter(op => !project.operations.some(o => o.defaultOperatorId === op.id) && !project.observations.some(o => o.operatorId === op.id))
+            : [];
+          if (unusedSts.length + unusedOps.length === 0) return null;
+          return (
+            <div className="row wrap" style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
+              <span className="badge warn" id="badge-yam-empty-defaults">
+                ⚠ {fr
+                  ? `${unusedSts.length} poste(s) / ${unusedOps.length} opérateur(s) vides (ex. Station 1 / Operator 1)`
+                  : `${unusedSts.length} empty station(s) / ${unusedOps.length} empty operator(s)`}
+              </span>
+              <button
+                type="button"
+                id="btn-clean-empty-defaults"
+                className="btn sm"
+                onClick={() => store.commit(p => ({
+                  ...p,
+                  stations: p.stations.filter(s => !unusedSts.some(u => u.id === s.id)),
+                  operators: p.operators.filter(op => !unusedOps.some(u => u.id === op.id)),
+                  updatedAt: Date.now(),
+                }))}
+              >
+                {fr ? '🧹 Nettoyer vides' : '🧹 Clean empty'}
+              </button>
+            </div>
+          );
+        })()}
       </Card>
       {future ? (
         <>
           <div style={{ height: 14 }} />
           <Card title="Flexible Staffing Scenarios (Shojinka — 1 → N operators)" id="scenarios-panel" actions={
             <div className="row wrap">
-              <label className="row small muted">Max ops
-                <input type="number" min={1} max={12} style={{ width: 52 }} id="in-max-ops" value={maxOps} onChange={e => setMaxOps(Math.min(12, Math.max(1, Number(e.target.value) || 1)))} />
+              <label className="row small muted">Min ops
+                <input type="number" min={1} max={12} style={{ width: 48 }} id="in-min-ops" value={minOps} onChange={e => setMinOps(Math.min(maxOps, Math.max(1, Number(e.target.value) || 1)))} />
               </label>
-              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}><Icon name="bolt" size={13} /> Auto-generate 1 → {maxOps}</button>
+              <label className="row small muted">Max ops
+                <input type="number" min={1} max={12} style={{ width: 52 }} id="in-max-ops" value={maxOps} onChange={e => setMaxOps(Math.min(12, Math.max(minOps, Number(e.target.value) || 1)))} />
+              </label>
+              <button className="btn sm primary" id="btn-gen-scenarios" onClick={autoGenerateScenarios}><Icon name="bolt" size={13} /> Auto-generate {minOps} → {maxOps}</button>
               <button className="btn sm" id="btn-add-scenario" onClick={addCustomScenario}>＋ Custom</button>
               {activeScenario ? <button className="btn sm ghost" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>Base Future</button> : null}
             </div>
@@ -363,9 +401,12 @@ export function YamazumiView() {
             {!activeScenario && project.stations.length ? (
               <div className="col" style={{ gap: 8, marginBottom: 10 }}>
                 <div className="row wrap" id="parallel-stations-bar" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6 }}>
-                  <span className="small muted"><b>Duplicate station (parallel, linked ops):</b></span>
+                  <span className="small muted" title={fr ? 'Synchronisé avec Parallèle ×N du Studio Flux & Scénarios' : 'Synced with Flow Studio Parallel ×N'}>
+                    <b>Duplicate station (parallel, synced with Studio ×N):</b>
+                  </span>
                   {project.stations.map(st => {
-                    const n = Math.max(1, Math.floor(k.stationParallel?.[st.id] ?? 1));
+                    const n = Math.max(1, Math.floor((k.stationParallel?.[st.id] ?? st.parallelCount) ?? 1));
+                    const opts = Array.from(new Set([1, 2, 3, 4, 6, 8, 10, 12, n])).sort((a, b) => a - b);
                     return (
                       <span key={st.id} className="row small" style={{ gap: 4, background: 'var(--panel)', padding: '2px 7px', borderRadius: 6, border: '1px solid var(--border)' }}>
                         <span className="dot" style={{ background: st.color }} />
@@ -379,7 +420,7 @@ export function YamazumiView() {
                               return { ...kz, stationParallel: sp };
                             });
                           }}>
-                          {[1, 2, 3, 4].map(x => <option key={x} value={x}>×{x}</option>)}
+                          {opts.map(x => <option key={x} value={x}>×{x}</option>)}
                         </select>
                         {n > 1 ? <button type="button" className="btn sm ghost" data-parallel-pdca={st.id} title="Add PDCA action for this parallel station"
                           onClick={() => store.addPdcaAction({

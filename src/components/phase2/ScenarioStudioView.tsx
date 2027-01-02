@@ -633,7 +633,9 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
               <thead>
                 <tr>
                   <th>{fr ? 'Poste' : 'Station'}</th>
-                  <th className="num">{fr ? 'Parallèle ×N' : 'Parallel ×N'}</th>
+                  <th className="num" title={fr ? 'Synchronisé avec Duplicate station dans Yamazumi' : 'Synced with Duplicate station in Yamazumi'}>
+                    {fr ? 'Parallèle ×N (synchro Yamazumi)' : 'Parallel ×N (Yamazumi synced)'}
+                  </th>
                   <th>{fr ? 'Mode (Bi-Face)' : 'Work Mode'}</th>
                   <th className="num">{fr ? 'Retouche %' : 'Rework %'}</th>
                 </tr>
@@ -650,11 +652,11 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
                         <input
                           type="number"
                           min={1}
-                          max={20}
+                          max={64}
                           style={{ width: 56 }}
                           value={par}
                           onChange={e => {
-                            const v = Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1)));
+                            const v = Math.max(1, Math.min(64, Math.round(Number(e.target.value) || 1)));
                             if (sim) {
                               store.commit(p => ({ ...p, kaizen: syncActiveSimScenario({ ...p.kaizen, stationParallel: { ...(p.kaizen.stationParallel ?? {}), [st.id]: v } }) }));
                             } else {
@@ -664,20 +666,60 @@ export function ScenarioStudioView({ compact = false }: { compact?: boolean }) {
                         />
                       </td>
                       <td>
-                        <select
-                          value={wm}
-                          onChange={e => {
-                            const v = e.target.value === 'multi_manned' ? 'multi_manned' : 'single';
-                            if (sim) {
-                              store.commit(p => ({ ...p, kaizen: syncActiveSimScenario({ ...p.kaizen, simWorkMode: { ...(p.kaizen.simWorkMode ?? {}), [st.id]: v } }) }));
-                            } else {
-                              store.commit(p => ({ ...p, stations: p.stations.map(s => (s.id === st.id ? { ...s, workMode: v } : s)) }));
-                            }
-                          }}
-                        >
-                          <option value="single">{fr ? 'Standard (1 op.)' : 'Single'}</option>
-                          <option value="multi_manned">{fr ? 'Bi-Face (multi-op CPM)' : 'Bi-Face (multi-manned)'}</option>
-                        </select>
+                        <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                          <select
+                            value={wm}
+                            onChange={e => {
+                              const v = e.target.value === 'multi_manned' ? 'multi_manned' : 'single';
+                              if (sim) {
+                                store.commit(p => ({ ...p, kaizen: syncActiveSimScenario({ ...p.kaizen, simWorkMode: { ...(p.kaizen.simWorkMode ?? {}), [st.id]: v } }) }));
+                              } else {
+                                store.commit(p => ({ ...p, stations: p.stations.map(s => (s.id === st.id ? { ...s, workMode: v } : s)) }));
+                              }
+                            }}
+                          >
+                            <option value="single">{fr ? 'Standard (1 op.)' : 'Single'}</option>
+                            <option value="multi_manned">{fr ? 'Bi-Face (multi-op CPM)' : 'Bi-Face (multi-manned)'}</option>
+                          </select>
+                          {wm === 'multi_manned' && project.operators.length >= 2 ? (
+                            <button
+                              type="button"
+                              className="btn sm ghost"
+                              data-biface-split={st.id}
+                              title={fr ? 'Répartir automatiquement les opérations manuelles de ce poste entre 2 opérateurs' : 'Auto-balance cyclic manual ops of this station between 2 operators'}
+                              onClick={() => {
+                                const stOps = project.operations
+                                  .filter(o => o.scope === 'cyclic' && o.category !== 'MACHINE' && o.defaultStationId === st.id)
+                                  .map(o => ({ op: o, sec: analysis.ops[o.id]?.lrt ?? analysis.ops[o.id]?.mean ?? 10 }))
+                                  .sort((a, b) => b.sec - a.sec);
+                                if (stOps.length < 2) {
+                                  store.toast(fr ? 'Au moins 2 opérations manuelles requises sur ce poste' : 'Need at least 2 manual ops on this station');
+                                  return;
+                                }
+                                const opA = project.operators[0]!.id;
+                                const opB = project.operators.find(o => o.id !== opA && stOps.some(x => x.op.defaultOperatorId === o.id))?.id ?? project.operators[1]!.id;
+                                let sumA = 0; let sumB = 0;
+                                const assignments: Record<string, string> = {};
+                                for (const item of stOps) {
+                                  if (sumA <= sumB) { assignments[item.op.id] = opA; sumA += item.sec; }
+                                  else { assignments[item.op.id] = opB; sumB += item.sec; }
+                                }
+                                if (sim) {
+                                  store.commit(p => ({ ...p, kaizen: syncActiveSimScenario({ ...p.kaizen, moves: { ...p.kaizen.moves, ...assignments } }) }));
+                                } else {
+                                  store.commit(p => ({
+                                    ...p,
+                                    operations: p.operations.map(o => (assignments[o.id] ? { ...o, defaultOperatorId: assignments[o.id] } : o)),
+                                    updatedAt: Date.now(),
+                                  }));
+                                }
+                                store.toast(fr ? `Bi-Face réparti entre 2 opérateurs (${sumA.toFixed(1)}s / ${sumB.toFixed(1)}s)` : `Split Bi-Face across 2 operators (${sumA.toFixed(1)}s / ${sumB.toFixed(1)}s)`);
+                              }}
+                            >
+                              {fr ? '⇄ Répartir 2 op.' : '⇄ Split 2 ops'}
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                       <td className="num">
                         <input
