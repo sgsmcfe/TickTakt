@@ -224,8 +224,8 @@ export function VideoPlayerPanel() {
                 style={{ cursor: 'grab', userSelect: 'none' }}
                 onDragStart={e => { e.dataTransfer.setData('text/ticktakt-pane', 'video'); e.dataTransfer.effectAllowed = 'move'; }}
               >⋮⋮</span>
-              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip="Move into a floating draggable popup inside the workspace">▣ Float</button>
-              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip="Open in a separate 2nd window (great for dual monitors)">🗗 Detach</button>
+              <button type="button" className="btn sm" id="btn-float-video" onClick={() => store.setUiFlag({ videoPopout: 'floating' })} data-tip={fr ? 'Afficher dans une fenêtre flottante déplaçable' : 'Move into a floating draggable popup inside the workspace'}>▣ {fr ? 'Flottant' : 'Float'}</button>
+              <button type="button" className="btn sm" id="btn-detach-video" onClick={() => store.setUiFlag({ videoPopout: 'window' })} data-tip={fr ? 'Ouvrir dans une 2e fenêtre séparée (double écran)' : 'Open in a separate 2nd window (great for dual monitors)'}>🗗 {fr ? 'Détacher' : 'Detach'}</button>
             </>
           )}
         </div>
@@ -234,17 +234,17 @@ export function VideoPlayerPanel() {
             <div className="row wrap" style={{ width: '100%', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <div>
                 <span className="badge" style={{ background: m.playing ? 'rgba(34,181,115,.22)' : 'rgba(194,186,176,.16)', color: m.playing ? '#8ef0bd' : 'var(--transport-text)', borderColor: m.playing ? 'var(--va)' : 'var(--transport-border)' }}>
-                  <Icon name="stopwatch" size={12} /> LIVE GEMBA STOPWATCH {ui.captureScope === 'smed' ? '· SMED MODE' : ''} {m.playing ? '· RUNNING' : '· PAUSED'}
+                  <Icon name="stopwatch" size={12} /> {fr ? 'CHRONO GEMBA LIVE' : 'LIVE GEMBA STOPWATCH'} {ui.captureScope === 'smed' ? (fr ? '· MODE SMED' : '· SMED MODE') : ''} {m.playing ? (fr ? '· EN COURS' : '· RUNNING') : (fr ? '· EN PAUSE' : '· PAUSED')}
                 </span>
                 <div className="mono" id="live-clock-display" style={{ fontSize: 38, fontWeight: 700, letterSpacing: 1, marginTop: 2 }}>{timecode(m.time)}</div>
               </div>
               <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
                 <div className="row wrap" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
-                    Operator: <b>{activeOp ? `${activeOp.name} (override)` : 'Auto (routing)'}</b>
+                    {fr ? 'Opérateur :' : 'Operator:'} <b>{activeOp ? `${activeOp.name} (${fr ? 'forcé' : 'override'})` : (fr ? 'Auto (gamme)' : 'Auto (routing)')}</b>
                   </span>
                   <span className="badge" style={{ background: 'var(--transport-surface)', color: 'var(--transport-text)', borderColor: 'var(--transport-border)' }}>
-                    Laps: <b>{sessionObs.length}</b> · Cycles: <b>{completedCycles}</b>
+                    {fr ? 'Prises :' : 'Laps:'} <b>{sessionObs.length}</b> · {fr ? 'Cycles :' : 'Cycles:'} <b>{completedCycles}</b>
                   </span>
                   {takt.taktSec > 0 ? (
                     <span className="badge" style={{ background: 'var(--transport-surface)', color: '#ffb4ae', borderColor: 'var(--transport-border)' }}>
@@ -255,11 +255,11 @@ export function VideoPlayerPanel() {
                 {curCapOp ? (
                   <div className="row" style={{ marginTop: 4, background: 'rgba(240,68,56,.22)', border: '1px solid rgba(255,115,106,.55)', padding: '4px 10px', borderRadius: 4 }}>
                     <span className="rec-dot" />
-                    <span style={{ color: '#ffb4ae' }}>Recording: <b>{curCapOp.name}</b>{curCapOpr ? ` · ${curCapOpr.code}` : ''}</span>
+                    <span style={{ color: '#ffb4ae' }}>{fr ? 'Enregistrement :' : 'Recording:'} <b>{curCapOp.name}</b>{curCapOpr ? ` · ${curCapOpr.code}` : ''}</span>
                     <span className="mono" style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>{elapsed.toFixed(1)} s</span>
                   </div>
                 ) : (
-                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>Ready — use Timeline capture bar, A–Z, or Enter</span>
+                  <span className="small" style={{ color: 'var(--transport-muted)', marginTop: 4 }}>{fr ? 'Prêt — utilisez la barre de capture, A–Z ou Entrée' : 'Ready — use Timeline capture bar, A–Z, or Enter'}</span>
                 )}
               </div>
             </div>
@@ -272,7 +272,7 @@ export function VideoPlayerPanel() {
               <span>{tr(lang, 'p1.empty.s2')}</span>
               <span>{tr(lang, 'p1.empty.s3')}</span>
             </div>
-            <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
+            <div className="row wrap" style={{ justifyContent: 'center', gap: 8 }}>
               <button type="button" className="btn primary" id="btn-add-video-empty" onClick={handleAddClick}>{tr(lang, 'p1.empty.addVideo')}</button>
               <button
                 type="button"
@@ -438,26 +438,26 @@ export function VideoPlayerPanel() {
       </div>
       <div className="transport">
         <div className="transport-left">
-          <select aria-label="Active capture source" id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.requestVideoSwitch(e.target.value)} data-tip="Switch active video or live stopwatch session">
+          <select aria-label={fr ? 'Source de capture active' : 'Active capture source'} id="sel-video" value={activeSource?.id ?? ''} onChange={e => store.requestVideoSwitch(e.target.value)} data-tip={fr ? 'Changer de vidéo ou de session chrono Live' : 'Switch active video or live stopwatch session'}>
             {realVideos.length > 0 ? (
-              <optgroup label="Videos">
+              <optgroup label={fr ? 'Vidéos' : 'Videos'}>
                 {realVideos.map(v => <option key={v.id} value={v.id}>🎥 {v.name}</option>)}
               </optgroup>
             ) : null}
             {liveSessions.length > 0 ? (
-              <optgroup label="Live Stopwatch Sessions">
+              <optgroup label={fr ? 'Sessions Chrono Live' : 'Live Stopwatch Sessions'}>
                 {liveSessions.map(v => <option key={v.id} value={v.id}>⏱ {v.name}</option>)}
               </optgroup>
             ) : null}
-            {project.videos.length === 0 ? <option value="">(no source)</option> : null}
+            {project.videos.length === 0 ? <option value="">{fr ? '(aucune source)' : '(no source)'}</option> : null}
           </select>
-          <button className="btn sm" id="btn-add-video" onClick={handleAddClick} data-tip="Add a video file">＋ Video</button>
-          <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch(isLive ? `Live Session ${liveSessions.length + 1}` : undefined)} data-tip={isLive ? 'Create a new Live Stopwatch session' : 'Switch to Live Stopwatch mode (no video needed)'}>
+          <button className="btn sm" id="btn-add-video" onClick={handleAddClick} data-tip={fr ? 'Ajouter un fichier vidéo' : 'Add a video file'}>＋ {fr ? 'Vidéo' : 'Video'}</button>
+          <button className="btn sm" id="btn-live-stopwatch" onClick={() => store.startLiveStopwatch(isLive ? (fr ? `Session Live ${liveSessions.length + 1}` : `Live Session ${liveSessions.length + 1}`) : undefined)} data-tip={isLive ? (fr ? 'Créer une nouvelle session Chrono Live' : 'Create a new Live Stopwatch session') : (fr ? 'Passer en mode Chrono Live (sans vidéo)' : 'Switch to Live Stopwatch mode (no video needed)')}>
             <Icon name="stopwatch" size={13} /> {isLive ? '＋ Live' : 'Live'}
           </button>
           {activeSource ? (
-            <button type="button" className="btn sm ghost danger" id="btn-remove-video" aria-label={isLive ? 'Remove active live session' : 'Remove active video'} data-tip={isLive ? 'Remove active live session and its laps' : 'Remove active video and its observations'}
-              onClick={() => { if (confirm(`Remove "${activeSource.name}" and all its observations?`)) store.removeVideo(activeSource.id); }}>
+            <button type="button" className="btn sm ghost danger" id="btn-remove-video" aria-label={isLive ? (fr ? 'Supprimer la session live active' : 'Remove active live session') : (fr ? 'Supprimer la vidéo active' : 'Remove active video')} data-tip={isLive ? (fr ? 'Supprimer la session live active et ses prises' : 'Remove active live session and its laps') : (fr ? 'Supprimer la vidéo active et ses prises' : 'Remove active video and its observations')}
+              onClick={() => { if (confirm(fr ? `Supprimer « ${activeSource.name} » et toutes ses prises ?` : `Remove "${activeSource.name}" and all its observations?`)) store.removeVideo(activeSource.id); }}>
               <Icon name="trash" size={13} />
             </button>
           ) : null}
@@ -467,13 +467,13 @@ export function VideoPlayerPanel() {
             </button>
           ) : null}
           {!isLive && unlinkedCount > 0 ? (
-            <button type="button" className="btn sm" id="btn-relink-batch" onClick={handleRelinkClick} data-tip="Select multiple video files to relink matching filenames in one click">
-              <Icon name="link" size={13} /> Relink ({unlinkedCount})
+            <button type="button" className="btn sm" id="btn-relink-batch" onClick={handleRelinkClick} data-tip={fr ? 'Sélectionner plusieurs vidéos pour les relier automatiquement' : 'Select multiple video files to relink matching filenames in one click'}>
+              <Icon name="link" size={13} /> {fr ? `Relier (${unlinkedCount})` : `Relink (${unlinkedCount})`}
             </button>
           ) : null}
           {!isLive && otherVideos.length > 0 ? (
-            <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip="Side-by-side synchronized comparison">
-              ⧉ Compare
+            <button className={`btn sm ${comparing ? 'on' : ''}`} id="btn-compare-video" onClick={() => setComparing(c => !c)} data-tip={fr ? 'Comparaison côte à côte synchronisée' : 'Side-by-side synchronized comparison'}>
+              ⧉ {fr ? 'Comparer' : 'Compare'}
             </button>
           ) : null}
           {!isLive && comparing && otherVideos.length > 0 ? (
@@ -500,19 +500,19 @@ export function VideoPlayerPanel() {
         {isLive ? (
           <>
             <div className="transport-center">
-              <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock} data-tip="Reset stopwatch clock to 00:00.0 (laps kept)">↺ Reset Clock</button>
-              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause Clock (Space)" onClick={e => { e.currentTarget.blur(); if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
-                {m.playing ? '❚❚ Pause' : '▶ Resume'}
+              <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock} data-tip={fr ? 'Remettre le chrono à 00:00.0 (prises conservées)' : 'Reset stopwatch clock to 00:00.0 (laps kept)'}>↺ {fr ? 'RAZ Chrono' : 'Reset Clock'}</button>
+              <button className="btn transport-play-btn" id="btn-play" data-tip={fr ? 'Démarrer / Pause (Espace)' : 'Play / Pause Clock (Space)'} onClick={e => { e.currentTarget.blur(); if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
+                {m.playing ? '❚❚ Pause' : (fr ? '▶ Reprendre' : '▶ Resume')}
               </button>
               <span className="mono transport-tc" id="timecode">{timecode(m.time)}</span>
             </div>
             <div className="transport-right">
               {inPopout ? (
                 <>
-                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
-                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
+                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip={fr ? 'Enregistrer l’étape suivante (Entrée)' : 'Record next step (Enter)'}>
+                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : (fr ? '▶ Démarrer (Entrée)' : '▶ Start (Enter)')}
                   </button>
-                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
+                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip={fr ? 'Arrêter l’étape sans enchaîner (Maj+Entrée)' : 'Stop current step without chaining (Shift+Enter / Alt+S)'}>■ Stop</button>
                 </>
               ) : null}
             </div>
@@ -520,11 +520,11 @@ export function VideoPlayerPanel() {
         ) : (
           <>
             <div className="transport-center">
-              <button className="btn sm mono" data-tip="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
-              <button className="btn sm" data-tip="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
-              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={e => { e.currentTarget.blur(); store.media.toggle(); }} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
-              <button className="btn sm" data-tip="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
-              <button className="btn sm mono" data-tip="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
+              <button className="btn sm mono" data-tip={fr ? 'Reculer 5 s (Maj+←)' : 'Back 5 s (Shift+←)'} onClick={() => store.media.skip(-5)}>« 5s</button>
+              <button className="btn sm" data-tip={fr ? 'Image précédente (←)' : 'Previous frame (←)'} onClick={() => store.media.step(-1)}>◀|</button>
+              <button className="btn transport-play-btn" id="btn-play" data-tip={fr ? 'Lecture / Pause (Espace)' : 'Play / Pause (Space)'} onClick={e => { e.currentTarget.blur(); store.media.toggle(); }} disabled={!video}>{m.playing ? '❚❚ Pause' : (fr ? '▶ Lecture' : '▶ Play')}</button>
+              <button className="btn sm" data-tip={fr ? 'Image suivante (→)' : 'Next frame (→)'} onClick={() => store.media.step(1)}>|▶</button>
+              <button className="btn sm mono" data-tip={fr ? 'Avancer 5 s (Maj+→)' : 'Forward 5 s (Shift+→)'} onClick={() => store.media.skip(5)}>5s »</button>
               <span className="mono transport-tc" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
             </div>
             <div className="transport-right">
@@ -564,15 +564,15 @@ export function VideoPlayerPanel() {
                   </button>
                 </div>
               ) : null}
-              <select aria-label="Playback speed" id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip="Playback speed">
+              <select aria-label={fr ? 'Vitesse de lecture' : 'Playback speed'} id="sel-rate" value={m.rate} onChange={e => store.media.setRate(Number(e.target.value))} data-tip={fr ? 'Vitesse de lecture' : 'Playback speed'}>
                 {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
               </select>
               {inPopout ? (
                 <>
-                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip="Record next step (Enter)">
-                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : '▶ Start (Enter)'}
+                  <button type="button" className="btn sm primary" onClick={() => store.advanceOperatorStep()} data-tip={fr ? 'Enregistrer l’étape suivante (Entrée)' : 'Record next step (Enter)'}>
+                    {curCapOp ? `⏭ ${curCapOp.code || curCapOp.name.slice(0, 12)}` : (fr ? '▶ Démarrer (Entrée)' : '▶ Start (Enter)')}
                   </button>
-                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip="Stop current step without chaining (Shift+Enter / Alt+S)">■ Stop</button>
+                  <button type="button" className="btn sm" disabled={!curCap} onClick={() => store.stopActiveOperatorCapture()} data-tip={fr ? 'Arrêter l’étape sans enchaîner (Maj+Entrée)' : 'Stop current step without chaining (Shift+Enter / Alt+S)'}>■ Stop</button>
                 </>
               ) : null}
             </div>
@@ -590,7 +590,7 @@ export function VideoPlayerPanel() {
         <FloatingPopup
           id="video-float-popup"
           className="floating-popup-flush"
-          title={isLive ? `⏱ ${activeSource?.name ?? 'Live Stopwatch'}` : `🎬 ${video?.name ?? 'Video Player'}`}
+          title={isLive ? `⏱ ${activeSource?.name ?? (fr ? 'Chrono Live' : 'Live Stopwatch')}` : `🎬 ${video?.name ?? (fr ? 'Lecteur vidéo' : 'Video Player')}`}
           onClose={() => store.setUiFlag({ videoPopout: 'docked' })}
           defaultPos={{ x: 270, y: 120 }}
           defaultSize={{ w: 680, h: 440 }}

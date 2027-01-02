@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION, type Project } from '../types/domain';
+import { isTaktConfigured } from './capacity';
 import { parseBasicMost } from './timeFormat';
 
 export type StudyHealthSeverity = 'error' | 'warn';
@@ -8,7 +9,8 @@ export type StudyHealthCode =
   | 'BROKEN_REF'
   | 'BROKEN_SIMLINK'
   | 'INVALID_MOST'
-  | 'BUFFER_OVERFLOW';
+  | 'BUFFER_OVERFLOW'
+  | 'TAKT_UNSET';
 
 export interface StudyHealthIssue {
   code: StudyHealthCode;
@@ -193,6 +195,17 @@ export function evaluateStudyHealth(
       titleFr: 'Débordement de tampon WIP',
       titleEn: 'WIP buffer overflow',
       detail: `${overflowBufs.length} tampon(s) (ex: ${overflowBufs[0]!.name} ${overflowBufs[0]!.wipAvg}/${overflowBufs[0]!.maxCapacity})`,
+    });
+  }
+
+  // 7. Takt unset check
+  if (!isTaktConfigured(sanitized.takt)) {
+    issues.push({
+      code: 'TAKT_UNSET',
+      severity: 'warn',
+      titleFr: 'Takt non défini',
+      titleEn: 'Takt time not set',
+      detail: 'Takt = 0 s (définissez la cadence cible dans Plan d’atelier)',
     });
   }
 

@@ -57,6 +57,20 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
     expect(o1.item.code).toBe('OP1');
     expect(o2.item.code).toBe('OP2');
     expect(ws.item.code).toBe('WS1');
+
+    const e1 = addOperation(p, { name: 'Step A', scope: 'cyclic' }); p = e1.project;
+    const e2 = addOperation(p, { name: 'Step B', scope: 'cyclic' }); p = e2.project;
+    expect(e1.op.code).toBe('E1');
+    expect(e2.op.code).toBe('E2');
+
+    // Legacy OP1..OPn codes on existing cyclic operations are preserved on reorder/add
+    let legacy = emptyProject('Legacy');
+    legacy = addOperation(legacy, { name: 'Old 1', code: 'OP1', scope: 'cyclic' }).project;
+    legacy = addOperation(legacy, { name: 'Old 2', code: 'OP2', scope: 'cyclic' }).project;
+    const e3 = addOperation(legacy, { name: 'New 3', scope: 'cyclic' });
+    expect(e3.project.operations.find(o => o.name === 'Old 1')?.code).toBe('OP1');
+    expect(e3.project.operations.find(o => o.name === 'Old 2')?.code).toBe('OP2');
+    expect(e3.op.code).toBe('E3');
   });
 
   it('resets activeStationId/activeLocationId on resetCaptureContextAndFilters and remaps hotkeyOps on custom Loop', () => {
@@ -107,7 +121,9 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
     const store = new StudyStore();
     store.newProject('Realign Test');
     store.commit(p => {
-      let cur = addStation(p, 'Poste 2').project;
+      let cur = addStation(p, 'Poste 1').project;
+      cur = addOperator(cur, 'Opérateur 1').project;
+      cur = addStation(cur, 'Poste 2').project;
       cur = addOperator(cur, 'Opérateur 2').project;
       cur = addOperation(cur, {
         name: 'Op 1',

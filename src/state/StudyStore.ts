@@ -382,13 +382,12 @@ export class StudyStore {
     await this.autoRelinkVideos({ silent: true });
   }
   async newProject(name: string) {
-    const p = emptyProject(name.trim() || 'New Study');
+    const p = emptyProject(name.trim() || (this.ui.prefs.lang === 'fr' ? 'Nouvelle étude' : 'New Study'));
+    p.takt = { ...p.takt, taktSeconds: 0, configured: false };
     if (this.ui.prefs.defaultAuthorName?.trim()) {
       p.governance = { ...defaultGovernance(), ...(p.governance ?? {}), author: this.ui.prefs.defaultAuthorName.trim() };
     }
-    p.operators.push({ id: uid('opr'), name: 'Operator 1', code: 'OP1', color: '#1746a2', role: 'line' });
-    p.stations.push({ id: uid('st'), name: 'Station 1', code: 'ST1', color: '#0369a1', order: 1 });
-    await this.loadProjectObject(p); this.setUi({ view: 'phase1' });
+    await this.loadProjectObject(p); this.setUi({ view: 'layout' });
   }
   async duplicateProject(newName?: string) {
     const now = Date.now();
@@ -1137,8 +1136,15 @@ export class StudyStore {
     this.media.attach(null);
     this.media.setRate(1);
     this.media.setLive(true);
-    this.media.play();
-    this.toast('Live Stopwatch started — press Enter or A–Z to time steps');
+    const fr = this.ui.prefs.lang === 'fr';
+    if (this.project.operations.length === 0) {
+      this.media.pause();
+      this.media.seek(0);
+      this.toast(fr ? 'Chrono prêt à 00:00.0 — ajoutez d’abord des opérations avant de démarrer' : 'Stopwatch ready at 00:00.0 — add operations before starting');
+    } else {
+      this.media.play();
+      this.toast(fr ? 'Chrono Live démarré — cliquez ▶ ou appuyez sur Entrée / A–Z' : 'Live Stopwatch started — press Enter or A–Z to time steps');
+    }
     return id;
   }
   /** Add a lightweight synthetic demo video track to the current study so Phase 1 capture can be tried without a file. */

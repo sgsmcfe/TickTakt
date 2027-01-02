@@ -340,7 +340,10 @@ export function splitObservation(p: Project, id: string, at: number, opts?: { li
 }
 export { resolveObsMudaNote };
 
-const AUTO_OP_CODE_RE = /^(?:OP|OFF|SMED)[1-9]\d*$/;
+const AUTO_E_CODE_RE = /^E[1-9]\d*$/;
+const AUTO_LEGACY_OP_CODE_RE = /^OP[1-9]\d*$/;
+const AUTO_OFF_CODE_RE = /^OFF[1-9]\d*$/;
+const AUTO_SMED_CODE_RE = /^SMED[1-9]\d*$/;
 
 export function renumberAutoOperationCodes(p: Project): Project {
   const sorted = sortedOps(p);
@@ -350,9 +353,23 @@ export function renumberAutoOperationCodes(p: Project): Project {
   const nextCodes = new Map<string, string>();
   for (const o of sorted) {
     const kind = getOperationKind(o);
-    const autoCode = kind === 'cyclic' ? `OP${++cyc}` : kind === 'smed' ? `SMED${++smed}` : `OFF${++off}`;
-    if (!o.code || AUTO_OP_CODE_RE.test(o.code)) {
-      if (o.code !== autoCode) nextCodes.set(o.id, autoCode);
+    if (kind === 'cyclic') {
+      const idx = ++cyc;
+      const autoCode = `E${idx}`;
+      if (!o.code || AUTO_E_CODE_RE.test(o.code) || AUTO_OFF_CODE_RE.test(o.code) || AUTO_SMED_CODE_RE.test(o.code)) {
+        if (o.code !== autoCode) nextCodes.set(o.id, autoCode);
+      }
+      // Preserve legacy OP1..OPn codes on existing cyclic operations
+    } else if (kind === 'smed') {
+      const autoCode = `SMED${++smed}`;
+      if (!o.code || AUTO_E_CODE_RE.test(o.code) || AUTO_LEGACY_OP_CODE_RE.test(o.code) || AUTO_OFF_CODE_RE.test(o.code) || AUTO_SMED_CODE_RE.test(o.code)) {
+        if (o.code !== autoCode) nextCodes.set(o.id, autoCode);
+      }
+    } else {
+      const autoCode = `OFF${++off}`;
+      if (!o.code || AUTO_E_CODE_RE.test(o.code) || AUTO_LEGACY_OP_CODE_RE.test(o.code) || AUTO_OFF_CODE_RE.test(o.code) || AUTO_SMED_CODE_RE.test(o.code)) {
+        if (o.code !== autoCode) nextCodes.set(o.id, autoCode);
+      }
     }
   }
   if (!nextCodes.size) return p;

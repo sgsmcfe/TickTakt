@@ -601,7 +601,9 @@ export function OperationsSetupView() {
           <div className="body col" style={{ gap: 10 }}>
             <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
               <span className="small muted">
-                Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">OP1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Advanced</b>.
+                {fr
+                  ? <>Glissez <span className="mono">⋮⋮</span> pour réordonner — les codes auto (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) suivent automatiquement. Lot &amp; LRT sont dans <b>+ Avancé</b>.</>
+                  : <>Drag <span className="mono">⋮⋮</span> to reorder operations — auto codes (<span className="mono">E1…</span>, <span className="mono">OFF1…</span>, <span className="mono">SMED1…</span>) update automatically. Size &amp; LRT live in <b>+ Advanced</b>.</>}
               </span>
             </div>
 
@@ -609,30 +611,30 @@ export function OperationsSetupView() {
               <table className="t" id="ops-inline-table" data-sticky-cols="3" style={{ minWidth: 1120 }}>
                 <thead>
                   <tr>
-                    <th style={{ width: 34 }} aria-label="Reorder">⋮⋮</th>
+                    <th style={{ width: 34 }} aria-label={fr ? 'Réordonner' : 'Reorder'}>⋮⋮</th>
                     <th style={{ width: 72 }}>Code</th>
-                    <th style={{ minWidth: 245 }}>Designation</th>
+                    <th style={{ minWidth: 245 }}>{fr ? 'Désignation' : 'Designation'}</th>
                     <th style={{ minWidth: 78, width: 88 }}>Type</th>
-                    <th style={{ minWidth: 88, width: 94 }}>Cat / SMED</th>
-                    <th style={{ minWidth: 110, width: 112 }}>Station</th>
-                    <th style={{ minWidth: 110, width: 112 }}>Operator</th>
-                    <th style={{ minWidth: 110, width: 112 }}>Location</th>
-                    <th style={{ minWidth: 108, width: 118 }}>Batch</th>
-                    <th style={{ width: 145 }}>Masked</th>
-                    <th style={{ width: 64 }}>Pcs</th>
+                    <th style={{ minWidth: 88, width: 94 }}>{fr ? 'Cat / SMED' : 'Cat / SMED'}</th>
+                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Poste' : 'Station'}</th>
+                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Opérateur' : 'Operator'}</th>
+                    <th style={{ minWidth: 110, width: 112 }}>{fr ? 'Emplacement' : 'Location'}</th>
+                    <th style={{ minWidth: 108, width: 118 }}>{fr ? 'Lot' : 'Batch'}</th>
+                    <th style={{ width: 145 }}>{fr ? 'Masqué' : 'Masked'}</th>
+                    <th style={{ width: 64 }}>{fr ? 'Obs.' : 'Pcs'}</th>
                     <th style={{ width: 140 }}>Actions</th>
                   </tr>
                   <tr className="ops-filter-row">
                     <th>
                       {hasActiveFilters ? (
-                        <button type="button" className="btn sm ghost" title="Reset all column filters" aria-label="Reset all column filters" onClick={() => setFilters(EMPTY_FILTERS)}>✕</button>
+                        <button type="button" className="btn sm ghost" title={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} aria-label={fr ? 'Réinitialiser tous les filtres' : 'Reset all column filters'} onClick={() => setFilters(EMPTY_FILTERS)}>✕</button>
                       ) : null}
                     </th>
                     <th>
-                      <input type="text" aria-label="Filter by code" data-op-filter="code" placeholder="Code…" value={filters.code} onChange={e => setFilter('code', e.target.value)} />
+                      <input type="text" aria-label={fr ? 'Filtrer par code' : 'Filter by code'} data-op-filter="code" placeholder="Code…" value={filters.code} onChange={e => setFilter('code', e.target.value)} />
                     </th>
                     <th>
-                      <input type="text" aria-label="Filter by designation" data-op-filter="name" placeholder="Filter name…" value={filters.name} onChange={e => setFilter('name', e.target.value)} />
+                      <input type="text" aria-label={fr ? 'Filtrer par désignation' : 'Filter by designation'} data-op-filter="name" placeholder={fr ? 'Filtrer nom…' : 'Filter name…'} value={filters.name} onChange={e => setFilter('name', e.target.value)} />
                     </th>
                     <th>
                       <select aria-label="Filter by type" data-op-filter="kind" value={filters.kind} onChange={e => setFilter('kind', e.target.value)}>
@@ -1002,13 +1004,13 @@ export function OperationsSetupView() {
                     rows={4}
                     id="bulk-ops-textarea"
                     aria-label="Paste multiple operations"
-                    placeholder={'Paste Excel/TSV or pipe-separated rows: Name | Scope(CYC/OFF/IED/OED) | Cat(VA/NNVA/MUDA/MACHINE) | StationCode | OperatorCode | Batch\nPick housing | CYC | VA | ST1 | OP1\nReload tray | OFF | NNVA | ST1 | WS1 | 10'}
+                    placeholder={fr ? 'Collez des lignes Excel/TSV ou séparées par | : Nom | Type(CYC/OFF/IED/OED) | Cat(VA/NNVA/MUDA/MACHINE) | CodePoste | CodeOpérateur | Lot\nPrendre boîtier | CYC | VA | ST1 | OP1\nRecharger bac | OFF | NNVA | ST1 | WS1 | 10' : 'Paste Excel/TSV or pipe-separated rows: Name | Scope(CYC/OFF/IED/OED) | Cat(VA/NNVA/MUDA/MACHINE) | StationCode | OperatorCode | Batch\nPick housing | CYC | VA | ST1 | OP1\nReload tray | OFF | NNVA | ST1 | WS1 | 10'}
                     value={bulkText}
                     onChange={e => setBulkText(e.target.value)}
                   />
                   <div className="row wrap">
-                    <button type="button" className="btn sm primary" id="btn-bulk-ops-add" onClick={() => { if (store.bulkAddOperations(bulkText) > 0) { setBulkText(''); setBulkOpen(false); } }}>＋ Add list</button>
-                    <button type="button" className="btn sm ghost" onClick={() => setBulkOpen(false)}>Cancel</button>
+                    <button type="button" className="btn sm primary" id="btn-bulk-ops-add" onClick={() => { if (store.bulkAddOperations(bulkText) > 0) { setBulkText(''); setBulkOpen(false); } }}>＋ {fr ? 'Ajouter la liste' : 'Add list'}</button>
+                    <button type="button" className="btn sm ghost" onClick={() => setBulkOpen(false)}>{fr ? 'Annuler' : 'Cancel'}</button>
                   </div>
                 </div>
               ) : null}
@@ -1019,22 +1021,22 @@ export function OperationsSetupView() {
                   id="new-op-name"
                   className="grow"
                   style={{ minWidth: 220 }}
-                  aria-label="New operation name"
-                  placeholder="New operation / SMED step name…"
+                  aria-label={fr ? 'Nom de la nouvelle opération' : 'New operation name'}
+                  placeholder={fr ? 'Nouvelle opération / étape SMED…' : 'New operation / SMED step name…'}
                   value={name}
                   onChange={e => setName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') add('cyclic'); }}
                 />
-                <button type="button" className="btn primary sm" id="btn-add-op" onClick={() => add('cyclic')}>＋ Cyclic</button>
-                <button type="button" className="btn sm" id="btn-add-offcycle" onClick={() => add('off_cycle')}>＋ Off-cycle</button>
-                <button type="button" className="btn sm" id="btn-add-smed-step" onClick={addSmed}>⚡＋ SMED Step</button>
-                <button type="button" className="btn sm ghost" id="btn-toggle-bulk-ops" onClick={() => setBulkOpen(x => !x)} data-tip="Paste multiple lines to create many operations at once">📋 Bulk</button>
+                <button type="button" className="btn primary sm" id="btn-add-op" onClick={() => add('cyclic')}>＋ {fr ? 'Cyclique' : 'Cyclic'}</button>
+                <button type="button" className="btn sm" id="btn-add-offcycle" onClick={() => add('off_cycle')}>＋ {fr ? 'Hors-cycle' : 'Off-cycle'}</button>
+                <button type="button" className="btn sm" id="btn-add-smed-step" onClick={addSmed}>⚡＋ {fr ? 'Étape SMED' : 'SMED Step'}</button>
+                <button type="button" className="btn sm ghost" id="btn-toggle-bulk-ops" onClick={() => setBulkOpen(x => !x)} data-tip={fr ? 'Coller plusieurs lignes pour créer plusieurs opérations d’un coup' : 'Paste multiple lines to create many operations at once'}>📋 {fr ? 'Liste' : 'Bulk'}</button>
               </div>
 
               <details style={{ marginTop: 4 }}>
-                <summary className="small muted" style={{ cursor: 'pointer' }}>Off-cycle CSV quick import</summary>
+                <summary className="small muted" style={{ cursor: 'pointer' }}>{fr ? 'Import rapide CSV hors-cycle' : 'Off-cycle CSV quick import'}</summary>
                 <div className="col" style={{ marginTop: 6, gap: 6 }}>
-                  <textarea rows={2} id="csv-offcycle" placeholder={'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />
+                  <textarea rows={2} id="csv-offcycle" placeholder={fr ? 'nom;toutes les X pièces;durée s\nRéapprovisionner bacs;50;120' : 'name;every X pieces;duration s\nRestock bins;50;120'} value={csv} onChange={e => setCsv(e.target.value)} />
                   <button
                     type="button"
                     className="btn sm"
@@ -1042,13 +1044,13 @@ export function OperationsSetupView() {
                     style={{ alignSelf: 'flex-start' }}
                     onClick={() => {
                       const rows = parseOffCycleCsv(csv);
-                      if (!rows.length) { store.toast('No valid row (expected: name;every;duration)'); return; }
+                      if (!rows.length) { store.toast(fr ? 'Aucune ligne valide (attendu : nom;fréquence;durée)' : 'No valid row (expected: name;every;duration)'); return; }
                       store.commit(p => rows.reduce((acc, r) => addOperation(acc, { name: r.name, scope: 'off_cycle', category: 'NNVA', batchMode: 'periodic', frequencyConfig: { ...defaultFrequency(), piecesInterval: r.every, manualDurationSec: r.durationSec } }).project, p));
-                      store.toast(`${rows.length} off-cycle task(s) imported`);
+                      store.toast(fr ? `${rows.length} tâche(s) hors-cycle importée(s)` : `${rows.length} off-cycle task(s) imported`);
                       setCsv('');
                     }}
                   >
-                    Import CSV
+                    {fr ? 'Importer CSV' : 'Import CSV'}
                   </button>
                 </div>
               </details>
@@ -1057,13 +1059,13 @@ export function OperationsSetupView() {
         )}
       </div>
 
-      <Card title="Import Time Study Matrix (.xlsx / .csv)" id="card-matrix-import">
+      <Card title={fr ? 'Importer une matrice de chronométrage (.xlsx / .csv)' : 'Import Time Study Matrix (.xlsx / .csv)'} id="card-matrix-import">
         <div className="row wrap" style={{ gap: 12, alignItems: 'center' }}>
-          <Seg<MatrixLayoutMode> label="Matrix timeline layout" value={matrixMode} onChange={setMatrixMode}
-            options={[{ v: 'sequential', l: 'Chained cycles (default)' }, { v: 'raw', l: 'Raw from 0 s' }]} />
+          <Seg<MatrixLayoutMode> label={fr ? 'Disposition timeline' : 'Matrix timeline layout'} value={matrixMode} onChange={setMatrixMode}
+            options={[{ v: 'sequential', l: fr ? 'Cycles enchaînés (défaut)' : 'Chained cycles (default)' }, { v: 'raw', l: fr ? 'Brut depuis 0 s' : 'Raw from 0 s' }]} />
           <div className="row wrap" style={{ gap: 6 }}>
-            <button type="button" className="btn primary sm" id="btn-import-matrix" onClick={() => matrixRef.current?.click()}><Icon name="table" size={14} /> Import .xlsx / .csv…</button>
-            <button type="button" className="btn sm" id="btn-matrix-template" onClick={() => downloadMatrixTemplate()}><Icon name="download" size={14} /> Template (.xlsx)</button>
+            <button type="button" className="btn primary sm" id="btn-import-matrix" onClick={() => matrixRef.current?.click()}><Icon name="table" size={14} /> {fr ? 'Importer .xlsx / .csv…' : 'Import .xlsx / .csv…'}</button>
+            <button type="button" className="btn sm" id="btn-matrix-template" onClick={() => downloadMatrixTemplate()}><Icon name="download" size={14} /> {fr ? 'Modèle (.xlsx)' : 'Template (.xlsx)'}</button>
             <input ref={matrixRef} type="file" accept=".xlsx,.xls,.csv,.tsv" hidden data-testid="input-import-matrix"
               onChange={async e => {
                 const f = e.target.files?.[0]; e.target.value = '';

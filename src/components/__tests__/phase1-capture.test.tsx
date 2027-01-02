@@ -410,7 +410,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
   });
   it('runs standalone Live Stopwatch with zero videos (incl. Live Gantt & SMED steps) and switches cleanly between Mesure, Analyse, and PDCA pillars', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Blank Gemba Cell'); });
+    await act(async () => { await store.newProject('Blank Gemba Cell'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     expect(store.state.project.videos.filter(v => !v.isLiveStopwatch)).toHaveLength(0);
 
     fireEvent.click(container.querySelector('#nav-phase1')!);
@@ -787,7 +787,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('supports dedicated Operations & Line Setup tab, non-destructive type conversion, separate OP/OFF/SMED renumbering, PERT hover tooltips, and Live wrench popup', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Renumber & Convert'); });
+    await act(async () => { await store.newProject('Renumber & Convert'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
 
     // Open Operations & Line Setup
     fireEvent.click(container.querySelector('#nav-ops_setup')!);
@@ -804,7 +804,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     fireEvent.click(container.querySelector('#btn-add-smed-step')!);
 
     const ops0 = store.state.project.operations;
-    expect(ops0.map(o => o.code)).toEqual(['OP1', 'OP2', 'OFF1', 'SMED1']);
+    expect(ops0.map(o => o.code)).toEqual(['E1', 'E2', 'OFF1', 'SMED1']);
     const firstId = ops0[0]!.id;
     const secondId = ops0[1]!.id;
     const smedId = ops0[3]!.id;
@@ -823,16 +823,16 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
     });
     fireEvent.click(container.querySelector(`#btn-adv-op-${secondId}`)!);
     const predChip = container.querySelector(`[data-op-adv="${secondId}"] button.chip`);
-    expect(predChip?.getAttribute('data-tip')).toContain('OP1 — First step');
+    expect(predChip?.getAttribute('data-tip')).toContain('E1 — First step');
     expect(predChip?.getAttribute('data-tip')).toContain('Check fixture pin');
 
-    // Drag-and-drop second row onto first row -> OP1 and OP2 swap codes!
+    // Drag-and-drop second row onto first row -> E1 and E2 swap codes!
     const row1 = container.querySelector(`tr[data-op-row="${firstId}"]`)!;
     const row2 = container.querySelector(`tr[data-op-row="${secondId}"]`)!;
     fireEvent.dragStart(row2, { dataTransfer: { effectAllowed: 'move', setData: () => {} } });
     fireEvent.drop(row1, { dataTransfer: { getData: () => secondId } });
-    expect(store.state.project.operations.find(o => o.id === secondId)!.code).toBe('OP1');
-    expect(store.state.project.operations.find(o => o.id === firstId)!.code).toBe('OP2');
+    expect(store.state.project.operations.find(o => o.id === secondId)!.code).toBe('E1');
+    expect(store.state.project.operations.find(o => o.id === firstId)!.code).toBe('E2');
 
     // Column filtering: filter by Type=smed and by Designation, then reset
     fireEvent.change(container.querySelector('[data-op-filter="kind"]')!, { target: { value: 'smed' } });
@@ -944,7 +944,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('supports Single exclusive lap-split vs Parallel concurrent capture, stopAllCaptures, addManualObservation, and #obs-dur / #obs-start', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Capture Ergonomics'); });
+    await act(async () => { await store.newProject('Capture Ergonomics'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => {
       store.quickAddOperation('Step Alpha');
       store.quickAddOperation('Step Beta');
@@ -990,7 +990,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('isolates Phase 1 hotkeys when #settings-drawer or dialogs are open', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Modal Guard'); });
+    await act(async () => { await store.newProject('Modal Guard'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => { store.quickAddOperation('Op One'); });
     fireEvent.click(container.querySelector('#nav-phase1')!);
     fireEvent.click(container.querySelector('#btn-live-stopwatch')!);
@@ -1010,7 +1010,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('prompts Alt+X split choice dialog for linked segments vs 2 separate takes', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Split Choice'); });
+    await act(async () => { await store.newProject('Split Choice'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => { store.quickAddOperation('Op Split'); });
     const op = store.state.project.operations[0]!;
     fireEvent.click(container.querySelector('#nav-phase1')!);
@@ -1050,7 +1050,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('ignores Backspace deletion, supports Delete with #toast Undo button, and honors confirmBeforeDelete', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Delete Guard'); });
+    await act(async () => { await store.newProject('Delete Guard'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => { store.quickAddOperation('Op Del'); });
     const op = store.state.project.operations[0]!;
     fireEvent.click(container.querySelector('#nav-phase1')!);
@@ -1087,7 +1087,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('guards active openCaptures on video switch and Parallel -> Single with #active-capture-confirm-dialog', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Capture Guard'); });
+    await act(async () => { await store.newProject('Capture Guard'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => {
       store.quickAddOperation('Op G1');
       store.quickAddOperation('Op G2');
@@ -1129,7 +1129,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('provides #btn-autopause-quick toggle, disables #btn-next-step at 0 ops, and supports #btn-sample-demo-ready onboarding', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Cold Start'); });
+    await act(async () => { await store.newProject('Cold Start'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     fireEvent.click(container.querySelector('#nav-phase1')!);
 
     // 0 ops -> #btn-next-step disabled
@@ -1152,7 +1152,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('supports dedicated #btn-ctx-loop / #ctx-loop-popover scoping (cyclic default, station, operator, SMED, follow-filters, reset)', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Loop Module Test'); });
+    await act(async () => { await store.newProject('Loop Module Test'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     fireEvent.click(container.querySelector('#nav-phase1')!);
 
     // Set up 2 stations, 2 operators, and 4 operations (2 cyclic across ST1/ST2, 1 off-cycle, 1 SMED)
@@ -1275,7 +1275,7 @@ describe('Phase 1 — Mesure, Capture, Live Stopwatch & Timeline workflows', () 
 
   it('stops capture on Shift+Enter even when #btn-next-step is focused, deduplicates loop station labels, and edits Takt in Phase 1', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Lot1 Polish'); });
+    await act(async () => { await store.newProject('Lot1 Polish'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => {
       store.quickAddStation('A1');
       const st = store.state.project.stations.at(-1)!;
@@ -1325,7 +1325,7 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
 
   it('supports wheel zoom, interactive minimap, zone marquee, pan vs short-click play/pause, and Alt+Z / Escape', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Zoom Study'); });
+    await act(async () => { await store.newProject('Zoom Study'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => { store.addSampleDemoWithStarterOps(); });
     fireEvent.click(container.querySelector('#nav-phase1')!);
 
@@ -1384,7 +1384,7 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
 
   it('persists zoom per video in session memory and supports Compare & PiP 2x2 Synchro', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Multi Video Zoom'); });
+    await act(async () => { await store.newProject('Multi Video Zoom'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => {
       store.addSampleDemoWithStarterOps();
       store.commit(p => ({
@@ -1439,7 +1439,7 @@ describe('Video Zoom Mode (Phase 1, Compare & PiP 2x2)', () => {
 
   it('vertically centers newly started recording operation on the timeline (Enter / hotkey / toggleCapture)', async () => {
     const { store, container } = mountApp();
-    await act(async () => { await store.newProject('Timeline Center'); });
+    await act(async () => { await store.newProject('Timeline Center'); store.quickAddOperator("Operator 1"); store.quickAddStation("Station 1"); store.setView("phase1"); });
     act(() => {
       store.addSampleDemoVideo();
       for (let i = 1; i <= 12; i++) store.quickAddOperation(`Op ${i}`);

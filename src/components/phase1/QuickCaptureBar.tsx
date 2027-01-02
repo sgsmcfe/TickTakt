@@ -112,7 +112,11 @@ export function CaptureControlsInline() {
             }
             store.advanceOperatorStep();
           }}
-          data-tip={visibleOps.length === 0 ? 'Add at least 1 operation first (+ Op)' : `Stop current step & start next: ${nextOp?.name ?? '—'}${nextSt ? ` @ ${nextSt.code ? `${nextSt.code} — ${nextSt.name}` : nextSt.name}` : ''} (Enter)`}>
+          data-tip={visibleOps.length === 0
+            ? (lang === 'fr' ? 'Ajoutez d’abord au moins 1 opération dans Opérations & Gamme' : 'Add at least 1 operation first')
+            : (lang === 'fr'
+              ? `Arrêter l’étape en cours et démarrer la suivante : ${nextOp?.name ?? '—'}${nextSt ? ` @ ${nextSt.code ? `${nextSt.code} — ${nextSt.name}` : nextSt.name}` : ''} (Entrée)`
+              : `Stop current step & start next: ${nextOp?.name ?? '—'}${nextSt ? ` @ ${nextSt.code ? `${nextSt.code} — ${nextSt.name}` : nextSt.name}` : ''} (Enter)`)}>
           {cur ? '→ ' : '▶ '}
           {nextSt ? (
             <span className="tl-st-pill mono" data-next-station={nextSt.id} style={{ background: nextSt.color, color: readableFg(nextSt.color) }}>
@@ -120,17 +124,17 @@ export function CaptureControlsInline() {
             </span>
           ) : null}
           <span className="qbar-step-name" style={{ maxWidth: 135, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block' }}>{nextOp ? `${nextPrefix ? `${nextPrefix}. ` : ''}${nextOp.name}` : '—'}</span>
-          <span className="kbd">Enter</span>
+          <span className="kbd">{lang === 'fr' ? 'Entrée' : 'Enter'}</span>
         </button>
         <button
           type="button"
           className={`btn sm ${!m.playing && (cur || m.time > 0) ? 'primary' : ''}`}
           id="btn-tl-pause"
-          aria-label={m.playing ? 'Pause (Space)' : 'Resume / Play (Space)'}
+          aria-label={m.playing ? (lang === 'fr' ? 'Pause (Espace)' : 'Pause (Space)') : (lang === 'fr' ? 'Reprendre / Lecture (Espace)' : 'Resume / Play (Space)')}
           aria-pressed={!m.playing && (!!cur || m.time > 0)}
           disabled={!activeSource}
           style={{ flexShrink: 0, minWidth: 28, minHeight: 24, justifyContent: 'center' }}
-          data-tip={m.playing ? 'Pause video / stopwatch (Space)' : 'Resume / Play video or stopwatch (Space)'}
+          data-tip={m.playing ? (lang === 'fr' ? 'Mettre en pause la vidéo / le chrono (Espace)' : 'Pause video / stopwatch (Space)') : (lang === 'fr' ? 'Reprendre / Lire la vidéo ou le chrono (Espace)' : 'Resume / Play video or stopwatch (Space)')}
           onClick={e => {
             e.currentTarget.blur();
             if (isLive && !m.playing) {
@@ -143,12 +147,12 @@ export function CaptureControlsInline() {
           <Icon name="pause" size={13} />
         </button>
         <button type="button" className="btn sm" id="btn-stop-step" style={{ flexShrink: 0 }} disabled={!cur} onClick={e => { e.currentTarget.blur(); store.stopActiveOperatorCapture(); }}
-          data-tip="Stop current step without chaining (Shift+Enter or Alt+S)">
+          data-tip={lang === 'fr' ? 'Arrêter l’étape en cours sans enchaîner (Maj+Entrée ou Alt+S)' : 'Stop current step without chaining (Shift+Enter or Alt+S)'}>
           {tr(lang, 'p1.cap.stop')} <span className="kbd">⇧↵</span>
         </button>
         {Object.keys(ui.openCaptures).length > 1 ? (
           <button type="button" className="btn sm danger" id="btn-stop-all-steps" style={{ flexShrink: 0 }} onClick={e => { e.currentTarget.blur(); store.stopAllCaptures(); }}
-            data-tip="Stop all running timers at playhead (Alt+Shift+S)">
+            data-tip={lang === 'fr' ? 'Arrêter tous les chronos en cours à la tête de lecture (Alt+Maj+S)' : 'Stop all running timers at playhead (Alt+Shift+S)'}>
             {tr(lang, 'p1.cap.all')} ({Object.keys(ui.openCaptures).length})
           </button>
         ) : null}
@@ -162,8 +166,8 @@ export function CaptureControlsInline() {
           style={{ flexShrink: 0, gap: 4 }}
           onClick={e => { e.currentTarget.blur(); store.requestSingleMode(); }}
           data-tip={ui.captureParallel
-            ? 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)'
-            : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)'}
+            ? (lang === 'fr' ? 'Mode Parallèle : plusieurs chronos A–Z peuvent tourner en même temps (cliquer pour passer en mode Unique)' : 'Parallel mode: multiple A–Z timers can run simultaneously (click for exclusive lap-split)')
+            : (lang === 'fr' ? 'Mode Unique : lancer une nouvelle touche A–Z arrête le chrono actif et démarre le nouveau (cliquer pour Parallèle)' : 'Single mode: pressing a new A–Z key closes the running manual timer and starts the new one (click for parallel)')}
         >
           <span style={{ opacity: ui.captureParallel ? 0.5 : 1, fontWeight: ui.captureParallel ? 400 : 700 }}>{tr(lang, 'p1.cap.single')}</span>
           <span style={{ opacity: 0.35 }}>|</span>
@@ -176,7 +180,7 @@ export function CaptureControlsInline() {
           aria-pressed={ui.autoChain}
           style={{ flexShrink: 0 }}
           onClick={() => store.setUiFlag({ autoChain: !ui.autoChain })}
-          data-tip="Auto-Chain: stopping a step automatically starts the next step in sequence"
+          data-tip={lang === 'fr' ? 'Enchaînement auto : arrêter une étape démarre automatiquement la suivante' : 'Auto-Chain: stopping a step automatically starts the next step in sequence'}
         >
           {ui.autoChain ? tr(lang, 'p1.cap.chainOn') : tr(lang, 'p1.cap.chainOff')}
         </button>

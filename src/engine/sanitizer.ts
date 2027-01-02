@@ -328,8 +328,10 @@ export function sanitizeProject(input: unknown): SanitizeResult {
   const traw = isObj(raw.takt) ? raw.takt : {}; const dt = defaultTakt();
   let regimes = arr(traw.regimes).map(r => ({ id: oneOf(r.id, ['1x8', '2x8', '3x8_5d', '4x8', '5x8'] as const, '1x8'), label: str(r.label, str(r.id)), shiftsPerWeek: Math.max(0, num(r.shiftsPerWeek, 5)), daysPerWeek: clamp(num(r.daysPerWeek, 5), 1, 7) }));
   if (!regimes.length) regimes = DEFAULT_REGIMES.map(r => ({ ...r }));
+  const configured = traw.configured === false ? false : traw.configured === true ? true : undefined;
   const takt = {
     mode: oneOf(traw.mode, ['direct', 'calculated'] as const, dt.mode), taktSeconds: Math.max(0, num(traw.taktSeconds, dt.taktSeconds)),
+    ...(configured !== undefined ? { configured } : {}),
     shiftGrossMin: Math.max(0, num(traw.shiftGrossMin, dt.shiftGrossMin)), plannedBreaksMin: Math.max(0, num(traw.plannedBreaksMin, dt.plannedBreaksMin)),
     oeePct: clamp(num(traw.oeePct, dt.oeePct), 0, 100), demandPeriod: oneOf(traw.demandPeriod, ['shift', 'day', 'week', 'year'] as const, dt.demandPeriod),
     customerDemand: Math.max(0, num(traw.customerDemand, dt.customerDemand)), activeRegime: oneOf(traw.activeRegime, ['1x8', '2x8', '3x8_5d', '4x8', '5x8'] as const, dt.activeRegime),

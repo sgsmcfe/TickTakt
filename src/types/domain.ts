@@ -177,6 +177,7 @@ export interface ShiftRegime { id: RegimeId; label: string; shiftsPerWeek: numbe
 export interface TaktConfig {
   mode: 'direct' | 'calculated';
   taktSeconds: number;
+  configured?: boolean;
   shiftGrossMin: number; plannedBreaksMin: number; oeePct: number;
   demandPeriod: 'shift' | 'day' | 'week' | 'year';
   customerDemand: number; activeRegime: RegimeId; workingWeeksPerYear: number;
