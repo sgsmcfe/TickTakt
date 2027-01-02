@@ -1491,8 +1491,161 @@ try {
     });
   });
 
+  // =========================================================================
+  // UC-11 (15 steps): Strict Beginner Mouse-Only Workflow (FR, Guided, Blank -> Variant A -> Help)
+  // =========================================================================
+  await runUseCase('UC11', 'Strict Beginner Mouse-Only Workflow (FR, Guided Mode, Blank Slate -> Ops Drawer -> Live Variant A -> Overview & 4-Tab Help)', async ({ page, step }) => {
+    await step(1, 'Set 1280x720, switch to FR & Guided mode, create blank study', async () => {
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.click('#btn-lang-fr');
+      await page.click('#btn-guided-on');
+      await page.click('#btn-topbar-file');
+      await page.click('#btn-new-project');
+      await page.fill('#in-study-name-dialog', 'Débutant Gemba FR');
+      await page.click('#btn-confirm-study-name');
+      await page.waitForFunction(() => window.__timestudy.state.project.name === 'Débutant Gemba FR');
+    });
+
+    await step(2, 'Verify blank slate (0 op, 0 st, Takt unset) and Guided Phase 1 banner on #view-layout', async () => {
+      await page.waitForSelector('#view-layout');
+      const blank = await page.evaluate(() => {
+        const p = window.__timestudy.state.project;
+        return {
+          ops: p.operators.length,
+          sts: p.stations.length,
+          taktConfigured: p.takt?.configured ?? false,
+          hasBanner: document.querySelectorAll('.p1-progress-banner, .guided-only').length > 0,
+        };
+      });
+      assert(blank.ops === 0 && blank.sts === 0, `Expected blank slate 0 op/0 st, got ${JSON.stringify(blank)}`);
+      assert(!blank.taktConfigured, 'Expected takt.configured=false on blank study');
+      assert(blank.hasBanner, 'Expected Guided mode banner visible');
+    });
+
+    await step(3, 'Add 2 operators in Shopfloor Layout', async () => {
+      for (const op of ['Opérateur 1', 'Opérateur 2']) {
+        await page.fill('#new-operator', op);
+        await page.click('#btn-add-operator');
+      }
+      const opCount = await page.evaluate(() => window.__timestudy.state.project.operators.length);
+      assert(opCount === 2, `Expected 2 operators, got ${opCount}`);
+    });
+
+    await step(4, 'Add 2 stations in Shopfloor Layout', async () => {
+      for (const st of ['Poste 1', 'Poste 2']) {
+        await page.fill('#new-station', st);
+        await page.click('#btn-add-station');
+      }
+      const stCount = await page.evaluate(() => window.__timestudy.state.project.stations.length);
+      assert(stCount === 2, `Expected 2 stations, got ${stCount}`);
+    });
+
+    await step(5, 'Auto-place blocks on grid and set Takt = 25 s', async () => {
+      await page.click('#btn-layout-auto');
+      await page.fill('#in-p1-takt-layout', '25');
+      await page.locator('#in-p1-takt-layout').blur();
+      const taktSet = await page.evaluate(() => window.__timestudy.state.project.takt?.taktSeconds);
+      assert(taktSet === 25, `Expected Takt 25, got ${taktSet}`);
+    });
+
+    await step(6, 'Open Operations & Steps and verify 0 horizontal scroll at 1280x720', async () => {
+      await page.click('#btn-layout-open-ops');
+      await page.waitForSelector('.ops-table-wrap');
+      const overflow = await page.evaluate(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+      }));
+      assert(overflow.scrollW <= overflow.clientW, `Horizontal overflow at 1280x720: ${overflow.scrollW} > ${overflow.clientW}`);
+    });
+
+    await step(7, 'Add 3 cyclic operations and verify automatic E1..E3 codes', async () => {
+      for (const opName of ['Prendre châssis', 'Visser 4 vis', 'Contrôle final']) {
+        await page.fill('#new-op-name', opName);
+        await page.click('#btn-add-op');
+      }
+      const codes = await page.evaluate(() => window.__timestudy.state.project.operations.map(o => o.code));
+      assert(codes.includes('E1') && codes.includes('E2') && codes.includes('E3'), `Expected E1..E3 codes, got ${codes.join(',')}`);
+    });
+
+    await step(8, 'Open #ops-detail-drawer and enter 1st manual duration (5.2 s)', async () => {
+      await page.click('.ops-table-wrap tbody tr button[id^="btn-adv-op-"]');
+      await page.waitForSelector('#ops-detail-drawer');
+      await page.fill('#in-drawer-manual-dur', '5.2');
+      await page.click('#btn-drawer-manual-add');
+      const obsCount = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+      assert(obsCount === 1, `Expected 1 manual observation from drawer, got ${obsCount}`);
+    });
+
+    await step(9, 'Verify chained entry keeps drawer open, add 2nd duration (5.8 s), close drawer', async () => {
+      await page.waitForSelector('#ops-detail-drawer');
+      await page.fill('#in-drawer-manual-dur', '5.8');
+      await page.click('#btn-drawer-manual-add');
+      const obsCount = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+      assert(obsCount === 2, `Expected 2 manual observations from drawer, got ${obsCount}`);
+      await page.click('#btn-close-ops-drawer');
+    });
+
+    await step(10, 'Open Chrono Live (Variant A compact bar) and verify + Op / + Prise absent', async () => {
+      await page.click('#nav-phase1');
+      await page.click('#btn-live-stopwatch');
+      await page.waitForSelector('#live-stopwatch-stage');
+      const check = await page.evaluate(() => {
+        const box = document.querySelector('#live-stopwatch-stage')?.getBoundingClientRect();
+        return {
+          h: box ? box.height : 999,
+          hasQuickOp: !!document.querySelector('#btn-quick-add-op'),
+          hasQuickTake: !!document.querySelector('#btn-quick-add-take'),
+        };
+      });
+      assert(check.h < 90, `Expected compact Variant A bar height < 90px, got ${check.h}px`);
+      assert(!check.hasQuickOp && !check.hasQuickTake, 'Expected #btn-quick-add-op and #btn-quick-add-take removed');
+    });
+
+    await step(11, 'Record 1 live lap with mouse clicks (#btn-next-step -> #btn-stop-step)', async () => {
+      await page.click('#btn-next-step');
+      await page.waitForTimeout(600);
+      await page.click('#btn-stop-step');
+      const totalObs = await page.evaluate(() => window.__timestudy.state.project.observations.length);
+      assert(totalObs >= 3, `Expected >= 3 total observations after live lap, got ${totalObs}`);
+    });
+
+    await step(12, 'Open Executive Overview in FR and verify translated KPI labels', async () => {
+      await page.click('#nav-overview');
+      await page.waitForSelector('#view-overview');
+      const ovText = await page.evaluate(() => document.querySelector('#view-overview')?.textContent ?? '');
+      assert(!ovText.includes('BOTTLENECK') && !ovText.includes('LINE BALANCE') && !ovText.includes('HEADCOUNT'), 'Executive Overview should be translated in FR');
+    });
+
+    await step(13, 'Open (?) Help Modal on Executive Overview and inspect Tabs 1 & 2', async () => {
+      await page.click('#btn-help-overview');
+      await page.waitForSelector('#panel-help-method');
+      await page.click('#tab-help-calc');
+      await page.waitForSelector('#panel-help-calc');
+    });
+
+    await step(14, 'Inspect Help Tabs 3 (Glossary: Goulot, LRT, PCE) & 4 (Engineering) and close', async () => {
+      await page.click('#tab-help-glossary');
+      await page.waitForSelector('#panel-help-glossary');
+      const glossText = await page.evaluate(() => document.querySelector('#panel-help-glossary')?.textContent ?? '');
+      assert(glossText.includes('Goulot') && glossText.includes('LRT') && glossText.includes('PCE'), 'Glossary should define Goulot, LRT, PCE');
+      await page.click('#tab-help-eng');
+      await page.waitForSelector('#panel-help-eng');
+      await page.click('#btn-close-help');
+    });
+
+    await step(15, 'Switch Guided -> Expert mode, verify .guided-only hidden, restore Guided & 1440x900', async () => {
+      await page.click('#btn-guided-off');
+      const visibleGuided = await page.evaluate(() =>
+        Array.from(document.querySelectorAll('.guided-only')).filter(el => getComputedStyle(el).display !== 'none').length
+      );
+      assert(visibleGuided === 0, `Expected 0 visible .guided-only elements in Expert mode, got ${visibleGuided}`);
+      await page.click('#btn-guided-on');
+      await page.setViewportSize({ width: 1440, height: 900 });
+    });
+  });
+
   if (report.useCases.length === 0) {
-    throw new Error(`UC_FILTER="${process.env.UC_FILTER}" matched 0 Use Cases (valid: UC01..UC10).`);
+    throw new Error(`UC_FILTER="${process.env.UC_FILTER}" matched 0 Use Cases (valid: UC01..UC11).`);
   }
 
   if (report.externalRequests.length > 0) {
@@ -1503,10 +1656,10 @@ try {
   fs.writeFileSync(path.join(SHOTS_ROOT, 'summary.json'), JSON.stringify(report, null, 2));
 
   const md = [
-    '# TickTakt v2.0.0 — Rapport de Simulation E2E (10 Use Cases)',
+    '# TickTakt v2.0.0 — Rapport de Simulation E2E (11 Use Cases)',
     '',
     `- **Date** : ${report.finishedAt}`,
-    `- **Use Cases exécutés** : ${report.useCases.length} / 10 (100 % PASS)`,
+    `- **Use Cases exécutés** : ${report.useCases.length} / 11 (100 % PASS)`,
     `- **Total d'étapes simulées** : ${report.totalSteps}`,
     `- **Total de captures écran** : ${report.totalScreenshots}`,
     `- **Requêtes réseau externes** : ${report.externalRequests.length} (confidentialité 100 % locale)`,
