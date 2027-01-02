@@ -894,31 +894,31 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
               {isInside ? (
                 <>
                   <button type="button" id="btn-obs-split" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Split at playhead (Alt+X)" onClick={() => store.splitObs(o.id, playhead)}>
-                    Scinder ({leftPart.toFixed(1)}s | {rightPart.toFixed(1)}s)
+                    {lang === 'fr' ? 'Scinder' : 'Split'} ({leftPart.toFixed(1)}s | {rightPart.toFixed(1)}s)
                   </button>
                   <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(playhead, o.endSec - 0.05) })}>
-                    Début
+                    {lang === 'fr' ? 'Début' : 'Start'}
                   </button>
                   <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(playhead, o.startSec + 0.05) })}>
-                    Fin
+                    {lang === 'fr' ? 'Fin' : 'End'}
                   </button>
                 </>
               ) : isBefore ? (
                 <>
                   <button type="button" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Set start at playhead" onClick={() => store.editObs(o.id, { startSec: Math.min(playhead, o.endSec - 0.05) })}>
-                    Étendre début (−{(o.startSec - playhead).toFixed(1)}s)
+                    {lang === 'fr' ? 'Étendre début' : 'Extend start'} (−{(o.startSec - playhead).toFixed(1)}s)
                   </button>
                   <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, playhead)}>
-                    Déplacer ici
+                    {lang === 'fr' ? 'Déplacer ici' : 'Move here'}
                   </button>
                 </>
               ) : (
                 <>
                   <button type="button" className="btn sm primary" style={{ borderRadius: 999 }} data-tip="Set end at playhead" onClick={() => store.editObs(o.id, { endSec: Math.max(playhead, o.startSec + 0.05) })}>
-                    Étendre fin (+{(playhead - o.endSec).toFixed(1)}s)
+                    {lang === 'fr' ? 'Étendre fin' : 'Extend end'} (+{(playhead - o.endSec).toFixed(1)}s)
                   </button>
                   <button type="button" className="btn sm ghost" style={{ borderRadius: 999 }} data-tip="Move entire observation to playhead (keeps duration)" onClick={() => store.moveObs(o.id, playhead)}>
-                    Déplacer ici
+                    {lang === 'fr' ? 'Déplacer ici' : 'Move here'}
                   </button>
                 </>
               )}

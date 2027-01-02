@@ -42,19 +42,7 @@ export function handleHotkey(store: StudyStore, e: KeyboardEvent): boolean {
   if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) { store.redo(); return true; }
   if (e.altKey && !e.ctrlKey && !e.metaKey) {
     if (k === '0' || e.code === 'Digit0' || e.code === 'Numpad0') {
-      store.selectOperatorByIndex(-1);
-      store.setUiFlag({
-        filterByOperator: false,
-        filterByStation: false,
-        filterOperatorIds: [],
-        filterStationIds: [],
-        filterCategories: [],
-        filterStates: [],
-        loopScope: 'cyclic',
-        loopStationIds: [],
-        loopOperatorIds: [],
-        loopFollowFilters: false,
-      });
+      store.resetCaptureContextAndFilters();
       return true;
     }
     if (/^[1-9]$/.test(k)) { store.selectOperatorByIndex(Number(k) - 1); return true; }

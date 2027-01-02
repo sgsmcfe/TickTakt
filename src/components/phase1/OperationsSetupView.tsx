@@ -74,6 +74,7 @@ export function OperationsSetupView() {
   const ops = useMemo(() => sortedOps(project), [project]);
   const machineOps = useMemo(() => ops.filter(o => o.category === 'MACHINE'), [ops]);
   const simSteps = project.kaizen.simSteps ?? [];
+  const lang = ui.prefs.lang ?? 'en';
   const suggestions = useMemo(() => detectTopologySuggestions(project), [project]);
   const activeFlowGroups = sim && project.kaizen.simFlowGroups !== undefined
     ? (project.kaizen.simFlowGroups ?? [])
@@ -807,19 +808,37 @@ export function OperationsSetupView() {
                                 <option value="external">OED</option>
                               </select>
                             ) : (
-                              <select
-                                aria-label={`Category ${op.name}`}
-                                data-op-cat={op.id}
-                                value={op.category}
-                                style={{ width: '100%', fontSize: 11.5, padding: '2px 4px' }}
-                                data-tip="Lean value category"
-                                onChange={e => store.commit(p => updateOperation(p, op.id, { category: e.target.value as Category }), `op:${op.id}:cat`)}
-                              >
-                                <option value="VA">VA</option>
-                                <option value="NNVA">NNVA</option>
-                                <option value="MUDA">MUDA</option>
-                                <option value="MACHINE">MACH</option>
-                              </select>
+                              <div className="row" style={{ gap: 3, flexWrap: 'nowrap', alignItems: 'center' }}>
+                                <select
+                                  aria-label={`Category ${op.name}`}
+                                  data-op-cat={op.id}
+                                  value={op.category}
+                                  style={{ flex: 1, minWidth: 0, fontSize: 11.5, padding: '2px 4px' }}
+                                  data-tip="Lean value category"
+                                  onChange={e => store.commit(p => updateOperation(p, op.id, { category: e.target.value as Category }), `op:${op.id}:cat`)}
+                                >
+                                  <option value="VA">VA</option>
+                                  <option value="NNVA">NNVA</option>
+                                  <option value="MUDA">MUDA</option>
+                                  <option value="MACHINE">MACH</option>
+                                </select>
+                                {kind === 'cyclic' ? (
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={9999}
+                                    data-op-batch={op.id}
+                                    aria-label={`Batch size ${op.name}`}
+                                    title={lang === 'fr' ? 'Taille de lot (Batch B)' : 'Batch size (B)'}
+                                    style={{ width: 42, fontSize: 11, padding: '2px 3px' }}
+                                    value={op.defaultBatchSize ?? 1}
+                                    onChange={e => {
+                                      const b = Math.max(1, Math.floor(Number(e.target.value) || 1));
+                                      store.commit(p => updateOperation(p, op.id, { defaultBatchSize: b }), `op:${op.id}:batch`);
+                                    }}
+                                  />
+                                ) : null}
+                              </div>
                             )}
                           </td>
                           <td>

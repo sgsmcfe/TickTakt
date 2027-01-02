@@ -139,7 +139,7 @@ export function PertView() {
   };
 
   // Layout nodes into layered columns by `level`
-  const NODE_W = 172;
+  const NODE_W = 204;
   const NODE_H = 74;
   const COL_GAP = 74;
   const ROW_GAP = 22;
@@ -612,6 +612,37 @@ export function PertView() {
                             aria-label={`Next predecessor options for ${n.op.name}`}
                             onClick={() => setWinOffset(cur => ({ ...cur, [n.op.id]: (cur[n.op.id] ?? 0) + Math.max(1, WIN_SIZE - 1) }))}
                           >▶</button>
+                        ) : null}
+                        {candidates.length > 0 ? (
+                          <>
+                            <input
+                              type="text"
+                              list={`pert-pred-dl-${n.op.id}`}
+                              aria-label={`Search predecessor for ${n.op.name}`}
+                              placeholder="+ Pred…"
+                              style={{ width: 92, fontSize: 11, padding: '2px 5px' }}
+                              onChange={e => {
+                                const val = e.target.value.trim();
+                                const match = candidates.find(c => {
+                                  const st = project.stations.find(s => s.id === c.defaultStationId);
+                                  const lbl = `${c.code || ''} · ${st?.code || ''} · ${c.name}`;
+                                  return lbl === val || c.code === val || c.name === val;
+                                });
+                                if (match && !preds.includes(match.id) && !wouldCreateCycle(effOps, match.id, n.op.id)) {
+                                  togglePredecessor(n.op.id, match.id);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                            <datalist id={`pert-pred-dl-${n.op.id}`}>
+                              {candidates
+                                .filter(c => !preds.includes(c.id) && !wouldCreateCycle(effOps, c.id, n.op.id))
+                                .map(c => {
+                                  const st = project.stations.find(s => s.id === c.defaultStationId);
+                                  return <option key={c.id} value={`${c.code || ''} · ${st?.code || ''} · ${c.name}`} />;
+                                })}
+                            </datalist>
+                          </>
                         ) : null}
                         <select
                           aria-label={`Link predecessor to ${n.op.name}`}

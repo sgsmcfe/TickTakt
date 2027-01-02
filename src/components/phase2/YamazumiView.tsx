@@ -121,7 +121,8 @@ export function YamazumiView() {
   const autoGenerateScenarios = () => {
     const generated = generateStaffingScenarios(project, maxOps, { metric, includeOffCycle: off, showMachine }, a);
     if (!generated.length) return;
-    setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: generated[0]?.id }));
+    const preferred = generated.find(s => s.operatorCount === project.operators.length) ?? generated[0];
+    setK(kz => ({ ...kz, active: true, scenarios: generated, activeScenarioId: preferred?.id }));
   };
   const addCustomScenario = () => {
     const cnt = Math.min(12, scenarios.length + 1);
@@ -249,7 +250,7 @@ export function YamazumiView() {
               </span>
             ) : null}
             {shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind && shown.kpis.bottleneckKind !== 'serial' ? (
-              <span className="badge accent" id="badge-yam-bottleneck-kind">Goulot : {shown.kpis.bottleneckLabel}</span>
+              <span className="badge accent" id="badge-yam-bottleneck-kind">{fr ? 'Goulot :' : 'Bottleneck :'} {shown.kpis.bottleneckLabel}</span>
             ) : null}
             {totalMachineWait > 0.01 ? <span className="badge" id="badge-yam-machine-wait" title="Steady-state (2nd piece+) operator idle time waiting for machine cycle to finish">Machine wait: {fmt(totalMachineWait)}</span> : null}
             {activeScenario ? <button className="btn sm" id="btn-exit-scenario" onClick={() => setK(kz => ({ ...kz, activeScenarioId: undefined }))}>← Back to Base Future State</button> : null}

@@ -501,7 +501,7 @@ export function VideoPlayerPanel() {
           <>
             <div className="transport-center">
               <button type="button" className="btn sm" id="btn-reset-live-clock" onClick={resetLiveClock} data-tip="Reset stopwatch clock to 00:00.0 (laps kept)">↺ Reset Clock</button>
-              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause Clock (Space)" onClick={() => { if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
+              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause Clock (Space)" onClick={e => { e.currentTarget.blur(); if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
                 {m.playing ? '❚❚ Pause' : '▶ Resume'}
               </button>
               <span className="mono transport-tc" id="timecode">{timecode(m.time)}</span>
@@ -522,7 +522,7 @@ export function VideoPlayerPanel() {
             <div className="transport-center">
               <button className="btn sm mono" data-tip="Back 5 s (Shift+←)" onClick={() => store.media.skip(-5)}>« 5s</button>
               <button className="btn sm" data-tip="Previous frame (←)" onClick={() => store.media.step(-1)}>◀|</button>
-              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={() => store.media.toggle()} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
+              <button className="btn transport-play-btn" id="btn-play" data-tip="Play / Pause (Space)" onClick={e => { e.currentTarget.blur(); store.media.toggle(); }} disabled={!video}>{m.playing ? '❚❚ Pause' : '▶ Play'}</button>
               <button className="btn sm" data-tip="Next frame (→)" onClick={() => store.media.step(1)}>|▶</button>
               <button className="btn sm mono" data-tip="Forward 5 s (Shift+→)" onClick={() => store.media.skip(5)}>5s »</button>
               <span className="mono transport-tc" id="timecode">{timecode(m.time)} / {timecode(m.duration)}</span>
