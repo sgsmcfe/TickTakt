@@ -69,7 +69,7 @@ export function OperationsSetupView() {
   const [flowOpen, setFlowOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [cloneStationIds, setCloneStationIds] = useState<string[]>([]);
-  const [cloneKind, setCloneKind] = useState<'or_parallel' | 'and_assembly'>('or_parallel');
+  const [cloneKind, setCloneKind] = useState<'or_parallel' | 'parallel_lines' | 'and_assembly' | 'and_split'>('or_parallel');
 
   const ops = useMemo(() => sortedOps(project), [project]);
   const machineOps = useMemo(() => ops.filter(o => o.category === 'MACHINE'), [ops]);
@@ -302,10 +302,18 @@ export function OperationsSetupView() {
                   }}
                 />
               </label>
+                <button
+                  type="button"
+                  id="btn-ops-open-studio"
+                  className="btn sm"
+                  onClick={() => store.setView('studio')}
+                >
+                  {lang === 'fr' ? '⑂ Ouvrir Studio Flux (2..N branches) →' : '⑂ Open Flow Studio (2..N branches) →'}
+                </button>
             </div>
             {!sim && project.stations.length > 0 ? (
               <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-                <span className="small muted">1. Postes source à cloner :</span>
+                <span className="small muted">{lang === 'fr' ? '1. Postes source à cloner :' : '1. Source stations to clone:'}</span>
                 {project.stations.map(st => {
                   const sel = cloneStationIds.includes(st.id);
                   return (
@@ -320,12 +328,14 @@ export function OperationsSetupView() {
                   );
                 })}
                 <Seg
-                  label="Type de jonction"
+                  label={lang === 'fr' ? 'Type de jonction' : 'Flow kind'}
                   value={cloneKind}
                   onChange={setCloneKind}
                   options={[
-                    { v: 'or_parallel', l: '1 pièce = A OU A bis (×2)' },
-                    { v: 'and_assembly', l: '1 pièce = A ET B (Kitting)' },
+                    { v: 'or_parallel', l: lang === 'fr' ? 'OU (÷2)' : 'OR (÷2)' },
+                    { v: 'parallel_lines', l: lang === 'fr' ? 'Jumelles (∥)' : 'Twin (∥)' },
+                    { v: 'and_assembly', l: lang === 'fr' ? 'ET (Kitting)' : 'AND (Kitting)' },
+                    { v: 'and_split', l: lang === 'fr' ? 'Split (1→N)' : 'Split (1→N)' },
                   ]}
                 />
                 <button
@@ -335,6 +345,7 @@ export function OperationsSetupView() {
                   disabled={cloneStationIds.length === 0}
                   onClick={() => {
                     const srcStIds = [...cloneStationIds];
+                    const isShareKind = cloneKind === 'or_parallel' || cloneKind === 'parallel_lines';
                     store.commit(p => {
                       let next = p;
                       const stMap = new Map<string, string>();
@@ -370,11 +381,11 @@ export function OperationsSetupView() {
                       }
                       const fg: FlowGroup = {
                         id: uid('fg'),
-                        name: cloneKind === 'or_parallel' ? 'Branches parallèles OU' : 'Sous-assemblage ET',
+                        name: cloneKind === 'or_parallel' ? 'Branches parallèles OU' : cloneKind === 'parallel_lines' ? 'Lignes jumelles PALBP' : cloneKind === 'and_split' ? 'Désassemblage 1→N' : 'Sous-assemblage ET',
                         kind: cloneKind,
                         branches: [
-                          { id: uid('fb'), name: 'Branche 1', stationIds: srcStIds, ...(cloneKind === 'or_parallel' ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
-                          { id: uid('fb'), name: 'Branche 2 (bis)', stationIds: clonedStationIds, ...(cloneKind === 'or_parallel' ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
+                          { id: uid('fb'), name: 'Branche 1', stationIds: srcStIds, ...(isShareKind ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
+                          { id: uid('fb'), name: 'Branche 2 (bis)', stationIds: clonedStationIds, ...(isShareKind ? { flowShare: 0.5 } : { qtyPerUnit: 1 }) },
                         ],
                       };
                       next = renumberAutoOperationCodes(touch({
@@ -385,7 +396,7 @@ export function OperationsSetupView() {
                       return next;
                     });
                     setCloneStationIds([]);
-                    store.toast('Branche clonée et liée (SOP + test Welch actifs)');
+                    store.toast(lang === 'fr' ? 'Branche clonée et liée (SOP + test Welch actifs)' : 'Branch cloned & linked (SOP + Welch active)');
                   }}
                 >
                   ⑂ Cloner &amp; Structurer
@@ -770,12 +781,12 @@ export function OperationsSetupView() {
                               />
                               {op.inheritedFromPhase ? (
                                 <span className="badge info" data-inherited-phase={op.inheritedFromPhase} style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                                  Hérité {op.inheritedFromPhase}
+                                  {lang === 'fr' ? `Hérité ${op.inheritedFromPhase}` : `Inherited ${op.inheritedFromPhase}`}
                                 </span>
                               ) : null}
                               {op.simFallbackSec && !project.observations.some(o => !o.excluded && o.operationId === op.id) ? (
                                 <span className="badge warn" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                                  Cible {op.simFallbackSec}s
+                                  {lang === 'fr' ? `Cible ${op.simFallbackSec}s` : `Target ${op.simFallbackSec}s`}
                                 </span>
                               ) : null}
                             </div>

@@ -928,7 +928,8 @@ export function MultiTrackTimeline({ onSelectObs, id = 'timeline' }: { onSelectO
   const oprById = useMemo(() => new Map(project.operators.map(o => [o.id, o])), [project.operators]);
   const stById = useMemo(() => new Map(project.stations.map(s => [s.id, s])), [project.stations]);
   const operatorColor = (id: string) => oprById.get(id)?.color ?? '#64748b';
-  const sortedIndex = useMemo(() => new Map(visibleOps.map((o, i) => [o.id, i])), [visibleOps]);
+  const hotkeyPool = store.hotkeyOps();
+  const sortedIndex = useMemo(() => new Map(hotkeyPool.map((o, i) => [o.id, i])), [hotkeyPool]);
 
   const stationGroups = useMemo(() => {
     if (!ui.tlGroupByStation) return [];

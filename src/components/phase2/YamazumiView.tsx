@@ -186,7 +186,7 @@ export function YamazumiView() {
         <Check id="chk-yam-piece-basis" checked={amortizePieces}
           onChange={b => store.commit(p => ({ ...p, methodology: { ...defaultMethodology(), ...(p.methodology ?? {}), amortizeByStudyPieces: b } }))}
           label={`Amortize partial cyclic (${a.studyPieces} pcs)`} />
-        {future && (project.variants?.length ?? 0) > 0 ? (
+        {(project.variants?.length ?? 0) > 0 ? (
           <label className="row small" style={{ gap: 6 }}>
             <span className="muted">Mix</span>
             <select id="sel-variant-mode" value={variantMode} onChange={e => setVariantMode(e.target.value)}>
@@ -197,7 +197,7 @@ export function YamazumiView() {
           </label>
         ) : null}
         {hasOrFlow ? (
-          <Seg label="Branch basis" value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: 'Base pièce' }, { v: 'local', l: 'Cycle branche' }]} />
+          <Seg label="Branch basis" value={branchBasis} onChange={setBranchBasis} options={[{ v: 'piece', l: fr ? 'Base pièce' : 'Per-piece basis' }, { v: 'local', l: fr ? 'Cycle branche' : 'Branch cycle' }]} />
         ) : null}
         <span className="spacer" />
         {future ? (
@@ -243,10 +243,12 @@ export function YamazumiView() {
                 className={`badge ${branchBasis === 'piece' ? 'warn' : 'info'}`}
                 id="badge-yam-branch-basis"
                 title={branchBasis === 'piece'
-                  ? 'Mode Base pièce : chaque opération sur branche parallèle OU est pondérée par sa part de flux (ex. ÷2 sur 50%/50%) pour comparer au Takt ligne. Basculez sur « Cycle branche » pour voir les temps locaux ×1.'
-                  : 'Mode Cycle branche : temps locaux réels ×1 comparés au Takt branche en pointillés.'}
+                  ? (fr ? 'Mode Base pièce : chaque opération sur branche parallèle OU est pondérée par sa part de flux (ex. ÷2 sur 50%/50%) pour comparer au Takt ligne. Basculez sur « Cycle branche » pour voir les temps locaux ×1.' : 'Per-piece basis: each OR branch operation is weighted by its flow share (e.g. ÷2 on 50%/50%) to compare against line Takt. Switch to Branch cycle for ×1 local times.')
+                  : (fr ? 'Mode Cycle branche : temps locaux réels ×1 comparés au Takt branche en pointillés.' : 'Branch cycle mode: unscaled ×1 local times compared against dashed branch Takt.')}
               >
-                {branchBasis === 'piece' ? 'Base pièce · OU pondéré (÷N)' : 'Cycle branche · temps locaux (×1)'}
+                {branchBasis === 'piece'
+                  ? (fr ? 'Base pièce · OU pondéré (÷N)' : 'Per-piece · OR weighted (÷N)')
+                  : (fr ? 'Cycle branche · temps locaux (×1)' : 'Branch cycle · local times (×1)')}
               </span>
             ) : null}
             {shown.kpis.bottleneckLabel && shown.kpis.bottleneckKind && shown.kpis.bottleneckKind !== 'serial' ? (

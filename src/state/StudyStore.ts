@@ -1217,6 +1217,7 @@ export class StudyStore {
     if (op?.defaultOperatorId && this.project.operators.some(o => o.id === op.defaultOperatorId)) {
       return op.defaultOperatorId;
     }
+    if (op?.category === 'MACHINE') return '';
     return this.project.operators[0]?.id ?? '';
   }
   private ensureCaptureContext(): { isLive: boolean; ready: boolean } {

@@ -887,6 +887,7 @@ export function autoBalanceSharedZones(
   const allOps = [...cyclicOrdered, ...offCycleOrdered];
 
   const assignedOp = new Map<string, string>();
+  const topo = resolveEffectiveTopology(project, true, analysis);
   const sharedOps: { op: Operation; eligible: string[]; dur: number }[] = [];
   for (const op of allOps) {
     const isOff = op.scope === 'off_cycle';
@@ -894,7 +895,7 @@ export function autoBalanceSharedZones(
     if (!isOff && op.category === 'MACHINE') continue;
     if (project.kaizen.eliminateMuda && op.category === 'MUDA' && !isOff) continue;
     const stId = primaryStation(project, op);
-    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    const par = stId ? Math.max(1, Math.floor(topo.stationParallel[stId] ?? 1)) : 1;
     const dur = computeOpKaizen(project, op, opts.metric, analysis, true).afterSec / par;
     const eligible = stId ? sharedStations.get(stId) : undefined;
     if (eligible && eligible.length >= 2) {
@@ -950,6 +951,7 @@ export function autoBalanceRpw(
   barKeys.forEach((k, i) => barRank.set(k, i));
   const showMachine = opts.showMachine ?? opts.view === 'station';
   const takt = opts.targetTaktSec && opts.targetTaktSec > 0 ? opts.targetTaktSec : computeTakt(project.takt).taktSec;
+  const topo = resolveEffectiveTopology(project, true, analysis);
 
   const cyclicAll = topologicalSortOps(project.operations.filter(o => o.scope === 'cyclic')).order;
   const cyclic = cyclicAll.filter(op => {
@@ -961,7 +963,7 @@ export function autoBalanceRpw(
   const durMap = new Map<string, number>();
   for (const op of cyclic) {
     const stId = primaryStation(project, op);
-    const par = stId ? Math.max(1, Math.floor(project.kaizen.stationParallel?.[stId] ?? 1)) : 1;
+    const par = stId ? Math.max(1, Math.floor(topo.stationParallel[stId] ?? 1)) : 1;
     durMap.set(op.id, computeOpKaizen(project, op, opts.metric, analysis, true).afterSec / par);
   }
 

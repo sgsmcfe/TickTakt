@@ -49,7 +49,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                   className="yam-bar yam-machine-backdrop" data-op={s.operationId}
                   onMouseDown={e => { if (onDropOp) { (e.currentTarget.ownerSVGElement as SVGSVGElement & { __drag?: { opId: string; fromBar: string } }).__drag = { opId: s.operationId, fromBar: b.key }; } }}
                   onClick={() => onClickSeg?.(s.operationId)}>
-                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)}${parMachines.length ? ` · // ${parMachines.map(pm => `${pm.label} ${fmt(pm.sec)}`).join(' | ')}` : ''}${s.maskedChildren?.length ? ` · Temps masqué : ${fmt(maskedSum)}` : ''}${maskedVarSec > 0.01 ? ` · Variation masquée : ${fmt(maskedVarSec)}` : ''}${waitSec > 0.01 ? ` · Attente machine : ${fmt(waitSec)}` : ''}`}</title>
+                  <title>{`${s.label ?? opName(s.operationId)} (Machine) — ${fmt(s.sec)}${parMachines.length ? ` · // ${parMachines.map(pm => `${pm.label} ${fmt(pm.sec)}`).join(' | ')}` : ''}${s.maskedChildren?.length ? ` · Masked time: ${fmt(maskedSum)}` : ''}${maskedVarSec > 0.01 ? ` · Masked variation: ${fmt(maskedVarSec)}` : ''}${waitSec > 0.01 ? ` · Machine wait: ${fmt(waitSec)}` : ''}`}</title>
                 </rect>
                 {parMachines.length >= 2 ? (() => {
                   const n = parMachines.length;
@@ -101,7 +101,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
                   <rect x={innerX} y={y(mAcc + waitSec)} width={innerW} height={Math.max(0, (waitSec / max) * ih)}
                     fill="url(#hatch-wait)" stroke="var(--text-3)" strokeWidth={1} strokeDasharray="3 2"
                     className="yam-machine-wait" data-machine-wait={s.operationId}>
-                    <title>{`Attente machine (${opName(s.operationId)}) — ${fmt(waitSec)}`}</title>
+                    <title>{`Machine wait (${opName(s.operationId)}) — ${fmt(waitSec)}`}</title>
                   </rect>
                 ) : null}
               </g>
@@ -161,7 +161,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
             {b.localTaktSec && b.localTaktSec > 0 && Math.abs(b.localTaktSec - taktSec) > 0.05 ? (
               <g>
                 <line x1={x - 3} x2={x + bw + 3} y1={y(b.localTaktSec)} y2={y(b.localTaktSec)} stroke="var(--takt)" strokeWidth={2} strokeDasharray="3 2" />
-                <title>{`Takt local branche : ${fmt(b.localTaktSec)}`}</title>
+                <title>{`Branch local Takt: ${fmt(b.localTaktSec)}`}</title>
               </g>
             ) : null}
             {denseBars ? (

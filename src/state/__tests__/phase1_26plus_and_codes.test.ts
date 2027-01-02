@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProject } from '../../data/defaults';
 import { buildDemoGigaF } from '../../data/demoGigafactory';
+import { standardGantt } from '../../engine/gantt';
 import { detectTopologySuggestions } from '../../engine/topology';
+import { autoBalanceRpw } from '../../engine/yamazumi';
 import { addOperation, addOperator, addStation, captureOps, opHotkeyLetter, opIndexFromKey, opMatchesLoopScope } from '../actions';
 import { StudyStore } from '../StudyStore';
 
@@ -83,5 +85,20 @@ describe('Phase 1 >26 ops hotkeys, off_cycle LoopScope, and sequential auto-code
       expect(enTitle).not.toMatch(/détecté|Chevauchement|opérateurs|Activer/i);
       expect(enDetail).not.toMatch(/détecté|Chevauchement|opérateurs|Activer/i);
     }
+  });
+
+  it('does not fall back to OP1 for MACHINE ops without defaultOperatorId and propagates T0 parallelCount in gantt & yamazumi', () => {
+    const store = new StudyStore();
+    store.loadDemo();
+    const machOp = { ...store.getSnapshot().project.operations[0]!, category: 'MACHINE' as const, defaultOperatorId: undefined };
+    expect(store.resolveOperatorId(machOp)).toBe('');
+
+    const demoF = buildDemoGigaF();
+    const t0Gantt = standardGantt(demoF, 'station', undefined, { future: false });
+    const parLane = t0Gantt.lanes.find(l => l.label.includes('×'));
+    expect(parLane).toBeDefined();
+
+    const rpwMoves = autoBalanceRpw(demoF, { view: 'operator', metric: 'lrt' });
+    expect(Object.keys(rpwMoves).length).toBeGreaterThan(0);
   });
 });
