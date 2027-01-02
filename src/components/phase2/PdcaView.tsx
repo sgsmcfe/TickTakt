@@ -10,6 +10,7 @@ import { findMudaGroupForPdca, isMudaNotePdca } from '../../engine/yamazumi';
 import { defaultCosting } from '../../data/defaults';
 import { fmtInt } from '../../engine/timeFormat';
 import { sortedOps } from '../../state/actions';
+import { mudaTagLabel } from '../../utils/i18n';
 import type { ViewId } from '../../state/StudyStore';
 import type { PdcaPhase, PdcaSource, Project } from '../../types/domain';
 
@@ -343,7 +344,7 @@ export function PdcaView() {
                           <label className="row small muted">Target Muda
                             <select aria-label="Target Muda" value={act.mudaTagId ?? ''} onChange={e => store.updatePdcaAction(act.id, { mudaTagId: e.target.value || undefined, ...(e.target.value ? {} : { mudaNote: undefined }) })}>
                               <option value="">— any / none —</option>
-                              {project.mudaTags.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+                              {project.mudaTags.map(m => <option key={m.id} value={m.id}>{mudaTagLabel(m.name, ui.prefs.lang)}</option>)}
                             </select>
                           </label>
                         ) : null}
@@ -422,7 +423,7 @@ export function PdcaView() {
                     const existing = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
                     return (
                       <tr key={g.key}>
-                        <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
+                        <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{mudaTagLabel(g.tagName, ui.prefs.lang)}</b></span></td>
                         <td style={{ whiteSpace: 'normal' }}>{g.note || <span className="faint">(no note)</span>}</td>
                         <td style={{ whiteSpace: 'normal' }}>{g.operationIds.map(opName).join(', ')}</td>
                         <td className="num">{g.occurrences} / {g.refPieces} pcs ({g.frequencyPct.toFixed(0)}%)</td>

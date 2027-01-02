@@ -505,7 +505,7 @@ export function VideoPlayerPanel() {
               <button className="btn transport-play-btn" id="btn-play" data-tip={fr ? 'Démarrer / Pause (Espace)' : 'Play / Pause Clock (Space)'} onClick={e => { e.currentTarget.blur(); if (!m.playing) { store.media.setRate(1); store.media.setLive(true); } store.media.toggle(); }}>
                 {m.playing ? '❚❚ Pause' : (fr ? '▶ Reprendre' : '▶ Resume')}
               </button>
-              <span className="mono transport-tc" id="timecode">{timecode(m.time)}</span>
+              <span className="mono transport-tc" id="timecode" hidden={isLive && !inPopout}>{timecode(m.time)}</span>
             </div>
             <div className="transport-right">
               {inPopout ? (

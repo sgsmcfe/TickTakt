@@ -11,6 +11,7 @@ import { parseBasicMost } from '../../engine/timeFormat';
 import { primaryOperator, primaryStation, type OpStats } from '../../engine/statistics';
 import { addMudaTag, isSmedOp, sortedOps } from '../../state/actions';
 import { defaultMethodology } from '../../data/defaults';
+import { mudaTagLabel } from '../../utils/i18n';
 import type { Category, Operation } from '../../types/domain';
 
 type ScaleMode = 'global' | 'capped' | 'per_row';
@@ -501,7 +502,7 @@ export function VariationsMudasView() {
                   const linkedPdca = pdcaList.find(act => isMudaNotePdca(act) && findMudaGroupForPdca(act, a)?.key === g.key);
                   return (
                     <tr key={g.key} data-muda-group-row={g.key}>
-                      <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{g.tagName}</b></span></td>
+                      <td><span className="row" style={{ gap: 5 }}><span className="dot" style={{ background: g.color }} /><b>{mudaTagLabel(g.tagName, ui.prefs.lang)}</b></span></td>
                       <td style={{ whiteSpace: 'normal', minWidth: 140 }}>{g.note || <span className="faint">(no note)</span>}</td>
                       <td style={{ whiteSpace: 'normal', minWidth: 220 }}><div className="row wrap" style={{ gap: 6 }}>{g.operationIds.map(id => <span key={id}>{opBadge(id)}</span>)}</div></td>
                       <td className="num" title={`${g.occurrences} occurrences out of ${g.refPieces} pieces`}>

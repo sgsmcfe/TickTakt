@@ -461,3 +461,21 @@ export function tr(lang: AppLang | undefined, key: I18nKey, vars?: Record<string
   }
   return text;
 }
+
+const BUILTIN_MUDA_FR: Record<string, string> = {
+  Transport: 'Transport',
+  Inventory: 'Stocks / En-cours',
+  Motion: 'Gestes inutiles',
+  Waiting: 'Attente',
+  Overproduction: 'Surproduction',
+  'Over-processing': 'Sur-traitement',
+  'Defects / Rework': 'Défauts / Retouches',
+  'Non-Utilized Talent / Search': 'Compétences / Recherche',
+};
+
+export function mudaTagLabel(name: string, lang: AppLang | undefined): string {
+  const trimmed = name.trim();
+  if (lang !== 'fr') return trimmed;
+  return BUILTIN_MUDA_FR[trimmed] ?? trimmed;
+}
+

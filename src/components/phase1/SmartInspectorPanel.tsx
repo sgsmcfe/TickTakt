@@ -16,7 +16,7 @@ import { wouldCreateCycle } from '../../engine/pert';
 import { getOpMaskMachineIds, wouldCreateMachineMaskCycle } from '../../engine/topology';
 import { computeReba, computeRula, defaultErgoAssessment } from '../../engine/ergonomics';
 import { captureOperationSnapshot } from '../../utils/videoSnapshot';
-import { tr } from '../../utils/i18n';
+import { mudaTagLabel, tr } from '../../utils/i18n';
 import type { BatchMode, Category, ErgoAssessment, FrequencyMode, Location, MudaTag, Observation, Operation, Operator, Project, Station } from '../../types/domain';
 
 export function DeclaredMudaPicker({
@@ -247,11 +247,11 @@ const LapCard = memo(function LapCard({
             ariaLabel={lang === 'fr' ? 'Durée de la prise (s)' : 'Observation duration (s)'}
             value={+dur.toFixed(2)}
             min={0.05}
-            width={56}
+            width={68}
             onChange={v => onEditObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })}
           />
         ) : null}
-        <div className="grow" style={{ minWidth: 0, display: 'flex' }}>
+        <div className="grow" style={{ minWidth: 96, display: 'flex' }}>
           {editingField === 'op' ? (
             <select
               autoFocus
@@ -340,7 +340,7 @@ const LapCard = memo(function LapCard({
           </select>
         ) : (
           <button type="button" data-inline-edit="st" className="lap-inline-btn lap-meta-pill" title={lang === 'fr' ? 'Cliquer pour changer la station' : 'Click to change station'} onClick={() => setEditingField('st')}>
-            <span>{st?.code || st?.name || '+ Station'}</span><span className="faint" aria-hidden="true">▾</span>
+            <span>{st?.code || st?.name || (lang === 'fr' ? '+ Poste' : '+ Station')}</span><span className="faint" aria-hidden="true">▾</span>
           </button>
         )}
 
@@ -390,25 +390,25 @@ const LapCard = memo(function LapCard({
           id={inlineActive ? 'chk-obs-masked-once' : undefined}
           checked={!!(o.maskedOnce || o.maskedByMachineOpId)}
           onChange={b => onEditObs(o.id, { maskedOnce: b || undefined, maskedByMachineOpId: b ? (o.maskedByMachineOpId ?? cardMachineOps[0]?.id) : undefined })}
-          label="Masked"
+          label={lang === 'fr' ? 'Masqué' : 'Masked'}
         />
 
         {(o.maskedOnce || o.maskedByMachineOpId) && cardMachineOps.length > 0 ? (
           <select
-            aria-label="Masked machine operation"
+            aria-label={lang === 'fr' ? 'Opération machine masquante' : 'Masked machine operation'}
             className="lap-meta-select"
             style={{ maxWidth: 120 }}
             value={o.maskedByMachineOpId ?? ''}
             onChange={e => onEditObs(o.id, { maskedOnce: true, maskedByMachineOpId: e.target.value || undefined })}
           >
-            <option value="">Any machine</option>
+            <option value="">{lang === 'fr' ? 'Toute machine' : 'Any machine'}</option>
             {cardMachineOps.map(mp => <option key={mp.id} value={mp.id}>{mp.name}</option>)}
           </select>
         ) : null}
 
         <select
           id={inlineActive ? 'obs-quality' : undefined}
-          aria-label="Part quality"
+          aria-label={lang === 'fr' ? 'Qualité pièce' : 'Part quality'}
           className={`lap-meta-select ${o.qualityStatus === 'scrap' ? 'quality-scrap' : o.qualityStatus === 'rework' ? 'quality-rework' : ''}`}
           value={o.qualityStatus ?? 'ok'}
           onChange={e => {
@@ -417,7 +417,7 @@ const LapCard = memo(function LapCard({
           }}
         >
           <option value="ok">OK</option>
-          <option value="rework">↺ Rework</option>
+          <option value="rework">{lang === 'fr' ? '↺ Retouche' : '↺ Rework'}</option>
           <option value="scrap">{lang === 'fr' ? '✕ Rebut' : '✕ Scrap'}</option>
         </select>
 
@@ -817,11 +817,11 @@ export function ObservationInspector({ embedded = false }: { embedded?: boolean 
 
       {/* 1. Mix M2 + M3 Time & Playhead Card */}
       <div className="obs-time-card" id="obs-time-card">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4, alignItems: 'end' }}>
-          <label className="field">Start (s)<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={58} onChange={v => { if (v >= o.endSec) store.moveObs(o.id, v); else store.editObs(o.id, { startSec: v }); }} /></label>
-          <label className="field">Dur. (s)<NumField id="obs-dur" value={+dur.toFixed(2)} min={0.05} width={58} onChange={v => store.editObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })} /></label>
-          <label className="field">Cycle #<NumField id="obs-cycle" int min={1} width={44} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
-          <label className="field">End (s)<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={58} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec + 0.05) })} /></label>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, alignItems: 'end' }}>
+          <label className="field">{lang === 'fr' ? 'Début (s)' : 'Start (s)'}<NumField id="obs-start" value={+o.startSec.toFixed(2)} min={0} width={88} onChange={v => { if (v >= o.endSec) store.moveObs(o.id, v); else store.editObs(o.id, { startSec: v }); }} /></label>
+          <label className="field">{lang === 'fr' ? 'Durée (s)' : 'Dur. (s)'}<NumField id="obs-dur" value={+dur.toFixed(2)} min={0.05} width={88} onChange={v => store.editObs(o.id, { endSec: +(o.startSec + Math.max(0.05, v)).toFixed(3) })} /></label>
+          <label className="field">{lang === 'fr' ? 'Cycle n°' : 'Cycle #'}<NumField id="obs-cycle" int min={1} width={88} value={(o.cycleIndex ?? 0) + 1} onChange={v => store.editObs(o.id, { cycleIndex: Math.max(0, v - 1) })} /></label>
+          <label className="field">{lang === 'fr' ? 'Fin (s)' : 'End (s)'}<NumField id="obs-end" value={+o.endSec.toFixed(2)} min={0} width={88} onChange={v => store.editObs(o.id, { endSec: Math.max(v, o.startSec + 0.05) })} /></label>
         </div>
         <div className="obs-link-row" id="obs-segment-link">
           <span className="small muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
@@ -1094,8 +1094,10 @@ export function BatchObservationInspector() {
   );
 }
 
-export function OperationAdvancedFields({ op }: { op: Operation }) {
+export function OperationAdvancedFields({ op, hideBatchSize = false }: { op: Operation; hideBatchSize?: boolean }) {
   const { project, ui, store } = useStudy();
+  const lang = ui.prefs.lang ?? 'en';
+  const fr = lang === 'fr';
   const [showErgo, setShowErgo] = useState(false);
   const up = (patch: Partial<Operation>) => store.commit(p => updateOperation(p, op.id, patch), `op:${op.id}:${Object.keys(patch).join()}`);
   const f = op.frequencyConfig ?? defaultFrequency();
@@ -1113,38 +1115,40 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
   return (
     <div className="col" style={{ gap: 8 }}>
       <div className="row wrap">
-        <NumField label="Default batch (Size)" int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
-        <label className="field">Manual LRT (s)
+        {!hideBatchSize ? (
+          <NumField label={fr ? 'Taille lot (défaut)' : 'Default batch (Size)'} int min={1} value={op.defaultBatchSize} onChange={v => up({ defaultBatchSize: v })} />
+        ) : null}
+        <label className="field">{fr ? 'LRT manuel (s)' : 'Manual LRT (s)'}
           <input type="number" min={0} step="0.1" value={op.manualLrtOverrideSec ?? ''} placeholder="auto"
             onChange={e => up({ manualLrtOverrideSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} />
         </label>
       </div>
       {op.category !== 'MACHINE' ? (
         <div className="row wrap">
-          <label className="field">Rating % (override)
+          <label className="field">{fr ? 'Allure % (forçage)' : 'Rating % (override)'}
             <input type="number" min={50} max={200} style={{ width: 90 }} value={op.ratingPctOverride ?? ''} placeholder={`${project.methodology?.performanceRatingPct ?? 100}%`}
               onChange={e => up({ ratingPctOverride: e.target.value === '' ? undefined : Math.min(200, Math.max(50, Number(e.target.value) || 100)) })} />
           </label>
-          <label className="field">PFD % (override)
+          <label className="field">{fr ? 'Majoration PFD %' : 'PFD % (override)'}
             <input type="number" min={0} max={100} style={{ width: 90 }} value={op.pfdPctOverride ?? ''} placeholder={`${project.methodology?.pfdAllowancePct ?? 0}%`}
               onChange={e => up({ pfdPctOverride: e.target.value === '' ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} />
           </label>
           {op.scope === 'cyclic' ? (
-            <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label="Fixed monument (RPW)" />
+            <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label={fr ? 'Monument fixe (RPW)' : 'Fixed monument (RPW)'} />
           ) : null}
         </div>
       ) : op.scope === 'cyclic' ? (
-        <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label="Fixed monument (RPW)" />
+        <Check checked={!!op.fixedStation} onChange={b => up({ fixedStation: b || undefined })} label={fr ? 'Monument fixe (RPW)' : 'Fixed monument (RPW)'} />
       ) : null}
       <div className="col" style={{ background: 'var(--panel-2)', padding: 6, borderRadius: 6, gap: 4 }}>
         <div className="row wrap">
-          <label className="field grow">Basic MOST sequence (PMTS)
-            <input type="text" className="mono" value={op.mostCode ?? ''} placeholder="e.g. A1 B0 G1 A1 B0 P3 A0" onChange={e => up({ mostCode: e.target.value || undefined })} />
+          <label className="field grow">{fr ? 'Séquence Basic MOST (PMTS)' : 'Basic MOST sequence (PMTS)'}
+            <input type="text" className="mono" value={op.mostCode ?? ''} placeholder={fr ? 'ex. A1 B0 G1 A1 B0 P3 A0' : 'e.g. A1 B0 G1 A1 B0 P3 A0'} onChange={e => up({ mostCode: e.target.value || undefined })} />
           </label>
           {most.valid ? (
             <button type="button" className="btn sm" style={{ alignSelf: 'flex-end' }}
               onClick={() => up({ manualLrtOverrideSec: +most.sec.toFixed(2) })}>
-              Apply {most.tmu} TMU ({most.sec.toFixed(2)} s)
+              {fr ? `Appliquer ${most.tmu} TMU (${most.sec.toFixed(2)} s)` : `Apply ${most.tmu} TMU (${most.sec.toFixed(2)} s)`}
             </button>
           ) : null}
         </div>
@@ -1160,11 +1164,12 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
         return (
           <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span className="small">{op.category === 'MACHINE' ? 'Parallel during machine (//)' : 'Masked during machine op'}</span>
+              <span className="small">{op.category === 'MACHINE' ? (fr ? 'Parallèle pendant machine (//)' : 'Parallel during machine (//)') : (fr ? 'Masqué pendant machine' : 'Masked during machine op')}</span>
               <MachineMaskPicker
                 opId={op.id}
                 opName={op.name}
                 isMachineOp={op.category === 'MACHINE'}
+                lang={lang}
                 selectedIds={maskIds}
                 ratioPct={ratioPct}
                 triggerAttr={{ 'data-op-masked': op.id }}
@@ -1184,8 +1189,8 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
             </div>
             {maskIds.length > 0 ? (
               <div className="row wrap">
-                <label className="field">Masking frequency
-                  <select aria-label="Masking frequency preset"
+                <label className="field">{fr ? 'Fréquence de masquage' : 'Masking frequency'}
+                  <select aria-label={fr ? 'Préréglage fréquence de masquage' : 'Masking frequency preset'}
                     value={op.maskedEveryK && op.maskedEveryK > 1 ? `k:${op.maskedEveryK}` : (op.maskedFrequencyRatio === undefined || op.maskedFrequencyRatio >= 0.999 ? '1' : 'pct')}
                     onChange={e => {
                       const v = e.target.value;
@@ -1195,16 +1200,16 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
                         up({ maskedEveryK: k, maskedFrequencyRatio: +(1 / k).toFixed(4) });
                       }
                     }}>
-                    <option value="1">Every cycle (100%)</option>
-                    <option value="k:2">1 in 2 cycles (50%)</option>
-                    <option value="k:3">1 in 3 cycles (33%)</option>
-                    <option value="k:4">1 in 4 cycles (25%)</option>
-                    <option value="k:5">1 in 5 cycles (20%)</option>
-                    <option value="k:10">1 in 10 cycles (10%)</option>
-                    <option value="pct">Custom %</option>
+                    <option value="1">{fr ? 'Chaque cycle (100%)' : 'Every cycle (100%)'}</option>
+                    <option value="k:2">{fr ? '1 cycle sur 2 (50%)' : '1 in 2 cycles (50%)'}</option>
+                    <option value="k:3">{fr ? '1 cycle sur 3 (33%)' : '1 in 3 cycles (33%)'}</option>
+                    <option value="k:4">{fr ? '1 cycle sur 4 (25%)' : '1 in 4 cycles (25%)'}</option>
+                    <option value="k:5">{fr ? '1 cycle sur 5 (20%)' : '1 in 5 cycles (20%)'}</option>
+                    <option value="k:10">{fr ? '1 cycle sur 10 (10%)' : '1 in 10 cycles (10%)'}</option>
+                    <option value="pct">{fr ? '% personnalisé' : 'Custom %'}</option>
                   </select>
                 </label>
-                <label className="field">1 in K cycles
+                <label className="field">{fr ? '1 cycle sur K' : '1 in K cycles'}
                   <input type="number" id="op-masked-every-k" min={1} max={100} style={{ width: 64 }}
                     value={op.maskedEveryK ?? ''} placeholder="1"
                     onChange={e => {
@@ -1212,7 +1217,7 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
                       up({ maskedEveryK: e.target.value === '' ? undefined : k, maskedFrequencyRatio: e.target.value === '' ? undefined : +(1 / k).toFixed(4) });
                     }} />
                 </label>
-                <label className="field">Masked (%)
+                <label className="field">{fr ? 'Masqué (%)' : 'Masked (%)'}
                   <input type="number" id="op-masked-pct" min={0} max={100} style={{ width: 64 }}
                     value={ratioPct}
                     onChange={e => {
@@ -1227,7 +1232,7 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
       })() : null}
       {op.scope === 'cyclic' ? (
         <div className="col" style={{ gap: 4 }}>
-          <span className="small muted">PERT Predecessors (must finish before this op)</span>
+          <span className="small muted">{fr ? 'Prédécesseurs PERT (doivent finir avant)' : 'PERT Predecessors (must finish before this op)'}</span>
           <div className="row wrap" style={{ gap: 4 }}>
             {cyclicPreds.map(pred => {
               const on = (op.predecessorIds ?? []).includes(pred.id);
@@ -1252,12 +1257,12 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
             })}
           </div>
           <label className="field" style={{ marginTop: 6 }}>
-            Same process / twin op (Welch homogeneity)
+            {fr ? 'Opération jumelle (homogénéité Welch)' : 'Same process / twin op (Welch homogeneity)'}
             <select
               value={op.sameProcessAsOpId ?? ''}
               onChange={e => up({ sameProcessAsOpId: e.target.value || undefined })}
             >
-              <option value="">— None —</option>
+              <option value="">{fr ? '— Aucune —' : '— None —'}</option>
               {project.operations
                 .filter(o => o.scope === 'cyclic' && o.id !== op.id)
                 .map(o => {
@@ -1275,25 +1280,25 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
       {op.scope === 'off_cycle' ? (
         <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
           {kind !== 'smed' ? (
-            <label className="field">Frequency<select value={f.mode === 'per_changeover' ? 'every_x_pieces' : f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
-              <option value="every_x_pieces">Every X pieces</option><option value="per_time_interval">Per time interval</option></select></label>
+            <label className="field">{fr ? 'Fréquence' : 'Frequency'}<select value={f.mode === 'per_changeover' ? 'every_x_pieces' : f.mode} onChange={e => upF({ mode: e.target.value as FrequencyMode })}>
+              <option value="every_x_pieces">{fr ? 'Toutes les X pièces' : 'Every X pieces'}</option><option value="per_time_interval">{fr ? 'Par intervalle de temps' : 'Per time interval'}</option></select></label>
           ) : null}
           <div className="row wrap">
-            {f.mode !== 'per_time_interval' ? <NumField label="Every X pieces" min={1} value={f.piecesInterval} onChange={v => upF({ piecesInterval: v })} /> : <NumField label="Interval (s)" min={1} value={f.timeIntervalSec} onChange={v => upF({ timeIntervalSec: v })} />}
-            <label className="field">Manual duration (s)<input type="number" min={0} value={f.manualDurationSec ?? ''} placeholder="from timer" onChange={e => upF({ manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
-            <label className="field">Trip origin station<select value={f.originStationId ?? ''} onChange={e => upF({ originStationId: e.target.value || undefined })}><option value="">auto</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            {f.mode !== 'per_time_interval' ? <NumField label={fr ? 'Toutes les X pièces' : 'Every X pieces'} min={1} value={f.piecesInterval} onChange={v => upF({ piecesInterval: v })} /> : <NumField label={fr ? 'Intervalle (s)' : 'Interval (s)'} min={1} value={f.timeIntervalSec} onChange={v => upF({ timeIntervalSec: v })} />}
+            <label className="field">{fr ? 'Durée manuelle (s)' : 'Manual duration (s)'}<input type="number" min={0} value={f.manualDurationSec ?? ''} placeholder={fr ? 'depuis chrono' : 'from timer'} onChange={e => upF({ manualDurationSec: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0) })} /></label>
+            <label className="field">{fr ? 'Poste d’origine trajet' : 'Trip origin station'}<select value={f.originStationId ?? ''} onChange={e => upF({ originStationId: e.target.value || undefined })}><option value="">auto</option>{project.stations.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           </div>
           {kind === 'smed' ? (
             <div className="row wrap">
-              <label className="field">Baseline SMED type
+              <label className="field">{fr ? 'Type SMED initial' : 'Baseline SMED type'}
                 <select value={op.smedType ?? 'internal'} onChange={e => up({ smedType: e.target.value as 'internal' | 'external' })}>
-                  <option value="internal">Internal (IED · stopped)</option>
-                  <option value="external">External (OED · running)</option>
+                  <option value="internal">{fr ? 'Interne (IED · machine à l’arrêt)' : 'Internal (IED · stopped)'}</option>
+                  <option value="external">{fr ? 'Externe (OED · machine en marche)' : 'External (OED · running)'}</option>
                 </select>
               </label>
-              <label className="field">Baseline Crew
+              <label className="field">{fr ? 'Équipage initial' : 'Baseline Crew'}
                 <select value={op.smedCrewIndex ?? 1} onChange={e => up({ smedCrewIndex: Number(e.target.value) || 1 })}>
-                  {[1, 2, 3, 4].map(c => <option key={c} value={c}>Crew {c}</option>)}
+                  {[1, 2, 3, 4].map(c => <option key={c} value={c}>{fr ? `Équipe ${c}` : `Crew ${c}`}</option>)}
                 </select>
               </label>
             </div>
@@ -1302,29 +1307,29 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
       ) : null}
       <div className="row wrap">
         <button type="button" className="btn sm" onClick={() => setShowErgo(v => !v)}>
-          <Icon name="ergo" size={13} /> Ergonomics {reba.assessed ? `(REBA ${reba.finalScore} · RULA ${rula.finalScore})` : '(Assess)'}
+          <Icon name="ergo" size={13} /> {fr ? 'Ergonomie' : 'Ergonomics'} {reba.assessed ? `(REBA ${reba.finalScore} · RULA ${rula.finalScore})` : (fr ? '(Évaluer)' : '(Assess)')}
         </button>
         <button type="button" className="btn sm" onClick={async () => {
           const snap = await captureOperationSnapshot(project, ui.videoUrls, op, undefined, { maxWidth: 720, fallbackLabel: op.name, autoBlurFaces: true });
           if (snap) {
             up({ sop: { ...(op.sop ?? {}), snapshotDataUrl: snap.dataUrl, snapshotTimeSec: store.media.state.time, facesBlurred: snap.blurredCount > 0 } });
-            store.toast('SOP snapshot saved');
+            store.toast(fr ? 'Image SOP enregistrée' : 'SOP snapshot saved');
           }
-        }}><Icon name="camera" size={13} /> Capture SOP Frame</button>
+        }}><Icon name="camera" size={13} /> {fr ? 'Capturer image SOP' : 'Capture SOP Frame'}</button>
       </div>
       {showErgo ? (
         <div className="col" style={{ background: 'var(--panel-2)', padding: 8, borderRadius: 6, gap: 6 }}>
           <div className="row wrap">
             <span className="badge" style={{ background: reba.color, color: '#fff', borderColor: reba.color }}>REBA {reba.assessed ? reba.finalScore : '—'}</span>
             <span className="badge" style={{ background: rula.color, color: '#fff', borderColor: rula.color }}>RULA {rula.assessed ? rula.finalScore : '—'}</span>
-            <span className="small muted grow">{reba.assessed ? reba.actionLabel : 'Set posture scores below'}</span>
-            {op.ergo ? <button type="button" className="btn sm ghost" onClick={() => up({ ergo: undefined })}>Clear</button> : null}
+            <span className="small muted grow">{reba.assessed ? reba.actionLabel : (fr ? 'Régler les scores posturaux ci-dessous' : 'Set posture scores below')}</span>
+            {op.ergo ? <button type="button" className="btn sm ghost" onClick={() => up({ ergo: undefined })}>{fr ? 'Effacer' : 'Clear'}</button> : null}
           </div>
           <div className="row wrap">
             {([
-              ['trunk', 'Trunk (1-5)', 1, 5], ['neck', 'Neck (1-3)', 1, 3], ['legs', 'Legs (1-4)', 1, 4], ['force', 'Load/Force (0-3)', 0, 3],
-              ['upperArm', 'Upper Arm (1-6)', 1, 6], ['lowerArm', 'Lower Arm (1-2)', 1, 2], ['wrist', 'Wrist (1-3)', 1, 3],
-              ['coupling', 'Coupling (0-3)', 0, 3], ['activity', 'Activity (0-3)', 0, 3],
+              ['trunk', fr ? 'Tronc (1-5)' : 'Trunk (1-5)', 1, 5], ['neck', fr ? 'Cou (1-3)' : 'Neck (1-3)', 1, 3], ['legs', fr ? 'Jambes (1-4)' : 'Legs (1-4)', 1, 4], ['force', fr ? 'Charge/Effort (0-3)' : 'Load/Force (0-3)', 0, 3],
+              ['upperArm', fr ? 'Bras (1-6)' : 'Upper Arm (1-6)', 1, 6], ['lowerArm', fr ? 'Avant-bras (1-2)' : 'Lower Arm (1-2)', 1, 2], ['wrist', fr ? 'Poignet (1-3)' : 'Wrist (1-3)', 1, 3],
+              ['coupling', fr ? 'Prise (0-3)' : 'Coupling (0-3)', 0, 3], ['activity', fr ? 'Activité (0-3)' : 'Activity (0-3)', 0, 3],
             ] as const).map(([key, label, min, max]) => (
               <NumField key={key} label={label} int min={min} max={max} width={88}
                 value={(op.ergo ?? defaultErgoAssessment())[key]}
@@ -1333,7 +1338,7 @@ export function OperationAdvancedFields({ op }: { op: Operation }) {
           </div>
         </div>
       ) : null}
-      <label className="field">Kaizen note<textarea rows={2} value={op.kaizenNote} onChange={e => up({ kaizenNote: e.target.value })} /></label>
+      <label className="field">{fr ? 'Note Kaizen' : 'Kaizen note'}<textarea rows={2} value={op.kaizenNote} onChange={e => up({ kaizenNote: e.target.value })} /></label>
     </div>
   );
 }

@@ -905,9 +905,8 @@ label.check.disabled { color: var(--disabled-text); cursor: not-allowed; }
   display: flex; flex-direction: column; overflow: hidden;
 }
 .settings-tabs {
-  display: flex; flex-wrap: nowrap; gap: 4px; padding: 8px 12px;
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px;
   border-bottom: 1px solid var(--border); background: var(--panel-2);
-  overflow-x: auto; scrollbar-width: thin;
 }
 .settings-tabs .btn { white-space: nowrap; flex-shrink: 0; }
 .settings-body { padding: 14px 16px; overflow-y: auto; flex: 1; }

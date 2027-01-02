@@ -215,7 +215,7 @@ export function YamazumiChart({ bars, taktSec, targetSec, maxSec, fmt, onDropOp,
   );
 }
 
-export function ParetoChart({ rows, fmt, id }: { rows: ParetoRow[]; fmt: (s: number) => string; id?: string }) {
+export function ParetoChart({ rows, fmt, id, lang }: { rows: ParetoRow[]; fmt: (s: number) => string; id?: string; lang?: 'fr' | 'en' }) {
   const W = 700; const H = 300; const m = { l: 56, r: 44, t: 16, b: 70 };
   const iw = W - m.l - m.r; const ih = H - m.t - m.b;
   const max = niceMax(Math.max(1, ...rows.map(r => r.lostSec)));
@@ -232,7 +232,7 @@ export function ParetoChart({ rows, fmt, id }: { rows: ParetoRow[]; fmt: (s: num
         return <g key={r.key}><rect x={cx - bw / 2} y={y(r.lostSec)} width={bw} height={(r.lostSec / max) * ih} fill={r.unexplained ? 'var(--text-3)' : 'var(--muda)'}><title>{`${r.name}: ${fmt(r.lostSec)} (${r.pct.toFixed(1)}%)`}</title></rect>
           <text x={cx} y={H - m.b + 14} textAnchor="middle">{trunc(r.name, 14)}</text></g>;
       })}
-      {rows.length ? <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth={2} /> : <text x={W / 2} y={H / 2} textAnchor="middle">No lost time recorded</text>}
+      {rows.length ? <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth={2} /> : <text x={W / 2} y={H / 2} textAnchor="middle">{lang === 'fr' ? 'Aucune perte enregistrée' : 'No lost time recorded'}</text>}
     </svg>
   );
 }

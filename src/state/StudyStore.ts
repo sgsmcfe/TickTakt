@@ -1085,7 +1085,7 @@ export class StudyStore {
   }
   createNewLiveSession(name?: string): string {
     const count = this.project.videos.filter(v => v.isLiveStopwatch).length + 1;
-    const sessionName = name?.trim() || `Live Session ${count}`;
+    const sessionName = name?.trim() || (this.state.ui.prefs.lang === 'fr' ? `Session Live ${count}` : `Live Session ${count}`);
     const id = uid('live');
     this.media.attach(null);
     this.media.pause();

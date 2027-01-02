@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { resolveObsMudaEntries, type DeclaredMudaPreset } from '../../engine/statistics';
 import type { Category, MudaEntry, MudaTag, Observation } from '../../types/domain';
-
-function shortTagName(name: string): string {
-  return name.trim();
-}
+import { mudaTagLabel } from '../../utils/i18n';
 
 export interface MudaEntryEditorProps {
   o: Observation;
@@ -205,17 +202,18 @@ export function MudaEntryEditor({
       <div className="muda-a2-collapsed" data-muda-collapsed={o.id}>
         {entries.map((e: MudaEntry) => {
           const t = getTag(e.tagId);
+          const disp = mudaTagLabel(t.name, lang);
           const isAuto = !(typeof e.durationSec === 'number' && Number.isFinite(e.durationSec));
           const durLabel = isAuto ? `~${calc.autoEach.toFixed(1)}s` : `${e.durationSec!.toFixed(1)}s`;
-          const txt = (e.note ?? '').trim() ? `${shortTagName(t.name)} · ${e.note!.trim()}` : shortTagName(t.name);
+          const txt = (e.note ?? '').trim() ? `${disp} · ${e.note!.trim()}` : disp;
           return (
-            <span key={e.id} className="muda-a2-badge" title={`${t.name}${e.note ? ` — ${e.note}` : ''} (${durLabel})`}>
+            <span key={e.id} className="muda-a2-badge" title={`${disp}${e.note ? ` — ${e.note}` : ''} (${durLabel})`}>
               <span className="dot" style={{ background: t.color }} />
               <span className="muda-a2-badge-txt">{txt}</span>
               <span className="muda-a2-badge-dur">{durLabel}</span>
               <button
                 type="button"
-                aria-label={`${lang === 'fr' ? 'Retirer' : 'Remove'} ${t.name}`}
+                aria-label={`${lang === 'fr' ? 'Retirer' : 'Remove'} ${disp}`}
                 onClick={() => onRemoveEntry(o.id, e.id)}
               >
                 ✕
@@ -280,7 +278,7 @@ export function MudaEntryEditor({
                         setEditingTypeEntryId(null);
                       }}
                     >
-                      {mudaTags.map(mt => <option key={mt.id} value={mt.id}>{mt.name}</option>)}
+                      {mudaTags.map(mt => <option key={mt.id} value={mt.id}>{mudaTagLabel(mt.name, lang)}</option>)}
                     </select>
                   ) : (
                     <button
@@ -291,7 +289,7 @@ export function MudaEntryEditor({
                       onClick={() => setEditingTypeEntryId(e.id)}
                     >
                       <span className="dot" style={{ background: t.color }} />
-                      <span>{shortTagName(t.name)}</span>
+                      <span>{mudaTagLabel(t.name, lang)}</span>
                       <span className="faint" aria-hidden="true">▾</span>
                     </button>
                   )}
@@ -326,8 +324,8 @@ export function MudaEntryEditor({
                     min={0}
                     max={+obsDur.toFixed(2)}
                     step="0.1"
-                    style={{ width: 68 }}
-                    placeholder={lang === 'fr' ? 'saisir s' : 'enter s'}
+                    style={{ width: 76, minWidth: 72 }}
+                    placeholder="0.0"
                     aria-label={`Muda duration for ${t.name}`}
                     data-muda-dur={e.tagId}
                     value={isAuto ? '' : e.durationSec}
@@ -336,14 +334,14 @@ export function MudaEntryEditor({
                   <span className="small muted">s</span>
                   {isAuto ? (
                     <span className="muda-a2-auto" title={lang === 'fr' ? 'Aucun LRT inférieur : saisissez la durée du gaspillage ou cliquez 100%' : 'No lower LRT yet: enter waste duration or click 100%'}>
-                      {calc.autoEach > 0.05 ? `~${calc.autoEach.toFixed(1)}s` : (lang === 'fr' ? 'Saisir durée ou 100%' : 'Enter dur. or 100%')}
+                      {calc.autoEach > 0.05 ? `~${calc.autoEach.toFixed(1)}s` : 'Auto'}
                     </span>
                   ) : null}
                   <span className="spacer" />
                   <button
                     type="button"
-                    className="btn sm ghost"
-                    style={{ padding: '1px 4px', fontSize: '0.72rem', minHeight: 24 }}
+                    className="btn sm"
+                    style={{ padding: '1px 6px', fontSize: '0.72rem', minHeight: 24 }}
                     title={lang === 'fr' ? 'Appliquer la durée complète' : 'Set to full observation duration'}
                     onClick={() => onUpdateEntry(o.id, e.id, { durationSec: +obsDur.toFixed(2) })}
                   >
@@ -360,7 +358,7 @@ export function MudaEntryEditor({
                       if (nid) setEditingRowId(nid);
                     }}
                   >
-                    ＋ {shortTagName(t.name)}
+                    ＋ {mudaTagLabel(t.name, lang)}
                   </button>
                   <button
                     type="button"
@@ -389,7 +387,7 @@ export function MudaEntryEditor({
                 onClick={() => { setEditingRowId(e.id); setEditingTypeEntryId(null); }}
               >
                 <span className="dot" style={{ background: t.color }} />
-                <b className="muda-a2-oneline-type">{shortTagName(t.name)}</b>
+                <b className="muda-a2-oneline-type">{mudaTagLabel(t.name, lang)}</b>
                 <span className={`muda-a2-oneline-note ${(e.note ?? '').trim() ? '' : 'faint'}`}>
                   {(e.note ?? '').trim() || (lang === 'fr' ? 'ajouter une cause…' : 'add cause…')}
                 </span>
@@ -457,7 +455,7 @@ export function MudaEntryEditor({
                     >
                       <span className="dot" style={{ background: pr.color }} />
                       <span className="grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <b>{shortTagName(pr.tagName)}</b>{pr.note ? ` · ${pr.note}` : ''}
+                        <b>{mudaTagLabel(pr.tagName, lang)}</b>{pr.note ? ` · ${pr.note}` : ''}
                       </span>
                       {pr.count > 0 ? <span className="mono faint">×{pr.count}</span> : null}
                     </button>
@@ -486,7 +484,7 @@ export function MudaEntryEditor({
                       onClick={() => handlePickType(t.id)}
                     >
                       <span className="dot" style={{ background: t.color }} />
-                      <span>{shortTagName(t.name)}</span>
+                      <span>{mudaTagLabel(t.name, lang)}</span>
                       {cnt > 0 ? <span className="mono" style={{ fontSize: '0.68rem', fontWeight: 700 }}>×{cnt}</span> : null}
                     </button>
                   );
